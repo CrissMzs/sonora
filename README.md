@@ -1,3 +1,12 @@
+# SONORA — v1.14.0
+
+- Gestos en filas de canciones: deslizar a la derecha agrega a la cola sin duplicados; a la izquierda alterna favoritos. El desplazamiento vertical y la pulsación prolongada de selección se mantienen independientes.
+- Pulsa la tarjeta de letras para abrir una vista completa con fondo de la portada, letra de gran tamaño, línea activa sincronizada, controles de reproducción y salto a una línea al tocarla. Se reutilizan los mismos datos LRCLIB y la caché local. La letra sin tiempos se muestra sin inventar sincronización.
+- Perfil → Ajustes → Ecualizador: diez bandas configurables (campana, estante de graves/agudos), frecuencia 20 Hz–20 kHz, gain ±12 dB, master −12 a +6 dB y Q 0.1–10 en campanas. Los puntos se arrastran horizontal/verticalmente, la gráfica combina la respuesta de los filtros y master, y el espectro muestra audio real al reproducir mediante Web Audio. Cinco presets, preset personal y restablecimiento. Preferencias locales; el EQ inicia desactivado y conserva los ajustes al desactivarlo. No afecta audio de otras apps ni cambia los archivos. Q no aplica a filtros de estante; el gráfico avisa sobre realce y posible saturación. La mezcla de crossfade pasa por el mismo ecualizador. Safari puede limitar Web Audio, particularmente con pantalla bloqueada; no se garantiza procesamiento continuo en ese estado.
+- Pruebas simuladas de respuesta, Q, master, bypass, conexiones de nodos, gestos, navegación y letras compartidas superadas; pendiente validación visual y sonora en Safari. Sin cambios de Worker ni Supabase.
+
+---
+
 # SONORA — v1.13.1
 
 - Centro de descargas: botón Atrás que respeta la ruta de origen (Biblioteca, Audio y descargas u otra pantalla anterior).
