@@ -1,8 +1,8 @@
 import * as cloud from './cloud.js';
-import {compressAudio,CLOUD_QUALITY} from './audio-processing.js';import {reviewArtists,fillAlbumArtists,albumSort,albumArtist,numberTag} from './music-metadata.js';
+import {compressAudio,CLOUD_QUALITY} from './audio-processing.js';import {reviewArtists,fillAlbumArtists,albumSort,albumArtist,numberTag,nameKey,canonicalNames,canonicalFields} from './music-metadata.js';
 
 const accept='.mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav';
-const normalize=v=>String(v||'').trim().toLocaleLowerCase();
+const normalize=nameKey;
 const albumKey=r=>normalize(r.album)&&normalize(r.album)!=='sencillos'?JSON.stringify([normalize(albumArtist(r)),normalize(r.album)]):'';
 const hashBlob=async blob=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const compare=(a,b)=>String(a.album||'Sencillos').localeCompare(String(b.album||'Sencillos'),'es',{sensitivity:'base'})||String(albumArtist(a)).localeCompare(String(albumArtist(b)),'es',{sensitivity:'base'})||albumSort(a,b)||a.order-b.order;
@@ -102,8 +102,8 @@ export function createImporter({inspect,getCatalog,onTrack,notify,icon,esc,fmt,b
   reviewing=true;
   try{if(!await reviewArtists(todo,{uid:owner,catalog:getCatalog(),esc}))return}finally{reviewing=false}
   const all=[...rows.filter(r=>r.status==='completed'),...todo];
-  for(const r of todo){const peers=[...all,...getCatalog()].filter(x=>x!==r&&normalize(x.album)===normalize(r.album)&&x.album);if(!r.albumArtist&&peers.length){const names=[...new Set(peers.map(x=>x.albumArtist).filter(Boolean))];if(names.length===1&&(r.artists.some(n=>n.toLocaleLowerCase()===names[0].toLocaleLowerCase())||peers.some(x=>r.hash&&x.hash===r.hash&&x.albumArtist===names[0])))r.albumArtist=names[0]}r.single=!peers.length}
-  fillAlbumArtists(todo);
+  for(const r of todo){const peers=[...all,...getCatalog()].filter(x=>x!==r&&normalize(x.album)===normalize(r.album)&&x.album);if(!r.albumArtist&&peers.length){const names=[...new Set(peers.map(x=>x.albumArtist).filter(Boolean))];if(names.length===1&&(r.artists.some(n=>nameKey(n)===nameKey(names[0]))||peers.some(x=>r.hash&&x.hash===r.hash&&x.albumArtist===names[0])))r.albumArtist=names[0]}r.single=!peers.length}
+  fillAlbumArtists(todo);const labels=canonicalNames([...getCatalog(),...todo]);for(const r of todo)Object.assign(r,canonicalFields(r,labels));
   running=true;message='Puedes seguir navegando mientras Sonora trabaja.';for(const r of todo){r.status='pending';r.detail='';r.progress=0}render();close();
   try{
    await cloud.checkImportWorker();
