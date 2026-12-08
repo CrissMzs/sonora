@@ -53,8 +53,8 @@ function clearArtistPicker(){
 }
 function paintArtistPicker(){
  const p=artistPicker;if(!p)return;
- const grid=$('#artist-picker-grid');grid.innerHTML=p.choices.map((item,i)=>'<button type="button" class="artist-picker-card'+(p.selected===i?' selected':'')+'" data-action="artist-picker-select" data-id="'+i+'" aria-pressed="'+(p.selected===i)+'" '+(p.saving?'disabled':'')+'><span class="artist-picker-image"><img src="'+esc(item.url)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">'+(p.selected===i?'<span class="artist-picker-check">'+icon('check')+'</span>':'')+'</span><strong>'+esc(item.current?'Foto actual':item.source==='user-upload'?'Foto personalizada':item.cloudCurrent?'Guardada en la nube':item.source.includes('deezer.com')?'Deezer':'Wikimedia')+'</strong><small>'+esc(item.credit||'Fotografía del artista')+'</small></button>').join('');
- $('#artist-picker-status').textContent=p.saving?'Guardando fotografía…':p.loading?(p.choices.length?'Buscando más fotografías…':'Buscando fotografías de '+p.name+'…'):p.error||(p.choices.length?p.choices.length+' fotografías · Selecciona la que prefieras.':'No encontramos fotografías.')+(p.unverified?' · Revisa que las imágenes correspondan al artista.':'')+(p.warning?' · Algunas fuentes no respondieron.':'');
+ const grid=$('#artist-picker-grid');grid.innerHTML=p.choices.map((item,i)=>'<button type="button" class="artist-picker-card'+(p.selected===i?' selected':'')+'" data-action="artist-picker-select" data-id="'+i+'" aria-pressed="'+(p.selected===i)+'" '+(p.saving?'disabled':'')+'><span class="artist-picker-image"><img src="'+esc(item.url)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">'+(p.selected===i?'<span class="artist-picker-check">'+icon('check')+'</span>':'')+'</span><strong>'+esc(item.current?'Foto actual':item.source==='user-upload'?'Foto personalizada':item.cloudCurrent?'Guardada en la nube':item.source.includes('deezer.com')?'Deezer':item.source.includes('theaudiodb.com')?'TheAudioDB':item.source.includes('fanart.tv')?'Fanart.tv':'Wikimedia')+'</strong><small>'+esc(item.credit||'Fotografía del artista')+'</small></button>').join('');
+ $('#artist-picker-status').textContent=p.saving?'Guardando fotografía…':p.loading?(p.choices.length?'Buscando más fotografías…':'Buscando fotografías de '+p.name+'…'):p.error||(p.choices.length?p.choices.length+' fotografías · Selecciona la que prefieras.':'No encontramos fotografías.')+(p.unverified?' · Revisa que las imágenes correspondan al artista.':'')+(p.warning?' · '+p.warning:'')+(!p.loading&&!p.saving&&p.providers? ' · '+Object.entries(p.providers).map(([k,v])=>k+': '+v).join(' · '):'');
  $('#artist-picker-save').disabled=p.selected<0||p.saving||p.choices[p.selected]?.current===true;
  $('#artist-picker-more').hidden=p.nextPage===null||p.loading||p.saving||!!p.error;
  $('#artist-picker-retry').hidden=p.loading||p.saving||!p.error;
@@ -70,7 +70,7 @@ async function loadArtistPickerPage(p,page){
   const result=await cloud.artistPhotoChoices(p.name,controller.signal,page);
   if(artistPicker!==p||p.controller!==controller||cloud.account()?.id!==p.uid)return;
   if(controller.signal.aborted)throw Error('Tiempo agotado');
-  p.warning=result.warning;p.unverified=result.unverified;p.nextPage=result.nextPage;
+  p.warning=result.warning;p.providers={...p.providers,...result.providers};p.unverified=result.unverified;p.nextPage=result.nextPage;
   for(const item of result.choices){
    if(p.choices.some(x=>x.source===item.source&&(!item.current||x.blob?.size===item.blob?.size)))continue;
    p.choices.push({...item,url:item.blob?URL.createObjectURL(item.blob):item.preview,cloudCurrent:item.current,current:false});
@@ -107,7 +107,7 @@ async function saveArtistPicker(){
  p.controller?.abort();p.loading=false;p.saving=true;p.error='';paintArtistPicker();
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);p.controller=controller;
  try{
-  const choice=item.blob?item:await cloud.artistPhotoFile(p.name,item.file,controller.signal);
+  const choice=item.blob?item:await cloud.artistPhotoFile(p.name,item.file,controller.signal,item.artwork);
   if(controller.signal.aborted)throw Error('Operación cancelada.');
   await artistPhotos.replace(p.name,choice,controller.signal);p.saving=false;$('#artist-picker').close();clearArtistPicker();notify('Fotografía de '+p.name+' actualizada');
  }catch(e){if(artistPicker===p){p.saving=false;p.error=e.message||'No se pudo guardar la fotografía.';paintArtistPicker()}}

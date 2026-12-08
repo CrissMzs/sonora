@@ -351,3 +351,8 @@ Las dependencias de codificación y etiquetas incluyen [LAME.js](https://github.
 ---
 
 SONORA · Reproductor musical personal.
+
+
+### Fotografías de artistas (Worker v7)
+
+La sincronización manual prioriza la API pública de Deezer, con búsqueda por nombre, perfil por ID, búsqueda de canciones y el endpoint de imagen del artista. TheAudioDB v1 es una fuente alternativa de retratos y fanart; utiliza la clave pública de desarrollo documentada `123` si no se ha configurado `AUDIODB_API_KEY`. Para un acceso de producción, revisa las condiciones y solicita tu propia clave en https://www.theaudiodb.com/api_apply.php. La galería también admite Fanart.tv v3.2 si configuras `FANART_API_KEY` como secreto del Worker (clave de proyecto propia de https://fanart.tv/get-an-api-key/). No pongas secretos en el frontend. Las fotografías de Wikimedia conservan su atribución. El selector muestra diagnósticos de los proveedores y solo guarda la imagen elegida. Spotify sigue disponible como enlace, no como origen de imágenes descargables. La ruta `/health` indica la versión del código, no la disponibilidad de las APIs externas. Para comprobar las APIs desde el despliegue, abre el selector de un artista conocido y revisa los resultados y diagnósticos.

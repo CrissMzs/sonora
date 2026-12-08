@@ -168,14 +168,19 @@ export async function artistPhotoChoices(name,signal,page=0){
   // Only diagnose the deployed version after an explicit gallery request fails.
   let version=null;
   try{const health=await fetch(workerEndpoint('/health'),{signal,cache:'no-store'});if(health.ok)version=(await health.json()).artistPhotoVersion??0}catch{}
-  if(version!==null&&version<6)throw Error('Worker activo: fotos v'+version+'. Despliega la versión 6.');
+  if(version!==null&&version<7)throw Error('Worker activo: fotos v'+version+'. Despliega la versión 7.');
   throw err;
  }
- if(!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Despliega el Worker de fotos v6.');
- const data=await r.json();if(!Array.isArray(data.choices)||!Object.hasOwn(data,'nextPage'))throw Error('Despliega el Worker de fotos v6.');
- return {warning:String(data.warning||''),unverified:!!data.unverified,nextPage:Number.isInteger(data.nextPage)&&data.nextPage>page?data.nextPage:null,choices:data.choices.slice(0,60).flatMap(x=>{
+ if(!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Despliega el Worker de fotos v7.');
+ const data=await r.json();if(!Array.isArray(data.choices)||!Object.hasOwn(data,'nextPage'))throw Error('Despliega el Worker de fotos v7.');
+ return {providers:data.providers&&typeof data.providers==='object'?data.providers:{},warning:String(data.warning||''),unverified:!!data.unverified,nextPage:Number.isInteger(data.nextPage)&&data.nextPage>page?data.nextPage:null,choices:data.choices.slice(0,60).flatMap(x=>{
   try{
-   if(typeof x.source!=='string'||(x.source!=='user-upload'&&!/^https:\/\/(?:(?:www\.)?deezer\.com\/artist\/\d+|commons\.wikimedia\.org\/wiki\/File:[^\s]+)$/.test(x.source)))return [];
+   if(typeof x.source!=='string')return [];
+   const validArt=v=>{try{const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password||u.port||u.search||u.hash)return false;
+    return (['www.theaudiodb.com','theaudiodb.com','r2.theaudiodb.com'].includes(u.hostname)&&/^\/images\/media\/artist\/(?:thumb|widethumb|fanart)\/[a-z0-9._-]+\.(?:jpg|jpeg|png|webp)(?:\/(?:medium|small))?$/i.test(u.pathname))||(['assets.fanart.tv','static.fanart.tv','fanart.tv','www.fanart.tv'].includes(u.hostname)&&/^\/(?:fanart|preview)\/music\/[a-f0-9-]{36}\/(?:artistthumb|artistbackground|artist4kbackground)\/[^/]+\.(?:jpg|jpeg|png|webp)$/i.test(u.pathname))
+   }catch{return false}};
+   if(x.source!=='user-upload'&&!/^https:\/\/(?:(?:www\.)?deezer\.com\/artist\/\d+|commons\.wikimedia\.org\/wiki\/File:[^\s]+)$/.test(x.source)&&!validArt(x.source))return [];
+   if(x.artwork===x.source&&validArt(x.artwork)&&validArt(x.preview))return [{source:x.source,credit:String(x.credit||''),preview:x.preview,artwork:x.artwork}];
    const meta={source:x.source,credit:String(x.credit||''),current:!!x.current};
    if(x.preview&&typeof x.file==='string'&&x.file.length<=250&&!x.file.includes('|')){
     const url=new URL(x.preview);if(url.protocol==='https:'&&['upload.wikimedia.org','thumb.wikimedia.org'].includes(url.hostname)&&!url.username&&!url.password&&!url.port)return [{...meta,preview:url.href,file:x.file}];
@@ -186,8 +191,8 @@ export async function artistPhotoChoices(name,signal,page=0){
   }catch{return []}
  })};
 }
-export async function artistPhotoFile(name,file,signal){
- const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);u.searchParams.set('file',file);
+export async function artistPhotoFile(name,file,signal,artwork){
+ const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);if(artwork)u.searchParams.set('artwork',artwork);else u.searchParams.set('file',file);
  const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
  if(!r.ok)throw await workerFailure(r);
  const blob=await r.blob();if(!/^image\/(jpeg|png|webp)$/.test(blob.type)||!blob.size||blob.size>2*1024*1024)throw Error('Foto no válida');
