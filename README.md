@@ -1,3 +1,13 @@
+# SONORA — v2.0.0
+
+- Perfil → Ajustes → Credenciales: configura URL de Supabase, clave pública publishable/anon, URL HTTPS del Worker y UUID del propietario. Prueba la conexión y guarda; la app se recarga. Se guardan en el navegador, no en el código distribuido. No introduzcas service_role, SIGNING_SECRET ni claves de R2. El Worker sigue verificando la identidad del propietario mediante variables de servidor. Los despliegues nuevos deben establecer APP_ORIGIN, SUPABASE_URL, SUPABASE_KEY, OWNER_USER_ID, SIGNING_SECRET y el binding MUSIC. No hay cambios de protocolo ni esquema de DB para instalaciones existentes. El código anterior sigue existiendo en el historial de Git; no se reescribe el historial.
+- Letras completas: encabezado con márgenes amplios, transición animada de línea y desplazamiento suave; solo botón de reproducción/pausa abajo. Pulsar una línea sigue permitiendo saltar a su tiempo. Respeta reducción de movimiento.
+- Descargas: todas utilizan la calidad preferida de Ajustes; se omiten copias guardadas. Se conserva la opción de eliminar una descarga.
+- El reproductor muestra el dispositivo y origen del audio. El nombre de plataforma se detecta del navegador. El nombre de salida Bluetooth no está disponible de forma fiable en iOS web: se puede indicar manualmente en Audio y descargas. No se afirma que el nombre manual corresponda al equipo conectado actualmente.
+- Cola: cada inserción crea una entrada distinta inmediatamente posterior a la pista actual, incluida la misma canción repetida, en modo normal y aleatorio. Se conservan identidades y orden al recargar. Pruebas simuladas de duplicados, inserción inmediata, aleatorio, reordenamiento, selección y restauración superadas. Pendiente validar el diseño y conexión real en Safari.
+
+---
+
 # SONORA — v1.14.3
 
 - Media Session: informa duración, posición y velocidad al sistema, mantiene sincronizada la barra temporal al reproducir, pausar, buscar una posición, cambiar de pista o restaurar la sesión. Las acciones de búsqueda del Centro de control y pantalla bloqueada usan el mismo reproductor y respetan el estado de pausa. No se modifica el EQ ni su recuperación en segundo plano. Pruebas simuladas satisfactorias; pendiente validar la interfaz nativa en iOS real.
@@ -245,7 +255,7 @@ Para probar archivos propios autorizados para publicación sin R2, omite `--r2` 
 
 ## 4. Supabase (opcional)
 1. Crea un proyecto y ejecuta `cloud/supabase.sql` en SQL Editor. Crea tu usuario de correo y contraseña en Authentication → Users. Para uso personal desactiva registros públicos.
-2. En `js/config.js`, pon `supabaseUrl` y `supabaseKey` (publishable o anon **pública**, nunca service role/secret).
+2. En Perfil → Ajustes → Credenciales, introduce las URL de Supabase y Worker, la clave pública publishable o anon y el UUID del propietario.
 3. Inicia sesión en Sonora → Configuración. Usa Subir biblioteca/Restaurar biblioteca. La sincronización es manual por reemplazo explícito, sin merge automático. Las descargas siguen en cada dispositivo. Guarda una exportación antes de reemplazar.
 
 ## 5. Cloudflare R2 privado (opcional)
@@ -258,7 +268,7 @@ npx wrangler login
 npx wrangler secret put SIGNING_SECRET
 npx wrangler deploy
 ```
-4. Copia la URL HTTPS del Worker en `workerUrl` en `js/config.js`, publica los cambios, inicia sesión en Sonora y prueba streaming y descarga. El Worker verifica el usuario propietario mediante Supabase, emite URLs firmadas por una hora y admite solicitudes de rango. Cualquier persona con una URL firmada puede usarla mientras siga vigente; no la compartas. La reproducción puede necesitar reiniciarse si una URL expira en una pausa larga.
+4. Copia la URL HTTPS del Worker en Perfil → Ajustes → Credenciales, guarda, inicia sesión en Sonora y prueba streaming y descarga. El Worker verifica el usuario propietario mediante Supabase, emite URLs firmadas por una hora y admite solicitudes de rango. Cualquier persona con una URL firmada puede usarla mientras siga vigente; no la compartas. La reproducción puede necesitar reiniciarse si una URL expira en una pausa larga.
 5. Revisa los logs del Worker. No se incluyen cuentas, buckets ni claves reales: debes crearlos. El código de nube está preparado, pero requiere pruebas con tu infraestructura real. Puedes alojar solo las variantes que necesites, sin duplicar archivos originales.
 
 ## 6. Limitaciones
