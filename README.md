@@ -1,3 +1,13 @@
+# Sonora — v1.2.0
+
+## Diseño 1.2
+- Inicio con canciones destacadas y recientes de la biblioteca real, búsqueda con filtros y playlists, biblioteca por categorías y perfil con cifras reales.
+- Ajustes de cuenta, apariencia (claro, oscuro o sistema), audio y descargas, e instalación. El propietario configurado se muestra como CrissMzs / Sonora Owner; la atribución incluye el enlace de GitHub.
+- Las portadas nuevas se exportan en JPEG con un máximo de 720 px en el lado más largo, sin aumentar artificialmente la resolución, y hasta 250 KiB mediante calidad adaptativa. Las portadas previas no recuperan detalle perdido. Compatible con el Worker v4 y su límite de 256 KiB; no requiere un nuevo despliegue si v4 ya está activo.
+- Se mantienen las funciones de audio, R2 y descarga de la versión anterior. No se crean canciones, listas ni cifras de ejemplo.
+
+---
+
 # Sonora. — v1.1.0
 **Tu música, tu mundo.** PWA musical privada, sin backend de pago adicional. La interfaz se publica en GitHub Pages y el audio se conserva en R2 privado, con autenticación por Supabase.
 
