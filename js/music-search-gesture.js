@@ -1,8 +1,8 @@
 // A pull must START at the top. A swipe that merely reaches it never reveals search.
 export function createMusicSearchGesture(scroller,{enabled,reveal,shown}){
- let touch=null,wheelStart=0,wheelDistance=0,wheelEligible=false;
+ let touch=null,wheelStart=-Infinity,wheelDistance=0,wheelEligible=false;
  const top=()=>scroller.scrollTop<=1;
- const excluded=e=>!!e.target?.closest?.('input,textarea,select,button,dialog,[contenteditable=true]');
+ const excluded=e=>!!e.target?.closest?.('input,textarea,select,dialog,[contenteditable=true],.icon-btn,[data-setting]');
  const eligible=e=>enabled()&&!shown()&&top()&&!excluded(e);
  function start(e){
   const t=e.touches[0];touch=e.touches.length===1&&eligible(e)?{id:t.identifier,x:t.clientX,y:t.clientY}:null;
@@ -29,5 +29,5 @@ export function createMusicSearchGesture(scroller,{enabled,reveal,shown}){
  scroller.addEventListener('touchmove',move,{passive:false});
  scroller.addEventListener('touchend',end,{passive:true});scroller.addEventListener('touchcancel',end,{passive:true});
  scroller.addEventListener('wheel',wheel,{passive:false});
- return {reset(){touch=null;wheelStart=0;wheelDistance=0;wheelEligible=false}};
+ return {reset(){touch=null;wheelStart=-Infinity;wheelDistance=0;wheelEligible=false}};
 }
