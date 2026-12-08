@@ -3,10 +3,10 @@ export const EQ_TYPES=['lowshelf','peaking','highshelf'];
 export const EQ_FREQS=[32,64,125,250,500,1000,2000,4000,8000,16000];
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const num=(v,d)=>Number.isFinite(Number(v))?Number(v):d;
-export function defaultEQ(){return {enabled:false,master:0,bands:EQ_FREQS.map((frequency,i)=>({type:i===0?'lowshelf':i===9?'highshelf':'peaking',frequency,gain:0,q:1,enabled:true}))}}
+export function defaultEQ(){return {enabled:false,master:0,bands:EQ_FREQS.map((frequency,i)=>({type:i<2?'lowshelf':i>=8?'highshelf':'peaking',frequency,gain:0,q:1,enabled:true}))}}
 export function normalizeEQ(value){
  const d=defaultEQ(),v=value||{};
- return {enabled:v.enabled===true,master:clamp(num(v.master,0),-12,6),bands:d.bands.map((b,i)=>{const x=v.bands?.[i]||{};return {type:EQ_TYPES.includes(x.type)?x.type:b.type,frequency:clamp(num(x.frequency,b.frequency),20,20000),gain:clamp(num(x.gain,0),-12,12),q:clamp(num(x.q,1),.1,10),enabled:x.enabled!==false}})};
+ return {enabled:v.enabled===true,master:clamp(num(v.master,0),-12,6),bands:d.bands.map((b,i)=>{const x=v.bands?.[i]||{};return {type:b.type,frequency:clamp(num(x.frequency,b.frequency),20,20000),gain:clamp(num(x.gain,0),-12,12),q:clamp(num(x.q,1),.1,10),enabled:x.enabled!==false}})};
 }
 export const dbGain=db=>10**(db/20);
 export const freqToX=f=>Math.log(clamp(f,20,20000)/20)/Math.log(1000);
@@ -16,7 +16,7 @@ export function presetEQ(name,enabled=true){const d=defaultEQ(),g=EQ_PRESETS[nam
 export function applyEQ(bus,value,ctx){
  const v=normalizeEQ(value),at=ctx.currentTime,write=(p,n)=>{p.cancelScheduledValues(at);p.setTargetAtTime(n,at,.025)};
  write(bus.master.gain,dbGain(v.enabled?v.master:0));
- v.bands.forEach((b,i)=>{const f=bus.filters[i];f.type=b.type;write(f.frequency,Math.min(b.frequency,ctx.sampleRate*.499));write(f.Q,b.q);write(f.gain,v.enabled&&b.enabled?b.gain:0)});
+ v.bands.forEach((b,i)=>{const f=bus.filters[i];f.type=b.type;write(f.frequency,Math.min(b.frequency,ctx.sampleRate*.499));if(b.type==='peaking')write(f.Q,b.q);write(f.gain,v.enabled&&b.enabled?b.gain:0)});
 }
 export function createEQBus(ctx,value){
  const input=ctx.createGain(),master=ctx.createGain(),filters=EQ_FREQS.map(()=>ctx.createBiquadFilter()),analyser=ctx.createAnalyser();
