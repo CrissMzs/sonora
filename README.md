@@ -1,3 +1,15 @@
+# SONORA — v1.4.0
+
+## Wrapped y sincronización
+- Perfil → nombre del usuario o Sonora Wrapped: hoy, últimos 7 días, últimos 30 días y total histórico desde la versión 1.4.0. El gráfico del total muestra los últimos 7 días.
+- Se mide avance real del audio. Reproducciones calificadas tras 30 segundos o el 80% de una canción corta; el porcentaje desde descargas corresponde a escucha de archivos locales, incluso con conexión.
+- La cuenta iniciada sincroniza playlists, favoritos y estadísticas mediante la tabla privada existente `sonora_library`. La información histórica anterior no incluye tiempo de escucha fiable y no se inventa. Los contadores se agregan por sesión/dispositivo, día y canción. Los reintentos fusionan máximos; los cambios simultáneos en una misma playlist se resuelven por el último cambio sincronizado. Las descargas y la posición del reproductor siguen siendo locales. Sin conexión se conserva un diario local pendiente; las restricciones de almacenamiento y suspensión de iOS pueden afectar registros.
+- La nube se consulta al iniciar sesión, recuperar conectividad, regresar a la app y cada 30 segundos mientras está abierta; se puede solicitar sincronización manual. No se requieren cambios en SQL ni en el Worker.
+- La portada escala a 94% en pausa y a 100% al reproducir; se extraen colores de la portada cuando es accesible mediante CORS y se limita el halo a su contorno. Se respeta la preferencia de movimiento reducido.
+- Pruebas: sintaxis, sincronización simulada de dos dispositivos, conflictos de versión, eliminación de playlist, suma idempotente y registro de reproducción sin contar saltos. Pendiente prueba con la cuenta real y Safari.
+
+---
+
 # Sonora — v1.3.1
 
 Corrección de regresión del reproductor: los controles se actualizan sobre colecciones de elementos, no sobre un solo nodo. La posición, duración, descargas y persistencia ya no dependen de esa llamada defectuosa. El reproductor principal ocupa el viewport dinámico y termina en la calidad del audio; la cola se encuentra debajo, accesible al desplazar. Dos controles inferiores de ancho completo (cola y descarga), palomita si existe una descarga local. Restauración pausada de canción, posición y cola por cuenta. No requiere cambios en R2 o Supabase. Se verificaron la sintaxis y pruebas simuladas de DOM y almacenamiento; queda pendiente validación en Safari real.
