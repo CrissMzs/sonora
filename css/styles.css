@@ -309,3 +309,43 @@ body{background:var(--bg);color:var(--text)}.main{background:var(--bg);scrollbar
 .picker-confirm:disabled{opacity:.45;cursor:default}
 @media(max-width:350px){.detail-actions.playlist-detail-actions{gap:5px}.detail-actions.playlist-detail-actions>.icon-btn{width:39px;flex-basis:39px}.detail-actions.playlist-detail-actions>.primary{font-size:12px;padding-inline:5px}.detail-actions.playlist-detail-actions>.primary svg{width:16px}.picker-body{padding-inline:10px}.picker-filters button{font-size:10px;gap:3px}}
 @media(prefers-reduced-motion:reduce){#playlist-picker[open]{animation:none}.playlist-auto-switch,.playlist-auto-switch::after{transition:none}}
+
+/* SONORA 1.11 — native-feeling touch interaction. Keep keyboard focus visible. */
+html,body,body *{-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+img,svg{-webkit-user-drag:none}
+input,textarea,[contenteditable=true]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+input[type=range],input[type=checkbox],input[type=file]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+:focus:not(:focus-visible){outline:none}
+#view:focus,.main:focus{outline:none}
+.download-center{display:grid;gap:12px}
+.download-center-header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.download-center-header h2,.playback-settings h2{font-size:22px;font-weight:780;letter-spacing:-.6px}
+.download-center-header p{color:var(--muted);font-size:13px;margin-top:5px}
+.download-center-header .icon-btn{color:var(--accent);background:var(--accent-soft);border-radius:12px;width:36px;height:36px}
+.download-empty{display:grid;justify-items:center;text-align:center;gap:7px;padding:25px 10px;color:var(--muted)}
+.download-empty svg{width:32px;height:32px;color:var(--accent)}
+.download-empty strong{font-size:15px;color:var(--text)}
+.download-empty small{font-size:12px}
+.download-jobs{display:grid;gap:12px}
+.download-job{display:flex;align-items:center;gap:10px;min-width:0;padding:6px 0}
+.download-job-art{width:45px;height:45px;flex:0 0 45px;border-radius:11px;background:var(--accent-soft);color:var(--accent);overflow:hidden;display:grid;place-items:center}
+.download-job-art img{width:100%;height:100%;object-fit:cover}
+.download-job-copy{flex:1;min-width:0;display:grid;gap:4px}
+.download-job-copy strong,.download-job-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.download-job-copy strong{font-size:14px}.download-job-copy small,.download-job-status{font-size:11px;color:var(--muted)}
+.download-job-bar{height:5px;border-radius:99px;background:var(--line);overflow:hidden}
+.download-job-bar i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .18s linear}
+.download-job-controls{display:flex;gap:2px;flex:none}
+.download-job-controls .icon-btn{width:29px;height:32px;color:var(--accent)}
+.download-job-controls .icon-btn svg{width:17px;height:17px}
+.download-global{display:flex;justify-content:flex-end}
+.download-global .secondary{font-size:12px;padding:8px 12px}
+.download-center-total{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:12px;font-size:13px;color:var(--muted)}
+.download-center-total strong{color:var(--text);font-size:17px;font-variant-numeric:tabular-nums}
+.playback-settings h2{margin-bottom:10px}
+.crossfade-setting{padding-bottom:16px;border-bottom:1px solid var(--line)}
+.crossfade-setting .setting-row{border:0}
+#crossfade-value{color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+.crossfade-setting input[type=range]{width:100%;accent-color:var(--accent);height:32px;margin:7px 0}
+.crossfade-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+@media(prefers-reduced-motion:reduce){.download-job-bar i{transition:none}}
