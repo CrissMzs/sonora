@@ -1,5 +1,5 @@
 export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange}){
- const list=dialog.querySelector('.queue-list');let signature='',drag=null,suppress=false;
+ const list=dialog.querySelector('.queue-list'),top=dialog.querySelector('.queue-top');let signature='',drag=null,suppress=false,sheetDrag=null,closing=false,closeTimer=0;
  function render(force=false){
   if(!dialog.open||drag)return;
   const current=player.track,upcoming=player.upcomingTracks(),rows=current?[current,...upcoming]:[];
@@ -9,8 +9,47 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
   list.innerHTML=rows.length?rows.map((t,i)=>'<div class="queue-row '+(i===0?'queue-current':'')+'" data-queue-row="'+esc(t.id)+'"><button class="queue-track" data-queue-play="'+esc(t.id)+'" aria-label="Reproducir '+esc(t.title)+'"><span class="queue-art">'+art(t)+'</span>'+(i===0?'<span class="queue-wave '+(!player.audio.paused?'moving':'')+'"><i></i><i></i><i></i><i></i><i></i></span>':'')+'<span class="queue-copy"><strong>'+esc(t.title)+'</strong><small>'+esc(artist(t))+'</small></span><span class="queue-duration">'+fmt(t.duration)+'</span></button>'+(i===0?'<span class="queue-fixed" aria-hidden="true"></span>':'<button class="queue-drag" data-queue-drag="'+esc(t.id)+'" aria-label="Reordenar '+esc(t.title)+'; usa flechas arriba y abajo" title="Arrastra para reordenar">'+icon('grip')+'</button>')+'</div>').join(''):'<p class="queue-empty">La cola está vacía.</p>';
   list.scrollTop=top;
  }
- function close(){if(dialog.open)dialog.close()}
- function open(){signature='';if(!dialog.open)dialog.showModal();render(true);list.scrollTop=0}
+ function setY(y){dialog.style.setProperty('--queue-y',Math.max(0,y)+'px')}
+ function resetSheet(){
+  clearTimeout(closeTimer);closeTimer=0;sheetDrag=null;closing=false;
+  dialog.classList.remove('queue-dragging','queue-settling','queue-closing');dialog.style.removeProperty('--queue-y');
+ }
+ function close(){
+  if(!dialog.open||closing)return;
+  closing=true;sheetDrag=null;dialog.classList.remove('queue-dragging','queue-settling');dialog.classList.add('queue-closing');
+  setY(dialog.getBoundingClientRect().height+40);
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches){dialog.close();resetSheet();return}
+  closeTimer=setTimeout(()=>{if(dialog.open)dialog.close();resetSheet()},270);
+ }
+ function open(){if(closing)return;signature='';if(!dialog.open){resetSheet();dialog.showModal()}render(true);list.scrollTop=0}
+ // Only the top grab area (handle/title), never track rows or control buttons,
+ // can initiate a sheet dismissal. The list keeps its own native scroll/drag.
+ top.addEventListener('pointerdown',e=>{
+  if(closing||sheetDrag||drag||e.button!==0||e.isPrimary===false||e.target.closest('button,a,input'))return;
+  const now=performance.now();
+  sheetDrag={pointer:e.pointerId,x:e.clientX,y:e.clientY,dy:0,lastY:e.clientY,lastTime:now,velocity:0,moved:false};
+  dialog.classList.remove('queue-settling');dialog.classList.add('queue-dragging');setY(0);
+  top.setPointerCapture(e.pointerId);e.preventDefault();
+ });
+ top.addEventListener('pointermove',e=>{
+  const d=sheetDrag;if(!d||d.pointer!==e.pointerId)return;
+  const dy=e.clientY-d.y,dx=e.clientX-d.x,now=performance.now();
+  if(!d.moved&&Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)){finishSheet(e,false);return}
+  if(Math.abs(dy)>4)d.moved=true;
+  const elapsed=now-d.lastTime;if(elapsed>0){d.velocity=(e.clientY-d.lastY)/elapsed;d.lastTime=now;d.lastY=e.clientY}
+  d.dy=Math.max(0,dy);setY(d.dy);e.preventDefault();
+ });
+ function finishSheet(e,apply){
+  const d=sheetDrag;if(!d||d.pointer!==e.pointerId)return;
+  sheetDrag=null;
+  const threshold=Math.min(155,Math.max(85,dialog.offsetHeight*.19));
+  const fast=performance.now()-d.lastTime<120&&d.velocity>.65&&d.dy>45;
+  if(apply&&d.moved&&(d.dy>=threshold||fast)){close();return}
+  dialog.classList.remove('queue-dragging');dialog.classList.add('queue-settling');setY(0);
+ }
+ top.addEventListener('pointerup',e=>finishSheet(e,true));
+ top.addEventListener('pointercancel',e=>finishSheet(e,false));
+ top.addEventListener('lostpointercapture',e=>finishSheet(e,false));
  list.addEventListener('click',e=>{
   if(suppress){e.preventDefault();return}
   const btn=e.target.closest('[data-queue-play]');if(!btn)return;
@@ -41,6 +80,6 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
   e.preventDefault();const id=handle.dataset.queueDrag,up=player.upcomingTracks(),i=up.findIndex(t=>t.id===id),target=up[i+(e.key==='ArrowUp'?-1:1)];
   if(target&&player.moveUpcoming(id,target.id)){render(true);[...list.querySelectorAll('[data-queue-drag]')].find(b=>b.dataset.queueDrag===id)?.focus();onChange?.()}
  });
- dialog.addEventListener('close',()=>{drag=null;suppress=false;signature=''});
+ dialog.addEventListener('close',()=>{if(dialog.open)return;resetSheet();drag=null;suppress=false;signature=''});
  return {open,close,render};
 }
