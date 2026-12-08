@@ -1,3 +1,11 @@
+# SONORA — v1.10.0
+
+- Perfil → Apariencia → Tema: Lavanda, Rosa, Durazno, Salvia, Azul cielo, Menta, Vainilla, Malva y Dinámico. Se pueden combinar con modo claro, oscuro o del sistema. Las preferencias se guardan localmente en IndexedDB.
+- Dinámico reutiliza la extracción de colores de la portada actual y genera tonos pastel para fondo, tarjetas, botones, navegación y controles con contraste legible. No cambia los colores de las propias portadas ni de las letras. Si no se puede leer la portada, vuelve a los colores lavanda. No requiere conexión cuando la portada está descargada. Sin peticiones adicionales de datos musicales ni cambios en R2/Supabase.
+- Pruebas simuladas: contraste de paletas generadas (mínimo 4.5:1 para texto de acento y su fondo), cambios de portada, selección fija, modo del sistema y recuperación de lavanda. Pendiente validación visual en Safari real.
+
+---
+
 # SONORA — v1.9.0
 
 - Cola: modal inferior con carátulas, pista actual destacada, aleatorio, repetición, selección de pista y reordenamiento de las próximas canciones mediante arrastre o teclado. El orden y el plan aleatorio se conservan al recargar mediante la sesión del reproductor. El aleatorio recorre las pistas sin repetirlas hasta agotar la cola, salvo repetición activada.
