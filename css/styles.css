@@ -140,3 +140,13 @@ body{background:var(--bg);color:var(--text)}.main{background:var(--bg);scrollbar
 .clean-r2,.clean-r2 svg{color:#be5267!important}
 .migration-errors{display:grid;gap:6px;max-height:220px;overflow:auto;padding:8px;border-radius:9px;background:var(--soft)}
 @media(prefers-reduced-motion:reduce){.artist-review .review-toggle input,.artist-review .review-toggle input::after{transition:none}}
+
+/* Album edition picker */
+.album-editions{display:grid;gap:7px}
+.album-edition{display:block;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;text-align:left;background:var(--soft);font-size:13px;line-height:1.4}
+.album-edition.selected{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.album-adjust-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.album-adjust-row span{min-width:0;overflow-wrap:anywhere}
+.album-adjust-row strong{flex-shrink:0;color:var(--accent);font-variant-numeric:tabular-nums}
+.album-adjust-missing{display:grid;gap:5px;color:var(--muted);max-height:160px;overflow:auto}
+.detail-actions{flex-wrap:wrap}
