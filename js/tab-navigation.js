@@ -18,15 +18,16 @@ export function createTabNavigation(){
   else stacks[tab]=route===tab?[frame(tab)]:[frame(tab),frame(route)];
   return current();
  }
- function select(next){if(ROOTS.includes(next))tab=next;return current()}
+ function select(next){if(ROOTS.includes(next)){if(next===tab)stacks[tab]=[frame(tab)];else tab=next}return current()}
  function open(route,{owner,back=false}={}){
   if(!valid(route))return current();
   if(ROOTS.includes(owner))tab=owner;
+  // Back follows this tab's actual history before considering a fallback root.
+  if(back&&stacks[tab].length>1){stacks[tab].pop();return current()}
   // Explicit navigation to a root is not a tab switch: it resets only that tab.
   if(ROOTS.includes(route)&&route!==tab){tab=route;stacks[tab]=[frame(tab)];return current()}
   const s=stacks[tab];
   if(back){
-   if(s.length>1){s.pop();return current()}
    if(route!==current().route){stacks[tab]=[frame(route)]}
    return current();
   }
