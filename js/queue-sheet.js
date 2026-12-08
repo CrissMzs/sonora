@@ -1,12 +1,15 @@
 export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange}){
- const list=dialog.querySelector('.queue-list'),top=dialog.querySelector('.queue-top');let signature='',drag=null,suppress=false,sheetDrag=null,closing=false,closeTimer=0;
+ const list=dialog.querySelector('.queue-list'),top=dialog.querySelector('.queue-top');let signature=null,drag=null,suppress=false,sheetDrag=null,closing=false,closeTimer=0,page=0;const PAGE=80;
  function render(force=false){
   if(!dialog.open||drag)return;
-  const current=player.queue[player.index]||player.track,upcoming=player.upcomingTracks(),rows=current?[current,...upcoming]:[];
-  const key=JSON.stringify([rows.map(t=>[t.queueId,t.title,artist(t),t.cover]),player.audio.paused,player.shuffle,player.repeat]);
-  if(!force&&signature===key)return;signature=key;
+  const plan=player.shuffle?player.plan():null,key=[player.queue,player.queue.length,player.currentEntryId,player.index,plan,player.audio.paused,player.shuffle,player.repeat,page];
+  if(!force&&signature&&key.every((v,i)=>v===signature[i]))return;
+  const current=player.queue[player.index]||player.track,upcoming=player.upcomingTracks(),pages=Math.max(1,Math.ceil(upcoming.length/PAGE));
+  page=Math.min(page,pages-1);key[key.length-1]=page;signature=key;
+  const rows=current?[current,...upcoming.slice(page*PAGE,(page+1)*PAGE)]:[];
+  const pager=pages>1?'<div class="queue-pager"><button type="button" data-queue-page="-1" '+(page===0?'disabled':'')+'>‹ Anterior</button><span>'+(page*PAGE+1)+'–'+Math.min(upcoming.length,(page+1)*PAGE)+' de '+upcoming.length+'</span><button type="button" data-queue-page="1" '+(page===pages-1?'disabled':'')+'>Siguiente ›</button></div>':'';
   const top=list.scrollTop;
-  list.innerHTML=rows.length?rows.map((t,i)=>'<div class="queue-row '+(i===0?'queue-current':'')+'" data-queue-row="'+esc(t.queueId)+'"><button class="queue-track" data-queue-play="'+esc(t.queueId)+'" aria-label="Reproducir '+esc(t.title)+'"><span class="queue-art">'+art(t)+'</span>'+(i===0?'<span class="queue-wave '+(!player.audio.paused?'moving':'')+'"><i></i><i></i><i></i><i></i><i></i></span>':'')+'<span class="queue-copy"><strong>'+esc(t.title)+'</strong><small>'+esc(artist(t))+'</small></span><span class="queue-duration">'+fmt(t.duration)+'</span></button>'+(i===0?'<span class="queue-fixed" aria-hidden="true"></span>':'<button class="queue-drag" data-queue-drag="'+esc(t.queueId)+'" aria-label="Reordenar '+esc(t.title)+'; usa flechas arriba y abajo" title="Arrastra para reordenar">'+icon('grip')+'</button>')+'</div>').join(''):'<p class="queue-empty">La cola está vacía.</p>';
+  list.innerHTML=rows.length?pager+rows.map((t,i)=>'<div class="queue-row '+(i===0?'queue-current':'')+'" data-queue-row="'+esc(t.queueId)+'"><button class="queue-track" data-queue-play="'+esc(t.queueId)+'" aria-label="Reproducir '+esc(t.title)+'"><span class="queue-art">'+art(t)+'</span>'+(i===0?'<span class="queue-wave '+(!player.audio.paused?'moving':'')+'"><i></i><i></i><i></i><i></i><i></i></span>':'')+'<span class="queue-copy"><strong>'+esc(t.title)+'</strong><small>'+esc(artist(t))+'</small></span><span class="queue-duration">'+fmt(t.duration)+'</span></button>'+(i===0?'<span class="queue-fixed" aria-hidden="true"></span>':'<button class="queue-drag" data-queue-drag="'+esc(t.queueId)+'" aria-label="Reordenar '+esc(t.title)+'; usa flechas arriba y abajo" title="Arrastra para reordenar">'+icon('grip')+'</button>')+'</div>').join('')+pager:'<p class="queue-empty">La cola está vacía.</p>';
   list.scrollTop=top;
  }
  function setY(y){dialog.style.setProperty('--queue-y',Math.max(0,y)+'px')}
@@ -21,7 +24,7 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
   if(matchMedia('(prefers-reduced-motion:reduce)').matches){dialog.close();resetSheet();return}
   closeTimer=setTimeout(()=>{if(dialog.open)dialog.close();resetSheet()},270);
  }
- function open(){if(closing)return;signature='';if(!dialog.open){resetSheet();dialog.showModal()}render(true);list.scrollTop=0}
+ function open(){if(closing)return;signature=null;page=0;if(!dialog.open){resetSheet();dialog.showModal()}render(true);list.scrollTop=0}
  // Only the top grab area (handle/title), never track rows or control buttons,
  // can initiate a sheet dismissal. The list keeps its own native scroll/drag.
  top.addEventListener('pointerdown',e=>{
@@ -52,6 +55,7 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
  top.addEventListener('lostpointercapture',e=>finishSheet(e,false));
  list.addEventListener('click',e=>{
   if(suppress){e.preventDefault();return}
+  const pager=e.target.closest('[data-queue-page]');if(pager){page=Math.max(0,page+Number(pager.dataset.queuePage));render(true);list.scrollTop=0;return}
   const btn=e.target.closest('[data-queue-play]');if(!btn)return;
   const t=player.queue.find(x=>x.queueId===btn.dataset.queuePlay);if(t&&t.queueId!==player.currentEntryId)player.load(t);
   else if(t)player.toggle();
@@ -78,8 +82,8 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
  list.addEventListener('keydown',e=>{
   const handle=e.target.closest('[data-queue-drag]');if(!handle||!['ArrowUp','ArrowDown'].includes(e.key))return;
   e.preventDefault();const id=handle.dataset.queueDrag,up=player.upcomingTracks(),i=up.findIndex(t=>t.queueId===id),target=up[i+(e.key==='ArrowUp'?-1:1)];
-  if(target&&player.moveUpcoming(id,target.queueId)){render(true);[...list.querySelectorAll('[data-queue-drag]')].find(b=>b.dataset.queueDrag===id)?.focus();onChange?.()}
+  if(target&&player.moveUpcoming(id,target.queueId)){const moved=player.upcomingTracks().findIndex(t=>t.queueId===id);page=Math.max(0,Math.floor(moved/PAGE));render(true);[...list.querySelectorAll('[data-queue-drag]')].find(b=>b.dataset.queueDrag===id)?.focus();onChange?.()}
  });
- dialog.addEventListener('close',()=>{if(dialog.open)return;resetSheet();drag=null;suppress=false;signature=''});
+ dialog.addEventListener('close',()=>{if(dialog.open)return;resetSheet();drag=null;suppress=false;signature=null});
  return {open,close,render};
 }
