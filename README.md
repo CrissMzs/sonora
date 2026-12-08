@@ -1,3 +1,15 @@
+# SONORA — v1.5.0
+
+## Importación múltiple y portadas compartidas
+- **Actualización obligatoria del Worker:** desplegar `cloud/worker.js` y comprobar `/health` (`sonora-upload-v5`, `ready: true`). Mantener las variables y el binding R2 existentes.
+- El selector permite uno o varios MP3, M4A y WAV. Un archivo conserva la edición directa de sus metadatos; varios se agrupan por álbum y artista en acordeones. Los cambios se aplican antes de iniciar la cola. Límites por archivo: 25 MiB y 20 minutos.
+- La cola procesa una canción a la vez y continúa mientras se navega dentro de Sonora. El botón + muestra un spinner y reabre el progreso; los completados se marcan en lavanda y los fallidos pueden reintentarse sin repetir los anteriores. La confirmación se recibe de R2, no solo del progreso de envío. Mantener la pestaña abierta: iOS puede suspender el procesamiento al salir o bloquear el teléfono. La cola no sobrevive una recarga; las canciones confirmadas sí.
+- Las portadas JPEG de hasta 720 px y 250 KiB se identifican por SHA-256 del archivo comprimido. Se comprueba su existencia antes de subir; imágenes idénticas se comparten incluso entre álbumes. Si no existe imagen incrustada, se reutiliza una portada no ambigua del mismo álbum y artista cuando está disponible. No se mezclan deliberadamente portadas diferentes. No se migran ni eliminan automáticamente portadas históricas. Las portadas compartidas se retienen incluso al eliminar una canción para evitar romper otras referencias; falta un recolector seguro de portadas huérfanas.
+- Texto uniforme del encabezado: Versión única CrissMzs.
+- Pruebas simuladas: agrupación, spinner, proceso con modal cerrado, reintento, reutilización de una portada, catálogo y eliminación sin afectar una portada compartida. Pendiente validación real en Safari y Cloudflare.
+
+---
+
 # SONORA — v1.4.0
 
 ## Wrapped y sincronización
