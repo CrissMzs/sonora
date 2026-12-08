@@ -1,8 +1,8 @@
 // Only the artwork's surrounding shadow receives the extracted palette.
 export function createCoverEffects(sheet){
- let current='',generation=0;const art=sheet.querySelector('#full-art'),space=sheet.querySelector('.now-art-space');
+ let current='',generation=0;const art=sheet.querySelector('#full-art'),space=sheet.querySelector('.now-art-space'),lyrics=sheet.querySelector('#lyrics-panel');
  if(!art||!space)return ()=>{};
- function reset(){space.style.removeProperty('--art-glow-a');space.style.removeProperty('--art-glow-b');space.classList.remove('has-palette')}
+ function reset(){space.style.removeProperty('--art-glow-a');space.style.removeProperty('--art-glow-b');space.classList.remove('has-palette');lyrics?.style.removeProperty('--lyrics-a');lyrics?.style.removeProperty('--lyrics-b')}
  async function palette(src,gen){
   try{
    const image=new Image();if(!src.startsWith('data:')&&!src.startsWith('blob:'))image.crossOrigin='anonymous';
@@ -14,7 +14,7 @@ export function createCoverEffects(sheet){
    for(let i=0;i<pixels.length;i+=4){const r=pixels[i],g=pixels[i+1],b=pixels[i+2];if(pixels[i+3]<200)continue;const max=Math.max(r,g,b),min=Math.min(r,g,b);if(max<28||min>235)continue;const key=[r>>5,g>>5,b>>5].join(','),x=bins.get(key)||{r:0,g:0,b:0,n:0,score:0};x.r+=r;x.g+=g;x.b+=b;x.n++;x.score+=.5+(max-min)/180;bins.set(key,x)}
    const colors=[...bins.values()].sort((a,b)=>b.score-a.score).map(x=>[x.r/x.n,x.g/x.n,x.b/x.n].map(Math.round));
    if(!colors.length)return;const a=colors[0],b=colors.find(c=>Math.hypot(...c.map((v,i)=>v-a[i]))>75)||a;
-   if(gen!==generation)return;space.style.setProperty('--art-glow-a','rgb('+a.join(',')+')');space.style.setProperty('--art-glow-b','rgb('+b.join(',')+')');space.classList.add('has-palette');
+   if(gen!==generation)return;space.style.setProperty('--art-glow-a','rgb('+a.join(',')+')');space.style.setProperty('--art-glow-b','rgb('+b.join(',')+')');space.classList.add('has-palette');lyrics?.style.setProperty('--lyrics-a','rgb('+a.join(',')+')');lyrics?.style.setProperty('--lyrics-b','rgb('+b.join(',')+')');
   }catch{/* A blocked or expired cover must never interrupt playback. */}
  }
  return (src,playing)=>{
