@@ -1,4 +1,4 @@
-import * as cloud from './cloud.js';import {planImport,playlistImportResult} from './import-dedup.js';
+import * as cloud from './cloud.js';import {runImportPipeline,UPLOAD_CONCURRENCY} from './import-pipeline.js';import {planImport,playlistImportResult} from './import-dedup.js';
 import {compressAudio,CLOUD_QUALITY} from './audio-processing.js';import {reviewArtists,fillAlbumArtists,albumSort,albumArtist,numberTag,nameKey,canonicalNames,canonicalFields} from './music-metadata.js';
 
 const accept='.mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav';
@@ -9,14 +9,15 @@ const compare=(a,b)=>String(a.album||'Sencillos').localeCompare(String(b.album||
 export function createImporter({inspect,getCatalog,refreshCatalog,onTrack,onBatch,notify,icon,esc,fmt,bytes,canStart}){
  const modal=document.getElementById('import-dialog'),body=modal.querySelector('.import-content'),top=document.querySelector('.upload-button');
  let rows=[],reading=false,running=false,reviewing=false,owner=null,message='',expanded=new Set(),generation=0,selectedCount=0,readCount=0,groupDirty=false,topActive=null,offered=false;
- const coverRefs=new Map(),legacyRefs=new Map();
+ const coverRefs=new Map(),legacyRefs=new Map(),coverTasks=new Map();
  const editable=r=>['ready','error'].includes(r.status)&&!!r.file;
  const label=r=>({ready:'Lista para subir',pending:'En espera',encoding:'Comprimiendo',cover:'Preparando portada',uploading:'Subiendo',completed:'Completado',duplicate:'Ya estaba en tu biblioteca',checking:'Buscando duplicados',invalid:'No compatible',error:'Error · reintentar'})[r.status]||'Preparando';
  const complete=()=>rows.filter(r=>r.status==='completed'||r.status==='duplicate').length;
+ const activeUploads=()=>rows.filter(r=>r.status==='uploading').length;
  function refreshTop(){
   const active=running||reading,failed=rows.some(r=>r.status==='error'||r.status==='invalid');
   top.classList.toggle('import-busy',active);top.classList.toggle('import-attention',!active&&failed);
-  const text=active?(reading?'Leyendo archivos':'Subiendo '+complete()+' de '+rows.length):'Importar música';
+  const text=active?(reading?'Leyendo archivos':'Importando '+complete()+' de '+rows.length+' · '+activeUploads()+' subidas activas'):'Importar música';
   if(topActive!==active){top.innerHTML=active?'<span class="import-spinner" aria-hidden="true"></span>':icon('plus');topActive=active}
   top.setAttribute('aria-label',text);top.title=text;top.setAttribute('aria-busy',String(active));
  }
@@ -24,7 +25,7 @@ export function createImporter({inspect,getCatalog,refreshCatalog,onTrack,onBatc
  function close(){if(visible())modal.close()}
  function reset(){
   generation++;for(const r of rows)if(r.preview)URL.revokeObjectURL(r.preview);
-  rows=[];offered=false;expanded.clear();coverRefs.clear();legacyRefs.clear();message='';owner=null;groupDirty=false;selectedCount=0;readCount=0;refreshTop();
+  rows=[];offered=false;expanded.clear();coverRefs.clear();legacyRefs.clear();coverTasks.clear();message='';owner=null;groupDirty=false;selectedCount=0;readCount=0;refreshTop();
  }
  function open(){
   if(!running&&!reading&&!rows.length&&!canStart())return;
@@ -50,11 +51,12 @@ export function createImporter({inspect,getCatalog,refreshCatalog,onTrack,onBatc
   refreshTop();if(!visible())return;
   const ready=rows.filter(editable).length,done=complete();
   modal.querySelector('h2').textContent=rows.length>1?'Importar canciones':'Importar canción';
-  let html='<p class="import-description">Sonora comprime a MP3 de 128 kbps y reutiliza las portadas compartidas del álbum.</p>';
+  let html='<p class="import-description">Sonora comprime a MP3 de 128 kbps y sube hasta tres canciones a la vez, reutilizando las portadas compartidas.</p>';
   if(!running&&!reading&&(!rows.length||!rows.some(r=>['completed','duplicate'].includes(r.status))))html+='<label class="import-file-label">Archivos de audio<input class="field" type="file" id="import-files" accept="'+accept+'" multiple></label><small class="import-info">MP3, M4A o WAV · hasta 25 MiB y 20 minutos por canción</small>';
   if(reading)html+='<p role="status">Leyendo metadatos… '+readCount+' / '+selectedCount+'</p>';
   if(rows.length===1)html+=rowMarkup(rows[0],true);
   else if(rows.length>1)html+='<div class="import-list">'+grouped().map(group=>'<section class="import-album"><h3>'+esc(group[0].album||'Sencillos')+'</h3><p>'+esc(albumArtist(group[0]))+' · '+group.length+' canciones</p>'+group.map(r=>rowMarkup(r,false)).join('')+'</section>').join('')+'</div>';
+  if(running)html+='<p id="import-active-count" class="import-info" role="status">'+activeUploads()+' de '+UPLOAD_CONCURRENCY+' subidas simultáneas</p>';
   if(running||done||rows.length>1)html+='<div class="import-total"><strong id="import-total-text">'+done+' de '+rows.length+' procesadas</strong><progress id="import-total-progress" max="'+Math.max(1,rows.length)+'" value="'+done+'"></progress></div>';
   html+='<p id="import-message" role="status" aria-live="polite">'+esc(message)+'</p>';
   html+='<div class="dialog-actions import-actions"><button type="button" class="secondary" data-import-command="close">'+(running||reading?'Minimizar':done?'Cerrar':'Cancelar')+'</button>';
@@ -66,6 +68,7 @@ export function createImporter({inspect,getCatalog,refreshCatalog,onTrack,onBatc
   refreshTop();if(!visible())return;
   const el=body.querySelector('[data-import-row="'+r.id+'"]');
   if(el){el.className='import-row '+(rows.length===1?'import-single ':'')+r.status;const status=el.querySelector('.import-row-status');status.textContent=r.detail||label(r);const progress=el.querySelector('.import-row-progress');progress.hidden=!['encoding','cover','uploading'].includes(r.status);progress.value=Number(r.progress)||0;el.querySelector('.import-row-state').innerHTML=['completed','duplicate'].includes(r.status)?icon('check'):['encoding','cover','uploading'].includes(r.status)?'<span class="import-small-spinner active"></span>':icon('down')}
+  const active=body.querySelector('#import-active-count');if(active)active.textContent=activeUploads()+' de '+UPLOAD_CONCURRENCY+' subidas simultáneas';
   const total=body.querySelector('#import-total-text');if(total)total.textContent=complete()+' de '+rows.length+' procesadas';const meter=body.querySelector('#import-total-progress');if(meter)meter.value=complete();
  }
  async function select(files){
@@ -83,7 +86,10 @@ export function createImporter({inspect,getCatalog,refreshCatalog,onTrack,onBatc
  async function resolveCover(r){
   if(r.cover){
    if(coverRefs.has(r.hash))return coverRefs.get(r.hash);
-   const key=await cloud.ensureCover(r.cover);coverRefs.set(r.hash,key);return key;
+   if(!coverTasks.has(r.hash)){
+    const task=cloud.ensureCover(r.cover).then(key=>{coverRefs.set(r.hash,key);return key}).finally(()=>coverTasks.delete(r.hash));coverTasks.set(r.hash,task);
+   }
+   return coverTasks.get(r.hash);
   }
   const key=albumKey(r);if(!key)return '';
   const siblings=rows.filter(x=>albumKey(x)===key&&x.cover&&x.hash);
@@ -110,31 +116,49 @@ export function createImporter({inspect,getCatalog,refreshCatalog,onTrack,onBatc
    const plan=planImport(todo,fresh),resolved=new Map();
    for(const r of todo){r.status='pending';r.detail='';update(r)}
    if([...plan.values()].some(p=>p.upload))await cloud.checkImportWorker();
+   const connected=()=>cloud.account()?.id===owner&&navigator.onLine;
+   const check=()=>{if(!connected())throw Error('Se interrumpió la conexión o la sesión. Puedes continuar cuando vuelva.')};
+   const fail=(r,e)=>{r.status='error';r.detail=e?.message||'No se pudo subir';update(r)};
+   const markDuplicate=(r,id)=>{
+    r.status='duplicate';r.detail='Omitida · ya en tu biblioteca';r.resultId=id;r.progress=100;r.file=null;resolved.set(r.id,id);update(r);
+   };
+   // Resolve known duplicates immediately; intra-batch duplicates wait for the upload result.
+   const unique=[];
    for(const r of todo){
-    if(cloud.account()?.id!==owner||!navigator.onLine)throw Error('Se interrumpió la conexión o la sesión. Puedes continuar cuando vuelva.');
-    try{
-     const decision=plan.get(r.id),duplicate=decision?.existing||resolved.get(decision?.dependsOn);
-     if(duplicate){r.status='duplicate';r.detail='Omitida · ya en tu biblioteca';r.resultId=duplicate;r.progress=100;r.file=null;resolved.set(r.id,duplicate);update(r);continue}
-     if(decision?.dependsOn)throw Error('La primera copia no se pudo subir. Reintenta.');
-     r.status='encoding';r.detail='Preparando audio…';update(r);
+    const decision=plan.get(r.id);
+    if(decision?.existing)markDuplicate(r,decision.existing);
+    else if(decision?.upload)unique.push(r);
+   }
+   await runImportPipeline(unique,{
+    canContinue:connected,
+    failed:fail,
+    prepare:async r=>{
+     check();r.status='encoding';r.detail='Preparando audio…';update(r);
      const compressed=await compressAudio(r.file,CLOUD_QUALITY,(p,msg)=>{r.progress=p;r.detail=msg+' '+p+'%';update(r)});
-     if(cloud.account()?.id!==owner||!navigator.onLine)throw Error('Conexión interrumpida');
-     r.status='cover';r.detail='Comprobando portada compartida…';r.progress=0;update(r);
-     const coverKey=await resolveCover(r);
-     if(cloud.account()?.id!==owner)throw Error('La cuenta cambió');
-     r.status='uploading';r.detail='Subiendo a R2…';update(r);
+     check();r.status='cover';r.detail='Comprobando portada compartida…';r.progress=0;update(r);
+     const coverKey=await resolveCover(r);check();
+     // At most one compressed file waits for a free upload slot.
+     return {compressed,coverKey};
+    },
+    upload:async(r,{compressed,coverKey})=>{
+     check();r.status='uploading';r.detail='Subiendo a R2…';r.progress=0;update(r);
      const track=await cloud.uploadAudio(compressed,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),artists:JSON.stringify(r.artists),albumArtist:r.albumArtist,trackNumber:r.trackNumber,discNumber:r.discNumber,...(coverKey?{coverKey}:{})},p=>{r.progress=p??0;r.detail=p===100?'Confirmando en R2…':p===null?'Subiendo…':'Subiendo '+p+'%';update(r)});
      if(cloud.account()?.id!==owner)throw Error('La cuenta cambió');
      if(coverKey&&track.coverKey&&coverKey!==track.coverKey)legacyRefs.set(coverKey,track.coverKey);
      if(r.hash&&track.coverKey)coverRefs.set(r.hash,track.coverKey);
      r.status='completed';r.resultId=track.id;resolved.set(r.id,track.id);r.detail='Completado';r.progress=100;r.file=null;
-     // Keep only the small cover while this queue is displayed; it can be reused by other rows.
      update(r);try{onTrack(track,owner)}catch(e){console.warn('Catalog refresh',e)}
-    }catch(e){r.status='error';r.detail=e.message||'No se pudo subir';update(r)}
+    },
+    prepared:r=>{r.status='pending';r.detail='Audio preparado · esperando espacio de subida';r.progress=100;update(r)}
+   });
+   for(const r of todo){
+    const decision=plan.get(r.id);if(!decision?.dependsOn)continue;
+    const id=resolved.get(decision.dependsOn);if(id)markDuplicate(r,id);
+    else fail(r,Error('La primera copia no se pudo subir. Reintenta.'));
    }
    const result=playlistImportResult(rows);message=result.uploaded+' subidas · '+result.duplicates+' duplicadas omitidas'+(result.invalid?' · '+result.invalid+' incompatibles':'')+(rows.some(r=>r.status==='error')?' · Hay errores pendientes de reintentar.':'');notify(message);
   }catch(e){message=e.message;notify(message)}
-  finally{for(const r of todo)if(['checking','pending'].includes(r.status)){r.status='error';r.detail='Pendiente · reintentar'}running=false;render();if(!offered&&rows.length>1&&!rows.some(r=>r.status==='error')&&cloud.account()?.id===owner){const result=playlistImportResult(rows);if(result.ids.length){offered=true;close();try{onBatch({...result,owner})}catch(e){console.warn('Playlist import',e)}}}}
+  finally{for(const r of todo)if(['checking','pending','encoding','cover','uploading'].includes(r.status)){r.status='error';r.detail='Pendiente · reintentar'}running=false;render();if(!offered&&rows.length>1&&!rows.some(r=>r.status==='error')&&cloud.account()?.id===owner){const result=playlistImportResult(rows);if(result.ids.length){offered=true;close();try{onBatch({...result,owner})}catch(e){console.warn('Playlist import',e)}}}}
  }
  modal.addEventListener('change',e=>{if(e.target.id==='import-files'){const files=Array.from(e.target.files||[]);void select(files)}});
  modal.addEventListener('input',e=>{const k=e.target.dataset.importField;if(!['title','artist','album','albumArtist','trackNumber','discNumber'].includes(k))return;const r=rows.find(x=>x.id===e.target.dataset.row);if(!r||!editable(r)||running||reading)return;r[k]=['trackNumber','discNumber'].includes(k)?numberTag(e.target.value):e.target.value;if(k==='artist'){delete r.artists}if(['album','artist','albumArtist'].includes(k))groupDirty=true;const el=e.target.closest('[data-import-row]');if(el){el.querySelector('.import-row-copy strong').textContent=r.title||r.fileName;el.querySelector('.import-row-copy small').textContent=(r.artist||'Desconocido')+' · '+(r.duration?fmt(r.duration):'—')}});
