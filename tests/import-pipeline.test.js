@@ -1,27 +1,46 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runImportPipeline,UPLOAD_CONCURRENCY} from '../js/import-pipeline.js';
+import {runImportPipeline,UPLOAD_CONCURRENCY,ENCODE_CONCURRENCY,PIPELINE_CAPACITY} from '../js/import-pipeline.js';
 const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
-const spin=async predicate=>{for(let i=0;i<100&&!predicate();i++)await Promise.resolve();assert.ok(predicate(),'expected progress')};
-test('serial preparation overlaps bounded uploads; finalization waits for every transfer',async()=>{
- const gate=deferred(),done=[],errors=[];let preparing=0,maxPreparing=0,uploads=0,maxUploads=0,prepared=0,finished=false;
- const task=runImportPipeline([1,2,3,4,5,6],{
-  prepare:async i=>{preparing++;maxPreparing=Math.max(maxPreparing,preparing);await Promise.resolve();preparing--;prepared++;return i},
-  upload:async i=>{uploads++;maxUploads=Math.max(maxUploads,uploads);await gate.promise;uploads--;done.push(i)},
-  failed:(i,e)=>errors.push([i,e])
- }).then(()=>{finished=true});
- await spin(()=>uploads===UPLOAD_CONCURRENCY&&prepared===UPLOAD_CONCURRENCY+1);
- assert.equal(finished,false);assert.equal(maxPreparing,1);assert.equal(maxUploads,3);
- gate.resolve();await task;assert.equal(done.length,6);assert.equal(maxUploads,3);assert.deepEqual(errors,[]);
+const spin=async predicate=>{for(let i=0;i<200&&!predicate();i++)await Promise.resolve();assert.ok(predicate(),'expected progress')};
+test('decode ahead and start next encoder exactly at 50%, before first upload',async()=>{
+ const gates=[deferred(),deferred(),deferred()],report=[],decodes=[],encodes=[],uploads=[],errors=[];
+ const task=runImportPipeline([0,1,2],{
+  decode:async i=>{decodes.push(i);return i},
+  encode:async(i,pcm,p)=>{encodes.push(i);report[i]=p;await gates[i].promise;return pcm},
+  upload:async i=>uploads.push(i),failed:(i,e)=>errors.push(e)
+ });
+ await spin(()=>decodes.length===2);assert.deepEqual(encodes,[0]);report[0](49);await Promise.resolve();assert.deepEqual(encodes,[0]);
+ report[0](50);await spin(()=>encodes.length===2&&decodes.length===3);
+ assert.deepEqual(uploads,[]);report[1](50);await Promise.resolve();assert.equal(encodes.length,ENCODE_CONCURRENCY);
+ gates[0].resolve();await spin(()=>encodes.length===3);gates[1].resolve();gates[2].resolve();await task;
+ assert.equal(uploads.length,3);assert.deepEqual(errors,[]);
 });
-test('individual failures do not interrupt remaining songs',async()=>{
+test('bounded uploads, bounded backlog, no upload waits before reaching capacity',async()=>{
+ const gate=deferred(),done=[],errors=[];let uploading=0,peak=0,decoding=0,peakDecode=0,encoded=0;
+ const task=runImportPipeline(Array.from({length:10},(_,i)=>i),{
+  decode:async i=>{decoding++;peakDecode=Math.max(peakDecode,decoding);await Promise.resolve();decoding--;return i},
+  encode:async(i,p,report)=>{report(50);encoded++;return p},
+  upload:async i=>{uploading++;peak=Math.max(peak,uploading);await gate.promise;uploading--;done.push(i)},
+  failed:(i,e)=>errors.push(e)
+ });
+ await spin(()=>encoded===PIPELINE_CAPACITY&&uploading===UPLOAD_CONCURRENCY);assert.equal(done.length,0);assert.equal(peakDecode,1);
+ gate.resolve();await task;assert.equal(done.length,10);assert.equal(peak,3);assert.deepEqual(errors,[]);
+});
+test('decode, encode and upload failures release slots and allow later songs',async()=>{
  const done=[],errors=[];
- await runImportPipeline([1,2,3,4],{prepare:async i=>{if(i===1)throw Error('encode');return i},upload:async i=>{if(i===3)throw Error('network');done.push(i)},failed:i=>errors.push(i)});
- assert.deepEqual(done,[2,4]);assert.deepEqual(errors,[1,3]);
+ await runImportPipeline([1,2,3,4,5],{
+  decode:async i=>{if(i===1)throw Error('decode');return i},
+  encode:async(i,p)=>{if(i===2)throw Error('encode');return p},
+  upload:async i=>{if(i===3)throw Error('network');done.push(i)},failed:i=>errors.push(i)
+ });
+ assert.deepEqual(done.sort(),[4,5]);assert.deepEqual(errors.sort(),[1,2,3]);
 });
-test('loss of connection stops new preparation and waits for active transfers',async()=>{
- const gate=deferred();let connected=true;const started=[],done=[],errors=[];
- const task=runImportPipeline([1,2,3],{canContinue:()=>connected,prepare:async i=>{if(i===2)connected=false;return i},upload:async i=>{started.push(i);await gate.promise;done.push(i)},failed:i=>errors.push(i)});
- await spin(()=>errors.length===1);assert.deepEqual(started,[1]);gate.resolve();await task;
- assert.deepEqual(done,[1]);assert.deepEqual(errors,[2]);
+test('disconnect does not launch new encoder or abandon active uploads',async()=>{
+ let online=true;const gate=deferred(),started=[],errors=[],done=[];
+ const task=runImportPipeline([1,2,3],{
+  canContinue:()=>online,decode:async i=>{if(i===2){await spin(()=>started.length===1);online=false}return i},
+  encode:async(i,p)=>p,upload:async i=>{started.push(i);await gate.promise;done.push(i)},failed:i=>errors.push(i)
+ });
+ await spin(()=>errors.length===1);assert.deepEqual(started,[1]);gate.resolve();await task;assert.deepEqual(done,[1]);assert.deepEqual(errors,[2]);
 });

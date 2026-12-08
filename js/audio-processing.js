@@ -2,8 +2,7 @@
 export const QUALITIES=['48','96','128'];
 export const CLOUD_QUALITY='128';
 const limitSeconds=1200;
-export async function compressAudio(blob,quality,onProgress=()=>{},signal){
- if(!QUALITIES.includes(String(quality)))throw Error('Calidad no válida');
+export async function decodeAudio(blob,onProgress=()=>{},signal){
  const AudioCtx=window.AudioContext||window.webkitAudioContext,OfflineCtx=window.OfflineAudioContext||window.webkitOfflineAudioContext;
  if(!AudioCtx||!OfflineCtx||!window.Worker)throw Error('Tu navegador no permite comprimir audio');
  const check=()=>{if(signal?.aborted)throw Error('Compresión interrumpida')};check();let ctx,decoded,rendered;
@@ -20,15 +19,26 @@ export async function compressAudio(blob,quality,onProgress=()=>{},signal){
     const node=offline.createBufferSource();node.buffer=decoded;node.connect(offline.destination);node.start(0);rendered=await offline.startRendering()}
   check();decoded=null;const pcm=Array.from({length:channels},(_,i)=>rendered.getChannelData(i).slice());rendered=null;
   try{await ctx.close()}catch{}ctx=null;
-  return await new Promise((resolve,reject)=>{
+  return {pcm,rate};
+ }finally{if(ctx)try{await ctx.close()}catch{}}
+}
+export async function encodeAudio({pcm,rate},quality,onProgress=()=>{},signal){
+ if(!QUALITIES.includes(String(quality)))throw Error('Calidad no válida');
+ if(signal?.aborted)throw Error('Compresión interrumpida');
+ onProgress(0,'Comprimiendo a '+quality+' kbps…');
+ return new Promise((resolve,reject)=>{
    const worker=new Worker(new URL('./encoder-worker.js',import.meta.url));
    let timer,finished=false;const abort=()=>finish(Error('Compresión interrumpida'));const finish=(e,value)=>{if(finished)return;finished=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate();e?reject(e):resolve(value)};signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted){abort();return}
    timer=setTimeout(()=>finish(Error('La compresión agotó el tiempo. Intenta con una canción más corta.')),240000);
    worker.onerror=()=>finish(Error('No se pudo iniciar el codificador MP3'));
-   worker.onmessage=({data})=>{if(data.error)finish(Error(data.error));else if(data.blob)finish(null,data.blob);else onProgress(data.progress||0,'Comprimiendo a '+quality+' kbps…')};
-   worker.postMessage({channels:pcm,rate,quality:Number(quality)},pcm.map(x=>x.buffer));
-  });
- }finally{if(ctx)try{await ctx.close()}catch{}}
+   worker.onmessage=({data})=>{if(data.error)finish(Error(data.error));else if(data.blob){onProgress(100,'Comprimiendo a '+quality+' kbps…');finish(null,data.blob)}else onProgress(data.progress||0,'Comprimiendo a '+quality+' kbps…')};
+   try{worker.postMessage({channels:pcm,rate,quality:Number(quality)},pcm.map(x=>x.buffer))}catch(e){finish(e)}
+ });
+}
+// Keep the existing API for offline downloads and other callers.
+export async function compressAudio(blob,quality,onProgress=()=>{},signal){
+ if(!QUALITIES.includes(String(quality)))throw Error('Calidad no válida');
+ return encodeAudio(await decodeAudio(blob,onProgress,signal),quality,onProgress,signal);
 }
 function tagsFrom(file){
  return new Promise(resolve=>{
