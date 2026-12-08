@@ -1,10 +1,19 @@
-import {config} from './config.js';
+import {config,sessionKey,jwtPayload} from './config.js';
 const base=()=>config.supabaseUrl.replace(/\/$/,'');
-export const enabled=()=>!!(config.supabaseUrl&&config.supabaseKey);
-let session=null;try{session=JSON.parse(localStorage.getItem('sonora.session')||'null')}catch{}
-const save=v=>{session=v; if(v)localStorage.setItem('sonora.session',JSON.stringify(v));else localStorage.removeItem('sonora.session');return v};
+export const enabled=()=>!!(config.supabaseUrl&&config.supabaseKey&&config.workerUrl&&config.ownerId);
+let session=null;
+try{
+ if(enabled()){
+  session=JSON.parse(localStorage.getItem(sessionKey())||'null');
+  if(!session){const legacy=JSON.parse(localStorage.getItem('sonora.session')||'null'),claims=jwtPayload(legacy?.access_token||'');
+   if(claims?.iss===base()+'/auth/v1'&&claims.sub===legacy?.user?.id){session=legacy;localStorage.setItem(sessionKey(),JSON.stringify(session))}
+  }
+  localStorage.removeItem('sonora.session');
+ }
+}catch{session=null}
+const save=v=>{session=v;if(v)localStorage.setItem(sessionKey(),JSON.stringify(v));else{localStorage.removeItem(sessionKey());localStorage.removeItem('sonora.session')}return v};
 export const account=()=>session?.user;
-async function auth(path,body){const r=await fetch(base()+'/auth/v1/'+path,{method:'POST',headers:{apikey:config.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.msg||j.message||j.error_description||'Error de acceso');return j}
+async function auth(path,body){if(!enabled())throw Error('Configura Credenciales primero');const r=await fetch(base()+'/auth/v1/'+path,{method:'POST',headers:{apikey:config.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.msg||j.message||j.error_description||'Error de acceso');return j}
 export async function signIn(email,password){return save(await auth('token?grant_type=password',{email,password}))}
 let refreshTask=null;
 export async function token(){
