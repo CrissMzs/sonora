@@ -11,10 +11,15 @@ export async function compressAudio(blob,quality,onProgress=()=>{}){
   onProgress(0,'Decodificando audio…');ctx=new AudioCtx();
   decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
   if(!Number.isFinite(decoded.duration)||decoded.duration<=0||decoded.duration>limitSeconds)throw Error('La compresión admite audio de hasta 20 minutos');
-  const rate=Number(quality)===48?32000:44100,channels=Math.min(decoded.numberOfChannels,2),offline=new OfflineCtx(channels,Math.ceil(decoded.duration*rate),rate);
-  const node=offline.createBufferSource();node.buffer=decoded;node.connect(offline.destination);node.start(0);
-  rendered=await offline.startRendering();decoded=null;
-  const pcm=Array.from({length:channels},(_,i)=>rendered.getChannelData(i).slice());rendered=null;
+  const channels=Math.min(decoded.numberOfChannels,2);
+  const supportedRates=[8000,11025,12000,16000,22050,24000,32000,44100,48000];
+  const rate=supportedRates.includes(decoded.sampleRate)?decoded.sampleRate:44100;
+  // LAME resamples automatically at low bitrates. Avoid a second full PCM buffer on iOS unless needed.
+  if(decoded.sampleRate===rate&&decoded.numberOfChannels===channels){rendered=decoded}
+  else{const offline=new OfflineCtx(channels,Math.ceil(decoded.duration*rate),rate);
+    const node=offline.createBufferSource();node.buffer=decoded;node.connect(offline.destination);node.start(0);rendered=await offline.startRendering()}
+  decoded=null;const pcm=Array.from({length:channels},(_,i)=>rendered.getChannelData(i).slice());rendered=null;
+  try{await ctx.close()}catch{}ctx=null;
   return await new Promise((resolve,reject)=>{
    const worker=new Worker(new URL('./encoder-worker.js',import.meta.url));
    let timer;const finish=(e,value)=>{clearTimeout(timer);worker.terminate();e?reject(e):resolve(value)};
