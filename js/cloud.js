@@ -154,8 +154,22 @@ export async function artistPhoto(name,signal){
  const blob=await r.blob();if(!blob.type.startsWith('image/')||blob.size>2*1024*1024||!blob.size)throw Error('Foto no válida');
  return {blob,source:header(r,'X-Sonora-Photo-Source'),credit:header(r,'X-Sonora-Photo-Credit'),cached:r.headers.get('X-Sonora-Photo-Cached')==='1'};
 }
-export async function saveArtistPhoto(name,blob,source,credit,signal){
- const u=workerEndpoint('/artist-photo');for(const [k,v] of Object.entries({name,source,credit}))u.searchParams.set(k,v);
+export async function saveArtistPhoto(name,blob,source,credit,signal,replace=false){
+ const u=workerEndpoint('/artist-photo');for(const [k,v] of Object.entries({name,source,credit}))u.searchParams.set(k,v);if(replace)u.searchParams.set('replace','1');
  const r=await fetch(u,{method:'PUT',headers:{Authorization:'Bearer '+await token(),'Content-Type':'image/jpeg'},body:blob,signal});
  if(!r.ok)throw await workerFailure(r);return r.json();
+}
+
+export async function artistPhotoChoices(name,signal){
+ const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);u.searchParams.set('choices','1');
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
+ if(!r.ok){if(r.status===404)throw Error('Actualiza el Worker a la versión de fotos 4.');throw await workerFailure(r)}
+ if(!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Actualiza el Worker a la versión de fotos 4.');
+ const data=await r.json();if(!Array.isArray(data.choices))throw Error('Respuesta de galería no válida');
+ return {warning:String(data.warning||''),choices:data.choices.slice(0,6).flatMap(x=>{
+  try{if(!/^image\/(jpeg|png|webp)$/.test(x.type)||typeof x.data!=='string'||x.data.length>2800000||!/^https:\/\/(?:(?:www\.)?deezer\.com\/artist\/\d+|commons\.wikimedia\.org\/wiki\/File:[^\s]+)$/.test(x.source))return [];
+   const raw=atob(x.data);if(!raw.length||raw.length>2*1024*1024)return [];
+   return [{blob:new Blob([Uint8Array.from(raw,ch=>ch.charCodeAt(0))],{type:x.type}),source:x.source,credit:String(x.credit||''),current:!!x.current}];
+  }catch{return []}
+ })};
 }

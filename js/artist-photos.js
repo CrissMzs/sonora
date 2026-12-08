@@ -18,9 +18,9 @@ async function resized(blob){
   throw Error('Portrait exceeds cache limit');
  }finally{URL.revokeObjectURL(src)}
 }
-// Discover only reads IndexedDB. Only start() can initiate network requests.
+// Discover only reads IndexedDB. Network operations are explicitly user-initiated.
 export function createArtistPhotos({canRun,onChange,onStatus}){
- const rows=new Map(),hydrating=new Map();let names=new Map(),accountId='',epoch=0,job=null;
+ const rows=new Map(),hydrating=new Map();let names=new Map(),accountId='',epoch=0,job=null,replacing=false;
  const idle=()=>({running:false,phase:'idle',total:0,done:0,downloaded:0,cached:0,missing:0,failed:0,current:'',lastError:''});
  let status=idle();
  function publish(next){status={...next};try{onStatus?.({...status})}catch{}}
@@ -65,7 +65,7 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
   if(active(j))install(key,stored);
  }
  async function start(tracks,uid){
-  if(job)return;
+  if(job||replacing)return;
   if(!uid||uid!==cloud.account()?.id||!canRun())throw Error('Conéctate e inicia sesión para sincronizar las fotos.');
   discover(tracks,uid);
   const entries=[...names];
@@ -115,6 +115,22 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
  // Priority can stop a manually started job, but never start or resume one.
  function priority(){if(job&&(!canRun()||cloud.account()?.id!==job.uid))cancel()}
  async function forgetAccount(uid){reset('local');try{for(const row of await allEnrichment('artists'))if(row.id.startsWith(uid+'|'))await removeEnrichment('artists',row.id)}catch{}}
+ async function replace(name,choice,signal){
+  if(job||replacing)throw Error('Espera a que termine la sincronización general.');
+  const uid=cloud.account()?.id,key=nameKey(name),g=epoch;
+  if(!uid||uid!==accountId||!key||!canRun())throw Error('Conéctate e inicia sesión para cambiar la fotografía.');
+  replacing=true;
+  try{
+   await hydrating.get(key);
+   const blob=await resized(choice.blob);
+   if(signal?.aborted||g!==epoch||cloud.account()?.id!==uid)throw Error('Operación cancelada.');
+   await cloud.saveArtistPhoto(name,blob,choice.source,choice.credit,signal,true);
+   if(g!==epoch||cloud.account()?.id!==uid)throw Error('La sesión cambió.');
+   const row={id:uid+'|'+key,name,blob,source:choice.source,credit:choice.credit,cloudSaved:true,fetchedAt:Date.now()};
+   await putEnrichment('artists',row);
+   if(g===epoch&&cloud.account()?.id===uid)install(key,row);
+  }finally{replacing=false}
+ }
  function dispose(){reset('local')}
- return {discover,info,start,cancel,priority,dispose,forgetAccount,status:()=>({...status})};
+ return {discover,info,start,cancel,priority,dispose,forgetAccount,replace,status:()=>({...status})};
 }
