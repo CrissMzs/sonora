@@ -1,0 +1,52 @@
+// Local-only audio processing. MP3 is supported by iOS, Android and desktop browsers.
+export const QUALITIES=['48','96','128'];
+export const CLOUD_QUALITY='128';
+const limitSeconds=1200;
+export async function compressAudio(blob,quality,onProgress=()=>{}){
+ if(!QUALITIES.includes(String(quality)))throw Error('Calidad no válida');
+ const AudioCtx=window.AudioContext||window.webkitAudioContext,OfflineCtx=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+ if(!AudioCtx||!OfflineCtx||!window.Worker)throw Error('Tu navegador no permite comprimir audio');
+ let ctx,decoded,rendered;
+ try{
+  onProgress(0,'Decodificando audio…');ctx=new AudioCtx();
+  decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
+  if(!Number.isFinite(decoded.duration)||decoded.duration<=0||decoded.duration>limitSeconds)throw Error('La compresión admite audio de hasta 20 minutos');
+  const rate=Number(quality)===48?32000:44100,channels=Math.min(decoded.numberOfChannels,2),offline=new OfflineCtx(channels,Math.ceil(decoded.duration*rate),rate);
+  const node=offline.createBufferSource();node.buffer=decoded;node.connect(offline.destination);node.start(0);
+  rendered=await offline.startRendering();decoded=null;
+  const pcm=Array.from({length:channels},(_,i)=>rendered.getChannelData(i).slice());rendered=null;
+  return await new Promise((resolve,reject)=>{
+   const worker=new Worker(new URL('./encoder-worker.js',import.meta.url));
+   let timer;const finish=(e,value)=>{clearTimeout(timer);worker.terminate();e?reject(e):resolve(value)};
+   timer=setTimeout(()=>finish(Error('La compresión agotó el tiempo. Intenta con una canción más corta.')),240000);
+   worker.onerror=()=>finish(Error('No se pudo iniciar el codificador MP3'));
+   worker.onmessage=({data})=>{if(data.error)finish(Error(data.error));else if(data.blob)finish(null,data.blob);else onProgress(data.progress||0,'Comprimiendo a '+quality+' kbps…')};
+   worker.postMessage({channels:pcm,rate,quality:Number(quality)},pcm.map(x=>x.buffer));
+  });
+ }finally{if(ctx)try{await ctx.close()}catch{}}
+}
+function tagsFrom(file){
+ return new Promise(resolve=>{
+  if(!window.jsmediatags)return resolve({});
+  let finished=false;const done=t=>{if(finished)return;finished=true;clearTimeout(timer);resolve(t||{})};
+  const timer=setTimeout(()=>done({}),8000);
+  try{window.jsmediatags.read(file,{onSuccess:r=>done(r.tags),onError:()=>done({})})}catch{done({})}
+ });
+}
+async function thumbnail(picture){
+ if(!picture?.data?.length||picture.data.length>12*1024*1024)return null;
+ const input=new Blob([new Uint8Array(picture.data)],{type:picture.format||'image/jpeg'}),url=URL.createObjectURL(input);
+ try{
+  const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url});
+  if(!image.naturalWidth||!image.naturalHeight)return null;
+  const scale=Math.min(1,320/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#111613';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  return await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.78));
+ }catch{return null}finally{URL.revokeObjectURL(url)}
+}
+export async function extractTags(file){
+ const t=await tagsFrom(file),result={};
+ for(const key of ['title','artist','album'])if(typeof t[key]==='string'&&t[key].trim())result[key]=t[key].trim().slice(0,120);
+ result.cover=await thumbnail(t.picture);return result;
+}
+export function blobDataURL(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})}
