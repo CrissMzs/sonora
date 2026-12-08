@@ -20,7 +20,7 @@ function changes(before,after){
 function apply(base,ops){
  const p=index(base.playlists),f=new Set(base.favorites);
  for(const op of ops){
-  if(op.kind==='p'){if(op.value)p.set(op.id,op.value);else p.delete(op.id)}
+  if(op.kind==='p'){if(op.seed&&p.has(op.id))continue;if(op.value)p.set(op.id,op.value);else p.delete(op.id)}
   if(op.kind==='f'){if(op.value)f.add(op.id);else f.delete(op.id)}
  }
  return {playlists:[...p.values()],favorites:[...f]};
@@ -49,13 +49,13 @@ export function summarize(rows,period='week',now=new Date()){
 export function createSync({getLibrary,applyLibrary,onChange}){
  let uid=null,j=null,timer=0,inflight=null,epoch=0,status='local',lastError='',lastSynced=0;
  function persist(){if(j&&uid)try{localStorage.setItem(storageKey(uid),JSON.stringify(j));return true}catch{status='error';lastError='No hay espacio para guardar los cambios pendientes';return false}return true}
- function deviceId(){let id=read('sonora.device.v2');if(!safeId(id)){id=crypto.randomUUID();try{localStorage.setItem('sonora.device.v2',JSON.stringify(id))}catch{}}return id}
+ function deviceId(){let id;try{id=sessionStorage.getItem('sonora.stats.device')}catch{}if(!safeId(id)){id=crypto.randomUUID();try{sessionStorage.setItem('sonora.stats.device',id)}catch{}}return id}
  const device=deviceId();
  function init(account,seed=false){
   clearTimeout(timer);epoch++;inflight=null;uid=account||null;lastError='';lastSynced=0;
   if(!uid){j=null;status='local';onChange?.();return}
   const saved=read(storageKey(uid)),initial=normalized(seed?getLibrary():blank());
-  j=saved&&saved.view&&Array.isArray(saved.pending)?saved:{view:initial,pending:changes(blank(),initial),stats:[]};
+  j=saved&&saved.view&&Array.isArray(saved.pending)?saved:{view:initial,pending:changes(blank(),initial).map(op=>({...op,seed:true})),stats:[]};
   j.stats=mergeStats([],j.stats);j.pending=j.pending.map(op=>({...op,rev:op.rev||crypto.randomUUID()}));j.view=normalized(j.view);
   status='pending';applyLibrary(copy(j.view));persist();schedule(0);
  }
