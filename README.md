@@ -1,3 +1,15 @@
+# SONORA — v1.6.0
+
+## Artistas, numeración y mantenimiento R2
+- **Desplegar el Worker `cloud/worker.js`** antes de importar o migrar: `/health` debe indicar `sonora-upload-v6` y `ready: true`. Conserva las variables y el binding del bucket dedicado Sonora. La tabla de Supabase no necesita cambios.
+- Antes de comprimir/subir se revisan solo las combinaciones de artistas ambiguas, una vez por nombre original. El interruptor Ft. activa un campo de nombres separados por comas. Confirmar avanza al siguiente; cancelar vuelve a la importación sin subir. AC/DC queda como un solo artista si no se activa Ft. Las decisiones se recuerdan localmente y se pueden recuperar de los metadatos confirmados del catálogo.
+- Los metadatos privados incluyen `artists`, `albumArtist`, `trackNumber`, `discNumber`, `metadataVersion`. La vista de artistas incluye cada colaborador; Wrapped atribuye la escucha a cada participante sin duplicar el total. Los álbumes se ordenan por disco y pista; el número ausente de un álbum múltiple aparece como —. Una canción sin número y sin otras del álbum usa 1. Se pueden corregir los datos en el importador o en el menú de una canción. Los metadatos de las descargas se actualizan manteniendo el audio y la portada local.
+- Al abrir una biblioteca antigua se ofrece la migración, también disponible en Perfil → Audio y descargas → Revisar artistas y pistas. Los originales conservados se leen temporalmente para intentar extraer numeración; MP3 ya comprimidos no contienen los tags originales. El Worker reescribe internamente los mismos bytes con los metadatos confirmados, conservando ID, portada y audio sin recomprimir. Los errores pueden reintentarse.
+- Limpiar R2: al final de Audio y descargas, tres confirmaciones, la última exige `LIMPIAR R2`. Solo el propietario autenticado puede borrar. Se vacía el bucket dedicado completo, incluso objetos huérfanos; no se elimina la cuenta ni Wrapped. Se retiran descargas y referencias conocidas del dispositivo actual, y la sincronización de catálogo reconcilia las de otros dispositivos conectados. No iniciar importaciones simultáneas en otros dispositivos. Un fallo durante el borrado puede dejar una limpieza parcial; repetir tras revisar el catálogo. No se ejecutó limpieza real durante el desarrollo.
+- Pruebas simuladas: confirmación secuencial y AC/DC intacto, orden multidisco, atribución Wrapped, conservación de bytes en migración, rechazo de borrado sin autorización/frase y eliminación de bucket simulado. Pendiente validación en Safari y Cloudflare real.
+
+---
+
 # SONORA — v1.5.0
 
 ## Importación múltiple y portadas compartidas
