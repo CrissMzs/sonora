@@ -3,9 +3,10 @@ export function createPlayerSheet(sheet){
  let gesture=null,closingTimer=0,suppressUntil=0;
  const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  const offset=y=>sheet.style.setProperty('--sheet-y',Math.max(0,y)+'px');
+ function measure(){if(!sheet.hidden)sheet.classList.toggle('sheet-fit',sheet.scrollHeight<=sheet.clientHeight+4)}
  function reset(){sheet.classList.remove('sheet-dragging','sheet-closing');offset(0)}
  function open(){
-  clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();
+  clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();measure();
   if(!reduced()){sheet.classList.add('sheet-dragging');offset(sheet.clientHeight||window.innerHeight);sheet.getBoundingClientRect();sheet.classList.remove('sheet-dragging');offset(0)}
  }
  function close(immediate=false){
@@ -46,6 +47,7 @@ export function createPlayerSheet(sheet){
   const fast=performance.now()-g.lastAt<100&&g.velocity>.65&&g.distance>45;
   if(!cancelled&&(g.distance>=threshold||fast))close();else offset(0);
  }
+ window.addEventListener('resize',measure);if(typeof ResizeObserver!=='undefined')new ResizeObserver(measure).observe(sheet.querySelector('.now-inner'));
  sheet.addEventListener('pointerdown',down);
  window.addEventListener('pointermove',move,{passive:false});
  window.addEventListener('pointerup',e=>end(e));
