@@ -514,3 +514,17 @@ input[type=range],input[type=checkbox],input[type=file]{-webkit-user-select:none
 .credentials-card .inline-buttons>*{flex:1;justify-content:center;white-space:nowrap}
 @media(max-width:360px){#lyrics-full{padding-inline:20px}#lyrics-full .lyrics-full-label{display:none}}
 @media(prefers-reduced-motion:reduce){#lyrics-full .lyrics-lines p{transition:none;transform:none}}
+
+/* 2.0.1 — loading skeletons and inexpensive offscreen layout */
+.ghost-list{display:grid;gap:14px;padding:16px 4px;pointer-events:none}
+.ghost-row{display:flex;align-items:center;gap:13px;min-height:66px}
+.ghost-row>span,.ghost-row i{display:block;background:var(--line);border-radius:12px;position:relative;overflow:hidden}
+.ghost-row>span{width:58px;height:58px;flex:none}
+.ghost-row>div{flex:1;display:grid;gap:10px}
+.ghost-row i{height:15px;width:72%}
+.ghost-row i+i{width:48%;height:11px}
+.ghost-row>span::after,.ghost-row i::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--raised) 75%,transparent),transparent);transform:translateX(-100%);animation:ghost-shimmer 1.5s ease-in-out infinite}
+@keyframes ghost-shimmer{to{transform:translateX(100%)}}
+.search-more{display:block;width:100%;margin:14px 0;color:var(--accent)}
+@supports(content-visibility:auto){.track-list>.track{content-visibility:auto;contain-intrinsic-size:auto 72px}.collection-grid>.music-card,.artist-album-grid>.music-card{content-visibility:auto;contain-intrinsic-size:auto 200px}.track-list>.track.swiping{content-visibility:visible}}
+@media(prefers-reduced-motion:reduce){.ghost-row>span::after,.ghost-row i::after{animation:none}}
