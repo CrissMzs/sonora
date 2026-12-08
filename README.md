@@ -1,3 +1,12 @@
+# SONORA — v1.9.0
+
+- Cola: modal inferior con carátulas, pista actual destacada, aleatorio, repetición, selección de pista y reordenamiento de las próximas canciones mediante arrastre o teclado. El orden y el plan aleatorio se conservan al recargar mediante la sesión del reproductor. El aleatorio recorre las pistas sin repetirlas hasta agotar la cola, salvo repetición activada.
+- Letras: consulta LRCLIB por título, artistas, álbum y duración. La línea activa depende de la posición real del audio (incluidas pausas, saltos y recuperación de posición), y la tarjeta bajo A continuación usa únicamente los colores extraídos de la portada. Si no existe letra sincronizada muestra la letra disponible sin inventar tiempos. Las letras recuperadas se guardan en IndexedDB y pueden volver a verse offline. Las consultas son cancelables al cambiar de canción.
+- Fotos: las identidades normalizadas de artistas se detectan al cargar/importar el catálogo. Tarea silenciosa, de una en una, consulta perfiles públicos de Deezer o Wikimedia Commons con coincidencia de nombre, evitando casos ambiguos. No se garantiza una foto actual de Instagram u otras redes; cuando no hay una imagen segura se conserva la portada anterior. Se recortan a un máximo de 480 × 480 px, JPEG hasta 120 KiB, se conserva fuente/crédito y se guardan en IndexedDB y R2. Se cancelan las consultas en curso cuando se priorizan importaciones, descargas o mantenimiento; los pendientes se retoman al volver a abrir la app o quedar libre. iOS puede suspender la PWA cerrada; no es un servicio en segundo plano del sistema operativo.
+- Desplegar Worker v10 (`sonora-upload-v10` en /health) para las fotografías compartidas y el proxy de LRCLIB. Sin cambios SQL. La base local de enriquecimiento está separada del almacén de audio. Pruebas simuladas de LRC, búsqueda por duración, pausa/saltos, reordenamiento normal/aleatorio y repetición; pendiente validar disponibilidad de proveedores y comportamiento táctil en Safari real.
+
+---
+
 # SONORA — v1.8.0
 
 - Cada pestaña (Inicio, Buscar, Biblioteca y Perfil) tiene una pila de navegación independiente. Al cambiar de pestaña se conservan la ruta, el desplazamiento y los filtros de búsqueda durante la sesión. El botón de regresar vuelve a la pantalla anterior de la misma pestaña; también se integra con el historial del navegador.
