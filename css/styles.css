@@ -208,3 +208,33 @@ body{background:var(--bg);color:var(--text)}.main{background:var(--bg);scrollbar
 @media(min-width:600px){#queue-sheet{bottom:18px;border-radius:28px}.queue-row{min-height:68px}.queue-art{width:52px;height:52px;flex-basis:52px}}
 @media(max-width:360px){#queue-sheet .queue-header{gap:5px}#queue-sheet .queue-control,#queue-sheet .queue-close{width:31px;flex-basis:31px;height:33px}.queue-heading h2{font-size:15px}.queue-wave{display:none}}
 @media(prefers-reduced-motion:reduce){#queue-sheet[open],.queue-wave.moving i{animation:none}.queue-row{transition:none}}
+
+/* SONORA 1.10 — appearance palettes, shared by all application views. */
+:root{--on-accent:var(--bg);--brand-accent:#9b85e8;--palette-pastel:#b7a8eb;--banner-a:#a998d4;--banner-b:#625a91;--banner-glow:#eabed4}
+:root[data-theme=dark]{--brand-accent:#b5a3ff}
+@media(prefers-color-scheme:dark){:root[data-theme=system]{--brand-accent:#b5a3ff}}
+.logo,.mobile-brand .logo,.now-brand .logo{color:var(--brand-accent)}
+.primary,.play-btn,.player .play-btn,.avatar,.chip.active,.detail-actions.album-detail-actions>.primary{color:var(--on-accent)}
+:root:not([data-palette=lavender]) .profile-banner{background:radial-gradient(ellipse at 92% 0%,color-mix(in srgb,var(--banner-glow) 38%,transparent),transparent 58%),linear-gradient(140deg,var(--banner-a),var(--banner-b) 78%)}
+:root:not([data-palette=lavender]) .owner-pill{background:var(--accent-soft);color:var(--accent)}
+:root:not([data-palette=lavender]) .featured,:root:not([data-palette=lavender]) .personal-card{background:linear-gradient(145deg,var(--banner-a),var(--banner-b))}
+.featured-play{background:var(--accent-soft);color:var(--accent)}
+.wrapped-bar-track i{background:linear-gradient(0deg,var(--accent),var(--palette-pastel))}
+.appearance-heading{font-size:17px;font-weight:750;letter-spacing:-.3px;margin:22px 0 10px}
+.settings-card.palette-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px}
+.palette-choice{display:flex;align-items:center;gap:9px;min-width:0;min-height:66px;text-align:left;padding:9px;border:1px solid var(--line);border-radius:15px;background:var(--panel);color:var(--text)}
+.palette-choice.selected{border-color:var(--accent);background:var(--accent-soft)}
+.palette-swatch{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:12px;background:var(--swatch);border:1px solid #00000009;color:var(--accent)}
+.palette-swatch i{width:16px;height:16px;border-radius:50%;background:color-mix(in srgb,var(--swatch) 70%,#332942);border:2px solid #ffffffaa}
+.palette-copy{min-width:0;flex:1;display:grid;gap:3px}
+.palette-copy strong{font-size:13px;line-height:1.2;overflow-wrap:anywhere}
+.palette-copy small{font-size:11px;color:var(--muted);line-height:1.3}
+.palette-check{display:grid;place-items:center;flex:none;color:var(--accent)}
+.palette-check svg{width:15px;height:15px}
+.palette-choice.palette-dynamic{grid-column:1/-1;min-height:70px}
+.palette-dynamic .palette-swatch{background:conic-gradient(from 30deg,#e4c3ef,#b7d8f4,#b5e0d1,#f3d9ae,#f1bfcb,#e4c3ef)}
+.palette-dynamic .palette-swatch svg{width:19px;height:19px;color:#52445f}
+.palette-choice:active{transform:scale(.985)}
+.appearance-note{font-size:12px;color:var(--muted);margin:10px 4px 0;line-height:1.5}
+@media(min-width:700px){.settings-card.palette-options{grid-template-columns:repeat(4,minmax(0,1fr))}.palette-choice.palette-dynamic{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){.palette-choice:active{transform:none}}
