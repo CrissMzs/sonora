@@ -25,7 +25,7 @@ export async function remoteCatalog(){
     result.push(...page.tracks);cursor=page.cursor;
     if(cursor){if(seen.has(cursor))throw Error('Paginación inválida');seen.add(cursor)}
   }while(cursor);
-  return result.sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  const byId=new Map();for(const t of result){if(!byId.has(t.id)||t.quality==='128')byId.set(t.id,t)}return [...byId.values()].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
 }
 async function recoverUpload(id){
   // A lost response does not necessarily mean the upload failed.
@@ -35,24 +35,26 @@ async function diagnoseUpload(){
   try{
     const r=await fetch(workerEndpoint('/health'),{cache:'no-store',signal:AbortSignal.timeout(8000)});
     const data=await r.json();
-    if(data.version!=='sonora-upload-v3')return 'El Worker no tiene la actualización de importación.';
+    if(data.version!=='sonora-upload-v4')return 'El Worker no tiene la actualización de importación.';
     if(!data.ready)return 'Falta configurar en Cloudflare: '+(data.missing||[]).join(', ');
     return 'El Worker responde, pero la subida falló. Consulta Observability → Logs y reintenta sin cambiar el archivo.';
   }catch{return 'No se pudo leer la respuesta de Cloudflare. Comprueba la URL del Worker, APP_ORIGIN y la conexión; abre /health en Safari.'}
 }
-export async function uploadAudio(file,metadata,onProgress){
+export async function uploadAudio(file,metadata,onProgress,cover=null){
   const u=workerEndpoint('/upload');
   for(const [k,v] of Object.entries(metadata))u.searchParams.set(k,String(v));
   const access=await token();
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();xhr.open('PUT',u.href);
     xhr.setRequestHeader('Authorization','Bearer '+access);
-    xhr.setRequestHeader('Content-Type',file.type||'application/octet-stream');
+    const body=new FormData();body.append('audio',file,'audio.mp3');if(cover)body.append('cover',cover,'cover.jpg');
     xhr.upload.onprogress=e=>onProgress?.(e.lengthComputable?Math.round(e.loaded/e.total*100):null);
     xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){try{const t=JSON.parse(xhr.responseText);if(!t.id||!t.sources)throw Error('Respuesta inválida');resolve(t)}catch(e){reject(e)}}else reject(Error('Cloudflare: HTTP '+xhr.status+' · '+xhr.responseText.slice(0,180)))};
     const lostResponse=async()=>{const existing=await recoverUpload(metadata.id);if(existing){resolve(existing);return}reject(Error(await diagnoseUpload()))};
     xhr.onerror=lostResponse;
     xhr.onabort=()=>reject(Error('Subida cancelada'));xhr.ontimeout=lostResponse;
-    xhr.timeout=180000;xhr.send(file);
+    xhr.timeout=180000;xhr.send(body);
   });
 }
+
+export async function deleteTrack(id){const u=workerEndpoint('/delete');u.searchParams.set('id',id);const r=await fetch(u,{method:'DELETE',headers:{Authorization:'Bearer '+await token()}});if(!r.ok)throw await workerFailure(r);const result=await r.json();if(!result.deleted||result.id!==id)throw Error('No se confirmó la eliminación en R2');return result}
