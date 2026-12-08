@@ -1,3 +1,11 @@
+# SONORA — v1.12.0
+
+- Mantener pulsada una fila de canción durante 450 ms activa la selección múltiple. El desplazamiento cancela el gesto y la pulsación larga no inicia la reproducción. Se muestran marcas de selección y una barra superior fija al desplazarse con contador, cerrar, seleccionar todo y menú de tres puntos. La selección se limita a la vista y se limpia al navegar.
+- Acciones por lote: agregar a playlist (selector con carátula, cantidad y opción de crear una nueva), quitar de la playlist actual, descargar solo canciones pendientes, eliminar copias locales y eliminar de R2 solo las seleccionadas tras confirmación explícita. Las acciones muestran cantidades elegibles; las descargas usan la cola existente. No se duplican canciones en playlists. Quitar de una playlist no elimina el audio. Los errores de borrado se informan individualmente y las eliminaciones confirmadas actualizan catálogo, cola y referencias.
+- Pruebas simuladas: pulsación larga, cancelación por movimiento, selección múltiple, seleccionar todo, cambio de vista y opciones según estado de descarga. Pendiente prueba táctil/visual en Safari; no se ejecutó ningún borrado real. Sin cambios en Worker ni Supabase.
+
+---
+
 # SONORA — v1.11.0
 
 - Centro de descargas: cola de hasta dos transferencias simultáneas, progreso real de bytes y fases de compresión/guardado, pausa global e individual, cancelación y dos reintentos automáticos. Se omiten copias existentes, se muestran espacio y cantidad descargada. Las tareas pendientes viven durante la sesión; una pausa interrumpe la transferencia y al reanudar comienza de nuevo, sin borrar copias guardadas. Solo Wi-Fi está disponible únicamente cuando el navegador expone el tipo de conexión.
