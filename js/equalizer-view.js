@@ -25,10 +25,10 @@ export function mountEqualizer(root,{player,get,set,getPreset,savePreset,notify}
  const rate=()=>player.context?.sampleRate||48000;
  function update(v,unlock=false){value=normalizeEQ(v);set(value,unlock);draw()}
  function draw(){
-  const b=value.bands[selected],master=value.enabled?value.master:0;
-  const paths=value.bands.map((band,i)=>'<path class="eq-band-curve '+(i===selected?'chosen':'')+'" d="'+line(f=>master+(value.enabled?bandResponse(band,f,rate()):0))+'"/>');
-  curve.innerHTML=paths.join('');total.setAttribute('d',line(f=>totalResponse(value,f,rate())));
-  points.innerHTML=value.bands.map((band,i)=>'<circle data-eq-point="'+i+'" class="eq-point '+(i===selected?'chosen':'')+'" cx="'+x(band.frequency)+'" cy="'+y(master+(value.enabled&&band.enabled?band.gain:0))+'" r="'+(i===selected?7:4.5)+'"/>').join('');
+  const b=value.bands[selected],master=value.master,preview={...value,enabled:true};
+  const paths=value.bands.map((band,i)=>'<path class="eq-band-curve '+(i===selected?'chosen':'')+'" d="'+line(f=>master+bandResponse(band,f,rate()))+'"/>');
+  curve.innerHTML=paths.join('');total.setAttribute('d',line(f=>totalResponse(preview,f,rate())));
+  points.innerHTML=value.bands.map((band,i)=>'<circle data-eq-point="'+i+'" class="eq-point '+(i===selected?'chosen':'')+'" cx="'+x(band.frequency)+'" cy="'+y(master+(band.enabled?band.gain:0))+'" r="'+(i===selected?7:4.5)+'"/>').join('');
   bands.innerHTML=value.bands.map((band,i)=>'<button type="button" data-eq-band="'+i+'" aria-pressed="'+(i===selected)+'" class="'+(!band.enabled?'inactive':'')+'" aria-label="Banda '+(i+1)+'"><svg viewBox="0 0 24 24"><path d="'+glyph[band.type]+'"/></svg><small>'+(i+1)+'</small></button>').join('');
   $('[data-eq="enabled"]').checked=value.enabled;$('[data-eq="bandEnabled"]').checked=b.enabled;$('[data-eq="type"]').value=b.type;
   $('.eq-band-title').textContent='Banda '+(selected+1)+' · '+hz(b.frequency);
@@ -54,7 +54,7 @@ export function mountEqualizer(root,{player,get,set,getPreset,savePreset,notify}
   if(b.dataset.eqAction==='reset'){lastPreset='Plano';update({...defaultEQ(),enabled:value.enabled})}
   if(b.dataset.eqAction==='save'){savePreset(normalizeEQ(value));lastPreset='saved';draw();notify('Preset guardado')}
  });
- svg.addEventListener('pointerdown',e=>{if(e.button!==0||!value.enabled)return;const point=e.target.closest('[data-eq-point]');if(!point)return;selected=Number(point.dataset.eqPoint);drag=e.pointerId;svg.setPointerCapture(e.pointerId);e.preventDefault();draw()});
+ svg.addEventListener('pointerdown',e=>{if(e.button!==0)return;const point=e.target.closest('[data-eq-point]');if(!point)return;selected=Number(point.dataset.eqPoint);drag=e.pointerId;svg.setPointerCapture(e.pointerId);e.preventDefault();draw()});
  svg.addEventListener('pointermove',e=>{if(drag!==e.pointerId)return;const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W,py=(e.clientY-r.top)/r.height*H;
   const next=normalizeEQ(value);next.bands[selected].frequency=xToFreq((px-L)/(W-L-R));next.bands[selected].gain=clamp(Math.round((24-(py-T)/(H-T-B)*48-next.master)*10)/10,-12,12);lastPreset='';update(next);e.preventDefault();
  });
@@ -63,7 +63,7 @@ export function mountEqualizer(root,{player,get,set,getPreset,savePreset,notify}
   if(!root.isConnected)return;
   if(now-lastDraw>65){
    lastDraw=now;const a=player.eqBus?.analyser,active=!!a&&player.context?.state==='running'&&!player.audio.paused;
-   $('.eq-live-status').textContent=active?'Espectro en vivo':value.enabled?'En espera de audio':'Desactivado';
+   $('.eq-live-status').textContent=value.enabled?(active?'Espectro en vivo':'En espera de audio'):'Desactivado · vista previa';
    if(active){const bins=new Float32Array(a.frequencyBinCount);a.getFloatFrequencyData(bins);let d='M'+L+' '+(H-B);
     for(let i=0;i<=120;i++){const f=xToFreq(i/120),bin=Math.min(bins.length-1,Math.round(f/rate()*a.fftSize)),level=clamp((bins[bin]+95)/80,0,1);d+=' L'+x(f).toFixed(1)+' '+(H-B-level*(H-B-T)).toFixed(1)}
     spectrum.setAttribute('d',d+' L'+(W-R)+' '+(H-B)+' Z');
