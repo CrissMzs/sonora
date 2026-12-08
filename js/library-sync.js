@@ -1,4 +1,4 @@
-import * as cloud from './cloud.js';import {artistNames,artistText} from './music-metadata.js';
+import * as cloud from './cloud.js';import {artistNames,artistText,nameKey,preferredName,canonicalNames,canonicalArtists} from './music-metadata.js';
 const copy=v=>JSON.parse(JSON.stringify(v));
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const blank=()=>({playlists:[],favorites:[]});
@@ -41,8 +41,8 @@ export function summarize(rows,period='week',now=new Date()){
  const days=period==='today'?1:period==='month'?30:7;
  const dates=Array.from({length:days},(_,i)=>{const d=new Date(now);d.setDate(d.getDate()-days+1+i);return dayKey(d)});
  const allowed=new Set(dates),filtered=rows.filter(r=>period==='all'||allowed.has(r.day)),artists=new Map(),songs=new Map(),daily=new Map(dates.map(d=>[d,0]));
- let seconds=0,local=0,plays=0;
- for(const r of filtered){if(r.seconds<=0)continue;seconds+=r.seconds;local+=r.local;plays+=r.plays;daily.set(r.day,(daily.get(r.day)||0)+r.seconds);for(const name of artistNames(r)){const key=name.toLocaleLowerCase(),artist=artists.get(key)||{name,seconds:0,plays:0};artist.seconds+=r.seconds;artist.plays+=r.plays;artists.set(key,artist)}const song=songs.get(r.id)||{id:r.id,name:r.title,artist:artistText(r),seconds:0,plays:0};song.seconds+=r.seconds;song.plays+=r.plays;songs.set(r.id,song)}
+ let seconds=0,local=0,plays=0;const labels=canonicalNames(rows);
+ for(const r of filtered){if(r.seconds<=0)continue;seconds+=r.seconds;local+=r.local;plays+=r.plays;daily.set(r.day,(daily.get(r.day)||0)+r.seconds);for(const name of canonicalArtists(r,labels)){const key=nameKey(name),artist=artists.get(key)||{name,seconds:0,plays:0};artist.name=preferredName(artist.name,name);artist.seconds+=r.seconds;artist.plays+=r.plays;artists.set(key,artist)}const song=songs.get(r.id)||{id:r.id,name:r.title,artist:canonicalArtists(r,labels).join(', '),seconds:0,plays:0};song.seconds+=r.seconds;song.plays+=r.plays;songs.set(r.id,song)}
  const rank=m=>[...m.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays).slice(0,10);
  return {seconds,local,plays,artists:artists.size,offline:seconds?Math.round(local/seconds*100):0,topArtists:rank(artists),topSongs:rank(songs),daily:dates.map(day=>({day,seconds:daily.get(day)||0}))};
 }
