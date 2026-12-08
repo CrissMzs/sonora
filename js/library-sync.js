@@ -1,0 +1,131 @@
+import * as cloud from './cloud.js';
+const copy=v=>JSON.parse(JSON.stringify(v));
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const blank=()=>({playlists:[],favorites:[]});
+const list=v=>Array.isArray(v)?v:[];
+const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const index=rows=>new Map(list(rows).filter(p=>p&&typeof p.id==='string').map(p=>[p.id,p]));
+const normalized=v=>({playlists:[...index(v?.playlists).values()],favorites:[...new Set(list(v?.favorites).filter(x=>typeof x==='string'))]});
+const storageKey=uid=>'sonora.sync.v2.'+uid;
+const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'null')}catch{return null}};
+const safeId=v=>typeof v==='string'&&v.length>0&&v.length<=150;
+function changes(before,after){
+ const out=[],a=index(before.playlists),b=index(after.playlists);
+ for(const id of new Set([...a.keys(),...b.keys()]))if(!same(a.get(id),b.get(id)))out.push({kind:'p',id,value:b.get(id)||null});
+ const x=new Set(before.favorites),y=new Set(after.favorites);
+ for(const id of new Set([...x,...y]))if(x.has(id)!==y.has(id))out.push({kind:'f',id,value:y.has(id)});
+ return out;
+}
+function apply(base,ops){
+ const p=index(base.playlists),f=new Set(base.favorites);
+ for(const op of ops){
+  if(op.kind==='p'){if(op.value)p.set(op.id,op.value);else p.delete(op.id)}
+  if(op.kind==='f'){if(op.value)f.add(op.id);else f.delete(op.id)}
+ }
+ return {playlists:[...p.values()],favorites:[...f]};
+}
+// Each device owns its counters; taking maxima is idempotent on retries.
+export function mergeStats(a,b){
+ const m=new Map();
+ for(const row of [...list(a),...list(b)]){
+  if(!row||!safeId(row.device)||!safeId(row.id)||!/^\d{4}-\d{2}-\d{2}$/.test(row.day||''))continue;
+  const key=JSON.stringify([row.device,row.day,row.id]),old=m.get(key);
+  const seconds=Math.max(0,Math.min(86400,Number(row.seconds)||0)),local=Math.max(0,Math.min(seconds,Number(row.local)||0)),plays=Math.max(0,Math.min(86400,Math.floor(Number(row.plays)||0)));
+  m.set(key,{device:row.device,day:row.day,id:row.id,title:String(row.title||'Sin título').slice(0,120),artist:String(row.artist||'Desconocido').slice(0,120),seconds:Math.max(old?.seconds||0,seconds),local:Math.max(old?.local||0,local),plays:Math.max(old?.plays||0,plays)});
+ }
+ return [...m.values()].sort((a,b)=>a.day.localeCompare(b.day)||a.device.localeCompare(b.device)||a.id.localeCompare(b.id));
+}
+export function dayKey(d=new Date()){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+export function summarize(rows,period='week',now=new Date()){
+ const days=period==='today'?1:period==='month'?30:7;
+ const dates=Array.from({length:days},(_,i)=>{const d=new Date(now);d.setDate(d.getDate()-days+1+i);return dayKey(d)});
+ const allowed=new Set(dates),filtered=rows.filter(r=>period==='all'||allowed.has(r.day)),artists=new Map(),songs=new Map(),daily=new Map(dates.map(d=>[d,0]));
+ let seconds=0,local=0,plays=0;
+ for(const r of filtered){if(r.seconds<=0)continue;seconds+=r.seconds;local+=r.local;plays+=r.plays;daily.set(r.day,(daily.get(r.day)||0)+r.seconds);const artist=artists.get(r.artist)||{name:r.artist,seconds:0,plays:0};artist.seconds+=r.seconds;artist.plays+=r.plays;artists.set(r.artist,artist);const song=songs.get(r.id)||{id:r.id,name:r.title,artist:r.artist,seconds:0,plays:0};song.seconds+=r.seconds;song.plays+=r.plays;songs.set(r.id,song)}
+ const rank=m=>[...m.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays).slice(0,10);
+ return {seconds,local,plays,artists:artists.size,offline:seconds?Math.round(local/seconds*100):0,topArtists:rank(artists),topSongs:rank(songs),daily:dates.map(day=>({day,seconds:daily.get(day)||0}))};
+}
+export function createSync({getLibrary,applyLibrary,onChange}){
+ let uid=null,j=null,timer=0,inflight=null,epoch=0,status='local',lastError='',lastSynced=0;
+ function persist(){if(j&&uid)try{localStorage.setItem(storageKey(uid),JSON.stringify(j));return true}catch{status='error';lastError='No hay espacio para guardar los cambios pendientes';return false}return true}
+ function deviceId(){let id=read('sonora.device.v2');if(!safeId(id)){id=crypto.randomUUID();try{localStorage.setItem('sonora.device.v2',JSON.stringify(id))}catch{}}return id}
+ const device=deviceId();
+ function init(account,seed=false){
+  clearTimeout(timer);epoch++;inflight=null;uid=account||null;lastError='';lastSynced=0;
+  if(!uid){j=null;status='local';onChange?.();return}
+  const saved=read(storageKey(uid)),initial=normalized(seed?getLibrary():blank());
+  j=saved&&saved.view&&Array.isArray(saved.pending)?saved:{view:initial,pending:changes(blank(),initial),stats:[]};
+  j.stats=mergeStats([],j.stats);j.pending=j.pending.map(op=>({...op,rev:op.rev||crypto.randomUUID()}));j.view=normalized(j.view);
+  status='pending';applyLibrary(copy(j.view));persist();schedule(0);
+ }
+ function capture(){
+  if(!j||!uid)return;
+  const view=normalized(getLibrary()),ops=changes(j.view,view);if(!ops.length)return;
+  const pending=new Map(j.pending.map(op=>[op.kind+':'+op.id,op]));
+  for(const op of ops)pending.set(op.kind+':'+op.id,{...op,rev:crypto.randomUUID()});
+  j.pending=[...pending.values()];j.view=copy(view);status='pending';persist();schedule(900);
+ }
+ function record(track,seconds,local,plays,day=dayKey()){
+  if(!j||!uid||!track||!safeId(track.id))return;
+  let row=j.stats.find(x=>x.device===device&&x.day===day&&x.id===track.id);
+  if(!row){row={device,day,id:track.id,title:track.title,artist:track.artist,seconds:0,local:0,plays:0};j.stats.push(row)}
+  row.seconds+=seconds;row.local+=local?seconds:0;row.plays+=plays;status='pending';persist();
+ }
+ function schedule(delay=900){clearTimeout(timer);if(uid&&navigator.onLine)timer=setTimeout(()=>flush(),delay)}
+ async function flush(){
+  if(!uid||!j||!navigator.onLine)return false;
+  if(inflight)return inflight;
+  capture();clearTimeout(timer);const myUid=uid,myEpoch=epoch,current=()=>uid===myUid&&epoch===myEpoch;
+  status='syncing';onChange?.();
+  const task=(async()=>{
+   try{
+    for(let attempt=0;attempt<5;attempt++){
+     const row=await cloud.libraryRow(myUid);if(!current())return false;
+     capture();const sent=copy(j.pending),stats=copy(j.stats),remote=obj(row?.data),remoteLibrary=normalized(remote);
+     const merged=apply(remoteLibrary,sent),mergedStats=mergeStats(remote.wrapped,stats);
+     const next={...remote,...merged,wrapped:mergedStats};
+     const needs=!row||sent.length>0||!same(mergeStats([],remote.wrapped),mergedStats);
+     if(needs&&!await cloud.writeLibraryRow(myUid,row,next))continue;
+     if(!current())return false;
+     capture();const ack=new Set(sent.map(op=>op.rev));j.pending=j.pending.filter(op=>!ack.has(op.rev));j.stats=mergeStats(mergedStats,j.stats);
+     j.view=apply(merged,j.pending);applyLibrary(copy(j.view));lastSynced=Date.now();status=j.pending.length||!same(j.stats,mergedStats)?'pending':'synced';lastError='';persist();onChange?.();if(status==='pending')schedule(1200);return true;
+    }
+    throw Error('Cambios simultáneos; reintentaremos la sincronización');
+   }catch(e){if(current()){status='error';lastError=e.message||'No se pudo sincronizar';persist();onChange?.()}return false}
+  })();inflight=task;try{return await task}finally{if(current()&&inflight===task)inflight=null}
+ }
+ function leave(){capture();persist();clearTimeout(timer);epoch++;uid=null;j=null;inflight=null;status='local';onChange?.()}
+ return {init,capture,record,flush,leave,stats:()=>j?.stats||[],info:()=>({status,lastError,lastSynced,pending:j?.pending.length||0}),device};
+}
+// Measure media advancement, not time spent on the page or jumps on the seek bar.
+export function listenTracker(player,record){
+ let prev=null,session='',listened=0,counted=false,buffer=null;
+ const audio=player.audio;
+ function flush(){if(buffer){const b=buffer;buffer=null;record(b.track,b.seconds,b.local,b.plays,b.day)}}
+ function reset(){prev=null}
+ function sample(){
+  const t=player.track,now=performance.now(),position=audio.currentTime,key=t?player.generation+':'+t.id:'';
+  if(key!==session){flush();session=key;listened=0;counted=false;prev=null}
+  if(!t||audio.paused||audio.seeking||audio.readyState<2||!Number.isFinite(position)){prev=null;return}
+  const date=dayKey(),local=!!player.url;
+  if(prev){
+   const wall=(now-prev.now)/1000,delta=position-prev.position,rate=Math.abs(audio.playbackRate)||1;
+   // Long background intervals and seeks are bounded by elapsed wall time.
+   if(wall>0&&delta>0&&delta<=wall*rate+1.0&&wall<=120){
+    const seconds=Math.min(delta/rate,wall+.15);listened+=seconds;
+    const play=!counted&&listened>=Math.min(30,Math.max(1,(Number(t.duration)||30)*.8))?1:0;if(play)counted=true;
+    if(buffer&&(buffer.track.id!==t.id||buffer.day!==date||buffer.local!==local))flush();
+    if(!buffer)buffer={track:t,day:date,local,seconds:0,plays:0};
+    buffer.seconds+=seconds;buffer.plays+=play;if(buffer.seconds>=5||play)flush();
+   }
+  }
+  prev={now,position};
+ }
+ audio.addEventListener('timeupdate',sample);
+ for(const event of ['seeking','waiting','pause','emptied','error'])audio.addEventListener(event,()=>{flush();reset()});
+ audio.addEventListener('playing',()=>{reset();sample()});
+ audio.addEventListener('ended',()=>{flush();reset();session='';listened=0;counted=false});
+ player.addEventListener('track',()=>{flush();reset();session='';listened=0;counted=false});
+ return {flush,reset(){flush();prev=null;session='';listened=0;counted=false}};
+}
