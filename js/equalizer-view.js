@@ -16,7 +16,7 @@ export function equalizerMarkup(){
  '<div class="eq-master">'+control('Master Gain','master',-12,6,.1,'Ajusta todas las frecuencias a la vez')+'</div><div class="eq-bands" aria-label="Seleccionar banda"></div>'+
  '<div class="eq-band-header"><strong class="eq-band-title"></strong><label><input type="checkbox" data-eq="bandEnabled" aria-label="Activar banda"> Banda activa</label></div><div class="eq-type-label">Tipo de filtro<strong data-eq-type></strong></div>'+
  control('Frecuencia','frequency',0,1000,1,'20 Hz — 20 kHz')+control('Gain','gain',-12,12,.1,'Atenuación / realce')+control('Calidad (Q)','q',0,1000,1,'Ancho de la curva')+
- '<div class="eq-warning" role="status"></div><div class="eq-bottom"><button type="button" data-eq-action="reset">Restablecer</button><button type="button" data-eq-action="save">Guardar preset</button></div><small class="eq-note">Solo afecta el audio de Sonora. En iOS se prioriza el audio nativo al salir de la app; la ecualización vuelve al regresar. Los ajustes se guardan en este dispositivo. Reduce Master Gain si aumentas varias bandas.</small></div>';
+ '<div class="eq-warning" role="status"></div><div class="eq-bottom"><button type="button" data-eq-action="reset">Restablecer</button><button type="button" data-eq-action="save">Guardar preset</button></div><small class="eq-note">Solo afecta el audio de Sonora. La ecualización permanece activa al salir de la app si Safari permite continuar la sesión de audio. Los ajustes se guardan en este dispositivo. Reduce Master Gain si aumentas varias bandas.</small></div>';
 }
 function control(name,k,min,max,step,note){return '<div class="eq-control"><label for="eq-'+k+'">'+name+' <output data-eq-value="'+k+'"></output></label><input id="eq-'+k+'" data-eq="'+k+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'"><small>'+note+'</small></div>'}
 export function mountEqualizer(root,{player,get,set,getPreset,savePreset,notify}){
@@ -62,8 +62,8 @@ export function mountEqualizer(root,{player,get,set,getPreset,savePreset,notify}
  function loop(now){
   if(!root.isConnected)return;
   if(now-lastDraw>65){
-   lastDraw=now;const a=player.eqBus?.analyser,active=!!a&&player.context?.state==='running'&&player.graphs.has(player.audio)&&!player.backgroundNative&&!player.audio.paused;
-   $('.eq-live-status').textContent=value.enabled?(player.backgroundNative?'Audio nativo':active?'Espectro en vivo':'En espera de audio'):'Desactivado · vista previa';
+   lastDraw=now;const a=player.eqBus?.analyser,active=!!a&&player.context?.state==='running'&&player.graphs.has(player.audio)&&!player.audio.paused;
+   $('.eq-live-status').textContent=value.enabled?(active?'Espectro en vivo':'En espera de audio'):'Desactivado · vista previa';
    if(active){const bins=new Float32Array(a.frequencyBinCount);a.getFloatFrequencyData(bins);let d='M'+L+' '+(H-B);
     for(let i=0;i<=120;i++){const f=xToFreq(i/120),bin=Math.min(bins.length-1,Math.round(f/rate()*a.fftSize)),level=clamp((bins[bin]+95)/80,0,1);d+=' L'+x(f).toFixed(1)+' '+(H-B-level*(H-B-T)).toFixed(1)}
     spectrum.setAttribute('d',d+' L'+(W-R)+' '+(H-B)+' Z');
