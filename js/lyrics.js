@@ -52,25 +52,38 @@ async function find(track,signal){
  }
  return best;
 }
-export function createLyrics({panel,player,canFetch}){
- const content=panel.querySelector('.lyrics-lines'),status=panel.querySelector('.lyrics-status'),source=panel.querySelector('.lyrics-source');
+export function createLyrics({panel,player,canFetch,full=null}){
+ const views=[panel,full].filter(Boolean).map(el=>({el,content:el.querySelector('.lyrics-lines'),status:el.querySelector('.lyrics-status'),source:el.querySelector('.lyrics-source')}));
  let key='',song=null,record=null,controller=null,seq=0,last=-2,job=null,attemptAfter=0;
- function display(text){content.replaceChildren();status.textContent=text;status.hidden=false;source.hidden=true;last=-2}
+ function display(text){for(const {content,status,source} of views){content.replaceChildren();status.textContent=text;status.hidden=false;source.hidden=true}last=-2}
  function install(row){
-  record=row;last=-2;content.replaceChildren();status.hidden=true;source.hidden=!row.sourceId;
-  if(row.sourceId)source.href='https://lrclib.net/';
-  if(row.lines?.length){for(const line of row.lines){const p=document.createElement('p');p.textContent=line.text||'♪';content.append(p)}}
-  else if(row.plain){const p=document.createElement('p');p.className='lyrics-plain';p.textContent=row.plain;content.append(p);status.hidden=false;status.textContent='Letra sin sincronizar'}
-  else display(row.instrumental?'Pista instrumental':'Letra sincronizada no disponible');
-  updateLine();
+  record=row;last=-2;
+  for(const {content,status,source} of views){
+   content.replaceChildren();status.hidden=true;source.hidden=!row.sourceId;
+   if(row.sourceId)source.href='https://lrclib.net/';
+   if(row.lines?.length){for(const [i,line] of row.lines.entries()){const p=document.createElement('p');p.textContent=line.text||'♪';p.dataset.lineIndex=String(i);if(full?.contains(content)){p.tabIndex=0;p.setAttribute('role','button')}content.append(p)}}
+   else if(row.plain){const p=document.createElement('p');p.className='lyrics-plain';p.textContent=row.plain;content.append(p);status.hidden=false;status.textContent='Letra sin sincronizar'}
+   else{status.textContent=row.instrumental?'Pista instrumental':'Letra sincronizada no disponible';status.hidden=false;source.hidden=true}
+  }
+  updateLine(true);
  }
- function updateLine(){
+ function updateLine(force=false){
   if(!record?.lines?.length)return;
-  const i=activeLine(record.lines,player.position);if(i===last)return;last=i;
-  for(const el of content.querySelectorAll('.current,.near'))el.classList.remove('current','near');
-  if(i>=0){const current=content.children[i];current?.classList.add('current');for(const j of [i-2,i-1,i+1,i+2])content.children[j]?.classList.add('near');
-   if(current)content.scrollTop=current.offsetTop-(content.clientHeight-current.clientHeight)/2;
-  }else content.scrollTop=0;
+  const i=activeLine(record.lines,player.position);if(i===last&&!force)return;last=i;
+  for(const {el,content} of views){
+   for(const item of content.querySelectorAll('.current,.near'))item.classList.remove('current','near');
+   if(i>=0){const current=content.children[i];current?.classList.add('current');for(const j of [i-2,i-1,i+1,i+2])content.children[j]?.classList.add('near');
+    if(current&&(!full||el!==full||full.open))content.scrollTop=current.offsetTop-(content.clientHeight-current.clientHeight)/2;
+   }else content.scrollTop=0;
+  }
+ }
+ function open(){if(!full||!player.track)return;if(!full.open)full.showModal();update(player.track,true);requestAnimationFrame(()=>updateLine(true))}
+ panel.addEventListener('click',e=>{if(!e.target.closest('a,button'))open()});
+ panel.addEventListener('keydown',e=>{if(e.target===panel&&['Enter',' '].includes(e.key)){e.preventDefault();open()}});
+ if(full){
+  full.querySelector('[data-lyrics-close]')?.addEventListener('click',()=>full.close());
+  const jump=e=>{const p=e.target.closest('[data-line-index]');if(!p||!record?.lines?.length)return;if(e.type==='keydown'&&!['Enter',' '].includes(e.key))return;e.preventDefault();const line=record.lines[Number(p.dataset.lineIndex)];if(line){player.seek(line.time);updateLine(true)}};
+  full.querySelector('.lyrics-lines').addEventListener('click',jump);full.querySelector('.lyrics-lines').addEventListener('keydown',jump);
  }
  async function resolve(track,k,g){
   let cached;try{cached=await getEnrichment('lyrics',k)}catch{}
@@ -93,12 +106,12 @@ export function createLyrics({panel,player,canFetch}){
   const next=track?keyFor(track):'';
   if(next!==key){key=next;song=track;seq++;controller?.abort();controller=null;job=null;record=null;attemptAfter=0;display(track?'Letra sincronizada':'Sin canción')}
   panel.hidden=!track;
-  if(!track)return;
+  if(!track){if(full?.open)full.close();return}
   updateLine();
   if(visible&&!record&&!job&&Date.now()>=attemptAfter){
    const g=seq;job=resolve(song,key,g).finally(()=>{if(g===seq){job=null;if(!record&&!attemptAfter)attemptAfter=Date.now()+3000}});
   }
  }
  function retry(){attemptAfter=0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental)record=null}
- return {update,retry};
+ return {update,retry,open};
 }
