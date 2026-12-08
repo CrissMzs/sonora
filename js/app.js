@@ -94,7 +94,7 @@ let homeCarousel=null,heroDeadline=0;
 function mountHomeCarousel(offset){
  homeCarousel?.dispose();homeCarousel=null;
  const rail=$('.home-carousel');if(!rail)return;
- let timer=0,held=false,disposed=false;
+ let timer=0,held=false,disposed=false,lastLeft=offset;
  const reduced=matchMedia('(prefers-reduced-motion:reduce)');
  const index=()=>{const cards=[...rail.children],left=rail.scrollLeft;let best=0,distance=Infinity;cards.forEach((card,i)=>{const d=Math.abs(card.offsetLeft-cards[0].offsetLeft-left);if(d<distance){best=i;distance=d}});return best};
  function dots(){const current=index();$$('.hero-dots button').forEach((b,i)=>b.setAttribute('aria-current',String(i===current)))}
@@ -107,11 +107,11 @@ function mountHomeCarousel(offset){
   if(held||reduced.matches||document.visibilityState!=='visible'||document.querySelector('dialog[open]')||!$('#now-playing').hidden||r.bottom<=v.top||r.top>=v.bottom||rail.querySelector(':focus-visible')){postpone();return}
   go((index()+1)%rail.children.length);
  }
- function scroll(){dots();postpone()}
+ function scroll(){dots();if(Math.abs(rail.scrollLeft-lastLeft)>1){lastLeft=rail.scrollLeft;postpone()}}
  function down(){held=true;postpone()}
  function up(){if(held){held=false;postpone()}}
  function visibility(){postpone()}
- rail.scrollLeft=offset;dots();
+ rail.scrollLeft=offset;lastLeft=rail.scrollLeft;dots();
  rail.addEventListener('scroll',scroll,{passive:true});rail.addEventListener('pointerdown',down,{passive:true});
  window.addEventListener('pointerup',up,{passive:true});window.addEventListener('pointercancel',up,{passive:true});
  rail.addEventListener('touchstart',down,{passive:true});window.addEventListener('touchend',up,{passive:true});window.addEventListener('touchcancel',up,{passive:true});
