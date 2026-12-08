@@ -4,7 +4,7 @@ import {defaultEQ,normalizeEQ,createEQBus,applyEQ} from './equalizer.js';
 
 export class Player extends EventTarget{
  constructor(){
-  super();this.audio=new Audio();this.audio.preload='metadata';this.track=null;this.queue=[];this.index=-1;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.plannedNext=null;this.shufflePlan=null;this.gapless=true;this.crossfade=0;this.volume=1;this.prepared=null;this.fade=null;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.eqBus=null;this.transitionSerial=0;this.preloadRetryAt=0;this.ios=/iPad|iPhone|iPod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);this.backgroundNative=this.ios&&document.visibilityState==='hidden';
+  super();this.audio=new Audio();this.audio.preload='metadata';this.track=null;this.queue=[];this.index=-1;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.plannedNext=null;this.shufflePlan=null;this.gapless=true;this.crossfade=0;this.volume=1;this.prepared=null;this.fade=null;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.eqBus=null;this.transitionSerial=0;this.preloadRetryAt=0;this.ios=/iPad|iPhone|iPod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);this.backgroundNative=this.ios&&document.visibilityState==='hidden';this.backgroundResumePending=false;
   this.audioSession();this.bindAudio(this.audio);
   document.addEventListener('visibilitychange',()=>this.visibilityAudio());
   window.addEventListener('pagehide',()=>{if(this.ios)this.enterNativeBackground()});
@@ -19,8 +19,10 @@ export class Player extends EventTarget{
   this.audioSession();if(!this.ios)return;
   if(document.visibilityState==='hidden'){this.enterNativeBackground();return}
   if(!this.backgroundNative)return;this.backgroundNative=false;
-  // A user pause or system interruption must not trigger an unwanted restart.
-  if(!this.audio.paused&&this.wantPlay)this.unlockProcessing();
+  const retry=this.backgroundResumePending;this.backgroundResumePending=false;
+  // Retry a refused background handoff once, but never override an explicit pause or system interruption.
+  if(retry&&this.wantPlay&&this.audio.paused&&navigator.audioSession?.state!=='interrupted'){void this.resume()}
+  else if(!this.audio.paused&&this.wantPlay)this.unlockProcessing();
   this.emit('update');
  }
  enterNativeBackground(){
@@ -28,14 +30,14 @@ export class Player extends EventTarget{
   const old=this.audio;
   // A MediaElementAudioSource cannot be detached back to native output.
   // Replace only a routed element; never interrupt ordinary native playback.
-  if(!this.graphs.has(old)){this.cancelPrepared();return}
-  const src=old.getAttribute('src'),pos=this.position,playing=!!src&&this.wantPlay&&!old.paused&&!old.ended&&navigator.audioSession?.state!=='interrupted';
+  if(!this.graphs.has(old)){return}
+  const src=old.getAttribute('src'),pos=this.position,ended=old.ended,playing=!!src&&this.wantPlay&&!old.ended&&navigator.audioSession?.state!=='interrupted';
   const next=new Audio();next.preload='auto';next.crossOrigin='anonymous';try{next.volume=this.volume}catch{}
   const waiting=this.loading&&!src;
   this.cancelPrepared();this.emit('beforeaudiochange');this.audio=next;this.bindAudio(next);this.emit('audiochange',next);
   // Keep the same object URL alive. Do not fetch, count, or change the track/queue.
   this.disposeAudio(old,null);this.pendingPosition=pos;
-  if(src){next.src=src;this.loading=false;try{next.currentTime=pos}catch{};this.applyPosition();if(playing)void this.playSource()}
+  if(src){next.src=src;this.loading=false;try{next.currentTime=pos}catch{};this.applyPosition();if(playing)void this.playSource(this.generation,true);else if(ended&&this.wantPlay&&navigator.audioSession?.state!=='interrupted')this.next(true)}
   else this.loading=waiting;
   this.emit('update');
  }
@@ -130,11 +132,11 @@ export class Player extends EventTarget{
  get duration(){if(!this.track)return 0;return this.audio.getAttribute('src')&&this.audio.readyState>=1&&Number.isFinite(this.audio.duration)&&this.audio.duration>0?this.audio.duration:(Number(this.track.duration)||0)}
  emit(name,detail){this.dispatchEvent(new CustomEvent(name,{detail}))}
  release(){this.cancelPrepared();this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
- stop(){++this.generation;this.loading=false;this.wantPlay=false;this.track=null;this.index=-1;this.pendingPosition=null;this.plannedNext=null;this.shufflePlan=null;this.sourceQuality='';this.release();this.emit('stopped');this.emit('update')}
- suspend(){const pos=this.position;++this.generation;this.loading=false;this.wantPlay=false;this.pendingPosition=pos;this.sourceQuality='En pausa';this.release();this.emit('update')}
+ stop(){this.backgroundResumePending=false;++this.generation;this.loading=false;this.wantPlay=false;this.track=null;this.index=-1;this.pendingPosition=null;this.plannedNext=null;this.shufflePlan=null;this.sourceQuality='';this.release();this.emit('stopped');this.emit('update')}
+ suspend(){this.backgroundResumePending=false;const pos=this.position;++this.generation;this.loading=false;this.wantPlay=false;this.pendingPosition=pos;this.sourceQuality='En pausa';this.release();this.emit('update')}
  restore(track,queue,position=0,localQuality=null,shufflePlan=null){
   if(!track)return;
-  ++this.generation;this.loading=false;this.wantPlay=false;this.track=track;this.queue=[...queue];if(!this.queue.some(t=>t.id===track.id))this.queue.push(track);this.index=this.queue.findIndex(t=>t.id===track.id);this.pendingPosition=Math.max(0,Math.min(Number(position)||0,Number(track.duration)||Infinity));this.plannedNext=null;this.shufflePlan=Array.isArray(shufflePlan)?shufflePlan.filter(id=>typeof id==='string'&&id!==track.id&&this.queue.some(t=>t.id===id)):null;const quality=localQuality|| (track.sources?.['128']?'128':track.sources?.original?'original':Object.keys(track.sources||{})[0]);this.sourceQuality=quality?(quality==='original'?'Original':quality+' kbps')+' · '+(localQuality?'Descargado':'Streaming'):'En pausa';this.release();this.media(track);this.emit('update');
+  this.backgroundResumePending=false;++this.generation;this.loading=false;this.wantPlay=false;this.track=track;this.queue=[...queue];if(!this.queue.some(t=>t.id===track.id))this.queue.push(track);this.index=this.queue.findIndex(t=>t.id===track.id);this.pendingPosition=Math.max(0,Math.min(Number(position)||0,Number(track.duration)||Infinity));this.plannedNext=null;this.shufflePlan=Array.isArray(shufflePlan)?shufflePlan.filter(id=>typeof id==='string'&&id!==track.id&&this.queue.some(t=>t.id===id)):null;const quality=localQuality|| (track.sources?.['128']?'128':track.sources?.original?'original':Object.keys(track.sources||{})[0]);this.sourceQuality=quality?(quality==='original'?'Original':quality+' kbps')+' · '+(localQuality?'Descargado':'Streaming'):'En pausa';this.release();this.media(track);this.emit('update');
  }
  applyPosition(){
   if(this.pendingPosition===null||!this.audio.getAttribute('src')||!Number.isFinite(this.audio.duration)||this.audio.readyState<1)return;
@@ -143,7 +145,7 @@ export class Player extends EventTarget{
  }
  async load(track,queue=null,autoplay=true,position=0,record=true){
   if(!track)return;
-  this.unlockProcessing();const gen=++this.generation;this.loading=true;this.wantPlay=autoplay;this.pendingPosition=Math.max(0,Number(position)||0);this.track=track;this.plannedNext=null;
+  this.backgroundResumePending=false;this.unlockProcessing();const gen=++this.generation;this.loading=true;this.wantPlay=autoplay;this.pendingPosition=Math.max(0,Number(position)||0);this.track=track;this.plannedNext=null;
   if(queue){this.queue=[...new Map(queue.map(t=>[t.id,t])).values()];this.shufflePlan=null}else if(this.shufflePlan)this.shufflePlan=this.shufflePlan.filter(id=>id!==track.id);if(!this.queue.some(t=>t.id===track.id))this.queue.push(track);this.index=this.queue.findIndex(t=>t.id===track.id);
   this.sourceQuality='Preparando audio…';this.preloadRetryAt=0;this.release();if(record)this.emit('track',track);this.emit('update');
   try{
@@ -157,10 +159,10 @@ export class Player extends EventTarget{
    if(gen===this.generation)this.emit('update');
   }catch(e){if(gen===this.generation){this.loading=false;this.wantPlay=false;this.sourceQuality='En pausa';this.emit('update');this.emit('problem',e.message)}}
  }
- async playSource(gen=this.generation){
+ async playSource(gen=this.generation,handoff=false){
   const audio=this.audio;this.audioSession();
-  try{if(this.eq.enabled)this.graph(audio);await audio.play();if(gen!==this.generation||audio!==this.audio)return;if(!this.wantPlay)audio.pause()}
-  catch(e){if(gen===this.generation&&audio===this.audio&&this.wantPlay){this.wantPlay=false;this.emit('problem',e.name==='NotAllowedError'?'Pulsa reproducir para iniciar el audio.':e.message);this.emit('update')}}
+  try{if(this.eq.enabled)this.graph(audio);await audio.play();if(gen!==this.generation||audio!==this.audio)return;if(!this.wantPlay)audio.pause();else this.backgroundResumePending=false}
+  catch(e){if(gen===this.generation&&audio===this.audio&&this.wantPlay){if(handoff&&this.backgroundNative){this.backgroundResumePending=true;this.emit('update');return}this.wantPlay=false;this.emit('problem',e.name==='NotAllowedError'?'Pulsa reproducir para iniciar el audio.':e.message);this.emit('update')}}
  }
  async resume(){
   if(!this.track)return;
@@ -169,7 +171,7 @@ export class Player extends EventTarget{
   if(!this.audio.getAttribute('src')||this.audio.error)return this.load(this.track,null,true,this.position,false);
   this.applyPosition();return this.playSource();
  }
- pause(){this.wantPlay=false;if(this.prepared&&this.audio.ended)this.loading=false;this.cancelPrepared();this.audio.pause();this.emit('update')}
+ pause(){this.backgroundResumePending=false;this.wantPlay=false;if(this.prepared&&this.audio.ended)this.loading=false;this.cancelPrepared();this.audio.pause();this.emit('update')}
  toggle(){if(this.loading?this.wantPlay:!this.audio.paused)this.pause();else this.resume()}
  seek(t){
   if(!Number.isFinite(t))return;
