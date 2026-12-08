@@ -1,4 +1,35 @@
-# Sonora.
+# Sonora. — v1.1.0
+**Tu música, tu mundo.** PWA musical privada, sin backend de pago adicional. La interfaz se publica en GitHub Pages y el audio se conserva en R2 privado, con autenticación por Supabase.
+
+## Actualizar desde v1.0
+1. Despliega el contenido actual de `cloud/worker.js` en el Worker existente, conservando `MUSIC`, `APP_ORIGIN`, `SUPABASE_URL`, `SUPABASE_KEY`, `OWNER_USER_ID` y `SIGNING_SECRET`.
+2. Abre `/health` del Worker. Debe mostrar `version: "sonora-upload-v4"` y `ready: true`.
+3. Espera la publicación de GitHub Pages y recarga Sonora con internet. El Service Worker instala los nuevos recursos locales.
+4. Inicia sesión y usa + para importar. El catálogo de ejemplo está vacío; tus canciones importadas en R2 se conservan.
+5. Las canciones antiguas se pueden optimizar individualmente con los tres puntos → Optimizar en R2. La operación requiere confirmación y sustituye el original por MP3 a 128 kbps después de codificarlo. Conserva el ID y las referencias de las playlists. Mantén los originales en un lugar seguro.
+
+## Compresión y portadas
+- Los archivos nuevos (MP3, M4A o WAV, hasta 25 MiB y 20 minutos) se decodifican en el navegador y se codifican a MP3 de 128 kbps, antes de transferir el audio a R2.
+- Se almacena una sola copia de audio por canción. Si existe una portada incrustada reconocible, se extrae y se redimensiona a JPEG de hasta 320 px. Se guarda en R2 privado y se entrega mediante URL temporal firmada. Sin portada incrustada se usa el icono de música; no se buscan imágenes en internet.
+- Se generan descargas de 48, 96 y 128 kbps. Las inferiores se codifican en el dispositivo a partir de la copia de nube; no consumen espacio extra en R2. La calidad por canción y por colección se elige en el diálogo de descarga; la automática respeta la calidad predeterminada y las descargas existentes.
+- Solo se guarda una copia local por canción. Cambiar la calidad reemplaza la descarga anterior cuando la nueva se ha guardado. Las portadas se conservan localmente con la descarga cuando se pueden obtener.
+- Eliminar descarga / Eliminar descargas borra de IndexedDB, sin tocar R2. Eliminar de R2 solicita confirmación por canción y elimina audio y portada, actualiza el catálogo y retira sus referencias locales. No borra automáticamente copias descargadas en otros dispositivos.
+- La compresión es con pérdida y necesita CPU y memoria temporal. Mantén la app abierta durante el proceso. iOS puede suspenderla o eliminar almacenamiento web; las descargas no pueden ocupar cero bytes. No se ofrecen calidades superiores al máster comprimido.
+- No se modifican las variables de Supabase ni su esquema de biblioteca.
+
+## Dependencias locales
+`vendor/lame.min.js`: LAME.js (LGPL), código fuente y licencia en https://github.com/zhuker/lamejs, blob 8dc6b0726388ff75bec69ac55ac5a6cc49e61093. Puede reemplazarse por una versión compatible.
+`vendor/jsmediatags.min.js`: jsmediatags (BSD), código fuente en https://github.com/aadsm/jsmediatags, blob f6a3d498e6c706e1a3a4e1ff04e064fdbe6fb2fd.
+Las licencias se incluyen en `vendor/`. No se depende de CDN en tiempo de ejecución.
+
+## Pruebas
+Se verificó sintaxis de los módulos y el codificador con audio sintético en los tres bitrates. Pendiente prueba real con Safari/iOS, Cloudflare R2 y usuario autenticado. Se deben comprobar la portada, reproducción, descarga en modo avión, cambio de calidad, eliminación local y eliminación remota de un archivo de prueba.
+
+---
+
+## Configuración original de infraestructura (referencia)
+Las instrucciones de instalación y nube siguientes son históricas; en caso de diferencia, las instrucciones de v1.1 anteriores prevalecen sobre las de v1.0.
+
 **Tu música, tu mundo.** PWA personal, en español, sin frameworks ni dependencias de ejecución. Incluye seis demos instrumentales originales (artistas y álbumes ficticios) y sus cuatro variantes AAC. No necesita cuenta ni servidor de aplicaciones para la demo.
 
 ## 1. Publicar desde iPhone
