@@ -1,3 +1,9 @@
+# SONORA — v1.14.2
+
+- Se retira la conmutación a audio nativo de v1.14.1: la pista, elemento, contexto, filtros y parámetros de EQ permanecen intactos al ocultar la página. Se conserva AudioSession playback y se sincroniza MediaSession. Durante los 2.5 s siguientes a un cambio de visibilidad se permite una recuperación del contexto y una de una pausa inesperada; no se reanuda tras una pausa explícita ni una interrupción de AudioSession. No hay bucles de reintentos ni audio silencioso adicional. El sistema puede suspender JavaScript o bloquear play/resume; por tanto la continuidad en segundo plano necesita prueba en iOS real. Las pruebas simuladas de identidad del grafo, recuperación acotada, posición y respeto de pausas voluntarias fueron satisfactorias. Sin cambios de Worker, R2 o Supabase.
+
+---
+
 # SONORA — v1.14.1
 
 - EQ: bandas 1–2 de estante de graves, 3–8 de campana, 9–10 de estante de agudos. Los tipos son fijos; Q queda deshabilitado en los cuatro estantes. Las preferencias/presets previos conservan frecuencia, ganancia y activación.
