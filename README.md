@@ -1,3 +1,11 @@
+# SONORA — v1.7.1
+
+- El ajuste manual de orden del álbum continúa con iTunes México y luego Estados Unidos si MusicBrainz devuelve 503, no encuentra la edición o solo obtiene coincidencias parciales. Conserva las coincidencias válidas; nunca aplica cambios sin confirmar una edición.
+- Las consultas se espacian por proveedor. La interfaz muestra la fuente, el progreso y una opción de reintento. Solo se envían al catálogo público nombres de álbum/artista o IDs públicos, no audios ni credenciales.
+- Desplegar `cloud/worker.js` con health `sonora-upload-v8`. Sin cambios de configuración ni de Supabase. Prueba simulada: MusicBrainz 503 → iTunes MX sin resultados → iTunes US con coincidencia de duración, título y artista → pista correcta. Pendiente prueba real desde Cloudflare y Safari.
+
+---
+
 # SONORA — v1.7.0
 
 ## Ajuste de álbumes y artistas
