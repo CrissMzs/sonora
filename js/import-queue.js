@@ -8,7 +8,7 @@ const hashBlob=async blob=>[...new Uint8Array(await crypto.subtle.digest('SHA-25
 const compare=(a,b)=>String(a.album||'Sencillos').localeCompare(String(b.album||'Sencillos'),'es',{sensitivity:'base'})||String(a.artist).localeCompare(String(b.artist),'es',{sensitivity:'base'})||a.order-b.order;
 export function createImporter({inspect,getCatalog,onTrack,notify,icon,esc,fmt,bytes,canStart}){
  const modal=document.getElementById('import-dialog'),body=modal.querySelector('.import-content'),top=document.querySelector('.upload-button');
- let rows=[],reading=false,running=false,owner=null,message='',expanded=new Set(),generation=0,selectedCount=0,readCount=0;
+ let rows=[],reading=false,running=false,owner=null,message='',expanded=new Set(),generation=0,selectedCount=0,readCount=0,groupDirty=false,topActive=null;
  const coverRefs=new Map();
  const editable=r=>['ready','error'].includes(r.status)&&!!r.file;
  const label=r=>({ready:'Lista para subir',pending:'En espera',encoding:'Comprimiendo',cover:'Preparando portada',uploading:'Subiendo',completed:'Completado',invalid:'No compatible',error:'Error · reintentar'})[r.status]||'Preparando';
@@ -17,17 +17,17 @@ export function createImporter({inspect,getCatalog,onTrack,notify,icon,esc,fmt,b
   const active=running||reading,failed=rows.some(r=>r.status==='error'||r.status==='invalid');
   top.classList.toggle('import-busy',active);top.classList.toggle('import-attention',!active&&failed);
   const text=active?(reading?'Leyendo archivos':'Subiendo '+complete()+' de '+rows.length):'Importar música';
-  top.innerHTML=active?'<span class="import-spinner" aria-hidden="true"></span>':icon('plus');
+  if(topActive!==active){top.innerHTML=active?'<span class="import-spinner" aria-hidden="true"></span>':icon('plus');topActive=active}
   top.setAttribute('aria-label',text);top.title=text;top.setAttribute('aria-busy',String(active));
  }
  function visible(){return modal.open}
  function close(){if(visible())modal.close()}
  function reset(){
   generation++;for(const r of rows)if(r.preview)URL.revokeObjectURL(r.preview);
-  rows=[];expanded.clear();coverRefs.clear();message='';owner=null;selectedCount=0;readCount=0;refreshTop();
+  rows=[];expanded.clear();coverRefs.clear();message='';owner=null;groupDirty=false;selectedCount=0;readCount=0;refreshTop();
  }
  function open(){
-  if(!running&&!reading&&!canStart())return;
+  if(!running&&!reading&&!rows.length&&!canStart())return;
   if(!modal.open)modal.showModal();render();
  }
  function inputFields(r,disabled){
@@ -38,8 +38,8 @@ export function createImporter({inspect,getCatalog,onTrack,notify,icon,esc,fmt,b
   const status='<span class="import-row-status" role="status">'+esc(r.detail||label(r))+'</span>';
   const progress='<progress class="import-row-progress" max="100" value="'+(Number(r.progress)||0)+'"'+(['encoding','cover','uploading'].includes(r.status)?'':' hidden')+'></progress>';
   const summary='<span class="import-row-main">'+preview(r)+'<span class="import-row-copy"><strong>'+esc(r.title||r.fileName)+'</strong><small>'+esc((r.artist||'Desconocido')+' · '+(r.duration?fmt(r.duration):'—'))+'</small>'+status+'</span><span class="import-row-state">'+(r.status==='completed'?icon('check'):running?'<span class="import-small-spinner'+(['encoding','cover','uploading'].includes(r.status)?' active':'')+'"></span>':icon('down'))+'</span></span>';
-  const details=inputFields(r,!editable(r)||running);
-  if(single)return '<div class="import-row import-single '+r.status+'" data-import-row="'+esc(r.id)+'">'+summary+progress+'<p class="import-info">'+esc(r.duration?fmt(r.duration)+' · '+bytes(r.size)+' original → '+bytes(r.duration*16000)+' aprox. en R2'+(r.preview?' · Portada detectada':''):'No se pudo leer el audio')+'</p>'+details+'</div>';
+  const details=inputFields(r,!editable(r)||running||reading);
+  if(single)return '<div class="import-row import-single '+r.status+'" data-import-row="'+esc(r.id)+'">'+summary+progress+'<p class="import-filename">'+esc(r.fileName)+'</p><p class="import-info">'+esc(r.duration?fmt(r.duration)+' · '+bytes(r.size)+' original → '+bytes(r.duration*16000)+' aprox. en R2'+(r.preview?' · Portada detectada':''):'No se pudo leer el audio')+'</p>'+details+'</div>';
   return '<details class="import-row '+r.status+'" data-import-row="'+esc(r.id)+'"'+(expanded.has(r.id)?' open':'')+'><summary>'+summary+'</summary>'+progress+'<div class="import-row-fields">'+details+'</div></details>';
  }
  function grouped(){
@@ -69,7 +69,7 @@ export function createImporter({inspect,getCatalog,onTrack,notify,icon,esc,fmt,b
   const total=body.querySelector('#import-total-text');if(total)total.textContent=complete()+' de '+rows.length+' completadas';const meter=body.querySelector('#import-total-progress');if(meter)meter.value=complete();
  }
  async function select(files){
-  if(running||reading||!files.length)return;reset();owner=cloud.account()?.id;const gen=generation;reading=true;selectedCount=files.length;render();
+  if(running||reading||!files.length||!canStart())return;reset();owner=cloud.account()?.id;const gen=generation;reading=true;selectedCount=files.length;render();
   try{
    for(let i=0;i<files.length;i++){
     if(generation!==gen||cloud.account()?.id!==owner)break;
@@ -123,9 +123,9 @@ export function createImporter({inspect,getCatalog,onTrack,notify,icon,esc,fmt,b
   }catch(e){message=e.message;notify(message)}
   finally{for(const r of todo)if(r.status==='pending'){r.status='error';r.detail='Pendiente · reintentar'}running=false;render()}
  }
- modal.addEventListener('change',e=>{if(e.target.id==='import-files'){const files=Array.from(e.target.files||[]);void select(files)}else if(e.target.dataset.importField==='album'||e.target.dataset.importField==='artist'){render()}});
- modal.addEventListener('input',e=>{const k=e.target.dataset.importField;if(!['title','artist','album'].includes(k))return;const r=rows.find(x=>x.id===e.target.dataset.row);if(!r||!editable(r)||running)return;r[k]=e.target.value;const el=e.target.closest('[data-import-row]');if(el){el.querySelector('.import-row-copy strong').textContent=r.title||r.fileName;el.querySelector('.import-row-copy small').textContent=(r.artist||'Desconocido')+' · '+(r.duration?fmt(r.duration):'—')}});
- modal.addEventListener('toggle',e=>{if(e.target.tagName==='DETAILS'&&e.target.dataset.importRow){if(e.target.open)expanded.add(e.target.dataset.importRow);else expanded.delete(e.target.dataset.importRow)}},true);
+ modal.addEventListener('change',e=>{if(e.target.id==='import-files'){const files=Array.from(e.target.files||[]);void select(files)}});
+ modal.addEventListener('input',e=>{const k=e.target.dataset.importField;if(!['title','artist','album'].includes(k))return;const r=rows.find(x=>x.id===e.target.dataset.row);if(!r||!editable(r)||running||reading)return;r[k]=e.target.value;if(k==='album'||k==='artist')groupDirty=true;const el=e.target.closest('[data-import-row]');if(el){el.querySelector('.import-row-copy strong').textContent=r.title||r.fileName;el.querySelector('.import-row-copy small').textContent=(r.artist||'Desconocido')+' · '+(r.duration?fmt(r.duration):'—')}});
+ modal.addEventListener('toggle',e=>{if(e.target.tagName==='DETAILS'&&e.target.dataset.importRow&&body.contains(e.target)){if(e.target.open)expanded.add(e.target.dataset.importRow);else{expanded.delete(e.target.dataset.importRow);if(groupDirty&&!running&&!reading){groupDirty=false;render()}}}},true);
  modal.addEventListener('click',e=>{const button=e.target.closest('[data-import-command]');if(!button)return;const cmd=button.dataset.importCommand;if(cmd==='close')close();if(cmd==='start')void start();if(cmd==='new'&&!running&&!reading){reset();render()}});
  modal.addEventListener('submit',e=>{e.preventDefault();e.stopPropagation()});
  refreshTop();
