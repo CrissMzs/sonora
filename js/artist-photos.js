@@ -1,5 +1,5 @@
 import * as cloud from './cloud.js';
-import {getEnrichment,putEnrichment} from './enrichment-db.js';
+import {getEnrichment,putEnrichment,allEnrichment,removeEnrichment} from './enrichment-db.js';
 import {nameKey,artistNames,preferredName} from './music-metadata.js';
 
 const day=86400000;
@@ -20,18 +20,18 @@ async function resized(blob){
  }finally{URL.revokeObjectURL(src)}
 }
 export function createArtistPhotos({canRun,onChange}){
- const rows=new Map(),pending=new Map(),hydrating=new Map();let timer=0,running=false,controller=null,accountId='',epoch=0;
+ const rows=new Map(),pending=new Map(),hydrating=new Map();let wanted=new Set(),timer=0,running=false,controller=null,accountId='',epoch=0,currentKey='';
  function rowId(key){return accountId+'|'+key}
  function install(key,row){
   const old=rows.get(key);if(old?.url)URL.revokeObjectURL(old.url);
   const next={...row,url:row.blob?URL.createObjectURL(row.blob):''};rows.set(key,next);
-  if(next.url||old?.url)onChange?.(key,next);
+  if(next.url||old?.url)try{onChange?.(key,next)}catch{}
  }
  function reset(uid){
   uid=uid||'local';if(uid===accountId)return;
   epoch++;controller?.abort();clearTimeout(timer);timer=0;
   for(const r of rows.values())if(r.url)URL.revokeObjectURL(r.url);
-  rows.clear();pending.clear();hydrating.clear();accountId=uid;
+  rows.clear();pending.clear();hydrating.clear();wanted.clear();accountId=uid;
  }
  function info(name){return rows.get(nameKey(name))||null}
  function schedule(delay=1600){
@@ -44,6 +44,7 @@ export function createArtistPhotos({canRun,onChange}){
    const key=nameKey(name);if(!key||key==='desconocido'||key==='various artists'||key==='varios artistas')continue;
    names.set(key,preferredName(names.get(key),name));
   }
+  wanted=new Set(names.keys());for(const key of pending.keys())if(!wanted.has(key))pending.delete(key);if(currentKey&&!wanted.has(currentKey))controller?.abort();
   for(const [key,name] of names){
    const row=rows.get(key);
    if(row){
@@ -53,7 +54,7 @@ export function createArtistPhotos({canRun,onChange}){
    if(hydrating.has(key))continue;
    const g=epoch,id=rowId(key);
    const load=Promise.resolve().then(()=>getEnrichment('artists',id)).catch(()=>null).then(saved=>{
-    if(g!==epoch)return;
+    if(g!==epoch||!wanted.has(key))return;
     install(key,saved||{id,name,retryAt:0});
     if((!saved?.blob||!saved?.cloudSaved)&&(!saved?.retryAt||saved.retryAt<=Date.now()))pending.set(key,name);
    }).finally(()=>{if(g===epoch){hydrating.delete(key);schedule()}});
@@ -68,11 +69,11 @@ export function createArtistPhotos({canRun,onChange}){
  }
  async function pump(){
   if(running||!pending.size)return;
-  if(!canRun()||!cloud.account()||!navigator.onLine||document.visibilityState==='hidden'){schedule(5000);return}
+  if(!canRun()||!cloud.account()||!navigator.onLine||document.visibilityState==='hidden')return;
   const [key,name]=pending.entries().next().value;pending.delete(key);
-  const uid=cloud.account()?.id,g=epoch,id=rowId(key),c=new AbortController();controller=c;running=true;
+  const uid=cloud.account()?.id,g=epoch,id=rowId(key),c=new AbortController();controller=c;running=true;currentKey=key;
   const timeout=setTimeout(()=>c.abort(),45000);
-  const still=()=>g===epoch&&uid===cloud.account()?.id&&!c.signal.aborted;
+  const still=()=>g===epoch&&uid===cloud.account()?.id&&wanted.has(key)&&!c.signal.aborted;
   try{
    let row=rows.get(key);
    if(!row?.blob){
@@ -88,14 +89,15 @@ export function createArtistPhotos({canRun,onChange}){
    await cloud.saveArtistPhoto(name,row.blob,row.source,row.credit,c.signal);
    if(still())await persist(key,{...row,url:undefined,cloudSaved:true,retryAt:0},g);
   }catch(e){
-   if(g!==epoch)return;
+   if(g!==epoch||!wanted.has(key))return;
    if(c.signal.aborted&&!canRun()){pending.set(key,name);return}
    const previous=rows.get(key)||{id,name};await persist(key,{...previous,url:undefined,retryAt:Date.now()+15*60000},g);
   }finally{
-   clearTimeout(timeout);if(controller===c)controller=null;running=false;schedule(2200);
+   clearTimeout(timeout);if(controller===c)controller=null;if(g===epoch&&wanted.has(key)&&c.signal.aborted&&!canRun())pending.set(key,name);running=false;currentKey='';schedule(2200);
   }
  }
  function priority(){if(!canRun())controller?.abort();else schedule()}
+ async function forgetAccount(uid){reset('local');try{for(const row of await allEnrichment('artists'))if(row.id.startsWith(uid+'|'))await removeEnrichment('artists',row.id)}catch{}}
  function dispose(){reset('local')}
- return {discover,info,priority,dispose};
+ return {discover,info,priority,dispose,forgetAccount};
 }
