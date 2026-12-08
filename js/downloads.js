@@ -2,14 +2,14 @@ import {getAudio,putAudio,removeAudio,allAudio,clearAudio} from './database.js';
 import {audioURL} from './cloud.js';
 import {compressAudio,blobDataURL,QUALITIES} from './audio-processing.js';
 export class Downloads extends EventTarget{
- constructor(){super();this.items=new Map();this.active=new Map();this.jobs=new Map();this.clearing=false;this.paused=false;this.wifiOnly=false;this.running=0;this.limit=2;this.timer=0}
+ constructor(){super();this.items=new Map();this.active=new Map();this.jobs=new Map();this.clearing=false;this.paused=false;this.offline=false;this.wifiOnly=false;this.running=0;this.limit=2;this.timer=0}
  async init(){this.items=new Map((await allAudio()).map(x=>[x.id,{id:x.id,size:x.size,quality:x.quality,track:x.track}]));this.changed()}
  changed(){this.dispatchEvent(new Event('change'))}
  progressChanged(){this.dispatchEvent(new Event('progress'))}
  has(id){return this.items.has(id)}
  bytes(){return [...this.items.values()].reduce((n,x)=>n+x.size,0)}
  get wifiSupported(){return typeof navigator.connection?.type==='string'&&navigator.connection.type!=='unknown'}
- allowed(){return navigator.onLine&&!this.paused&&(!this.wifiOnly||(this.wifiSupported&&navigator.connection.type==='wifi'))}
+ allowed(){return navigator.onLine&&!this.offline&&!this.paused&&(!this.wifiOnly||(this.wifiSupported&&navigator.connection.type==='wifi'))}
  add(track,quality,onProgress=()=>{},replaceExisting=false){
   quality=String(quality);if(!QUALITIES.includes(quality))quality='128';
   if(this.clearing)return Promise.reject(Error('Se están eliminando las descargas'));
@@ -21,8 +21,8 @@ export class Downloads extends EventTarget{
  }
  setPaused(value){this.paused=!!value;this.connectionChanged()}
  setWifi(value){this.wifiOnly=!!value&&this.wifiSupported;this.connectionChanged()}
- connectionChanged(){for(const job of this.jobs.values())if(job.controller&&!this.allowed())job.controller.abort();this.progressChanged();this.pump()}
- pauseJob(id){const j=this.jobs.get(id);if(!j||j.state==='failed')return;j.hold=!j.hold;if(j.hold){j.controller?.abort();if(!j.controller){j.state='paused';j.label='En pausa'}}else if(!j.controller){j.state='queued';j.label='En espera'}this.progressChanged();this.pump()}
+ connectionChanged(){for(const job of this.jobs.values())if(job.controller&&!this.allowed()){job.interrupted=true;job.controller.abort()};this.progressChanged();this.pump()}
+ pauseJob(id){const j=this.jobs.get(id);if(!j||j.state==='failed')return;j.hold=!j.hold;if(j.hold){if(j.controller)j.interrupted=true;j.controller?.abort();if(!j.controller){j.state='paused';j.label='En pausa'}}else if(!j.controller){j.state='queued';j.label='En espera'}this.progressChanged();this.pump()}
  cancelJob(id){const j=this.jobs.get(id);if(!j)return;j.cancelled=true;j.controller?.abort();if(!j.controller)this.finish(j,Error('Descarga cancelada'),true);this.progressChanged();this.pump()}
  retryJob(id){const j=this.jobs.get(id);if(j?.state==='failed'){this.jobs.delete(id);this.add(j.track,j.quality,()=>{},j.replaceExisting).catch(()=>{})}}
  finish(j,error,remove=false){const id=j.track.id;this.active.delete(id);if(!error||remove)this.jobs.delete(id);else{j.state='failed';j.label=error.message;j.percent=0}if(error)j.reject(error);else j.resolve();this.changed()}
@@ -38,14 +38,14 @@ export class Downloads extends EventTarget{
   if(Number.isFinite(wait))this.timer=setTimeout(()=>this.pump(),Math.max(100,wait));
  }
  async run(j){
-  const c=new AbortController();j.controller=c;this.running++;j.state='active';j.percent=0;j.label='Preparando';this.progressChanged();
+  const c=new AbortController();j.controller=c;j.interrupted=false;this.running++;j.state='active';j.percent=0;j.label='Preparando';this.progressChanged();
   let timeout=setTimeout(()=>c.abort(),300000);
   const progress=(p,label)=>{j.percent=Math.max(0,Math.min(100,p));j.label=label;try{j.onProgress(p,label)}catch{}this.progressChanged()};
   try{
    await this.fetch(j.track,j.quality,progress,c.signal);this.finish(j);
   }catch(e){
    if(j.cancelled)this.finish(j,Error('Descarga cancelada'),true);
-   else if(j.hold||!this.allowed()){j.state=j.hold?'paused':'queued';j.label=j.hold?'En pausa':'En espera';j.percent=0}
+   else if(j.interrupted||j.hold||!this.allowed()){j.state=j.hold?'paused':'queued';j.label=j.hold?'En pausa':'En espera';j.percent=0}
    else if(j.attempt<2){j.attempt++;j.retryAt=Date.now()+j.attempt*2500;j.state='queued';j.label='Reintentando';j.percent=0}
    else this.finish(j,e instanceof Error?e:Error('No se pudo descargar'));
   }finally{clearTimeout(timeout);j.controller=null;this.running--;this.progressChanged();this.pump()}
@@ -76,7 +76,7 @@ export class Downloads extends EventTarget{
   await putAudio({...stored,track:updated});this.items.set(track.id,{id:stored.id,size:stored.size,quality:stored.quality,track:updated});this.changed();
  }
  async remove(id){if(this.active.has(id))throw Error('La descarga sigue en curso. Espera a que termine.');await removeAudio(id);this.items.delete(id);this.changed()}
- async clear(){if(this.active.size)throw Error('Espera a que terminen las descargas en curso');this.clearing=true;try{await clearAudio();this.items.clear();this.changed()}finally{this.clearing=false}}
+ async clear(){if(this.active.size)throw Error('Espera a que terminen las descargas en curso');this.clearing=true;try{await clearAudio();this.items.clear();this.jobs.clear();this.changed()}finally{this.clearing=false}}
  pending(tracks){return [...new Map(tracks.filter(t=>t?.id&&!this.has(t.id)).map(t=>[t.id,t])).values()]}
  async playlist(tracks,q,progress){
   const pending=this.pending(tracks);let errors=0,done=0;progress?.(0,pending.length,0);
