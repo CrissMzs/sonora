@@ -574,3 +574,13 @@ body:not(.home-route) .sidebar .brand{display:none}
 #music-search-wrap:not(.is-open){pointer-events:none}
 .main:has(#music-search-wrap){overflow-anchor:none}
 @media(prefers-reduced-motion:reduce){#music-search-wrap,#music-search-wrap .music-search-inner{transition:none}}
+
+/* 2.1.2 — duplicate import state and independent playlist prompt. */
+.import-row.duplicate{background:var(--soft);border-color:var(--line)}
+.import-row.duplicate .import-row-status{font-weight:700;color:var(--muted)}
+#import-playlist-dialog{width:min(92vw,440px);max-height:85dvh;padding:22px;border-radius:23px}
+#import-playlist-dialog .dialog-body{display:grid;gap:14px}
+#import-playlist-dialog form{display:grid;gap:14px}
+#import-playlist-dialog form label{display:grid;gap:7px}
+#import-playlist-dialog textarea{resize:vertical;min-height:72px}
+#import-playlist-dialog .dialog-actions{display:flex;flex-wrap:wrap;gap:10px}
