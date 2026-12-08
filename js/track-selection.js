@@ -22,31 +22,43 @@ export function createTrackSelection({root,bar,icon,onChange,onOptions,onSwipe})
  function resetRow(p){if(!p?.row)return;p.row.classList.remove('swiping','swipe-right','swipe-left','swipe-ready');p.row.style.removeProperty('--swipe-x')}
  function cancelPress(){if(press){clearTimeout(press.timer);resetRow(press);press=null}}
  function setScope(next){if(next!==scope){scope=next;clear()}}
- root.addEventListener('pointerdown',e=>{
-  const row=rowOf(e.target);if(!row||enabled||e.isPrimary===false||e.button!==0||e.target.closest('.icon-btn,input,a'))return;
-  cancelPress();const p={id:row.dataset.trackRow,row,pointer:e.pointerId,x:e.clientX,y:e.clientY,timer:0,swipe:false,dx:0};
-  p.timer=setTimeout(()=>{if(press!==p||!rows().some(r=>r.dataset.trackRow===p.id))return;press=null;suppressed={id:p.id,until:Date.now()+1500};toggle(p.id);try{navigator.vibrate?.(12)}catch{}},450);press=p;
- },{passive:true});
- root.addEventListener('pointermove',e=>{
-  const p=press;if(!p||p.pointer!==e.pointerId)return;
-  const dx=e.clientX-p.x,dy=e.clientY-p.y;
+ function begin(target,id,x,y){
+  const row=rowOf(target);if(!row||enabled||target.closest('.icon-btn,input,a'))return;
+  cancelPress();const p={id:row.dataset.trackRow,row,pointer:id,x,y,timer:0,swipe:false,dx:0,started:performance.now()};
+  p.timer=setTimeout(()=>{if(press!==p||!p.row.isConnected)return;press=null;suppressed={id:p.id,until:Date.now()+10000};toggle(p.id);try{navigator.vibrate?.(12)}catch{}},450);press=p;
+ }
+ function move(id,x,y,e){
+  const p=press;if(!p||p.pointer!==id)return;
+  const dx=x-p.x,dy=y-p.y;
   if(!p.swipe){
-   if(Math.abs(dy)>10&&Math.abs(dy)>=Math.abs(dx)*.75){cancelPress();return}
-   if(Math.abs(dx)<12)return;
-   clearTimeout(p.timer);if(!onSwipe||Math.abs(dx)<Math.abs(dy)*1.4){cancelPress();return}
-   p.swipe=true;p.row.classList.add('swiping');try{p.row.setPointerCapture(e.pointerId)}catch{}
+   if(Math.abs(dy)>9&&Math.abs(dy)>Math.abs(dx)*.85){cancelPress();return}
+   if(Math.hypot(dx,dy)>9)clearTimeout(p.timer);
+   if(Math.abs(dx)<9||Math.abs(dx)<Math.abs(dy)*1.2)return;
+   if(!onSwipe){cancelPress();return}
+   p.swipe=true;p.row.classList.add('swiping');
   }
-  p.dx=dx;const shift=Math.sign(dx)*Math.min(104,Math.abs(dx)*.82);
-  p.row.style.setProperty('--swipe-x',shift+'px');p.row.classList.toggle('swipe-right',dx>0);p.row.classList.toggle('swipe-left',dx<0);p.row.classList.toggle('swipe-ready',Math.abs(dx)>=78);
- },{passive:true});
- for(const event of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(event,e=>{
-  const p=press;if(p?.pointer===e.pointerId){
-   const action=event==='pointerup'&&p.swipe&&Math.abs(p.dx)>=78,side=p.dx>0?'right':'left';
-   if(p.swipe)suppressed={id:p.id,until:Date.now()+350};
+  if(e.cancelable)e.preventDefault();
+  p.dx=dx;const shift=Math.sign(dx)*Math.min(112,Math.abs(dx)*.92);
+  p.row.style.setProperty('--swipe-x',shift+'px');p.row.classList.toggle('swipe-right',dx>0);p.row.classList.toggle('swipe-left',dx<0);p.row.classList.toggle('swipe-ready',Math.abs(dx)>=52);
+ }
+ function finish(id,apply,x){
+  const p=press;
+  if(p?.pointer===id){
+   if(p.swipe&&Number.isFinite(x))p.dx=x-p.x;
+   const action=apply&&p.swipe&&(Math.abs(p.dx)>=52||(Math.abs(p.dx)>=32&&performance.now()-p.started<260)),side=p.dx>0?'right':'left';
+   if(p.swipe)suppressed={id:p.id,until:Date.now()+400};
    cancelPress();if(action){try{navigator.vibrate?.(12)}catch{};onSwipe(p.id,side)}
   }
-  if(event==='pointerup'&&suppressed)suppressed.until=Date.now()+350
- },true);
+  if(apply&&suppressed)suppressed.until=Date.now()+400
+ }
+ // Native touch events avoid lost pointer capture and let iOS scroll vertically
+ // until the horizontal axis wins. Mouse/pen retain pointer support.
+ root.addEventListener('touchstart',e=>{if(e.touches.length!==1){cancelPress();return}const t=e.changedTouches[0];begin(e.target,'t'+t.identifier,t.clientX,t.clientY)},{passive:true});
+ document.addEventListener('touchmove',e=>{if(e.touches.length!==1){cancelPress();return}for(const t of e.changedTouches)move('t'+t.identifier,t.clientX,t.clientY,e)},{passive:false});
+ for(const event of ['touchend','touchcancel'])document.addEventListener(event,e=>{for(const t of e.changedTouches)finish('t'+t.identifier,event==='touchend',t.clientX)},{passive:true});
+ root.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||e.isPrimary===false||e.button!==0)return;begin(e.target,e.pointerId,e.clientX,e.clientY)},{passive:true});
+ document.addEventListener('pointermove',e=>{if(e.pointerType!=='touch')move(e.pointerId,e.clientX,e.clientY,e)},{passive:false});
+ for(const event of ['pointerup','pointercancel'])document.addEventListener(event,e=>{if(e.pointerType!=='touch')finish(e.pointerId,event==='pointerup',e.clientX)},true);
  root.addEventListener('scroll',cancelPress,{capture:true,passive:true});root.closest('.main')?.addEventListener('scroll',cancelPress,{passive:true});
  root.addEventListener('click',e=>{
   const row=rowOf(e.target);if(!row)return;const id=row.dataset.trackRow;
