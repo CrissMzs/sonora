@@ -14,7 +14,7 @@ export function equalizerMarkup(){
  gainTicks.map(g=>'<line class="eq-grid '+(g===0?'eq-zero':'')+'" x1="'+L+'" x2="'+(W-R)+'" y1="'+y(g)+'" y2="'+y(g)+'"/><text x="'+(L-7)+'" y="'+(y(g)+4)+'" text-anchor="end">'+(g>0?'+':'')+g+'</text>').join('')+
  '<g clip-path="url(#eq-clip)"><path class="eq-spectrum" fill="url(#eq-spectrum-fill)"/><g class="eq-band-curves"></g><path class="eq-total" fill="none"/><g class="eq-points"></g></g></svg><span class="eq-db-label">dB</span><span class="eq-hz-label">Hz</span></div>'+
  '<div class="eq-master">'+control('Master Gain','master',-12,6,.1,'Ajusta todas las frecuencias a la vez')+'</div><div class="eq-bands" aria-label="Seleccionar banda"></div>'+
- '<div class="eq-band-header"><strong class="eq-band-title"></strong><label><input type="checkbox" data-eq="bandEnabled" aria-label="Activar banda"> Banda activa</label></div><label class="eq-type-label">Tipo de filtro<select data-eq="type">'+Object.entries(types).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label>'+
+ '<div class="eq-band-header"><strong class="eq-band-title"></strong><label><input type="checkbox" data-eq="bandEnabled" aria-label="Activar banda"> Banda activa</label></div><div class="eq-type-label">Tipo de filtro<strong data-eq-type></strong></div>'+
  control('Frecuencia','frequency',0,1000,1,'20 Hz — 20 kHz')+control('Gain','gain',-12,12,.1,'Atenuación / realce')+control('Calidad (Q)','q',0,1000,1,'Ancho de la curva')+
  '<div class="eq-warning" role="status"></div><div class="eq-bottom"><button type="button" data-eq-action="reset">Restablecer</button><button type="button" data-eq-action="save">Guardar preset</button></div><small class="eq-note">Solo afecta el audio de Sonora. Los ajustes se guardan en este dispositivo. Reduce Master Gain si aumentas varias bandas.</small></div>';
 }
@@ -30,11 +30,11 @@ export function mountEqualizer(root,{player,get,set,getPreset,savePreset,notify}
   curve.innerHTML=paths.join('');total.setAttribute('d',line(f=>totalResponse(preview,f,rate())));
   points.innerHTML=value.bands.map((band,i)=>'<circle data-eq-point="'+i+'" class="eq-point '+(i===selected?'chosen':'')+'" cx="'+x(band.frequency)+'" cy="'+y(master+(band.enabled?band.gain:0))+'" r="'+(i===selected?7:4.5)+'"/>').join('');
   bands.innerHTML=value.bands.map((band,i)=>'<button type="button" data-eq-band="'+i+'" aria-pressed="'+(i===selected)+'" class="'+(!band.enabled?'inactive':'')+'" aria-label="Banda '+(i+1)+'"><svg viewBox="0 0 24 24"><path d="'+glyph[band.type]+'"/></svg><small>'+(i+1)+'</small></button>').join('');
-  $('[data-eq="enabled"]').checked=value.enabled;$('[data-eq="bandEnabled"]').checked=b.enabled;$('[data-eq="type"]').value=b.type;
+  $('[data-eq="enabled"]').checked=value.enabled;$('[data-eq="bandEnabled"]').checked=b.enabled;$('[data-eq-type]').textContent=types[b.type];
   $('.eq-band-title').textContent='Banda '+(selected+1)+' · '+hz(b.frequency);
   const vals={master:[value.master,db(value.master)],frequency:[Math.round(freqToX(b.frequency)*1000),hz(b.frequency)],gain:[b.gain,db(b.gain)],q:[Math.round(Math.log(b.q/.1)/Math.log(100)*1000),b.q.toFixed(2)]};
   for(const [k,[v,label]] of Object.entries(vals)){const input=$('[data-eq="'+k+'"]');input.value=String(v);$('[data-eq-value="'+k+'"]').textContent=label;input.style.setProperty('--eq-progress',((v-Number(input.min))/(Number(input.max)-Number(input.min))*100)+'%')}
-  $('[data-eq="q"]').disabled=b.type!=='peaking';$('[data-eq-value="q"]').textContent=b.type==='peaking'?b.q.toFixed(2):'No aplica';
+  $('[data-eq="q"]').disabled=b.type!=='peaking';$('[data-eq="q"]').closest('.eq-control').classList.toggle('eq-not-applicable',b.type!=='peaking');$('[data-eq-value="q"]').textContent=b.type==='peaking'?b.q.toFixed(2):'No aplica';
   peak=Math.max(...Array.from({length:121},(_,i)=>totalResponse(value,xToFreq(i/120),rate())));
   $('.eq-warning').textContent=value.enabled&&peak>0.5?'Realce máximo: '+db(peak)+'. Reduce Master Gain para evitar saturación.':'';
   $('[data-eq="preset"]').value=lastPreset;
@@ -46,7 +46,7 @@ export function mountEqualizer(root,{player,get,set,getPreset,savePreset,notify}
  });
  root.addEventListener('change',e=>{const t=e.target,k=t.dataset.eq;
   if(k==='enabled')update({...value,enabled:t.checked},true);
-  if(k==='bandEnabled')changeBand('enabled',t.checked);if(k==='type')changeBand('type',t.value);
+  if(k==='bandEnabled')changeBand('enabled',t.checked);
   if(k==='preset'&&t.value){const n=t.value,p=n==='saved'?getPreset():presetEQ(n,value.enabled);if(p){lastPreset=n;update({...p,enabled:value.enabled})}else{lastPreset='';draw();notify('Aún no guardaste un preset')}}
  });
  root.addEventListener('click',e=>{const b=e.target.closest('[data-eq-band],[data-eq-action]');if(!b)return;
