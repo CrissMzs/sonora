@@ -48,7 +48,7 @@ async function diagnoseUpload(){
   try{
     const r=await fetch(workerEndpoint('/health'),{cache:'no-store',signal:AbortSignal.timeout(8000)});
     const data=await r.json();
-    if(!['sonora-upload-v4','sonora-upload-v5','sonora-upload-v6'].includes(data.version))return 'El Worker no tiene la actualización de importación.';
+    if(!['sonora-upload-v4','sonora-upload-v5','sonora-upload-v6','sonora-upload-v7'].includes(data.version))return 'El Worker no tiene la actualización de importación.';
     if(!data.ready)return 'Falta configurar en Cloudflare: '+(data.missing||[]).join(', ');
     return 'El Worker responde, pero la subida falló. Consulta Observability → Logs y reintenta sin cambiar el archivo.';
   }catch{return 'No se pudo leer la respuesta de Cloudflare. Comprueba la URL del Worker, APP_ORIGIN y la conexión; abre /health en Safari.'}
@@ -89,7 +89,7 @@ export async function writeLibraryRow(uid,row,data){
 export async function checkImportWorker(){
  const r=await fetch(workerEndpoint('/health'),{cache:'no-store'});
  if(!r.ok)throw Error('Worker no disponible: HTTP '+r.status);
- const health=await r.json();if(health.version!=='sonora-upload-v6'||!health.ready)throw Error('Actualiza el Worker de Cloudflare a sonora-upload-v6 para importar música.');
+ const health=await r.json();if(!['sonora-upload-v6','sonora-upload-v7'].includes(health.version)||!health.ready)throw Error('Actualiza el Worker de Cloudflare a sonora-upload-v6 para importar música.');
 }
 export async function ensureCover(blob){
  const bytes=await blob.arrayBuffer(),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -121,4 +121,11 @@ export async function cleanBucket(confirm,onProgress){
   if(!v.deleted)throw Error('No se pudo vaciar R2; vuelve a intentarlo');
  }
  throw Error('Límite de lotes alcanzado; vuelve a ejecutar la limpieza');
+}
+
+export async function publicRelease(params){
+ const u=workerEndpoint('/musicbrainz');for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},cache:'no-store'});
+ if(r.status===404||r.status===405)throw Error('Actualiza el Worker a sonora-upload-v7 para consultar MusicBrainz.');
+ if(!r.ok)throw await workerFailure(r);return r.json();
 }
