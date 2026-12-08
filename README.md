@@ -1,3 +1,12 @@
+# SONORA — v1.11.0
+
+- Centro de descargas: cola de hasta dos transferencias simultáneas, progreso real de bytes y fases de compresión/guardado, pausa global e individual, cancelación y dos reintentos automáticos. Se omiten copias existentes, se muestran espacio y cantidad descargada. Las tareas pendientes viven durante la sesión; una pausa interrumpe la transferencia y al reanudar comienza de nuevo, sin borrar copias guardadas. Solo Wi-Fi está disponible únicamente cuando el navegador expone el tipo de conexión.
+- Audio y descargas → Reproducción: precarga de la siguiente pista activada por defecto, comienza dentro de los últimos 15–20 segundos si la opción está activa. Crossfade configurable de 0 a 12 segundos (0 por defecto), condicionado a precarga y mezcla Web Audio disponible. Se cancela al cambiar pista, buscar posición, pausar o modificar la cola; se usa reproducción normal si no puede solapar. No se añade normalización de volumen ni un ajuste de restauración; se conserva la restauración anterior.
+- Sin selección accidental, menú contextual ni resaltado azul táctil en la interfaz; los campos editables conservan la selección necesaria para escribir y corregir. Los prefijos WebKit se mantienen únicamente como compatibilidad donde son necesarios.
+- Pruebas simuladas: cola, omisión de copias, pausa/reanudación, precarga condicional y promoción de la pista siguiente. Pendiente verificar crossfade real y apariencia en Safari, especialmente con pantalla bloqueada. No se modifica Worker ni Supabase.
+
+---
+
 # SONORA — v1.10.2
 
 - Playlist: Reproducir ocupa el espacio restante y Descargar, Editar y Agregar son botones compactos de icono en una sola fila. Descarga automática conserva su ubicación y usa un interruptor de acento.
