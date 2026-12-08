@@ -26,7 +26,7 @@ export class Player extends EventTarget{
  }
  setVolume(v){this.volume=Math.max(0,Math.min(1,Number(v)||0));for(const a of [this.audio,this.prepared?.audio])if(a)try{a.volume=this.volume}catch{}}
  unlockProcessing(){
-  if(!(this.gapless&&this.crossfade>0))return;
+  if(!(this.gapless&&this.crossfade>0)&&!this.graphs.has(this.audio))return;
   try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
    if(!this.context)this.context=new C();
    // Resume inside the user gesture; Safari may otherwise refuse audio mixing.
@@ -80,17 +80,18 @@ export class Player extends EventTarget{
   const old=this.graph(this.audio),incoming=this.graph(p.audio);if(!old||!incoming)return;
   p.starting=true;incoming.mix.gain.cancelScheduledValues(this.context.currentTime);incoming.mix.gain.setValueAtTime(0,this.context.currentTime);
   const gen=this.generation;void p.audio.play().then(()=>{
-   if(this.prepared!==p||gen!==this.generation||!this.wantPlay||this.audio.paused){if(this.prepared===p)this.cancelPrepared();return}
+   if(this.prepared!==p||gen!==this.generation||!this.wantPlay){if(this.prepared===p)this.cancelPrepared();return}
+   if(this.audio.paused&&!this.audio.ended){this.preloadRetryAt=Date.now()+15000;this.cancelPrepared();void this.playSource(gen);return}
    const duration=Math.max(.1,this.duration-this.position);this.fade={p};
    const at=this.context.currentTime;for(const [g,end] of [[old,0],[incoming,1]]){g.mix.gain.cancelScheduledValues(at);g.mix.gain.setValueAtTime(g===old?1:0,at);g.mix.gain.linearRampToValueAtTime(end,at+duration)}
-  }).catch(()=>{if(this.prepared===p){p.starting=false;this.gain(p.audio,1)}});
+  }).catch(()=>{if(this.prepared===p){this.gain(p.audio,1)}});
  }
  promote(p,index){
   const old=this.audio,oldUrl=this.url;this.prepared=null;this.fade=null;++this.transitionSerial;++this.generation;
   this.emit('beforeaudiochange');this.audio=p.audio;this.url=p.url;this.track=p.track;this.index=index;this.pendingPosition=null;this.loading=false;this.wantPlay=true;
   if(this.shufflePlan)this.shufflePlan=this.shufflePlan.filter(id=>id!==p.id);
   this.sourceQuality=(p.source.quality==='original'?'Original':p.source.quality+' kbps')+' · '+(p.source.local?'Descargado':'Streaming');
-  this.bindAudio(this.audio);this.emit('audiochange',this.audio);this.disposeAudio(old,oldUrl);this.gain(this.audio,1);this.media(p.source.track||p.track);this.emit('track',p.track);this.emit('update');
+  this.bindAudio(this.audio);this.emit('audiochange',this.audio);this.disposeAudio(old,oldUrl);this.preloadRetryAt=0;this.gain(this.audio,1);this.media(p.source.track||p.track);this.emit('track',p.track);this.emit('update');
   if(this.audio.paused)void this.playSource();
  }
  get position(){return this.pendingPosition!==null?this.pendingPosition:(Number.isFinite(this.audio.currentTime)?this.audio.currentTime:0)}
