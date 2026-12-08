@@ -491,3 +491,26 @@ input[type=range],input[type=checkbox],input[type=file]{-webkit-user-select:none
 .eq-type-label strong{color:var(--text);font-size:12px}
 .eq-not-applicable{opacity:.55}
 .eq-not-applicable input{pointer-events:none}
+
+/* SONORA 2.0 — spacious fullscreen lyrics and deployment settings */
+#lyrics-full{padding:calc(23px + env(safe-area-inset-top,0px)) clamp(24px,6vw,42px) calc(24px + env(safe-area-inset-bottom,0px))}
+#lyrics-full .lyrics-full-header{gap:14px;padding:5px 0 23px}
+#lyrics-full .lyrics-full-art{width:51px;height:51px;flex-basis:51px;border-radius:12px}
+#lyrics-full .lyrics-full-meta{gap:6px}
+#lyrics-full .lyrics-full-meta strong{font-size:18px;line-height:1.25}
+#lyrics-full .lyrics-full-meta small{font-size:13px}
+#lyrics-full .lyrics-full-header .icon-btn{outline-offset:3px}
+#lyrics-full .lyrics-lines{padding:32vh 3px;scrollbar-width:none;scroll-behavior:auto}
+#lyrics-full .lyrics-lines p{font-size:clamp(24px,6vw,37px);line-height:1.28;margin-bottom:23px;padding:6px 4px;transition:color .3s ease,opacity .3s ease,transform .3s ease;background:transparent}
+#lyrics-full .lyrics-lines p.current{background:transparent;color:#fff;transform:translateX(2px)}
+#lyrics-full .lyrics-full-footer{position:relative;padding-top:10px}
+#lyrics-full .lyrics-full-footer .lyrics-source{position:absolute;right:0;bottom:0;margin:0}
+#lyrics-full .lyrics-full-controls{padding-top:0;gap:0}
+#lyrics-full .lyrics-full-controls .play-btn{width:62px;height:62px;background:#ffffff28;box-shadow:none}
+.credentials-card{display:grid;gap:15px}
+.credentials-card label{display:grid;gap:7px;font-size:13px;font-weight:650}
+.credentials-card .field{width:100%;min-width:0;box-sizing:border-box;font-size:16px}
+.credentials-card .inline-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.credentials-card .inline-buttons>*{flex:1;justify-content:center;white-space:nowrap}
+@media(max-width:360px){#lyrics-full{padding-inline:20px}#lyrics-full .lyrics-full-label{display:none}}
+@media(prefers-reduced-motion:reduce){#lyrics-full .lyrics-lines p{transition:none;transform:none}}
