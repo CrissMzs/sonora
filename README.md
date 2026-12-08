@@ -1,4 +1,10 @@
-# SONORA 2.1.1
+# SONORA 2.1.2
+
+### Novedades de 2.1.2
+
+- Antes de comprimir o subir música se consulta el catálogo actualizado y se planifica el lote completo. Las coincidencias por título y artistas normalizados, duración (hasta 2 segundos de diferencia) y álbum compatible se omiten. Se conservan las ediciones con álbumes explícitos diferentes; no es una huella acústica ni una garantía de detección entre dispositivos que suben simultáneamente. Si no se puede verificar el catálogo, se interrumpe la importación hasta reintentar.
+- Las copias repetidas dentro de una selección dependen de que la primera subida tenga éxito. El resumen distingue subidas, duplicados e incompatibles. Tras terminar un lote de varios archivos, incluso si el modal de importación se minimizó, un nuevo modal pregunta si forman una playlist. Al aceptar solicita nombre y descripción y crea una playlist en el orden de selección, reutilizando canciones existentes sin duplicar referencias. Los archivos incompatibles se excluyen; los errores reintentables deben resolverse antes de presentar la pregunta. Si la PWA está oculta, se presenta al regresar mientras siga abierta.
+- Pruebas simuladas de catálogo de 4,000 pistas, coincidencias, versiones distintas, lote mixto, lote completamente duplicado y reintento satisfactorias. Pendiente comprobación real en Safari y R2. No requiere cambios del Worker ni Supabase.
 
 ### Novedades de 2.1.1
 
