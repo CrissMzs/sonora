@@ -58,6 +58,11 @@ async function thumbnail(picture){
 export async function extractTags(file){
  const t=await tagsFrom(file),result={};
  for(const key of ['title','artist','album'])if(typeof t[key]==='string'&&t[key].trim())result[key]=t[key].trim().slice(0,120);
+ const tagValue=(...values)=>values.map(v=>typeof v==='object'?v?.data:v).find(v=>typeof v==='string'||typeof v==='number');
+ const albumArtist=tagValue(t.albumArtist,t.TPE2,t.aART),trackNumber=tagValue(t.track,t.TRCK,t.trkn),discNumber=tagValue(t.disc,t.TPOS,t.disk);
+ if(typeof albumArtist==='string'&&albumArtist.trim())result.albumArtist=albumArtist.trim().slice(0,120);
+ if(trackNumber!==undefined)result.trackNumber=trackNumber;
+ if(discNumber!==undefined)result.discNumber=discNumber;
  result.cover=await thumbnail(t.picture);return result;
 }
 export function blobDataURL(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})}
