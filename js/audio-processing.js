@@ -44,9 +44,15 @@ async function thumbnail(picture){
  try{
   const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url});
   if(!image.naturalWidth||!image.naturalHeight)return null;
-  const scale=Math.min(1,320/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
-  const ctx=canvas.getContext('2d');ctx.fillStyle='#111613';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
-  return await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.78));
+  const scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#f7f5fb';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  // Keep up to 720 px without upscaling the original. Fit the existing private R2 cover limit.
+  const maxBytes=250*1024;
+  for(const quality of [.88,.82,.76,.70,.64,.56,.46,.36,.26,.16,.08]){
+    const output=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+    if(output&&output.size>0&&output.size<=maxBytes)return output;
+  }
+  return null;
  }catch{return null}finally{URL.revokeObjectURL(url)}
 }
 export async function extractTags(file){
