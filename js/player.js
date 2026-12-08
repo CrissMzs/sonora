@@ -3,7 +3,7 @@ import {audioURL} from './cloud.js';
 
 export class Player extends EventTarget{
  constructor(){
-  super();this.audio=new Audio();this.audio.preload='metadata';this.track=null;this.queue=[];this.index=-1;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.plannedNext=null;this.shufflePlan=null;this.gapless=true;this.crossfade=0;this.normalize=false;this.volume=1;this.prepared=null;this.fade=null;this.context=null;this.graphs=new WeakMap();this.transitionSerial=0;this.preloadRetryAt=0;
+  super();this.audio=new Audio();this.audio.preload='metadata';this.track=null;this.queue=[];this.index=-1;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.plannedNext=null;this.shufflePlan=null;this.gapless=true;this.crossfade=0;this.volume=1;this.prepared=null;this.fade=null;this.context=null;this.graphs=new WeakMap();this.transitionSerial=0;this.preloadRetryAt=0;
   this.bindAudio(this.audio);
   if('mediaSession'in navigator){
    const handlers={play:()=>this.resume(),pause:()=>this.pause(),previoustrack:()=>this.prev(),nexttrack:()=>this.next(),seekto:d=>this.seek(d.seekTime),seekbackward:d=>this.seek(this.position-(d.seekOffset||10)),seekforward:d=>this.seek(this.position+(d.seekOffset||10))};
@@ -15,19 +15,18 @@ export class Player extends EventTarget{
   audio.addEventListener('loadedmetadata',()=>{if(audio===this.audio)this.applyPosition()});
   audio.addEventListener('seeked',()=>{if(audio===this.audio&&this.pendingPosition!==null&&Math.abs(audio.currentTime-this.pendingPosition)<.5)this.pendingPosition=null});
   for(const event of ['play','pause','timeupdate','loadedmetadata','durationchange','waiting','canplay','seeked']){
-   audio.addEventListener(event,()=>{if(audio!==this.audio)return;if(event==='timeupdate'){this.updateNormalization();this.tickTransition()}this.emit('update')});
+   audio.addEventListener(event,()=>{if(audio!==this.audio)return;if(event==='timeupdate')this.tickTransition();this.emit('update')});
   }
   audio.addEventListener('error',()=>{if(audio===this.audio&&audio.getAttribute('src'))this.emit('problem','No se pudo reproducir este archivo. Comprueba la conexión o la descarga.')});
  }
- configure({gapless=this.gapless,crossfade=this.crossfade,normalize=this.normalize}={}){
-  this.gapless=!!gapless;this.crossfade=Math.max(0,Math.min(12,Number(crossfade)||0));this.normalize=!!normalize;
+ configure({gapless=this.gapless,crossfade=this.crossfade}={}){
+  this.gapless=!!gapless;this.crossfade=Math.max(0,Math.min(12,Number(crossfade)||0));
   if(!this.gapless)this.cancelPrepared();
   else if(this.fade)this.cancelPrepared();
-  if(!this.normalize){for(const audio of [this.audio,this.prepared?.audio]){const g=audio&&this.graphs.get(audio);if(g){g.level=1;g.normal.gain.setTargetAtTime(1,this.context.currentTime,.2)}}}
  }
  setVolume(v){this.volume=Math.max(0,Math.min(1,Number(v)||0));for(const a of [this.audio,this.prepared?.audio])if(a)try{a.volume=this.volume}catch{}}
  unlockProcessing(){
-  if(!this.normalize&&!(this.gapless&&this.crossfade>0))return;
+  if(!(this.gapless&&this.crossfade>0))return;
   try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
    if(!this.context)this.context=new C();
    // Resume inside the user gesture; Safari may otherwise refuse audio mixing.
@@ -38,24 +37,14 @@ export class Player extends EventTarget{
   if(!this.context||this.context.state!=='running')return null;
   if(this.graphs.has(audio))return this.graphs.get(audio);
   try{
-   const ctx=this.context,source=ctx.createMediaElementSource(audio),analyser=ctx.createAnalyser(),normal=ctx.createGain(),mix=ctx.createGain(),limiter=ctx.createDynamicsCompressor();
-   analyser.fftSize=2048;limiter.threshold.value=-2;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.003;limiter.release.value=.15;
-   source.connect(analyser);analyser.connect(normal);normal.connect(mix);mix.connect(limiter);limiter.connect(ctx.destination);
-   const g={source,analyser,normal,mix,limiter,samples:new Float32Array(analyser.fftSize),level:1};this.graphs.set(audio,g);return g;
+   const ctx=this.context,source=ctx.createMediaElementSource(audio),mix=ctx.createGain();source.connect(mix);mix.connect(ctx.destination);
+   const g={source,mix};this.graphs.set(audio,g);return g;
   }catch{return null}
  }
  gain(audio,value,seconds=.035){const g=this.graphs.get(audio);if(g&&this.context){const at=this.context.currentTime;g.mix.gain.cancelScheduledValues(at);g.mix.gain.setTargetAtTime(value,at,seconds)}}
- updateNormalization(){
-  if(!this.normalize||this.audio.paused||!this.context||this.context.state!=='running')return;
-  const g=this.graph(this.audio);if(!g)return;
-  g.analyser.getFloatTimeDomainData(g.samples);let power=0;for(const v of g.samples)power+=v*v;
-  const rms=Math.sqrt(power/g.samples.length);if(rms<.015)return;
-  // Smoothed RMS correction with bounded gain and peak limiting; not an EBU LUFS scan.
-  const target=Math.max(.45,Math.min(1.65,.125/rms));g.level=g.level*.93+target*.07;g.normal.gain.setTargetAtTime(g.level,this.context.currentTime,.35);
- }
  disposeAudio(audio,url){
   if(!audio)return;audio.pause();audio.removeAttribute('src');audio.load();
-  const g=this.graphs.get(audio);if(g){for(const n of [g.source,g.analyser,g.normal,g.mix,g.limiter])try{n.disconnect()}catch{}this.graphs.delete(audio)}
+  const g=this.graphs.get(audio);if(g){for(const n of [g.source,g.mix])try{n.disconnect()}catch{}this.graphs.delete(audio)}
   if(url)URL.revokeObjectURL(url);
  }
  cancelPrepared(){
@@ -146,7 +135,7 @@ export class Player extends EventTarget{
   if(!this.audio.getAttribute('src')||this.audio.error)return this.load(this.track,null,true,this.position,false);
   this.applyPosition();return this.playSource();
  }
- pause(){this.wantPlay=false;this.loading=false;this.cancelPrepared();this.audio.pause();this.emit('update')}
+ pause(){this.wantPlay=false;if(this.prepared&&this.audio.ended)this.loading=false;this.cancelPrepared();this.audio.pause();this.emit('update')}
  toggle(){if(this.loading?this.wantPlay:!this.audio.paused)this.pause();else this.resume()}
  seek(t){
   if(!Number.isFinite(t))return;
