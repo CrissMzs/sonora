@@ -18,7 +18,11 @@ export function fillAlbumArtists(rows){
   const counts=new Map();for(const t of group)for(const name of artistNames(t))counts.set(name,(counts.get(name)||0)+1);
   const common=[...counts].sort((a,b)=>b[1]-a[1]);
   const inferred=explicit.length===1?explicit[0]:!explicit.length&&common.length&&common[0][1]===group.length?common[0][0]:'';
-  for(const t of group)if(!trim(t.albumArtist))t.albumArtist=inferred||artistNames(t)[0];
+  for(const t of group)if(!trim(t.albumArtist)){
+   const matchingCover=group.some(other=>other!==t&&trim(other.albumArtist)===inferred&&((t.hash&&other.hash===t.hash)||(t.coverKey&&other.coverKey===t.coverKey)));
+   const compatible=inferred&&(artistNames(t).some(n=>n.toLocaleLowerCase()===inferred.toLocaleLowerCase())||matchingCover);
+   t.albumArtist=compatible?inferred:artistNames(t)[0];
+  }
  }
  for(const t of rows){if(!trim(t.albumArtist))t.albumArtist=artistNames(t)[0];t.discNumber=numberTag(t.discNumber)||1;t.trackNumber=numberTag(t.trackNumber)||0}
  // Singles can be inferred when there is exactly one song in an album; unknown
