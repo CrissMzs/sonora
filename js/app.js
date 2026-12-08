@@ -103,9 +103,9 @@ function displayArtists(t){return canonicalArtists(t,artistLabels).join(', ')}
 function displayAlbumArtist(t){const n=albumArtist(t);return artistLabels.get(nameKey(n))||n}
 function groups(key,ts=catalog){const map=new Map();for(const t of ts){for(const n of key==='artist'?canonicalArtists(t,artistLabels):[albumId(t)]){const k=key==='artist'?nameKey(n):n;if(!map.has(k))map.set(k,[n,[]]);const entry=map.get(k);if(key==='artist')entry[0]=preferredName(entry[0],n);entry[1].push(t)}}return [...map.values()].map(([n,a])=>[n,key==='album'?a.sort(albumSort):a])}
 
-let searchTimer=0,searchLimit=40,catalogLoading=false;
-const searchFields=t=>[t.title,t.artist,t.album,t.albumArtist,...artistNames(t),...(t.tags||[])].map(nameKey);
-function matchingTracks(){ensureIndex();if(!searchIndex)searchIndex=new Map();const q=nameKey(query),ts=available();if(!q)return ts;return ts.filter(t=>{let row=searchIndex.get(t.id);if(!row||row.track!==t){row={track:t,fields:searchFields(t)};searchIndex.set(t.id,row)}return row.fields.some(x=>x.includes(q))})}
+let searchTimer=0,searchLimit=40,catalogLoading=false,searchMemo=null;
+const searchFields=t=>[t.title,t.artist,t.album,t.albumArtist,...artistNames(t),...(Array.isArray(t.tags)?t.tags:[])].map(nameKey);
+function matchingTracks(){ensureIndex();if(!searchIndex)searchIndex=new Map();const q=nameKey(query),ts=available();if(!q)return ts;if(searchMemo?.catalog===catalog&&searchMemo.q===q&&!offlineSearch()&&searchMemo.online)return searchMemo.rows;const rows=ts.filter(t=>{let row=searchIndex.get(t.id);if(!row||row.track!==t){row={track:t,fields:searchFields(t)};searchIndex.set(t.id,row)}return row.fields.some(x=>x.includes(q))});searchMemo={catalog,q,online:!offlineSearch(),rows};return rows}
 function ghostRows(){return '<div class="ghost-list" role="status" aria-label="Cargando biblioteca">'+Array.from({length:6},()=>'<div class="ghost-row"><span></span><div><i></i><i></i></div></div>').join('')+'</div>'}
 function refreshSearch(){clearTimeout(searchTimer);searchTimer=0;const el=$('#search-results');if(!el||route!=='search')return;el.innerHTML=searchResults();selection.refresh()}
 function searchResults(){
@@ -122,8 +122,8 @@ function searchResults(){
  if(filter==='all'||filter==='songs')if(ts.length||filter==='songs')out+=section('Canciones',list(limited,'search')+(filter==='songs'?more:''));
  if(filter==='all'||filter==='albums')if(ts.length||filter==='albums')out+=section('Álbumes',ts.length?`<div class="cards">${groups('album',ts).slice(0,searchLimit).map(([n,a])=>groupCard(albumName(a[0]),displayAlbumArtist(a[0]),a[0],'album:'+encodeURIComponent(n))).join('')}</div>`:empty('disc','Sin álbumes','No encontramos coincidencias.'));
  if(filter==='all'||filter==='artists')if(ts.length||filter==='artists')out+=section('Artistas',ts.length?`<div class="cards artist-grid">${groups('artist',ts).slice(0,searchLimit).map(([n,a])=>groupCard(n,a.length+' canciones',a[0],'artist:'+encodeURIComponent(n))).join('')}</div>`:empty('user','Sin artistas','No encontramos coincidencias.'));
- if(filter==='all'||filter==='playlists')if(ps.length||filter==='playlists')out+=section('Playlists',ps.length?playlistRows(ps):empty('queue','Sin playlists','No encontramos coincidencias.'));
- return (out||empty('search','Sin resultados',localOnly?'Busca entre tus descargas.':'Prueba con otro nombre.'))+((filter==='albums'||filter==='artists'||filter==='all')&&ts.length>searchLimit?more:'');
+ if(filter==='all'||filter==='playlists')if(ps.length||filter==='playlists')out+=section('Playlists',ps.length?playlistRows(ps.slice(0,searchLimit)):empty('queue','Sin playlists','No encontramos coincidencias.'));
+ const extra=filter==='playlists'?ps.length:filter==='all'?Math.max(ts.length,ps.length):ts.length;return (out||empty('search','Sin resultados',localOnly?'Busca entre tus descargas.':'Prueba con otro nombre.'))+(filter!=='songs'&&extra>searchLimit?'<button class="secondary search-more" data-action="search-more">Mostrar más</button>':'');
 }
 function chips(options){return `<div class="chips">${options.map(([id,n,i])=>`<button class="chip ${filter===id?'active':''}" data-action="filter" data-id="${id}">${i?icon(i):''}${n}</button>`).join('')}</div>`}
 function search(){return heading('','Buscar',offlineSearch()?'Buscando únicamente en descargas':'')+`<div class="search-box">${icon('search')}<input id="search-input" type="search" placeholder="Canción, artista, álbum o playlist" value="${esc(query)}" autocomplete="off" aria-label="Buscar música"></div>`+chips([['all','Todo'],['songs','Canciones','music'],['artists','Artistas','user'],['albums','Álbumes','disc'],['playlists','Playlists','queue']])+`<div id="search-results">${searchResults()}</div>`}
@@ -653,11 +653,11 @@ function readCatalogCache(key){try{const v=JSON.parse(localStorage.getItem(key)|
 function writeCatalogCache(key,rows){try{localStorage.setItem(key,JSON.stringify(rows))}catch{}}
 function uniqueTracks(rows){return [...new Map(rows.filter(validTrack).map(t=>[t.id,t])).values()]}
 async function loadCatalog(){
-  const request=++catalogRequest,uid=cloud.account()?.id,remoteKey=uid?remoteCacheKey(uid):null;catalogLoading=navigator.onLine&&!player.offline;
+  const request=++catalogRequest,uid=cloud.account()?.id,remoteKey=uid?remoteCacheKey(uid):null;catalogLoading=navigator.onLine&&!player.offline;if(initialized&&catalogLoading&&route==='search'&&$('#search-results'))refreshSearch();
   let local=readCatalogCache('sonora.catalog'),remote=remoteKey?readCatalogCache(remoteKey):[],ok=true;
   try{if(offlineSearch())throw Error('Sin conexión');const r=await fetch('data/catalog.json');if(!r.ok)throw Error('Catálogo no disponible');const j=await r.json();if(!Array.isArray(j))throw Error('Catálogo inválido');local=j.filter(validTrack);writeCatalogCache('sonora.catalog',local)}catch(e){if(!local.length&&!offlineSearch())notify(e.message)}
   if(uid&&navigator.onLine&&!player.offline){try{remote=(await cloud.remoteCatalog()).filter(validTrack)}catch(e){ok=false;console.warn('Catálogo privado:',e.message)}}
-  if(request!==catalogRequest||uid!==cloud.account()?.id){if(request===catalogRequest||uid===cloud.account()?.id)catalogLoading=false;return false;}
+  if(request!==catalogRequest||uid!==cloud.account()?.id){if(request===catalogRequest)catalogLoading=false;return false;}
   if(remoteKey&&ok&&navigator.onLine&&!player.offline){
    const prior=readCatalogCache(remoteKey),ids=new Set(remote.map(t=>t.id));
    const removed=new Set(prior.filter(t=>isCloudTrack(t)&&!ids.has(t.id)).map(t=>t.id));
