@@ -1,3 +1,11 @@
+# SONORA — v1.13.1
+
+- Centro de descargas: botón Atrás que respeta la ruta de origen (Biblioteca, Audio y descargas u otra pantalla anterior).
+- Tocar una pestaña distinta recupera su ruta y desplazamiento; tocar la pestaña activa regresa a su pantalla inicial y al principio de la vista. Las demás pilas de navegación se conservan. El botón Atrás sigue la pila real antes de utilizar rutas alternativas.
+- Pruebas simuladas de cambio de pestaña, retorno a raíz y navegación desde Perfil superadas. Sin cambios en Worker ni Supabase.
+
+---
+
 # SONORA — v1.13.0
 
 - La vista de artista muestra hasta cinco canciones ordenadas por reproducciones registradas en Wrapped, con tiempo escuchado para desempatar. Si faltan escuchas, completa con recientes y últimas incorporaciones. No utiliza ni afirma conocer rankings públicos de popularidad.
