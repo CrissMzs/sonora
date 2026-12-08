@@ -69,7 +69,7 @@ export function createLyrics({panel,player,canFetch}){
   const i=activeLine(record.lines,player.position);if(i===last)return;last=i;
   for(const el of content.querySelectorAll('.current,.near'))el.classList.remove('current','near');
   if(i>=0){const current=content.children[i];current?.classList.add('current');for(const j of [i-2,i-1,i+1,i+2])content.children[j]?.classList.add('near');
-   if(current)content.scrollTop=current.offsetTop-content.offsetTop-(content.clientHeight-current.clientHeight)/2;
+   if(current)content.scrollTop=current.offsetTop-(content.clientHeight-current.clientHeight)/2;
   }else content.scrollTop=0;
  }
  async function resolve(track,k,g){
@@ -77,7 +77,7 @@ export function createLyrics({panel,player,canFetch}){
   if(g!==seq)return;
   if(cached&&(cached.lines?.length||cached.plain||cached.instrumental)){install(cached);return}
   if(cached?.retryAt>Date.now()){attemptAfter=cached.retryAt;display('Letra sincronizada no disponible');return}
-  if(!canFetch()){display('Sin letra guardada · conecta a internet');return}
+  if(!canFetch()){display(navigator.onLine?'Letra pendiente':'Sin letra guardada · conecta a internet');return}
   if(!Number.isFinite(Number(track.duration))||Number(track.duration)<=0){display('Letra no disponible');return}
   const c=new AbortController();controller=c;const timer=setTimeout(()=>c.abort(),28000);
   display('Buscando letra sincronizada…');
@@ -85,7 +85,7 @@ export function createLyrics({panel,player,canFetch}){
    const r=await find(track,c.signal);if(g!==seq||c.signal.aborted)return;
    const row={id:k,lines:r?.lines||[],plain:r?.lines?.length?'':String(r?.plainLyrics||'').slice(0,65000),instrumental:!!r?.instrumental,sourceId:r?.id||null,retryAt:r?0:Date.now()+86400000};
    try{await putEnrichment('lyrics',row)}catch{}
-   if(g===seq){attemptAfter=row.retryAt;install(row)}
+   if(g===seq){attemptAfter=row.retryAt;install(row);if(!row.lines.length&&!row.plain&&!row.instrumental)record=null}
   }catch(e){if(g===seq){attemptAfter=Date.now()+30000;display('Letra no disponible por ahora')}}
   finally{clearTimeout(timer);if(controller===c)controller=null}
  }
