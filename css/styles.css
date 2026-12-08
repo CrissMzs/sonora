@@ -118,3 +118,25 @@ body{background:var(--bg);color:var(--text)}.main{background:var(--bg);scrollbar
 @keyframes import-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.import-spinner,.import-small-spinner.active{animation:none!important;border-color:var(--accent);border-right-color:transparent}}
 @media(max-width:370px){#import-dialog{padding:16px}#import-dialog .dialog-header{top:-16px}.import-actions{bottom:-16px}}
+
+/* SONORA 1.6 — artist review, album ordering and destructive maintenance */
+.artist-review{width:min(94vw,480px);border-radius:23px;padding:22px}
+.artist-review .dialog-body{gap:14px}
+.artist-review progress{width:100%;height:5px;accent-color:var(--accent);border-radius:8px}
+.review-original{padding:14px;border-radius:12px;background:var(--soft);font-size:16px;overflow-wrap:anywhere}
+.artist-review .review-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-block:1px solid var(--line);cursor:pointer}
+.review-toggle>span{display:grid;gap:5px;min-width:0;color:var(--text)}
+.review-toggle small{color:var(--muted);font-size:12px}
+.artist-review .review-toggle input{appearance:none;-webkit-appearance:none;position:relative;width:48px;height:28px;flex-shrink:0;border:0;border-radius:20px;background:var(--line);transition:background .2s;margin:0;cursor:pointer}
+.artist-review .review-toggle input::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0002;transition:transform .2s}
+.artist-review .review-toggle input:checked{background:var(--accent)}
+.artist-review .review-toggle input:checked::after{transform:translateX(20px)}
+.artist-review .review-toggle input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#review-fields[hidden]{display:none!important}
+#review-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+#review-chips span{padding:5px 10px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-size:12px;overflow-wrap:anywhere;max-width:100%}
+.album-track-number{flex-shrink:0;width:19px;text-align:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.album-disc-heading{font-size:14px;color:var(--muted);padding:12px 4px 5px;margin:0}
+.clean-r2,.clean-r2 svg{color:#be5267!important}
+.migration-errors{display:grid;gap:6px;max-height:220px;overflow:auto;padding:8px;border-radius:9px;background:var(--soft)}
+@media(prefers-reduced-motion:reduce){.artist-review .review-toggle input,.artist-review .review-toggle input::after{transition:none}}
