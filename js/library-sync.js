@@ -102,7 +102,7 @@ export function createSync({getLibrary,applyLibrary,onChange}){
 // Measure media advancement, not time spent on the page or jumps on the seek bar.
 export function listenTracker(player,record){
  let prev=null,session='',listened=0,counted=false,buffer=null;
- const audio=player.audio;
+ let audio=player.audio;
  function flush(){if(buffer){const b=buffer;buffer=null;record(b.track,b.seconds,b.local,b.plays,b.day)}}
  function reset(){prev=null}
  function sample(){
@@ -123,10 +123,13 @@ export function listenTracker(player,record){
   }
   prev={now,position};
  }
- audio.addEventListener('timeupdate',sample);
- for(const event of ['seeking','waiting','pause','emptied','error'])audio.addEventListener(event,()=>{flush();reset()});
- audio.addEventListener('playing',()=>{reset();sample()});
- audio.addEventListener('ended',()=>{flush();reset();session='';listened=0;counted=false});
+ function bind(a){
+  a.addEventListener('timeupdate',()=>{if(a===audio)sample()});
+  for(const event of ['seeking','waiting','pause','emptied','error'])a.addEventListener(event,()=>{if(a===audio){flush();reset()}});
+  a.addEventListener('playing',()=>{if(a===audio){reset();sample()}});
+  a.addEventListener('ended',()=>{if(a===audio){flush();reset();session='';listened=0;counted=false}});
+ }
+ bind(audio);player.addEventListener('beforeaudiochange',()=>{flush();reset()});player.addEventListener('audiochange',()=>{audio=player.audio;bind(audio);reset()});
  player.addEventListener('track',()=>{flush();reset();session='';listened=0;counted=false});
  return {flush,reset(){flush();prev=null;session='';listened=0;counted=false}};
 }
