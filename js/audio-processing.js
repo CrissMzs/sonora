@@ -2,14 +2,14 @@
 export const QUALITIES=['48','96','128'];
 export const CLOUD_QUALITY='128';
 const limitSeconds=1200;
-export async function compressAudio(blob,quality,onProgress=()=>{}){
+export async function compressAudio(blob,quality,onProgress=()=>{},signal){
  if(!QUALITIES.includes(String(quality)))throw Error('Calidad no válida');
  const AudioCtx=window.AudioContext||window.webkitAudioContext,OfflineCtx=window.OfflineAudioContext||window.webkitOfflineAudioContext;
  if(!AudioCtx||!OfflineCtx||!window.Worker)throw Error('Tu navegador no permite comprimir audio');
- let ctx,decoded,rendered;
+ const check=()=>{if(signal?.aborted)throw Error('Compresión interrumpida')};check();let ctx,decoded,rendered;
  try{
   onProgress(0,'Decodificando audio…');ctx=new AudioCtx();
-  decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
+  decoded=await ctx.decodeAudioData(await blob.arrayBuffer());check();
   if(!Number.isFinite(decoded.duration)||decoded.duration<=0||decoded.duration>limitSeconds)throw Error('La compresión admite audio de hasta 20 minutos');
   const channels=Math.min(decoded.numberOfChannels,2);
   const supportedRates=[8000,11025,12000,16000,22050,24000,32000,44100,48000];
@@ -18,11 +18,11 @@ export async function compressAudio(blob,quality,onProgress=()=>{}){
   if(decoded.sampleRate===rate&&decoded.numberOfChannels===channels){rendered=decoded}
   else{const offline=new OfflineCtx(channels,Math.ceil(decoded.duration*rate),rate);
     const node=offline.createBufferSource();node.buffer=decoded;node.connect(offline.destination);node.start(0);rendered=await offline.startRendering()}
-  decoded=null;const pcm=Array.from({length:channels},(_,i)=>rendered.getChannelData(i).slice());rendered=null;
+  check();decoded=null;const pcm=Array.from({length:channels},(_,i)=>rendered.getChannelData(i).slice());rendered=null;
   try{await ctx.close()}catch{}ctx=null;
   return await new Promise((resolve,reject)=>{
    const worker=new Worker(new URL('./encoder-worker.js',import.meta.url));
-   let timer;const finish=(e,value)=>{clearTimeout(timer);worker.terminate();e?reject(e):resolve(value)};
+   let timer,finished=false;const abort=()=>finish(Error('Compresión interrumpida'));const finish=(e,value)=>{if(finished)return;finished=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);worker.terminate();e?reject(e):resolve(value)};signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted){abort();return}
    timer=setTimeout(()=>finish(Error('La compresión agotó el tiempo. Intenta con una canción más corta.')),240000);
    worker.onerror=()=>finish(Error('No se pudo iniciar el codificador MP3'));
    worker.onmessage=({data})=>{if(data.error)finish(Error(data.error));else if(data.blob)finish(null,data.blob);else onProgress(data.progress||0,'Comprimiendo a '+quality+' kbps…')};
