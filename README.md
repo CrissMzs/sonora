@@ -1,4 +1,11 @@
-# SONORA 2.0.2
+# SONORA 2.1.0
+
+### Novedades de 2.1.0
+
+- El logotipo aparece únicamente en Inicio. Las demás vistas muestran su título en la cabecera, sin la leyenda de versión única ni encabezados principales duplicados.
+- Biblioteca → Música: el buscador permanece oculto inicialmente. Regresa al extremo superior, suelta y vuelve a deslizar hacia abajo para revelarlo. Un gesto iniciado lejos del extremo superior no lo abre. En escritorio, un nuevo gesto de rueda hacia arriba en el extremo superior también lo abre. Cancelar restaura la lista. La búsqueda comparte el índice existente, mantiene la virtualización, filtra por metadatos y usa solo descargas en offline.
+- Inicio: carrusel horizontal de tres tarjetas del tamaño anterior: Escuchando ahora (pista actual, sin reiniciar reproducción), Destacada (elección aleatoria del top 10 personal por reproducciones, con duración como desempate; si no hay estadísticas sincronizadas se utilizan los contadores locales), Recomendación (elección aleatoria del catálogo disponible). Si no hay historial, la destacada indica que faltan escuchas. En modo offline se elige de las descargas. Las recomendaciones se mantienen al actualizar la interfaz y se renuevan al regresar a Inicio.
+- Pruebas simuladas: gesto iniciado fuera del extremo, segundo gesto táctil, gesto horizontal, rueda y selección del top 10. Pendiente comprobación visual y táctil en Safari real. No requiere cambios de Worker ni Supabase.
 
 ### Novedades de 2.0.2
 
