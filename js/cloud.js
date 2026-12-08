@@ -48,7 +48,7 @@ async function diagnoseUpload(){
   try{
     const r=await fetch(workerEndpoint('/health'),{cache:'no-store',signal:AbortSignal.timeout(8000)});
     const data=await r.json();
-    if(!['sonora-upload-v4','sonora-upload-v5'].includes(data.version))return 'El Worker no tiene la actualización de importación.';
+    if(!['sonora-upload-v4','sonora-upload-v5','sonora-upload-v6'].includes(data.version))return 'El Worker no tiene la actualización de importación.';
     if(!data.ready)return 'Falta configurar en Cloudflare: '+(data.missing||[]).join(', ');
     return 'El Worker responde, pero la subida falló. Consulta Observability → Logs y reintenta sin cambiar el archivo.';
   }catch{return 'No se pudo leer la respuesta de Cloudflare. Comprueba la URL del Worker, APP_ORIGIN y la conexión; abre /health en Safari.'}
@@ -89,7 +89,7 @@ export async function writeLibraryRow(uid,row,data){
 export async function checkImportWorker(){
  const r=await fetch(workerEndpoint('/health'),{cache:'no-store'});
  if(!r.ok)throw Error('Worker no disponible: HTTP '+r.status);
- const health=await r.json();if(health.version!=='sonora-upload-v5'||!health.ready)throw Error('Actualiza el Worker de Cloudflare a sonora-upload-v5 para importar música.');
+ const health=await r.json();if(health.version!=='sonora-upload-v6'||!health.ready)throw Error('Actualiza el Worker de Cloudflare a sonora-upload-v6 para importar música.');
 }
 export async function ensureCover(blob){
  const bytes=await blob.arrayBuffer(),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -100,4 +100,25 @@ export async function ensureCover(blob){
  if(!data.exists){r=await fetch(url,{method:'PUT',headers:{...headers,'Content-Type':'image/jpeg'},body:blob});if(!r.ok)throw await workerFailure(r);data=await r.json()}
  if(data.key!=='music/covers/shared/'+hash+'.jpg')throw Error('Respuesta de portada inválida');
  return data.key;
+}
+
+export async function updateTrackMetadata(id,fields){
+ const u=workerEndpoint('/metadata');u.searchParams.set('id',id);
+ const r=await fetch(u,{method:'PUT',headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify(fields)});
+ if(!r.ok)throw await workerFailure(r);return r.json();
+}
+export async function cleanBucket(confirm,onProgress){
+ if(confirm!=='LIMPIAR R2')throw Error('Confirmación incorrecta');
+ const uid=account()?.id;if(!uid)throw Error('Inicia sesión');
+ const u=workerEndpoint('/clean');u.searchParams.set('confirm',confirm);
+ let total=0;
+ for(let n=0;n<10000;n++){
+  const access=await token();if(account()?.id!==uid)throw Error('La sesión cambió');
+  const r=await fetch(u,{method:'DELETE',headers:{Authorization:'Bearer '+access}});
+  if(!r.ok)throw await workerFailure(r);
+  const v=await r.json();if(!Number.isInteger(v.deleted)||typeof v.done!=='boolean')throw Error('Respuesta de limpieza inválida');
+  total+=v.deleted;onProgress?.(total);if(v.done)return total;
+  if(!v.deleted)throw Error('No se pudo vaciar R2; vuelve a intentarlo');
+ }
+ throw Error('Límite de lotes alcanzado; vuelve a ejecutar la limpieza');
 }
