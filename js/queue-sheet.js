@@ -2,11 +2,11 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
  const list=dialog.querySelector('.queue-list'),top=dialog.querySelector('.queue-top');let signature='',drag=null,suppress=false,sheetDrag=null,closing=false,closeTimer=0;
  function render(force=false){
   if(!dialog.open||drag)return;
-  const current=player.track,upcoming=player.upcomingTracks(),rows=current?[current,...upcoming]:[];
-  const key=JSON.stringify([rows.map(t=>[t.id,t.title,artist(t),t.cover]),player.audio.paused,player.shuffle,player.repeat]);
+  const current=player.queue[player.index]||player.track,upcoming=player.upcomingTracks(),rows=current?[current,...upcoming]:[];
+  const key=JSON.stringify([rows.map(t=>[t.queueId,t.title,artist(t),t.cover]),player.audio.paused,player.shuffle,player.repeat]);
   if(!force&&signature===key)return;signature=key;
   const top=list.scrollTop;
-  list.innerHTML=rows.length?rows.map((t,i)=>'<div class="queue-row '+(i===0?'queue-current':'')+'" data-queue-row="'+esc(t.id)+'"><button class="queue-track" data-queue-play="'+esc(t.id)+'" aria-label="Reproducir '+esc(t.title)+'"><span class="queue-art">'+art(t)+'</span>'+(i===0?'<span class="queue-wave '+(!player.audio.paused?'moving':'')+'"><i></i><i></i><i></i><i></i><i></i></span>':'')+'<span class="queue-copy"><strong>'+esc(t.title)+'</strong><small>'+esc(artist(t))+'</small></span><span class="queue-duration">'+fmt(t.duration)+'</span></button>'+(i===0?'<span class="queue-fixed" aria-hidden="true"></span>':'<button class="queue-drag" data-queue-drag="'+esc(t.id)+'" aria-label="Reordenar '+esc(t.title)+'; usa flechas arriba y abajo" title="Arrastra para reordenar">'+icon('grip')+'</button>')+'</div>').join(''):'<p class="queue-empty">La cola está vacía.</p>';
+  list.innerHTML=rows.length?rows.map((t,i)=>'<div class="queue-row '+(i===0?'queue-current':'')+'" data-queue-row="'+esc(t.queueId)+'"><button class="queue-track" data-queue-play="'+esc(t.queueId)+'" aria-label="Reproducir '+esc(t.title)+'"><span class="queue-art">'+art(t)+'</span>'+(i===0?'<span class="queue-wave '+(!player.audio.paused?'moving':'')+'"><i></i><i></i><i></i><i></i><i></i></span>':'')+'<span class="queue-copy"><strong>'+esc(t.title)+'</strong><small>'+esc(artist(t))+'</small></span><span class="queue-duration">'+fmt(t.duration)+'</span></button>'+(i===0?'<span class="queue-fixed" aria-hidden="true"></span>':'<button class="queue-drag" data-queue-drag="'+esc(t.queueId)+'" aria-label="Reordenar '+esc(t.title)+'; usa flechas arriba y abajo" title="Arrastra para reordenar">'+icon('grip')+'</button>')+'</div>').join(''):'<p class="queue-empty">La cola está vacía.</p>';
   list.scrollTop=top;
  }
  function setY(y){dialog.style.setProperty('--queue-y',Math.max(0,y)+'px')}
@@ -53,7 +53,7 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
  list.addEventListener('click',e=>{
   if(suppress){e.preventDefault();return}
   const btn=e.target.closest('[data-queue-play]');if(!btn)return;
-  const t=player.queue.find(x=>x.id===btn.dataset.queuePlay);if(t&&t.id!==player.track?.id)player.load(t);
+  const t=player.queue.find(x=>x.queueId===btn.dataset.queuePlay);if(t&&t.queueId!==player.currentEntryId)player.load(t);
   else if(t)player.toggle();
  });
  dialog.querySelector('[data-queue-close]').addEventListener('click',close);
@@ -77,8 +77,8 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
  list.addEventListener('pointerup',e=>finish(e,true));list.addEventListener('pointercancel',e=>finish(e,false));list.addEventListener('lostpointercapture',e=>finish(e,false));
  list.addEventListener('keydown',e=>{
   const handle=e.target.closest('[data-queue-drag]');if(!handle||!['ArrowUp','ArrowDown'].includes(e.key))return;
-  e.preventDefault();const id=handle.dataset.queueDrag,up=player.upcomingTracks(),i=up.findIndex(t=>t.id===id),target=up[i+(e.key==='ArrowUp'?-1:1)];
-  if(target&&player.moveUpcoming(id,target.id)){render(true);[...list.querySelectorAll('[data-queue-drag]')].find(b=>b.dataset.queueDrag===id)?.focus();onChange?.()}
+  e.preventDefault();const id=handle.dataset.queueDrag,up=player.upcomingTracks(),i=up.findIndex(t=>t.queueId===id),target=up[i+(e.key==='ArrowUp'?-1:1)];
+  if(target&&player.moveUpcoming(id,target.queueId)){render(true);[...list.querySelectorAll('[data-queue-drag]')].find(b=>b.dataset.queueDrag===id)?.focus();onChange?.()}
  });
  dialog.addEventListener('close',()=>{if(dialog.open)return;resetSheet();drag=null;suppress=false;signature=''});
  return {open,close,render};
