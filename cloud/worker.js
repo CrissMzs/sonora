@@ -68,7 +68,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v8',ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v9',ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  stage='cover authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -112,6 +112,27 @@ if(u.pathname==='/clean'&&req.method==='DELETE'){
  if(page.objects.length)await env.MUSIC.delete(page.objects.map(o=>o.key));
  const remaining=await env.MUSIC.list({limit:1});
  return json({deleted:page.objects.length,done:remaining.objects.length===0});
+}
+if(u.pathname==='/deezer'&&req.method==='GET'){
+ stage='public metadata authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const id=u.searchParams.get('release')||'',album=(u.searchParams.get('album')||'').trim(),artist=(u.searchParams.get('artist')||'').trim();
+ if((id&&!/^\d{1,20}$/.test(id))||(!id&&(!album||!artist||album.length>120||artist.length>120)))return reply('Invalid search',400);
+ const endpoint=new URL('https://api.deezer.com/'+(id?'album/'+id:'search/album'));
+ if(!id){endpoint.searchParams.set('q',artist+' '+album);endpoint.searchParams.set('limit','25')}
+ stage='Deezer lookup';
+ const upstream=await fetch(endpoint.href,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});
+ if(!upstream.ok)return reply('Deezer HTTP '+upstream.status,upstream.status===429?429:502);
+ const data=await upstream.json();if(data.error)return reply('Deezer: '+String(data.error.message||'service unavailable').slice(0,150),data.error.code===4?429:502);
+ const release=x=>({source:'deezer',id:String(x.id),title:x.title,date:x.release_date||'',artists:[x.artist?.name].filter(Boolean),trackCount:x.nb_tracks||0,media:[]});
+ if(!id)return json({releases:(data.data||[]).filter(x=>x.id&&x.title).map(release)});
+ const out=release(data),discs=new Map();let tracks=data.tracks?.data||[];
+ // Read additional track pages only at the fixed public host, never a supplied URL.
+ for(let offset=tracks.length;offset<out.trackCount&&offset<500;){
+  const page=new URL('https://api.deezer.com/album/'+id+'/tracks');page.searchParams.set('index',String(offset));page.searchParams.set('limit','100');
+  const r=await fetch(page.href,{signal:AbortSignal.timeout(12000)});if(!r.ok)break;const next=(await r.json()).data;if(!Array.isArray(next)||!next.length)break;tracks=tracks.concat(next);offset+=next.length;
+ }
+ for(const t of tracks){if(!t.title||!Number.isInteger(t.track_position)||t.track_position<1)continue;const n=Number(t.disk_number)||1;if(!discs.has(n))discs.set(n,{position:n,format:'Digital',tracks:[]});discs.get(n).tracks.push({title:t.title,position:t.track_position,length:Number(t.duration)*1000,artists:[t.artist?.name,...(t.contributors||[]).map(a=>a.name)].filter(Boolean)})}
+ out.media=[...discs.values()].sort((a,b)=>a.position-b.position);return json(out);
 }
 if(u.pathname==='/itunes'&&req.method==='GET'){
  stage='public metadata authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
