@@ -1,0 +1,122 @@
+[
+  {
+    "id": "afterglow",
+    "title": "Afterglow",
+    "artist": "Lumen",
+    "album": "Nocturnal",
+    "duration": 18,
+    "cover": "assets/covers/afterglow.svg",
+    "color": "#513b4d",
+    "tags": [
+      "demo",
+      "instrumental",
+      "electrónica"
+    ],
+    "sources": {
+      "48": "assets/audio/afterglow-48.m4a",
+      "96": "assets/audio/afterglow-96.m4a",
+      "128": "assets/audio/afterglow-128.m4a",
+      "256": "assets/audio/afterglow-256.m4a"
+    }
+  },
+  {
+    "id": "low-tide",
+    "title": "Low Tide",
+    "artist": "Mar Abierto",
+    "album": "Horizonte",
+    "duration": 22,
+    "cover": "assets/covers/low-tide.svg",
+    "color": "#163e56",
+    "tags": [
+      "demo",
+      "instrumental",
+      "electrónica"
+    ],
+    "sources": {
+      "48": "assets/audio/low-tide-48.m4a",
+      "96": "assets/audio/low-tide-96.m4a",
+      "128": "assets/audio/low-tide-128.m4a",
+      "256": "assets/audio/low-tide-256.m4a"
+    }
+  },
+  {
+    "id": "green-room",
+    "title": "Green Room",
+    "artist": "Lumen",
+    "album": "Nocturnal",
+    "duration": 16,
+    "cover": "assets/covers/green-room.svg",
+    "color": "#344a36",
+    "tags": [
+      "demo",
+      "instrumental",
+      "electrónica"
+    ],
+    "sources": {
+      "48": "assets/audio/green-room-48.m4a",
+      "96": "assets/audio/green-room-96.m4a",
+      "128": "assets/audio/green-room-128.m4a",
+      "256": "assets/audio/green-room-256.m4a"
+    }
+  },
+  {
+    "id": "blue-hour",
+    "title": "Blue Hour",
+    "artist": "Nébula",
+    "album": "Órbita",
+    "duration": 20,
+    "cover": "assets/covers/blue-hour.svg",
+    "color": "#27304f",
+    "tags": [
+      "demo",
+      "instrumental",
+      "electrónica"
+    ],
+    "sources": {
+      "48": "assets/audio/blue-hour-48.m4a",
+      "96": "assets/audio/blue-hour-96.m4a",
+      "128": "assets/audio/blue-hour-128.m4a",
+      "256": "assets/audio/blue-hour-256.m4a"
+    }
+  },
+  {
+    "id": "orbit",
+    "title": "Orbit",
+    "artist": "Nébula",
+    "album": "Órbita",
+    "duration": 17,
+    "cover": "assets/covers/orbit.svg",
+    "color": "#633f3f",
+    "tags": [
+      "demo",
+      "instrumental",
+      "electrónica"
+    ],
+    "sources": {
+      "48": "assets/audio/orbit-48.m4a",
+      "96": "assets/audio/orbit-96.m4a",
+      "128": "assets/audio/orbit-128.m4a",
+      "256": "assets/audio/orbit-256.m4a"
+    }
+  },
+  {
+    "id": "soft-focus",
+    "title": "Soft Focus",
+    "artist": "Mar Abierto",
+    "album": "Horizonte",
+    "duration": 24,
+    "cover": "assets/covers/soft-focus.svg",
+    "color": "#4b4567",
+    "tags": [
+      "demo",
+      "instrumental",
+      "electrónica"
+    ],
+    "sources": {
+      "48": "assets/audio/soft-focus-48.m4a",
+      "96": "assets/audio/soft-focus-96.m4a",
+      "128": "assets/audio/soft-focus-128.m4a",
+      "256": "assets/audio/soft-focus-256.m4a"
+    }
+  }
+]

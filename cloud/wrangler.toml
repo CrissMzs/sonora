@@ -1,0 +1,11 @@
+name = "sonora-music"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+[[r2_buckets]]
+binding = "MUSIC"
+bucket_name = "sonora-music"
+[vars]
+APP_ORIGIN = "https://crissmzs.github.io"
+SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
+SUPABASE_KEY = "YOUR_PUBLIC_KEY"
+OWNER_USER_ID = "YOUR_USER_UUID"
