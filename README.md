@@ -1,3 +1,11 @@
+# SONORA — v1.10.2
+
+- Playlist: Reproducir ocupa el espacio restante y Descargar, Editar y Agregar son botones compactos de icono en una sola fila. Descarga automática conserva su ubicación y usa un interruptor de acento.
+- Agregar canciones: selector independiente con encabezado y confirmación fijos; solo el contenido central se desplaza. Permite elegir música de toda la biblioteca u otra playlist, buscar, ordenar por recientes/A-Z y filtrar por descargas disponibles. Las selecciones sobreviven a los filtros y solo se guardan al confirmar. Las canciones existentes están marcadas y no se duplican; las nuevas descargas automáticas respetan las copias locales.
+- Prueba simulada de selección múltiple, cambio de fuente/filtro y confirmación satisfactoria. Pendiente prueba visual en Safari. Sin cambios de Worker ni Supabase.
+
+---
+
 # SONORA — v1.10.0
 
 - Perfil → Apariencia → Tema: Lavanda, Rosa, Durazno, Salvia, Azul cielo, Menta, Vainilla, Malva y Dinámico. Se pueden combinar con modo claro, oscuro o del sistema. Las preferencias se guardan localmente en IndexedDB.
