@@ -69,11 +69,11 @@ export function createLyrics({panel,player,canFetch,full=null}){
  }
  function updateLine(force=false){
   if(!record?.lines?.length)return;
-  const i=activeLine(record.lines,player.position);if(i===last&&!force)return;last=i;
+  const i=activeLine(record.lines,player.position);if(i===last&&!force)return;const previous=last;last=i;
   for(const {el,content} of views){
    for(const item of content.querySelectorAll('.current,.near'))item.classList.remove('current','near');
    if(i>=0){const current=content.children[i];current?.classList.add('current');for(const j of [i-2,i-1,i+1,i+2])content.children[j]?.classList.add('near');
-    if(current&&(!full||el!==full||full.open))content.scrollTop=current.offsetTop-(content.clientHeight-current.clientHeight)/2;
+    if(current&&(!full||el!==full||full.open)){const top=current.offsetTop-(content.clientHeight-current.clientHeight)/2;const animate=!force&&previous>=0&&Math.abs(i-previous)<=2&&el===full&&!matchMedia('(prefers-reduced-motion:reduce)').matches;if(animate){content.scrollTo({top,behavior:'smooth'});current.animate?.([{opacity:.68,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:300,easing:'ease-out'})}else content.scrollTop=top;}
    }else content.scrollTop=0;
   }
  }
