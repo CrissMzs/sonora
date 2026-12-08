@@ -376,3 +376,19 @@ input[type=range],input[type=checkbox],input[type=file]{-webkit-user-select:none
 .bulk-playlist-option:disabled{opacity:.55;cursor:default}
 @media(min-width:761px){.track-selection-bar{margin-inline:36px}}
 @media(max-width:350px){.selection-count{font-size:12px}.selection-toolbar{gap:5px}.selection-all{font-size:10px}}
+
+/* SONORA 1.13 — artist overview and full discography */
+.artist-highlight-note{font-size:12px;margin:-5px 0 12px;color:var(--muted)}
+.artist-show-more{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;margin-top:12px;padding:12px 16px;border-radius:14px;background:var(--soft);color:var(--accent);font-weight:650}
+.artist-show-more svg{width:17px;height:17px}
+.cards.artist-album-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 13px}
+.artist-album-grid .card-art{aspect-ratio:1;border-radius:15px}
+.artist-album-grid .music-card strong{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.artist-discography-section{margin-top:24px}
+.artist-discography-album{display:flex;width:100%;align-items:center;gap:12px;text-align:left;padding:10px;border-radius:15px;background:var(--soft);margin-bottom:9px}
+.artist-discography-art{width:54px;height:54px;flex:0 0 54px;display:grid;place-items:center;border-radius:10px;overflow:hidden;background:var(--art-bg);color:var(--accent)}
+.artist-discography-art img{width:100%;height:100%;object-fit:cover}
+.artist-discography-album>span:nth-child(2){min-width:0;flex:1;display:grid;gap:4px}
+.artist-discography-album strong{font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+.artist-discography-album small{font-size:12px;color:var(--muted)}
+.artist-discography-album>svg{width:18px;height:18px;flex:none;color:var(--accent)}
