@@ -1,22 +1,26 @@
 // Long press is scoped to song rows; scrolling, normal taps and control buttons remain native.
 export function createTrackSelection({root,bar,icon,onChange,onOptions,onSwipe}){
- const selected=new Set();let enabled=false,press=null,suppressed=null,scope='';
+ const selected=new Set();let enabled=false,press=null,suppressed=null,scope='',universe=null;
  const rows=()=>[...root.querySelectorAll('[data-track-row]')];
  const rowOf=t=>t?.closest?.('[data-track-row]');
  function refresh(){
-  const visible=new Set(rows().map(r=>r.dataset.trackRow));for(const id of selected)if(!visible.has(id))selected.delete(id);
+  const visible=universe||new Set(rows().map(r=>r.dataset.trackRow));for(const id of selected)if(!visible.has(id))selected.delete(id);
   if(!selected.size)enabled=false;
   bar.hidden=!enabled;root.classList.toggle('selecting-tracks',enabled);
   bar.querySelector('.selection-count').textContent=selected.size+' '+(selected.size===1?'seleccionada':'seleccionadas');
   bar.querySelector('[data-select-all]').textContent=visible.size&&selected.size===visible.size?'Deseleccionar':'Seleccionar todo';
+  paint();
+  onChange?.(enabled,selected.size);
+ }
+ function paint(){
   for(const r of rows()){
    const chosen=selected.has(r.dataset.trackRow);r.classList.toggle('multi-selected',chosen);
    const b=r.querySelector('.track-main'),check=r.querySelector('.track-select-mark');
    if(enabled)b?.setAttribute('aria-pressed',String(chosen));else b?.removeAttribute('aria-pressed');
    if(check){check.hidden=!enabled;check.innerHTML=chosen?icon('check'):''}
   }
-  onChange?.(enabled,selected.size);
  }
+ function setUniverse(ids){universe=ids?new Set(ids):null;refresh()}
  function clear(){cancelPress();selected.clear();enabled=false;refresh()}
  function toggle(id){if(!id)return;enabled=true;if(selected.has(id))selected.delete(id);else selected.add(id);refresh()}
  function resetRow(p){if(!p?.row)return;p.row.classList.remove('swiping','swipe-right','swipe-left','swipe-ready');p.row.style.removeProperty('--swipe-x')}
@@ -67,8 +71,8 @@ export function createTrackSelection({root,bar,icon,onChange,onOptions,onSwipe})
  },true);
  root.addEventListener('keydown',e=>{const row=rowOf(e.target);if(row&&e.key===' '&&(enabled||e.shiftKey)){e.preventDefault();e.stopPropagation();toggle(row.dataset.trackRow)}});
  bar.querySelector('[data-select-close]').addEventListener('click',clear);
- bar.querySelector('[data-select-all]').addEventListener('click',()=>{const ids=[...new Set(rows().map(r=>r.dataset.trackRow))];if(ids.every(id=>selected.has(id)))clear();else{ids.forEach(id=>selected.add(id));enabled=true;refresh()}});
+ bar.querySelector('[data-select-all]').addEventListener('click',()=>{const ids=[...(universe||new Set(rows().map(r=>r.dataset.trackRow)))];if(ids.every(id=>selected.has(id)))clear();else{ids.forEach(id=>selected.add(id));enabled=true;refresh()}});
  bar.querySelector('[data-select-options]').addEventListener('click',()=>{if(selected.size)onOptions([...selected])});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&enabled&&!document.querySelector('dialog[open]'))clear()});
- return {refresh,clear,setScope,active:()=>enabled,ids:()=>[...selected]};
+ return {refresh,paint,setUniverse,clear,setScope,active:()=>enabled,ids:()=>[...selected]};
 }
