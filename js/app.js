@@ -290,7 +290,7 @@ function settings(){
  const a=cloud.account(),name=a?(a.user_metadata?.display_name||a.email?.split('@')[0]||'Usuario'):'Tu perfil';
  return heading('','Perfil','Gestiona tu cuenta y preferencias')+`<div class="profile-card"><div class="profile-banner"><div class="profile-avatar">${icon('user')}</div><div class="profile-name"><button class="profile-wrapped-link" data-nav="wrapped" aria-label="Ver estadísticas de escucha"><h2>${esc(name)}</h2>${icon('chevron')}</button><span class="owner-pill">${icon(isOwner()?'shield':'user')}${isOwner()?'Sonora Owner':a?'Cuenta personal':'Sin sesión'}</span></div></div><div class="profile-stats">${[['songs','music',catalog.length,'Canciones'],['playlists','heart',state.playlists.length,'Playlists'],['downloads','download',downloads.items.size,'Descargas']].map(([r,i,n,label])=>`<button data-nav="${r}">${icon(i)}<strong>${n}</strong><small>${label}</small></button>`).join('')}</div></div>`+section('Tu actividad','<button class="wrapped-entry" data-nav="wrapped"><span class="hub-icon">'+icon('music')+'</span><span><strong>SONORA Wrapped</strong><small>Tu música, tus estadísticas · '+esc(syncLabel())+'</small></span>'+icon('chevron')+'</button>')+section('Ajustes',`<div class="settings-hub">${hubRow('account','user','Cuenta',a?'Sesión y sincronización':'Iniciar sesión')}${hubRow('credentials','settings','Credenciales',cloud.enabled()?'Servidores configurados':'Configurar Supabase y Worker')}${hubRow('appearance','moon','Apariencia','Modo y colores de Sonora')}${hubRow('audio-settings','download','Audio y descargas','Calidad, almacenamiento y conexión')}${hubRow('equalizer','sliders','Ecualizador','Diez bandas paramétricas')}${hubRow('about','info','Acerca de','Versión e instalación')}</div>`)+developerFooter();
 }
-function developerFooter(){return `<footer class="developer-footer"><span class="developer-mark">${icon('code')}</span><strong>Desarrollado por CrissMzs</strong><span class="developer-role">Sonora Owner</span><a href="https://github.com/CrissMzs" target="_blank" rel="noopener noreferrer">${icon('github')} GitHub · CrissMzs ${icon('external')}</a><small>SONORA · Versión 2.1.1</small></footer>`}
+function developerFooter(){return `<footer class="developer-footer"><span class="developer-mark">${icon('code')}</span><strong>Desarrollado por CrissMzs</strong><span class="developer-role">Sonora Owner</span><a href="https://github.com/CrissMzs" target="_blank" rel="noopener noreferrer">${icon('github')} GitHub · CrissMzs ${icon('external')}</a><small>SONORA · Versión 2.1.2</small></footer>`}
 function listenTime(sec){const n=Math.max(0,Math.floor(sec));return n>=3600?(n/3600).toLocaleString('es-MX',{maximumFractionDigits:1})+' h':n>=60?Math.floor(n/60)+' min':n+' s'}
 function wrappedPage(){
  tracker.flush();
@@ -320,7 +320,7 @@ function settingsPage(){
  }).join('')}</div><p class="appearance-note">Los temas se guardan en este dispositivo. El modo claro, oscuro o del sistema se puede combinar con cualquier paleta.</p>`;
  if(route==='account')return back+heading('','Cuenta','Tu biblioteca personal')+'<div class="settings-card"><p>'+esc(a?a.email:cloud.enabled()?'Inicia sesión para sincronizar':'Modo local · nube no configurada')+'</p><p class="sub">'+esc(syncLabel())+'</p><p class="sub">'+(a?'Tus playlists, favoritos y estadísticas se sincronizan automáticamente. Las descargas y preferencias siguen siendo locales.':'Inicia sesión para sincronizar tus playlists y registrar estadísticas.')+'</p>'+(librarySync.info().lastError?'<p class="sub">'+esc(librarySync.info().lastError)+'</p>':'')+'<div class="inline-buttons">'+(a?secondary('cloud','sync-now','Sincronizar ahora')+secondary('close','logout','Cerrar sesión'):cloud.enabled()?primary('cloud','login','Iniciar sesión'):'')+secondary('download','export','Exportar playlists')+secondary('plus','import','Importar playlists')+'</div></div>';
  if(route==='audio-settings')return back+heading('','Audio y descargas','Controla el espacio y la calidad de tu música')+`<div class="settings-card"><div class="setting-row"><div><p>Calidad en la nube</p><small>Una sola copia optimizada</small></div><strong>128 kbps</strong></div><div class="setting-row"><div><p>Calidad de descarga</p><small>Predeterminada para nuevas descargas</small></div><select data-setting="download">${qualityOptions(state.settings.download)}</select></div><div class="setting-row"><div><p>Modo sin conexión</p><small>Solo archivos guardados</small></div><input type="checkbox" data-setting="offline" ${player.offline?'checked':''} aria-label="Modo sin conexión"></div></div>`+playbackSettings()+'<div class="settings-card"><label>Nombre de salida (opcional)<input class="field" data-setting="outputName" value="'+esc(state.settings.outputName||'')+'" placeholder="'+esc(deviceName())+'" maxlength="60"></label><p class="sub">Puedes indicar el nombre de tus audífonos o altavoz; iOS no expone automáticamente el nombre Bluetooth a esta web.</p></div>'+storage()+`<div class="settings-hub action-hub">${hubRow('downloads','download','Música descargada',downloads.items.size+' canciones')}${menu('download','persist','Proteger almacenamiento')}${menu('trash','clear-downloads','Eliminar descargas')}${menu('trash','manage-r2','Eliminar de R2')}${menu('edit','migrate-metadata','Revisar artistas y pistas')}${menu('sync','normalize-artists','Unificar nombres de artistas')}<button class="menu-row clean-r2" data-action="clean-r2">${icon('trash')} Limpiar R2</button></div>`;
- return back+heading('','Acerca de','Tu música, tu mundo')+`<div class="settings-card"><p>SONORA · Versión 2.1.1</p><p class="sub">Instala Sonora desde el menú de tu navegador. En iOS: Safari → Compartir → Añadir a pantalla de inicio.</p><div class="inline-buttons">${installPrompt?primary('download','install','Instalar Sonora'):''}${secondary('cloud','refresh-catalog','Actualizar catálogo')}</div></div>`+developerFooter();
+ return back+heading('','Acerca de','Tu música, tu mundo')+`<div class="settings-card"><p>SONORA · Versión 2.1.2</p><p class="sub">Instala Sonora desde el menú de tu navegador. En iOS: Safari → Compartir → Añadir a pantalla de inicio.</p><div class="inline-buttons">${installPrompt?primary('download','install','Instalar Sonora'):''}${secondary('cloud','refresh-catalog','Actualizar catálogo')}</div></div>`+developerFooter();
 }
 
 let musicWindow=null;
@@ -839,8 +839,44 @@ async function inspectImport(file){
  const tags={...basic,...rich},stem=file.name.replace(/\.[^.]+$/,''),parts=stem.split(' - ');
  return {duration,title:(tags.title||(parts.length>1?parts.slice(1).join(' - '):stem)).slice(0,120),artist:(tags.artist||(parts.length>1?parts[0]:'')).slice(0,120),album:(tags.album||'').slice(0,120),albumArtist:tags.albumArtist||'',trackNumber:numberTag(tags.trackNumber||tags.track),discNumber:numberTag(tags.discNumber||tags.disc)||1,cover:tags.cover||null};
 }
+// Independent dialog: completion must not overwrite a menu the user has opened.
+let importPlaylistQueue=[],importPlaylistDialog=null;
+function offerImportedPlaylist(batch){
+ importPlaylistQueue.push(batch);showImportedPlaylist();
+}
+function showImportedPlaylist(){
+ if(document.visibilityState==='hidden'||importPlaylistDialog?.open)return;
+ while(importPlaylistQueue.length&&importPlaylistQueue[0].owner!==cloud.account()?.id)importPlaylistQueue.shift();
+ const batch=importPlaylistQueue[0];if(!batch)return;
+ const d=document.createElement('dialog');d.id='import-playlist-dialog';d.setAttribute('aria-labelledby','import-playlist-title');document.body.append(d);importPlaylistDialog=d;
+ let saving=false;
+ const ids=()=>batch.ids.filter(id=>!!track(id));
+ const header=title=>'<div class="dialog-header"><h2 id="import-playlist-title">'+esc(title)+'</h2></div>';
+ const summary=()=>'<p class="sub">'+batch.uploaded+' subidas · '+batch.duplicates+' duplicadas omitidas'+(batch.invalid?' · '+batch.invalid+' incompatibles':'')+'</p>';
+ function question(){
+  d.innerHTML=header('¿Estos archivos son una playlist?')+'<div class="dialog-body">'+summary()+'<p>¿Quieres crear una playlist con las '+ids().length+' canciones disponibles de esta importación? Las que ya existían se incluirán sin volver a subirlas.</p><div class="dialog-actions"><button type="button" class="secondary" data-import-playlist="no">No</button><button type="button" class="primary" data-import-playlist="yes">Sí, crear playlist</button></div></div>';
+ }
+ function form(){
+  d.innerHTML=header('Nueva playlist')+'<div class="dialog-body">'+summary()+'<form><label>Nombre<input class="field" name="name" required maxlength="70" placeholder="Mi playlist" autocomplete="off"></label><label>Descripción<textarea class="field" name="description" maxlength="200" rows="3" placeholder="Opcional"></textarea></label><p class="sub">'+ids().length+' canciones · En el orden de selección</p><div class="dialog-actions"><button type="button" class="secondary" data-import-playlist="back">Atrás</button><button type="submit" class="primary">Crear playlist</button></div></form></div>';
+ }
+ d.addEventListener('click',e=>{const a=e.target.closest('[data-import-playlist]')?.dataset.importPlaylist;if(saving)return;if(a==='no')d.close();if(a==='yes')form();if(a==='back')question()});
+ d.addEventListener('cancel',e=>{if(saving)e.preventDefault()});
+ d.addEventListener('submit',async e=>{
+  e.preventDefault();e.stopPropagation();if(saving)return;
+  if(cloud.account()?.id!==batch.owner){d.close();return notify('La cuenta cambió')}
+  const fields=new FormData(e.target),name=String(fields.get('name')||'').trim(),description=String(fields.get('description')||'').trim(),tracks=ids();
+  if(!name)return notify('Escribe un nombre');if(!tracks.length){d.close();return notify('Las canciones ya no están disponibles')}
+  saving=true;const button=e.target.querySelector('[type=submit]');button.disabled=true;
+  const p={id:crypto.randomUUID(),name,description,tracks,auto:false};state.playlists.push(p);
+  try{await save();if(cloud.account()?.id===batch.owner){d.close();render();notify('Playlist creada · '+tracks.length+' canciones')}else d.close()}
+  finally{saving=false;button.disabled=false}
+ });
+ d.addEventListener('close',()=>{d.remove();if(importPlaylistDialog===d)importPlaylistDialog=null;importPlaylistQueue.shift();showImportedPlaylist()},{once:true});
+ question();d.showModal();
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')showImportedPlaylist()});
 const importer=createImporter({
- inspect:inspectImport,getCatalog:()=>catalog,notify,icon,esc,fmt,bytes,
+ inspect:inspectImport,getCatalog:()=>catalog,refreshCatalog:async()=>{if(!await loadCatalog()||!navigator.onLine||player.offline)throw Error('No se pudo verificar el catálogo. Reintenta antes de subir.');return catalog},onBatch:offerImportedPlaylist,notify,icon,esc,fmt,bytes,
  canStart:()=>{
   if(uploadBusy||deleting||maintenance){notify('Espera a que termine la otra operación');return false}
   if(!navigator.onLine||player.offline){notify('Desactiva el modo sin conexión para subir música');return false}
