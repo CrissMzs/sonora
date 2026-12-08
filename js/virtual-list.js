@@ -24,5 +24,5 @@ export function mountVirtualList({host,scroller,tracks,row,onPaint,rowHeight=64}
  scroller.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule);
  const observer=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;observer?.observe(scroller);
  paint(true);
- return {refresh:()=>paint(true),sync:()=>paint(),dispose(){disposed=true;cancelAnimationFrame(frame);observer?.disconnect();scroller.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule)}};
+ return {setTracks(next){tracks=next;paint(true)},refresh:()=>paint(true),sync:()=>paint(),dispose(){disposed=true;cancelAnimationFrame(frame);observer?.disconnect();scroller.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule)}};
 }
