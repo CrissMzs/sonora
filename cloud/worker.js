@@ -57,7 +57,7 @@ function validAudio(b,ext){
 
 export default {async fetch(req,env){
 const u=new URL(req.url),origin=req.headers.get('Origin');
-const appOrigin=String(env.APP_ORIGIN||'https://crissmzs.github.io').trim().replace(/\/+$/,'');
+const appOrigin=String(env.APP_ORIGIN||'').trim().replace(/\/+$/,'');
 const cors={'Access-Control-Allow-Origin':appOrigin,'Access-Control-Allow-Methods':'GET, HEAD, PUT, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, Content-Type','Access-Control-Expose-Headers':'Content-Length, Content-Range, Accept-Ranges, X-Sonora-Photo-Source, X-Sonora-Photo-Credit, X-Sonora-Photo-Cached','Access-Control-Max-Age':'300','Vary':'Origin','Cache-Control':'private, no-store'};
 const reply=(s,status=200)=>new Response(s,{status,headers:{...cors,'Content-Type':'text/plain; charset=utf-8'}});
 const signed=async key=>{const expires=Math.floor(Date.now()/1000)+3600;const url=new URL('/audio',u.origin);url.searchParams.set('key',key);url.searchParams.set('expires',expires);url.searchParams.set('sig',await signature(env.SIGNING_SECRET,key,expires));return url.href};
