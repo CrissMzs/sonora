@@ -622,3 +622,11 @@ body:not(.home-route) .sidebar .brand{display:none}
 #artist-picker .dialog-actions button{flex:1}
 #artist-picker button:disabled{opacity:.5;cursor:default}
 #artist-picker [hidden]{display:none!important}
+
+/* Expanded, paginated artist gallery */
+.artist-picker-tools{display:flex;gap:8px;flex-wrap:wrap}
+.artist-picker-tools>*:not([hidden]){flex:1;min-width:0;text-align:center;display:flex;justify-content:center;align-items:center}
+.artist-picker-tools a{color:var(--text);text-decoration:none}
+.artist-picker-note{font-size:11px;margin:0}
+.artist-picker-more{width:100%;justify-content:center;margin:8px 0}
+#artist-picker .artist-picker-image img{object-fit:contain}

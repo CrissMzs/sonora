@@ -160,16 +160,29 @@ export async function saveArtistPhoto(name,blob,source,credit,signal,replace=fal
  if(!r.ok)throw await workerFailure(r);return r.json();
 }
 
-export async function artistPhotoChoices(name,signal){
- const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);u.searchParams.set('choices','1');
+export async function artistPhotoChoices(name,signal,page=0){
+ const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);u.searchParams.set('choices','2');u.searchParams.set('page',String(page));
  const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
- if(!r.ok){if(r.status===404)throw Error('Actualiza el Worker a la versión de fotos 4.');throw await workerFailure(r)}
- if(!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Actualiza el Worker a la versión de fotos 4.');
- const data=await r.json();if(!Array.isArray(data.choices))throw Error('Respuesta de galería no válida');
- return {warning:String(data.warning||''),choices:data.choices.slice(0,6).flatMap(x=>{
-  try{if(!/^image\/(jpeg|png|webp)$/.test(x.type)||typeof x.data!=='string'||x.data.length>2800000||!/^https:\/\/(?:(?:www\.)?deezer\.com\/artist\/\d+|commons\.wikimedia\.org\/wiki\/File:[^\s]+)$/.test(x.source))return [];
+ if(!r.ok){if(r.status===404)throw Error('Actualiza el Worker a la versión de fotos 5.');throw await workerFailure(r)}
+ if(!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Actualiza el Worker a la versión de fotos 5.');
+ const data=await r.json();if(!Array.isArray(data.choices)||!Object.hasOwn(data,'nextPage'))throw Error('Actualiza el Worker a la versión de fotos 5.');
+ return {warning:String(data.warning||''),unverified:!!data.unverified,nextPage:Number.isInteger(data.nextPage)&&data.nextPage>page?data.nextPage:null,choices:data.choices.slice(0,60).flatMap(x=>{
+  try{
+   if(typeof x.source!=='string'||(x.source!=='user-upload'&&!/^https:\/\/(?:(?:www\.)?deezer\.com\/artist\/\d+|commons\.wikimedia\.org\/wiki\/File:[^\s]+)$/.test(x.source)))return [];
+   const meta={source:x.source,credit:String(x.credit||''),current:!!x.current};
+   if(x.preview&&typeof x.file==='string'&&x.file.length<=250&&!x.file.includes('|')){
+    const url=new URL(x.preview);if(url.protocol==='https:'&&url.hostname==='upload.wikimedia.org'&&!url.username&&!url.password&&!url.port)return [{...meta,preview:url.href,file:x.file}];
+   }
+   if(!/^image\/(jpeg|png|webp)$/.test(x.type)||typeof x.data!=='string'||x.data.length>2800000)return [];
    const raw=atob(x.data);if(!raw.length||raw.length>2*1024*1024)return [];
-   return [{blob:new Blob([Uint8Array.from(raw,ch=>ch.charCodeAt(0))],{type:x.type}),source:x.source,credit:String(x.credit||''),current:!!x.current}];
+   return [{...meta,blob:new Blob([Uint8Array.from(raw,ch=>ch.charCodeAt(0))],{type:x.type})}];
   }catch{return []}
  })};
+}
+export async function artistPhotoFile(name,file,signal){
+ const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);u.searchParams.set('file',file);
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
+ if(!r.ok)throw await workerFailure(r);
+ const blob=await r.blob();if(!/^image\/(jpeg|png|webp)$/.test(blob.type)||!blob.size||blob.size>2*1024*1024)throw Error('Foto no válida');
+ return {blob,source:header(r,'X-Sonora-Photo-Source'),credit:header(r,'X-Sonora-Photo-Credit')};
 }

@@ -68,7 +68,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:4,ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:5,ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  stage='cover authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -137,13 +137,14 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
  const photoHeaders=(source,credit,cached)=>({...cors,'Content-Type':'image/jpeg','X-Sonora-Photo-Source':encodeURIComponent(source||''),'X-Sonora-Photo-Credit':encodeURIComponent(credit||''),'X-Sonora-Photo-Cached':cached?'1':'0'});
  if(req.method==='PUT'){
   const source=u.searchParams.get('source')||'',credit=(u.searchParams.get('credit')||'').slice(0,250);
-  if(!/^https:\/\/(?:www\.)?deezer\.com\/artist\/\d+$/.test(source)&&!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^\s]+$/.test(source))return reply('Invalid photo source',400);
+  if(source!=='user-upload'&&!/^https:\/\/(?:www\.)?deezer\.com\/artist\/\d+$/.test(source)&&!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^\s]+$/.test(source))return reply('Invalid photo source',400);
   const bytes=await boundedBody(req);if(bytes.byteLength>120*1024||bytes.byteLength<4||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return reply('Invalid JPEG',400);
   // Only an explicit manual replacement can overwrite a saved artist photo.
   await env.MUSIC.put(key,bytes,{httpMetadata:{contentType:'image/jpeg'},customMetadata:{source,credit,name},...(u.searchParams.get('replace')==='1'?{}:{onlyIf:{etagDoesNotMatch:'*'}})});
   return json({saved:true});
  }
- const gallery=u.searchParams.get('choices')==='1',choices=[],seen=new Set();let galleryBytes=0;
+ const expanded=u.searchParams.get('choices')==='2',gallery=expanded||u.searchParams.get('choices')==='1',selectedFile=u.searchParams.get('file')||'',page=Number(u.searchParams.get('page')||0),choices=[],seen=new Set();let galleryBytes=0;
+ if(!Number.isInteger(page)||page<0||page>500||selectedFile.length>250)return reply('Invalid gallery request',400);
  const offer=async response=>{
   if(!response)return null;if(!gallery)return response;
   const source=decodeURIComponent(response.headers.get('X-Sonora-Photo-Source')||''),credit=decodeURIComponent(response.headers.get('X-Sonora-Photo-Credit')||'');
@@ -152,7 +153,7 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
   let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
   galleryBytes+=bytes.length;seen.add(source);choices.push({source,credit,type:response.headers.get('Content-Type'),data:btoa(binary),current:response.headers.get('X-Sonora-Photo-Cached')==='1'});return null;
  };
- const existing=await env.MUSIC.get(key);if(existing){const result=await offer(new Response(existing.body,{headers:photoHeaders(existing.customMetadata?.source,existing.customMetadata?.credit,true)}));if(result)return result;}
+ const existing=!selectedFile&&page===0?await env.MUSIC.get(key):null;if(existing){const result=await offer(new Response(existing.body,{headers:photoHeaders(existing.customMetadata?.source,existing.customMetadata?.credit,true)}));if(result)return result;}
  stage='artist profile lookup';
  // Provider failures are not evidence that an artist has no photo.
  const galleryDeadline=Date.now()+55000;
@@ -198,11 +199,11 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
   return null;
  };
  const dz=(path,params)=>getJSON(api('https://api.deezer.com/'+path,params));
- let artists=await attempt('Deezer artist search',async()=>{const d=await dz('search/artist',{q:name,limit:'25'});if(!Array.isArray(d.data))throw Error('Invalid search response');return d.data});
+ let artists=selectedFile||(expanded&&page>0)?null:await attempt('Deezer artist search',async()=>{const d=await dz('search/artist',{q:name,limit:'25'});if(!Array.isArray(d.data))throw Error('Invalid search response');return d.data});
  let exact=[...new Map((artists||[]).filter(x=>normalize(x.name)===normalized&&/^\d+$/.test(String(x.id))).map(x=>[String(x.id),x])).values()];
  if(exact.length===1){const result=await offer(await deezerImage(exact[0]));if(result)return result}
  // Alternate Deezer track index, followed by a verified artist profile.
- const trackArtists=gallery&&exact.length===1?null:await attempt('Deezer track search',async()=>{const d=await dz('search',{q:'artist:"'+name.replace(/["\\]/g,'')+'"',limit:'30'});if(!Array.isArray(d.data))throw Error('Invalid search response');return [...new Map(d.data.map(x=>x.artist).filter(x=>x&&normalize(x.name)===normalized&&/^\d+$/.test(String(x.id))).map(x=>[String(x.id),x])).values()]});
+ const trackArtists=selectedFile||(expanded&&page>0)||(gallery&&exact.length===1)?null:await attempt('Deezer track search',async()=>{const d=await dz('search',{q:'artist:"'+name.replace(/["\\]/g,'')+'"',limit:'30'});if(!Array.isArray(d.data))throw Error('Invalid search response');return [...new Map(d.data.map(x=>x.artist).filter(x=>x&&normalize(x.name)===normalized&&/^\d+$/.test(String(x.id))).map(x=>[String(x.id),x])).values()]});
  if(trackArtists?.length===1&&(!exact.length||exact.some(x=>String(x.id)===String(trackArtists[0].id)))){
   const a=await attempt('Deezer profile',()=>dz('artist/'+trackArtists[0].id,{}));
   if(a&&normalize(a.name)===normalized){const result=await offer(await deezerImage(a));if(result)return result}
@@ -213,7 +214,7 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
   if(!Array.isArray(d.search))throw Error('Invalid search response');
   return d.search.filter(x=>/^Q\d+$/.test(x.id)&&[x.label,x.match?.text,...(x.aliases||[])].some(v=>normalize(v)===normalized)&&musical.test(x.description||'')).map(x=>x.id);
  };
- const ids=[...new Set((await Promise.all(['es','en'].map(lang=>attempt('Wikidata '+lang,()=>wikiSearch(lang))))).flat().filter(Boolean))];
+ const ids=selectedFile?[]:[...new Set((await Promise.all(['es','en'].map(lang=>attempt('Wikidata '+lang,()=>wikiSearch(lang))))).flat().filter(Boolean))];
  const commonsPhoto=async file=>{
   if(typeof file!=='string'||file.length>250)return null;
   const d=await getJSON(api('https://commons.wikimedia.org/w/api.php',{action:'query',titles:'File:'+file,prop:'imageinfo',iiprop:'url|extmetadata|size',iiurlwidth:'500',format:'json'}));
@@ -228,6 +229,57 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
   }
   return null;
  };
+ // The expanded gallery returns lightweight thumbnails and downloads full bytes only on selection.
+ if(selectedFile){
+  const result=await attempt('Commons selected photo',()=>commonsPhoto(selectedFile));
+  return result||reply(failures.length?failures.join(' | ').slice(0,400):'artist-photo:not-found',failures.length?502:404);
+ }
+ if(expanded){
+  const endpoint='https://commons.wikimedia.org/w/api.php',pageSize=15;
+  let resolved=ids.length===1?ids[0]:null;
+  if(!resolved){
+   const mb=await attempt('MusicBrainz artist',async()=>{
+    const d=await getJSON(api('https://musicbrainz.org/ws/2/artist/',{query:'artist:"'+name.replace(/["\\]/g,'')+'"',fmt:'json',limit:'25'}));
+    const matches=(d.artists||[]).filter(x=>validId(x.id)&&[x.name,...(x.aliases||[]).map(a=>a.name)].some(v=>normalize(v)===normalized));
+    if(matches.length!==1)return null;
+    await new Promise(resolve=>setTimeout(resolve,1100));
+    const r=await getJSON(api('https://musicbrainz.org/ws/2/artist/'+matches[0].id,{inc:'url-rels',fmt:'json'}));
+    const linked=[...new Set((r.relations||[]).filter(x=>x.type==='wikidata').map(x=>String(x.url?.resource||'').match(/^https?:\/\/www\.wikidata\.org\/wiki\/(Q\d+)$/)?.[1]).filter(Boolean))];
+    return linked.length===1?linked[0]:null;
+   });
+   if(mb)resolved=mb;
+  }
+  let entity=null;
+  if(resolved)entity=await attempt('Wikidata entity',async()=>{const d=await getJSON('https://www.wikidata.org/wiki/Special:EntityData/'+resolved+'.json');return d.entities?.[resolved]||null});
+  const fileParams={prop:'imageinfo',iiprop:'url|extmetadata|size|mime',iiurlwidth:'400',iiextmetadatafilter:'LicenseShortName|Artist',format:'json',formatversion:'2'};
+  const previews=[],previewSeen=new Set(choices.map(x=>x.source));
+  function addPages(d){
+   for(const p of (d?.query?.pages||[]).sort((a,b)=>(a.index??999)-(b.index??999))){
+    const info=p.imageinfo?.[0],license=info?.extmetadata?.LicenseShortName?.value||'',file=String(p.title||'').replace(/^File:/,'');
+    if(!file||!info?.thumburl||!/^(CC BY(?:-SA)?|CC0|Public domain)/i.test(license)||!/^image\/(?:jpeg|png|webp)$/.test(info.mime||''))continue;
+    let img;try{img=new URL(info.thumburl)}catch{continue}
+    if(img.protocol!=='https:'||img.hostname!=='upload.wikimedia.org'||img.username||img.password||img.port)continue;
+    const source='https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(file.replace(/ /g,'_'));
+    if(previewSeen.has(source))continue;previewSeen.add(source);
+    const creator=String(info.extmetadata?.Artist?.value||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,150);
+    previews.push({file,source,credit:[creator,license,'Wikimedia Commons'].filter(Boolean).join(' · '),preview:img.href});
+   }
+  }
+  if(entity&&page===0){
+   const files=[...new Set((entity.claims?.P18||[]).filter(x=>x.rank!=='deprecated').map(x=>x.mainsnak?.datavalue?.value).filter(x=>typeof x==='string'&&x.length<=250&&!x.includes('|')))].slice(0,20);
+   if(files.length)addPages(await attempt('Wikidata portraits',()=>getJSON(api(endpoint,{action:'query',titles:files.map(x=>'File:'+x).join('|'),...fileParams}))));
+  }
+  const category=entity?.claims?.P373?.find(x=>x.rank!=='deprecated')?.mainsnak?.datavalue?.value||entity?.sitelinks?.commonswiki?.title?.replace(/^Category:/,'');
+  const queries=[];
+  if(resolved)queries.push('haswbstatement:P180='+resolved+' filetype:bitmap');
+  if(typeof category==='string'&&category&&category.length<200)queries.push('incategory:"'+category.replace(/["\\]/g,'')+'" filetype:bitmap');
+  // When exact identity cannot be resolved, allow a clearly labelled name search for manual review.
+  if(!queries.length)queries.push('"'+name.replace(/["\\]/g,'')+'" filetype:bitmap');
+  const result=await Promise.all(queries.map(q=>attempt('Commons gallery',()=>getJSON(api(endpoint,{action:'query',generator:'search',gsrsearch:q,gsrnamespace:'6',gsrlimit:String(pageSize),gsroffset:String(page*pageSize),...fileParams})))));
+  for(const d of result)addPages(d);
+  if(!choices.length&&!previews.length&&failures.length&&result.every(x=>!x))return reply('Artist photo providers: '+failures.join(' | ').slice(0,500),502);
+  return json({choices:[...choices,...previews],nextPage:page<500&&result.some(d=>d?.continue?.gsroffset!==undefined)?page+1:null,warning:failures.slice(0,3).join(' | '),unverified:!resolved});
+ }
  const wikidataPhoto=async id=>{
   const d=await getJSON('https://www.wikidata.org/wiki/Special:EntityData/'+id+'.json');
   const entity=d.entities?.[id];if(!entity)throw Error('Missing entity');
