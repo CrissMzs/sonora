@@ -11,16 +11,24 @@ export class Player extends EventTarget{
   window.addEventListener('pageshow',()=>this.visibilityAudio());
   navigator.audioSession?.addEventListener?.('statechange',()=>{if(navigator.audioSession.state==='interrupted'){this.interrupted=true;this.recoveryUntil=0}else this.interrupted=false});
   if('mediaSession'in navigator){
-   const handlers={play:()=>this.resume(),pause:()=>this.pause(),previoustrack:()=>this.prev(),nexttrack:()=>this.next(),seekto:d=>this.seek(d.seekTime),seekbackward:d=>this.seek(this.position-(d.seekOffset||10)),seekforward:d=>this.seek(this.position+(d.seekOffset||10))};
+   const handlers={play:()=>this.resume(),pause:()=>this.pause(),previoustrack:()=>this.prev(),nexttrack:()=>this.next(),seekto:d=>this.seek(d?.seekTime),seekbackward:d=>this.seek(this.position-(d?.seekOffset||10)),seekforward:d=>this.seek(this.position+(d?.seekOffset||10))};
    for(const [k,v] of Object.entries(handlers))try{navigator.mediaSession.setActionHandler(k,v)}catch{}
   }
  }
  audioSession(){try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}}
- syncMediaState(){try{if(navigator.mediaSession)navigator.mediaSession.playbackState=!this.track?'none':this.audio.paused?'paused':'playing'}catch{}}
+ syncMediaState(){try{if(navigator.mediaSession)navigator.mediaSession.playbackState=!this.track?'none':this.audio.paused?'paused':'playing'}catch{}this.syncMediaPosition()}
+ syncMediaPosition(){
+  const session=navigator.mediaSession;if(typeof session?.setPositionState!=='function')return;
+  try{
+   const duration=this.duration,rate=this.audio.playbackRate;
+   if(!this.track||!Number.isFinite(duration)||duration<=0){session.setPositionState();return}
+   session.setPositionState({duration,position:Math.max(0,Math.min(duration,Number(this.position)||0)),playbackRate:Number.isFinite(rate)&&rate>0?rate:1});
+  }catch{}
+ }
  visibilityAudio(forceHidden=false){
   this.audioSession();if(!this.ios)return;
   const hidden=forceHidden||document.visibilityState==='hidden';if(hidden===this.visibilityHidden)return;
-  this.visibilityHidden=hidden;
+  this.visibilityHidden=hidden;this.syncMediaState();
   // Keep the same media element, source, AudioContext and EQ graph in both states.
   // Allow at most one repair of each kind during a visibility transition.
   this.recoveryUntil=Date.now()+2500;this.recoveredPause=false;this.recoveredContext=false;
@@ -41,8 +49,8 @@ export class Player extends EventTarget{
   audio.addEventListener('ended',()=>{if(audio===this.audio)this.next(true)});
   audio.addEventListener('loadedmetadata',()=>{if(audio===this.audio)this.applyPosition()});
   audio.addEventListener('seeked',()=>{if(audio===this.audio&&this.pendingPosition!==null&&Math.abs(audio.currentTime-this.pendingPosition)<.5)this.pendingPosition=null});
-  for(const event of ['play','pause','timeupdate','loadedmetadata','durationchange','waiting','canplay','seeked']){
-   audio.addEventListener(event,()=>{if(audio!==this.audio)return;if(event==='timeupdate')this.tickTransition();if(event==='pause')this.recoverVisibilityAudio();if(event==='play'||event==='pause')this.syncMediaState();this.emit('update')});
+  for(const event of ['play','pause','timeupdate','loadedmetadata','durationchange','waiting','canplay','seeking','seeked','ratechange','ended']){
+   audio.addEventListener(event,()=>{if(audio!==this.audio)return;if(event==='timeupdate')this.tickTransition();if(event==='pause')this.recoverVisibilityAudio();if(event==='play'||event==='pause'||event==='ended')this.syncMediaState();else this.syncMediaPosition();this.emit('update')});
   }
   audio.addEventListener('error',()=>{if(audio===this.audio&&audio.getAttribute('src'))this.emit('problem','No se pudo reproducir este archivo. Comprueba la conexión o la descarga.')});
  }
@@ -129,10 +137,10 @@ export class Player extends EventTarget{
  emit(name,detail){this.dispatchEvent(new CustomEvent(name,{detail}))}
  release(){this.cancelPrepared();this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
  stop(){this.recoveryUntil=0;++this.generation;this.loading=false;this.wantPlay=false;this.track=null;this.index=-1;this.pendingPosition=null;this.plannedNext=null;this.shufflePlan=null;this.sourceQuality='';this.release();this.syncMediaState();this.emit('stopped');this.emit('update')}
- suspend(){this.recoveryUntil=0;const pos=this.position;++this.generation;this.loading=false;this.wantPlay=false;this.pendingPosition=pos;this.sourceQuality='En pausa';this.release();this.emit('update')}
+ suspend(){this.recoveryUntil=0;const pos=this.position;++this.generation;this.loading=false;this.wantPlay=false;this.pendingPosition=pos;this.sourceQuality='En pausa';this.release();this.syncMediaState();this.emit('update')}
  restore(track,queue,position=0,localQuality=null,shufflePlan=null){
   if(!track)return;
-  this.recoveryUntil=0;++this.generation;this.loading=false;this.wantPlay=false;this.track=track;this.queue=[...queue];if(!this.queue.some(t=>t.id===track.id))this.queue.push(track);this.index=this.queue.findIndex(t=>t.id===track.id);this.pendingPosition=Math.max(0,Math.min(Number(position)||0,Number(track.duration)||Infinity));this.plannedNext=null;this.shufflePlan=Array.isArray(shufflePlan)?shufflePlan.filter(id=>typeof id==='string'&&id!==track.id&&this.queue.some(t=>t.id===id)):null;const quality=localQuality|| (track.sources?.['128']?'128':track.sources?.original?'original':Object.keys(track.sources||{})[0]);this.sourceQuality=quality?(quality==='original'?'Original':quality+' kbps')+' · '+(localQuality?'Descargado':'Streaming'):'En pausa';this.release();this.media(track);this.emit('update');
+  this.recoveryUntil=0;++this.generation;this.loading=false;this.wantPlay=false;this.track=track;this.queue=[...queue];if(!this.queue.some(t=>t.id===track.id))this.queue.push(track);this.index=this.queue.findIndex(t=>t.id===track.id);this.pendingPosition=Math.max(0,Math.min(Number(position)||0,Number(track.duration)||Infinity));this.plannedNext=null;this.shufflePlan=Array.isArray(shufflePlan)?shufflePlan.filter(id=>typeof id==='string'&&id!==track.id&&this.queue.some(t=>t.id===id)):null;const quality=localQuality|| (track.sources?.['128']?'128':track.sources?.original?'original':Object.keys(track.sources||{})[0]);this.sourceQuality=quality?(quality==='original'?'Original':quality+' kbps')+' · '+(localQuality?'Descargado':'Streaming'):'En pausa';this.release();this.media(track);this.syncMediaState();this.emit('update');
  }
  applyPosition(){
   if(this.pendingPosition===null||!this.audio.getAttribute('src')||!Number.isFinite(this.audio.duration)||this.audio.readyState<1)return;
@@ -143,7 +151,7 @@ export class Player extends EventTarget{
   if(!track)return;
   this.recoveryUntil=0;this.unlockProcessing();const gen=++this.generation;this.loading=true;this.wantPlay=autoplay;this.pendingPosition=Math.max(0,Number(position)||0);this.track=track;this.plannedNext=null;
   if(queue){this.queue=[...new Map(queue.map(t=>[t.id,t])).values()];this.shufflePlan=null}else if(this.shufflePlan)this.shufflePlan=this.shufflePlan.filter(id=>id!==track.id);if(!this.queue.some(t=>t.id===track.id))this.queue.push(track);this.index=this.queue.findIndex(t=>t.id===track.id);
-  this.sourceQuality='Preparando audio…';this.preloadRetryAt=0;this.release();if(record)this.emit('track',track);this.emit('update');
+  this.sourceQuality='Preparando audio…';this.preloadRetryAt=0;this.release();this.media(track);this.syncMediaState();if(record)this.emit('track',track);this.emit('update');
   try{
    const local=await getAudio(track.id);if(gen!==this.generation)return;let src;
    if(local){this.url=URL.createObjectURL(local.blob);src=this.url;this.sourceQuality=(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado'}
@@ -171,7 +179,7 @@ export class Player extends EventTarget{
  toggle(){if(this.loading?this.wantPlay:!this.audio.paused)this.pause();else this.resume()}
  seek(t){
   if(!Number.isFinite(t))return;
-  this.cancelPrepared();const max=this.duration||Infinity;this.pendingPosition=Math.max(0,Math.min(t,max));this.applyPosition();this.emit('update')
+  this.cancelPrepared();const max=this.duration||Infinity;this.pendingPosition=Math.max(0,Math.min(t,max));this.applyPosition();this.syncMediaPosition();this.emit('update')
  }
  setShuffle(value){this.cancelPrepared();this.shuffle=!!value;this.shufflePlan=null;this.plannedNext=null;this.emit('update')}
  shuffledIds(){const ids=this.queue.filter(t=>t.id!==this.track?.id).map(t=>t.id);for(let i=ids.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]]}return ids}
@@ -211,5 +219,5 @@ export class Player extends EventTarget{
  next(ended=false){const i=this.nextIndex(ended,true);if(i<0){this.wantPlay=false;this.cancelPrepared();this.emit('update');return}if(ended&&this.repeat===2){this.seek(0);this.resume();return}const p=this.prepared;if(ended&&this.gapless&&p?.ready&&p.id===this.queue[i].id&&p.audio.readyState>=2){if(!p.audio.paused){this.promote(p,i);return}const gen=this.generation;this.loading=true;if(this.eq.enabled)this.graph(p.audio);this.emit('update');void p.audio.play().then(()=>{if(gen===this.generation&&this.prepared===p&&this.wantPlay)this.promote(p,i)}).catch(()=>{if(gen===this.generation&&this.prepared===p&&this.wantPlay)this.load(this.queue[i])});return}this.load(this.queue[i])}
  prev(){if(this.position>3){this.seek(0);return}if(this.queue.length)this.load(this.queue[(this.index-1+this.queue.length)%this.queue.length])}
  enqueue(t){if(!this.queue.some(x=>x.id===t.id)){this.queue.push(t);if(this.shuffle&&Array.isArray(this.shufflePlan))this.shufflePlan.push(t.id);this.plannedNext=null}this.emit('update')}
- media(t){if(!('mediaSession'in navigator)||!window.MediaMetadata)return;try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:t.cover?[{src:new URL(t.cover,document.baseURI).href}]:[]})}catch{}}
+ media(t){if(!('mediaSession'in navigator))return;try{if(window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:t.cover?[{src:new URL(t.cover,document.baseURI).href}]:[]})}catch{}this.syncMediaPosition()}
 }
