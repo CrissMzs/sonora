@@ -20,3 +20,5 @@ export const getEnrichment=(store,id)=>access(store,'readonly',s=>s.get(id));
 export const putEnrichment=(store,row)=>access(store,'readwrite',s=>s.put(row));
 export const allEnrichment=store=>access(store,'readonly',s=>s.getAll());
 export const clearEnrichment=store=>access(store,'readwrite',s=>s.clear());
+
+export const removeEnrichment=(store,id)=>access(store,'readwrite',s=>s.delete(id));
