@@ -2,33 +2,70 @@ import {getAudio,putAudio,removeAudio,allAudio,clearAudio} from './database.js';
 import {audioURL} from './cloud.js';
 import {compressAudio,blobDataURL,QUALITIES} from './audio-processing.js';
 export class Downloads extends EventTarget{
- constructor(){super();this.items=new Map();this.active=new Map();this.clearing=false}
+ constructor(){super();this.items=new Map();this.active=new Map();this.jobs=new Map();this.clearing=false;this.paused=false;this.wifiOnly=false;this.running=0;this.limit=2;this.timer=0}
  async init(){this.items=new Map((await allAudio()).map(x=>[x.id,{id:x.id,size:x.size,quality:x.quality,track:x.track}]));this.changed()}
  changed(){this.dispatchEvent(new Event('change'))}
+ progressChanged(){this.dispatchEvent(new Event('progress'))}
  has(id){return this.items.has(id)}
  bytes(){return [...this.items.values()].reduce((n,x)=>n+x.size,0)}
- async add(track,quality,onProgress=()=>{},replaceExisting=false){
+ get wifiSupported(){return typeof navigator.connection?.type==='string'&&navigator.connection.type!=='unknown'}
+ allowed(){return navigator.onLine&&!this.paused&&(!this.wifiOnly||(this.wifiSupported&&navigator.connection.type==='wifi'))}
+ add(track,quality,onProgress=()=>{},replaceExisting=false){
   quality=String(quality);if(!QUALITIES.includes(quality))quality='128';
-  if(this.clearing)throw Error('Se están eliminando las descargas');
-  if(this.has(track.id)&&(!replaceExisting||this.items.get(track.id)?.quality===quality))return;
+  if(this.clearing)return Promise.reject(Error('Se están eliminando las descargas'));
+  if(this.has(track.id)&&(!replaceExisting||this.items.get(track.id)?.quality===quality))return Promise.resolve();
   if(this.active.has(track.id))return this.active.get(track.id);
-  const task=this.fetch(track,quality,onProgress);this.active.set(track.id,task);this.changed();
-  try{return await task}finally{this.active.delete(track.id);this.changed()}
+  let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});
+  this.jobs.set(track.id,{track,quality,onProgress,replaceExisting,resolve,reject,state:'queued',percent:0,label:'En espera',attempt:0,retryAt:0,hold:false,controller:null});
+  this.active.set(track.id,promise);this.changed();this.pump();return promise;
  }
- async fetch(track,quality,onProgress){
-  if(!navigator.onLine)throw Error('Necesitas internet para descargar');
-  const sources=track.sources||{},q=sources[quality]?quality:sources['128']?'128':sources.original?'original':Object.keys(sources)[0];
+ setPaused(value){this.paused=!!value;this.connectionChanged()}
+ setWifi(value){this.wifiOnly=!!value&&this.wifiSupported;this.connectionChanged()}
+ connectionChanged(){for(const job of this.jobs.values())if(job.controller&&!this.allowed())job.controller.abort();this.progressChanged();this.pump()}
+ pauseJob(id){const j=this.jobs.get(id);if(!j||j.state==='failed')return;j.hold=!j.hold;if(j.hold){j.controller?.abort();if(!j.controller){j.state='paused';j.label='En pausa'}}else if(!j.controller){j.state='queued';j.label='En espera'}this.progressChanged();this.pump()}
+ cancelJob(id){const j=this.jobs.get(id);if(!j)return;j.cancelled=true;j.controller?.abort();if(!j.controller)this.finish(j,Error('Descarga cancelada'),true);this.progressChanged();this.pump()}
+ retryJob(id){const j=this.jobs.get(id);if(j?.state==='failed'){this.jobs.delete(id);this.add(j.track,j.quality,()=>{},j.replaceExisting).catch(()=>{})}}
+ finish(j,error,remove=false){const id=j.track.id;this.active.delete(id);if(!error||remove)this.jobs.delete(id);else{j.state='failed';j.label=error.message;j.percent=0}if(error)j.reject(error);else j.resolve();this.changed()}
+ pump(){
+  clearTimeout(this.timer);if(!this.allowed()||this.clearing)return;
+  let wait=Infinity;
+  for(const j of this.jobs.values()){
+   if(j.controller||j.hold||j.cancelled||j.state==='failed')continue;
+   if(j.retryAt>Date.now()){wait=Math.min(wait,j.retryAt-Date.now());continue}
+   if(this.running>=this.limit)break;
+   void this.run(j);
+  }
+  if(Number.isFinite(wait))this.timer=setTimeout(()=>this.pump(),Math.max(100,wait));
+ }
+ async run(j){
+  const c=new AbortController();j.controller=c;this.running++;j.state='active';j.percent=0;j.label='Preparando';this.progressChanged();
+  let timeout=setTimeout(()=>c.abort(),300000);
+  const progress=(p,label)=>{j.percent=Math.max(0,Math.min(100,p));j.label=label;try{j.onProgress(p,label)}catch{}this.progressChanged()};
+  try{
+   await this.fetch(j.track,j.quality,progress,c.signal);this.finish(j);
+  }catch(e){
+   if(j.cancelled)this.finish(j,Error('Descarga cancelada'),true);
+   else if(j.hold||!this.allowed()){j.state=j.hold?'paused':'queued';j.label=j.hold?'En pausa':'En espera';j.percent=0}
+   else if(j.attempt<2){j.attempt++;j.retryAt=Date.now()+j.attempt*2500;j.state='queued';j.label='Reintentando';j.percent=0}
+   else this.finish(j,e instanceof Error?e:Error('No se pudo descargar'));
+  }finally{clearTimeout(timeout);j.controller=null;this.running--;this.progressChanged();this.pump()}
+ }
+ async fetch(track,quality,onProgress,signal){
+  const check=()=>{if(signal.aborted)throw Error('Descarga interrumpida')};
+  check();const sources=track.sources||{},q=sources[quality]?quality:sources['128']?'128':sources.original?'original':Object.keys(sources)[0];
   if(!q)throw Error('No hay archivo de audio');
   onProgress(0,'Descargando audio…');
-  const response=await fetch(await audioURL(sources[q]),{cache:'no-store'});
+  const response=await fetch(await audioURL(sources[q]),{cache:'no-store',signal});check();
   if(!response.ok||response.status===206)throw Error('Descarga incompleta: HTTP '+response.status);
-  let blob=await response.blob();
-  if(!blob.size||blob.type.includes('text/html'))throw Error('Archivo de audio no válido');
-  if(q!==quality)blob=await compressAudio(blob,quality,onProgress);
-  let savedTrack={...track};
-  if(track.cover)try{const response=await fetch(track.cover,{cache:'no-store'});if(response.ok){const cover=await response.blob();if(cover.type.startsWith('image/')&&cover.size<=256*1024)savedTrack.cover=await blobDataURL(cover)}}catch{}
-  const item={id:track.id,quality,track:savedTrack,size:blob.size,blob};
-  await putAudio(item);this.items.set(track.id,{id:track.id,quality,track:savedTrack,size:blob.size});this.changed();onProgress(100,'Guardada');
+  const total=Number(response.headers.get('Content-Length')),reader=response.body?.getReader();let blob;
+  if(reader){const chunks=[];let length=0;try{while(true){const {value,done}=await reader.read();check();if(done)break;chunks.push(value);length+=value.byteLength;if(length>30*1024*1024)throw Error('Archivo demasiado grande');onProgress(total>0?Math.min(80,length/total*80):0,total>0?'Descargando audio…':'Descargando '+Math.round(length/1024)+' KB')}}finally{try{await reader.cancel()}catch{}}blob=new Blob(chunks,{type:response.headers.get('Content-Type')||'audio/mpeg'})}
+  else blob=await response.blob();
+  check();if(!blob.size||blob.type.includes('text/html')||(total>0&&blob.size!==total))throw Error('Archivo de audio incompleto o no válido');
+  if(q!==quality)blob=await compressAudio(blob,quality,(p,msg)=>onProgress(80+p*.15,msg),signal);
+  check();onProgress(96,'Guardando…');let savedTrack={...track};
+  if(track.cover)try{const response=await fetch(track.cover,{cache:'no-store',signal});if(response.ok){const cover=await response.blob();if(cover.type.startsWith('image/')&&cover.size<=256*1024)savedTrack.cover=await blobDataURL(cover)}}catch{}
+  check();const item={id:track.id,quality,track:savedTrack,size:blob.size,blob};
+  await putAudio(item);this.items.set(track.id,{id:track.id,quality,track:savedTrack,size:blob.size});onProgress(100,'Guardada');
  }
  async updateMetadata(track){
   const item=this.items.get(track.id);if(!item||this.active.has(track.id))return;
@@ -42,13 +79,7 @@ export class Downloads extends EventTarget{
  async clear(){if(this.active.size)throw Error('Espera a que terminen las descargas en curso');this.clearing=true;try{await clearAudio();this.items.clear();this.changed()}finally{this.clearing=false}}
  pending(tracks){return [...new Map(tracks.filter(t=>t?.id&&!this.has(t.id)).map(t=>[t.id,t])).values()]}
  async playlist(tracks,q,progress){
-  const pending=this.pending(tracks);let errors=0,done=0,total=pending.length;
-  progress?.(0,total,0);
-  for(const t of pending){
-   if(this.has(t.id)){total--;progress?.(done,total,errors);continue}
-   try{await this.add(t,q)}catch{errors++}
-   progress?.(++done,total,errors);
-  }
-  return errors;
+  const pending=this.pending(tracks);let errors=0,done=0;progress?.(0,pending.length,0);
+  await Promise.all(pending.map(async t=>{try{await this.add(t,q)}catch{errors++}progress?.(++done,pending.length,errors)}));return errors;
  }
 }
