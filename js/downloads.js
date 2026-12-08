@@ -30,6 +30,14 @@ export class Downloads extends EventTarget{
   const item={id:track.id,quality,track:savedTrack,size:blob.size,blob};
   await putAudio(item);this.items.set(track.id,{id:track.id,quality,track:savedTrack,size:blob.size});this.changed();onProgress(100,'Guardada');
  }
+ async updateMetadata(track){
+  const item=this.items.get(track.id);if(!item||this.active.has(track.id))return;
+  const fields=['artists','albumArtist','trackNumber','discNumber','metadataVersion','artist','album','title'];
+  if(fields.every(k=>JSON.stringify(item.track[k])===JSON.stringify(track[k])))return;
+  const stored=await getAudio(track.id);if(!stored)return;
+  const updated={...stored.track};for(const k of fields)if(track[k]!==undefined)updated[k]=track[k];
+  await putAudio({...stored,track:updated});this.items.set(track.id,{id:stored.id,size:stored.size,quality:stored.quality,track:updated});this.changed();
+ }
  async remove(id){if(this.active.has(id))throw Error('La descarga sigue en curso. Espera a que termine.');await removeAudio(id);this.items.delete(id);this.changed()}
  async clear(){if(this.active.size)throw Error('Espera a que terminen las descargas en curso');this.clearing=true;try{await clearAudio();this.items.clear();this.changed()}finally{this.clearing=false}}
  async playlist(tracks,q,progress,replaceExisting=false){let errors=0;for(let i=0;i<tracks.length;i++){try{await this.add(tracks[i],q,undefined,replaceExisting)}catch{errors++}progress?.(i+1,tracks.length,errors)}return errors}
