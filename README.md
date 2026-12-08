@@ -1,3 +1,11 @@
+# SONORA — v1.13.0
+
+- La vista de artista muestra hasta cinco canciones ordenadas por reproducciones registradas en Wrapped, con tiempo escuchado para desempatar. Si faltan escuchas, completa con recientes y últimas incorporaciones. No utiliza ni afirma conocer rankings públicos de popularidad.
+- Mostrar más abre una vista independiente con todas las canciones del artista agrupadas por álbum (orden alfabético de álbumes, número de disco y pista). La vista principal muestra álbumes con sus carátulas en dos columnas. La reproducción y descarga del artista siguen incluyendo todas las canciones; la navegación por pestañas y selección múltiple se mantienen.
+- Pruebas simuladas de ranking, datos de varios dispositivos, alternativas recientes, agrupación y navegación superadas. Pendiente comprobación visual en Safari. Sin cambios en Worker, R2 ni Supabase.
+
+---
+
 # SONORA — v1.12.0
 
 - Mantener pulsada una fila de canción durante 450 ms activa la selección múltiple. El desplazamiento cancela el gesto y la pulsación larga no inicia la reproducción. Se muestran marcas de selección y una barra superior fija al desplazarse con contador, cerrar, seleccionar todo y menú de tres puntos. La selección se limita a la vista y se limpia al navegar.
