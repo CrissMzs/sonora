@@ -58,3 +58,17 @@ export async function uploadAudio(file,metadata,onProgress,cover=null){
 }
 
 export async function deleteTrack(id){const u=workerEndpoint('/delete');u.searchParams.set('id',id);const r=await fetch(u,{method:'DELETE',headers:{Authorization:'Bearer '+await token()}});if(!r.ok)throw await workerFailure(r);const result=await r.json();if(!result.deleted||result.id!==id)throw Error('No se confirmó la eliminación en R2');return result}
+
+// Optimistic concurrency: never replace a row that changed since it was read.
+export async function libraryRow(uid){
+ const access=await token();if(account()?.id!==uid)throw Error('La cuenta cambió');
+ const r=await fetch(base()+'/rest/v1/sonora_library?select=data,updated_at&user_id=eq.'+encodeURIComponent(uid),{headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access},cache:'no-store'});
+ if(!r.ok)throw Error('Supabase · HTTP '+r.status);return (await r.json())[0]||null;
+}
+export async function writeLibraryRow(uid,row,data){
+ const access=await token();if(account()?.id!==uid)throw Error('La cuenta cambió');
+ const stamp=new Date(Math.max(Date.now(),(Date.parse(row?.updated_at)||0)+1)).toISOString();
+ const q=row?'?user_id=eq.'+encodeURIComponent(uid)+'&updated_at=eq.'+encodeURIComponent(row.updated_at):'';
+ const r=await fetch(base()+'/rest/v1/sonora_library'+q,{method:row?'PATCH':'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({user_id:uid,data,updated_at:stamp})});
+ if(r.status===409)return false;if(!r.ok)throw Error('Supabase · HTTP '+r.status);return (await r.json()).length===1;
+}
