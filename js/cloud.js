@@ -12,3 +12,33 @@ async function rest(method,query,body){const r=await fetch(base()+'/rest/v1/sono
 export async function push(library){await rest('POST','?on_conflict=user_id',{user_id:account().id,data:library,updated_at:new Date().toISOString()})}
 export async function pull(){const rows=await rest('GET','?select=data&user_id=eq.'+encodeURIComponent(account().id));return rows[0]?.data||null}
 export async function audioURL(source){if(!source)throw Error('Archivo no disponible');if(!source.startsWith('r2:'))return new URL(source,document.baseURI).href;if(!config.workerUrl)throw Error('Configura el Worker de R2');const url=new URL(config.workerUrl.replace(/\/$/,'')+'/sign');url.searchParams.set('key',source.slice(3));const r=await fetch(url,{headers:{Authorization:'Bearer '+await token()}});if(!r.ok)throw Error('No se pudo autorizar el audio');return (await r.json()).url}
+
+function workerEndpoint(path){if(!config.workerUrl)throw Error('Configura el Worker de R2');return new URL(config.workerUrl.replace(/\/$/,'')+path)}
+async function workerFailure(r){let detail='';try{detail=(await r.text()).slice(0,180)}catch{};return Error('Cloudflare: HTTP '+r.status+(detail?' · '+detail:''))}
+export async function remoteCatalog(){
+  const result=[];let cursor=null;const seen=new Set();
+  const access=await token();
+  do{const u=workerEndpoint('/catalog');if(cursor)u.searchParams.set('cursor',cursor);
+    const r=await fetch(u,{headers:{Authorization:'Bearer '+access},cache:'no-store'});
+    if(!r.ok)throw await workerFailure(r);
+    const page=await r.json();if(!Array.isArray(page.tracks))throw Error('Catálogo de nube inválido');
+    result.push(...page.tracks);cursor=page.cursor;
+    if(cursor){if(seen.has(cursor))throw Error('Paginación inválida');seen.add(cursor)}
+  }while(cursor);
+  return result.sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+}
+export async function uploadAudio(file,metadata,onProgress){
+  const u=workerEndpoint('/upload');
+  for(const [k,v] of Object.entries(metadata))u.searchParams.set(k,String(v));
+  const access=await token();
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();xhr.open('PUT',u.href);
+    xhr.setRequestHeader('Authorization','Bearer '+access);
+    xhr.setRequestHeader('Content-Type',file.type||'application/octet-stream');
+    xhr.upload.onprogress=e=>onProgress?.(e.lengthComputable?Math.round(e.loaded/e.total*100):null);
+    xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){try{const t=JSON.parse(xhr.responseText);if(!t.id||!t.sources)throw Error('Respuesta inválida');resolve(t)}catch(e){reject(e)}}else reject(Error('Cloudflare: HTTP '+xhr.status+' · '+xhr.responseText.slice(0,180)))};
+    xhr.onerror=()=>reject(Error('No se pudo conectar con Cloudflare. Comprueba internet y el despliegue del Worker.'));
+    xhr.onabort=()=>reject(Error('Subida cancelada'));xhr.ontimeout=()=>reject(Error('La subida agotó el tiempo. Puedes reintentar.'));
+    xhr.timeout=180000;xhr.send(file);
+  });
+}
