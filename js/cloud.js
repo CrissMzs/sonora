@@ -27,6 +27,19 @@ export async function remoteCatalog(){
   }while(cursor);
   return result.sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
 }
+async function recoverUpload(id){
+  // A lost response does not necessarily mean the upload failed.
+  try{const rows=await remoteCatalog();return rows.find(t=>t.id===id)||null}catch{return null}
+}
+async function diagnoseUpload(){
+  try{
+    const r=await fetch(workerEndpoint('/health'),{cache:'no-store',signal:AbortSignal.timeout(8000)});
+    const data=await r.json();
+    if(data.version!=='sonora-upload-v3')return 'El Worker no tiene la actualización de importación.';
+    if(!data.ready)return 'Falta configurar en Cloudflare: '+(data.missing||[]).join(', ');
+    return 'El Worker responde, pero la subida falló. Consulta Observability → Logs y reintenta sin cambiar el archivo.';
+  }catch{return 'No se pudo leer la respuesta de Cloudflare. Comprueba la URL del Worker, APP_ORIGIN y la conexión; abre /health en Safari.'}
+}
 export async function uploadAudio(file,metadata,onProgress){
   const u=workerEndpoint('/upload');
   for(const [k,v] of Object.entries(metadata))u.searchParams.set(k,String(v));
@@ -37,8 +50,9 @@ export async function uploadAudio(file,metadata,onProgress){
     xhr.setRequestHeader('Content-Type',file.type||'application/octet-stream');
     xhr.upload.onprogress=e=>onProgress?.(e.lengthComputable?Math.round(e.loaded/e.total*100):null);
     xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){try{const t=JSON.parse(xhr.responseText);if(!t.id||!t.sources)throw Error('Respuesta inválida');resolve(t)}catch(e){reject(e)}}else reject(Error('Cloudflare: HTTP '+xhr.status+' · '+xhr.responseText.slice(0,180)))};
-    xhr.onerror=()=>reject(Error('No se pudo conectar con Cloudflare. Comprueba internet y el despliegue del Worker.'));
-    xhr.onabort=()=>reject(Error('Subida cancelada'));xhr.ontimeout=()=>reject(Error('La subida agotó el tiempo. Puedes reintentar.'));
+    const lostResponse=async()=>{const existing=await recoverUpload(metadata.id);if(existing){resolve(existing);return}reject(Error(await diagnoseUpload()))};
+    xhr.onerror=lostResponse;
+    xhr.onabort=()=>reject(Error('Subida cancelada'));xhr.ontimeout=lostResponse;
     xhr.timeout=180000;xhr.send(file);
   });
 }
