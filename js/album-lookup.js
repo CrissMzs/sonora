@@ -35,13 +35,9 @@ async function request(params,source){
  try{return source==='itunes-direct'?await directITunes(params):await publicRelease(params,source)}
  catch(e){if(transient(e))cooldown.set(source,Date.now()+Math.max(60000,e.retry||0));throw e}
 }
-// Small verified public reference, useful for the album reported by the owner.
-// MusicBrainz CC0 core release metadata: 7ccb4757-23dd-4e85-a75a-c2dd0f3b3c0b.
-// This only provides proposed numbering; the normal title/artist/duration checks still run.
-const known=[{id:'7ccb4757-23dd-4e85-a75a-c2dd0f3b3c0b',source:'musicbrainz',cached:true,title:'OMAKASE',artists:['Álvaro Díaz'],date:'2026-05-22',trackCount:16,media:[{position:1,format:'Digital',tracks:[
- ['SICHEF.',117],['MDF.',153],['SELEDA.',131],['BIMEL.',161],['PIENSO EN TI.',209],['PERDISTE EL EMMY.',243,'Tainy'],['TREINEL.',165,'Rubí'],['EN LA MISMA CIUDAD.',214,'Jesse Baez'],['KILO.',208,'AKRIILA'],['BABYRECORDS.',149],['SPACEXXX.',164],['MALASNOTICIAS.',197,'LATIN MAFIA'],['INAROW62.',207],['NO PODEMOS SER AMIGOS.',203],['OVELNAIT.',214],['LAULTIMACENA.',237]
- ].map(([title,seconds,guest],i)=>({title,position:i+1,length:seconds*1000,artists:['Álvaro Díaz',...(guest?[guest]:[])]}))}]}];
-const cacheKey='sonora.album-references.v1';
+const cacheKey='sonora.album-references.v2';
+// Discard the old cache namespace; only actual provider responses enter v2.
+try{localStorage.removeItem('sonora.album-references.v1')}catch{}
 function cachedReleases(){try{const v=JSON.parse(localStorage.getItem(cacheKey)||'[]');return Array.isArray(v)?v:[]}catch{return []}}
 function remember(release){try{const entries=cachedReleases().filter(r=>r.id!==release.id||r.source!==release.source);entries.unshift({...release,cached:true});localStorage.setItem(cacheKey,JSON.stringify(entries.slice(0,30)))}catch{}}
 
@@ -75,7 +71,7 @@ export async function findEditions(rows,onProgress=()=>{}){
  if(nameKey(album)==='sencillos')throw Error('Esta colección no tiene un nombre de álbum específico.');
  const out=[],errors=[];let successfulSearches=0,failedDetails=0;
  const isAlbum=x=>nameKey(x.title)===nameKey(album)&&x.artists?.some(n=>nameKey(n)===nameKey(artist));
- for(const ref of [...known,...cachedReleases()])if(isAlbum(ref)){const m=matchEdition(rows,ref);if(m.matches.length)out.push(m)}
+ for(const ref of cachedReleases())if(isAlbum(ref)){const m=matchEdition(rows,ref);if(m.matches.length)out.push(m)}
  const sort=a=>a.sort((a,b)=>b.matches.length-a.matches.length||Math.abs(a.trackCount-rows.length)-Math.abs(b.trackCount-rows.length));
  if(out.some(e=>e.matches.length===rows.length))return sort(out);
  async function provider(source,country){
@@ -97,7 +93,7 @@ export async function findEditions(rows,onProgress=()=>{}){
  if(!out.some(e=>e.matches.length===rows.length))await provider('deezer');
  if(!out.some(e=>e.matches.length===rows.length))await provider('musicbrainz');
  if(!out.some(e=>e.matches.length===rows.length)&&!(cooldown.get('itunes-direct')>Date.now()))await provider('itunes-direct','US');
- if(!out.some(e=>e.matches.length===rows.length)&&!(cooldown.get('itunes-direct')>Date.now()))await provider('itunes','MX');
+ if(!out.some(e=>e.matches.length===rows.length))await provider('itunes','MX');
  if(out.length)return sort(out);
  if(!successfulSearches||failedDetails||errors.some(e=>[401,403,429,503].includes(e.status))){
   const detail=errors.map(e=>e.message).filter(Boolean).join(' · ');
