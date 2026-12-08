@@ -1,9 +1,16 @@
+# SONORA — v1.8.0
+
+- Cada pestaña (Inicio, Buscar, Biblioteca y Perfil) tiene una pila de navegación independiente. Al cambiar de pestaña se conservan la ruta, el desplazamiento y los filtros de búsqueda durante la sesión. El botón de regresar vuelve a la pantalla anterior de la misma pestaña; también se integra con el historial del navegador.
+- El ajuste de álbumes no contiene ninguna lista de canciones o referencia fija. Consulta dinámicamente los proveedores existentes para cualquier álbum y reutiliza únicamente respuestas reales de sus catálogos. Se invalidó la caché anterior para evitar referencias de la versión previa. Si ningún proveedor devuelve una coincidencia segura, no se inventa la numeración.
+- No se requiere cambiar el Worker v9 ni Supabase. Pruebas simuladas de navegación, desplazamiento y restauración de historial superadas; pendiente validación en Safari real.
+
+---
+
 # SONORA — v1.7.2
 
 - Álbum: Reproducir ocupa el espacio restante en una sola fila, con Descargar y Ajustar orden como dos botones cuadrados de icono, accesibles por nombre. El artista del álbum es un enlace.
 - Ajustar orden usa referencias verificadas guardadas, iTunes directo desde el dispositivo, Deezer vía Worker v9, y MusicBrainz/iTunes vía Worker cuando corresponda. Se respetan intervalos y pausas por límites HTTP; no se insiste inmediatamente en el proveedor limitado. Se guardan hasta 30 referencias públicas de ediciones que produjeron coincidencias.
-- Se incluye una referencia de OMAKASE (Álvaro Díaz, 2026, 16 pistas) contrastada con https://musicbrainz.org/release/7ccb4757-23dd-4e85-a75a-c2dd0f3b3c0b y https://shop.alvarodiaz.com/products/omakase-cd . Los títulos, créditos y duraciones proceden de MusicBrainz. Esta edición se puede ajustar sin consultar las APIs cuando todas las pistas coinciden. No se aplican cambios sin confirmación; no se modifica el audio.
-- Worker `sonora-upload-v9` añade Deezer; las versiones v6-v8 todavía permiten guardar metadatos. Para utilizar todas las fuentes despliega v9. No requiere configuración adicional. Pruebas simuladas: 16/16 pistas OMAKASE, BABYRECORDS. número 10, sufijos Ft., alternativa Deezer y caché. Las APIs reales no se pudieron consultar desde el entorno de prueba; validar desde Safari/Cloudflare.
+- Worker `sonora-upload-v9` añade Deezer; las versiones v6-v8 todavía permiten guardar metadatos. Para utilizar todas las fuentes despliega v9. No requiere configuración adicional. Pruebas simuladas de sufijos Ft., alternativa Deezer y caché. Las APIs reales no se pudieron consultar desde el entorno de prueba; validar desde Safari/Cloudflare.
 
 ---
 
