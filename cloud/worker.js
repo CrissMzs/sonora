@@ -5,6 +5,14 @@ function safeEqual(a,b){if(a.length!==b.length)return false;let diff=0;for(let i
 
 const MAX_UPLOAD=25*1024*1024;
 const TYPES={mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav'};
+const sharedCover=key=>/^music\/covers\/shared\/[a-f0-9]{64}\.jpg$/.test(key||'');
+const legacyCover=key=>/^music\/covers\/[a-f0-9-]{36}\.jpg$/.test(key||'');
+async function coverHash(bytes){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(b=>b.toString(16).padStart(2,'0')).join('')}
+async function storeCover(env,bytes){
+ const key='music/covers/shared/'+await coverHash(bytes)+'.jpg';
+ if(!await env.MUSIC.head(key))await env.MUSIC.put(key,bytes,{httpMetadata:{contentType:'image/jpeg'},onlyIf:{etagDoesNotMatch:'*'}});
+ return key;
+}
 const clean=(s,fallback)=>String(s||'').trim().slice(0,120)||fallback;
 async function owner(req,env){
   const auth=req.headers.get('Authorization');
@@ -42,15 +50,28 @@ const appOrigin=String(env.APP_ORIGIN||'https://crissmzs.github.io').trim().repl
 const cors={'Access-Control-Allow-Origin':appOrigin,'Access-Control-Allow-Methods':'GET, HEAD, PUT, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, Content-Type','Access-Control-Expose-Headers':'Content-Length, Content-Range, Accept-Ranges','Access-Control-Max-Age':'300','Vary':'Origin','Cache-Control':'private, no-store'};
 const reply=(s,status=200)=>new Response(s,{status,headers:{...cors,'Content-Type':'text/plain; charset=utf-8'}});
 const signed=async key=>{const expires=Math.floor(Date.now()/1000)+3600;const url=new URL('/audio',u.origin);url.searchParams.set('key',key);url.searchParams.set('expires',expires);url.searchParams.set('sig',await signature(env.SIGNING_SECRET,key,expires));return url.href};
-const decorate=async t=>t?{...t,cover:t.coverKey===('music/covers/'+t.id+'.jpg')?await signed(t.coverKey):''}:null;
+const decorate=async t=>t?{...t,cover:(sharedCover(t.coverKey)||t.coverKey===('music/covers/'+t.id+'.jpg'))?await signed(t.coverKey):''}:null;
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{...cors,'Content-Type':'application/json; charset=utf-8'}});
 let stage='configuration';
 try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v4',ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v5',ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
+if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
+ stage='cover authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const hash=u.searchParams.get('hash')||'';if(!/^[a-f0-9]{64}$/.test(hash))return reply('Invalid cover hash',400);
+ const key='music/covers/shared/'+hash+'.jpg';stage='R2 cover';
+ if(await env.MUSIC.head(key))return json({exists:true,key});
+ if(req.method==='GET')return json({exists:false});
+ const length=Number(req.headers.get('Content-Length')||0);if(length>256*1024)return reply('Cover too large',413);
+ const reader=req.body?.getReader();if(!reader)return reply('Cover required',400);
+ let size=0;const chunks=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>256*1024){await reader.cancel();return reply('Cover too large',413)}chunks.push(value)}}finally{reader.releaseLock()}
+ const bytes=new Uint8Array(size);let pos=0;for(const chunk of chunks){bytes.set(chunk,pos);pos+=chunk.length}
+ if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||await coverHash(bytes)!==hash)return reply('Invalid cover bytes',400);
+ return json({exists:true,key:await storeCover(env,bytes)});
+}
 if(u.pathname==='/catalog'&&req.method==='GET'){
   stage='catalog authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
   const cursor=u.searchParams.get('cursor')||undefined;
@@ -64,7 +85,7 @@ if(u.pathname==='/delete'&&req.method==='DELETE'){
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))return reply('Invalid track',400);
   stage='R2 delete';const keys=[];
   for(const ext of Object.keys(TYPES)){const key='music/uploads/'+id+'.'+ext;const o=await env.MUSIC.head(key);if(o&&trackFrom(o)?.id===id)keys.push(key)}
-  // Idempotent deletion also clears the optional thumbnail.
+  // Legacy covers belong to a single track. Shared content-addressed covers are retained so concurrent imports and other songs remain safe.
   keys.push('music/covers/'+id+'.jpg');await env.MUSIC.delete(keys);return json({deleted:true,id});
 }
 if(u.pathname==='/upload'&&req.method==='PUT'){
@@ -93,9 +114,20 @@ if(u.pathname==='/upload'&&req.method==='PUT'){
   }catch(e){if(e instanceof RangeError)return reply('File exceeds 25 MiB',413);throw e}
   if(!validAudio(data,ext))return reply('Invalid or unsupported audio',415);
   if(quality==='128'&&data.byteLength*8/duration/1000>150)return reply('Compressed audio exceeds expected size',400);
-  const coverKey=cover?'music/covers/'+id+'.jpg':oldTrack?.coverKey||'';
+  let coverKey=oldTrack?.coverKey||'';
+  const requestedCover=u.searchParams.get('coverKey')||'';
+  if(cover){stage='R2 cover';coverKey=await storeCover(env,cover)}
+  else if(requestedCover){
+    stage='R2 shared cover';
+    if(sharedCover(requestedCover)){if(!await env.MUSIC.head(requestedCover))return reply('Cover not found',409);coverKey=requestedCover}
+    else if(legacyCover(requestedCover)){
+      const oldCover=await env.MUSIC.get(requestedCover);
+      if(!oldCover||oldCover.size>256*1024)return reply('Cover not found',409);
+      const bytes=new Uint8Array(await oldCover.arrayBuffer());if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return reply('Invalid cover',400);
+      coverKey=await storeCover(env,bytes);
+    }else return reply('Invalid cover reference',400);
+  }
   const track={id,title:clean(u.searchParams.get('title'),'Sin título'),artist:clean(u.searchParams.get('artist'),'Desconocido'),album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',coverKey,color:'#44533d',tags:['importada'],quality,bitrate:Math.round(data.byteLength*8/duration/1000),size:data.byteLength,createdAt:oldTrack?.createdAt||new Date().toISOString()};
-  if(cover){stage='R2 cover';await env.MUSIC.put(coverKey,cover,{httpMetadata:{contentType:'image/jpeg'}})}
   stage='R2 write';const obj=await env.MUSIC.put(key,data,{httpMetadata:{contentType:TYPES[ext]},customMetadata:{sonora:JSON.stringify(track)},onlyIf:previous?{etagMatches:previous.etag}:{etagDoesNotMatch:'*'}});
   if(!obj){const existing=await env.MUSIC.head(key);const t=existing&&trackFrom(existing);return t?json(await decorate(t)):reply('Upload conflict',409)}
   if(old&&replaceKey!==key){stage='R2 remove original';await env.MUSIC.delete(replaceKey)}
