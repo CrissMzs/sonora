@@ -4,12 +4,40 @@ import {defaultEQ,normalizeEQ,createEQBus,applyEQ} from './equalizer.js';
 
 export class Player extends EventTarget{
  constructor(){
-  super();this.audio=new Audio();this.audio.preload='metadata';this.track=null;this.queue=[];this.index=-1;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.plannedNext=null;this.shufflePlan=null;this.gapless=true;this.crossfade=0;this.volume=1;this.prepared=null;this.fade=null;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.eqBus=null;this.transitionSerial=0;this.preloadRetryAt=0;
-  this.bindAudio(this.audio);
+  super();this.audio=new Audio();this.audio.preload='metadata';this.track=null;this.queue=[];this.index=-1;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.plannedNext=null;this.shufflePlan=null;this.gapless=true;this.crossfade=0;this.volume=1;this.prepared=null;this.fade=null;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.eqBus=null;this.transitionSerial=0;this.preloadRetryAt=0;this.ios=/iPad|iPhone|iPod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);this.backgroundNative=this.ios&&document.visibilityState==='hidden';
+  this.audioSession();this.bindAudio(this.audio);
+  document.addEventListener('visibilitychange',()=>this.visibilityAudio());
+  window.addEventListener('pagehide',()=>{if(this.ios)this.enterNativeBackground()});
+  window.addEventListener('pageshow',()=>this.visibilityAudio());
   if('mediaSession'in navigator){
    const handlers={play:()=>this.resume(),pause:()=>this.pause(),previoustrack:()=>this.prev(),nexttrack:()=>this.next(),seekto:d=>this.seek(d.seekTime),seekbackward:d=>this.seek(this.position-(d.seekOffset||10)),seekforward:d=>this.seek(this.position+(d.seekOffset||10))};
    for(const [k,v] of Object.entries(handlers))try{navigator.mediaSession.setActionHandler(k,v)}catch{}
   }
+ }
+ audioSession(){try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}}
+ visibilityAudio(){
+  this.audioSession();if(!this.ios)return;
+  if(document.visibilityState==='hidden'){this.enterNativeBackground();return}
+  if(!this.backgroundNative)return;this.backgroundNative=false;
+  // A user pause or system interruption must not trigger an unwanted restart.
+  if(!this.audio.paused&&this.wantPlay)this.unlockProcessing();
+  this.emit('update');
+ }
+ enterNativeBackground(){
+  if(this.backgroundNative)return;this.backgroundNative=true;
+  const old=this.audio;
+  // A MediaElementAudioSource cannot be detached back to native output.
+  // Replace only a routed element; never interrupt ordinary native playback.
+  if(!this.graphs.has(old)){this.cancelPrepared();return}
+  const src=old.getAttribute('src'),pos=this.position,playing=!!src&&this.wantPlay&&!old.paused&&!old.ended&&navigator.audioSession?.state!=='interrupted';
+  const next=new Audio();next.preload='auto';next.crossOrigin='anonymous';try{next.volume=this.volume}catch{}
+  const waiting=this.loading&&!src;
+  this.cancelPrepared();this.emit('beforeaudiochange');this.audio=next;this.bindAudio(next);this.emit('audiochange',next);
+  // Keep the same object URL alive. Do not fetch, count, or change the track/queue.
+  this.disposeAudio(old,null);this.pendingPosition=pos;
+  if(src){next.src=src;this.loading=false;try{next.currentTime=pos}catch{};this.applyPosition();if(playing)void this.playSource()}
+  else this.loading=waiting;
+  this.emit('update');
  }
  bindAudio(audio){
   audio.addEventListener('ended',()=>{if(audio===this.audio)this.next(true)});
@@ -28,16 +56,17 @@ export class Player extends EventTarget{
  setVolume(v){this.volume=Math.max(0,Math.min(1,Number(v)||0));for(const a of [this.audio,this.prepared?.audio])if(a)try{a.volume=this.volume}catch{}}
  setEqualizer(value,unlock=false){this.eq=normalizeEQ(value);if(this.eqBus&&this.context)applyEQ(this.eqBus,this.eq,this.context);if(unlock)this.unlockProcessing()}
  unlockProcessing(){
+  this.audioSession();if(this.backgroundNative)return;
   if(!this.eq.enabled&&!(this.gapless&&this.crossfade>0)&&!this.graphs.has(this.audio))return;
   try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
-   if(!this.context)this.context=new C();
+   if(!this.context){this.context=new C();this.context.addEventListener?.('statechange',()=>{if(this.ios&&document.visibilityState==='hidden')this.enterNativeBackground()})}
    // Resume inside the user gesture; Safari may otherwise refuse audio mixing.
-   const attach=()=>{if(this.eq.enabled&&this.audio.getAttribute('src'))this.graph(this.audio)};
+   const attach=()=>{if(!this.backgroundNative&&this.eq.enabled&&this.audio.getAttribute('src'))this.graph(this.audio)};
    if(this.context.state!=='running')void this.context.resume().then(attach).catch(()=>{});else attach();
   }catch{}
  }
  graph(audio){
-  if(!this.context||this.context.state!=='running')return null;
+  if(this.backgroundNative||!this.context||this.context.state!=='running')return null;
   if(this.graphs.has(audio))return this.graphs.get(audio);
   try{
    const ctx=this.context;if(!this.eqBus)this.eqBus=createEQBus(ctx,this.eq);const mix=ctx.createGain();mix.connect(this.eqBus.input);const source=ctx.createMediaElementSource(audio);source.connect(mix);
@@ -78,7 +107,7 @@ export class Player extends EventTarget{
   if(this.prepared&&this.prepared.id!==next?.id)this.cancelPrepared();
   if(!next||next.id===this.track?.id)return;
   if(remaining<=Math.max(15,this.crossfade+8)&&!this.prepared&&Date.now()>=this.preloadRetryAt)void this.prepare(next);
-  const p=this.prepared;if(!p||!p.ready||p.starting||this.fade||this.crossfade<=0||remaining>this.crossfade||remaining<.15||p.audio.readyState<2)return;
+  const p=this.prepared;if(this.backgroundNative||!p||!p.ready||p.starting||this.fade||this.crossfade<=0||remaining>this.crossfade||remaining<.15||p.audio.readyState<2)return;
   // Only overlap when a working Web Audio mixer exists. Native playback stays the fallback.
   const old=this.graph(this.audio),incoming=this.graph(p.audio);if(!old||!incoming)return;
   p.starting=true;incoming.mix.gain.cancelScheduledValues(this.context.currentTime);incoming.mix.gain.setValueAtTime(0,this.context.currentTime);
@@ -129,8 +158,9 @@ export class Player extends EventTarget{
   }catch(e){if(gen===this.generation){this.loading=false;this.wantPlay=false;this.sourceQuality='En pausa';this.emit('update');this.emit('problem',e.message)}}
  }
  async playSource(gen=this.generation){
-  try{if(this.eq.enabled)this.graph(this.audio);await this.audio.play();if(gen!==this.generation)return;if(!this.wantPlay)this.audio.pause()}
-  catch(e){if(gen===this.generation&&this.wantPlay){this.wantPlay=false;this.emit('problem',e.name==='NotAllowedError'?'Pulsa reproducir para iniciar el audio.':e.message);this.emit('update')}}
+  const audio=this.audio;this.audioSession();
+  try{if(this.eq.enabled)this.graph(audio);await audio.play();if(gen!==this.generation||audio!==this.audio)return;if(!this.wantPlay)audio.pause()}
+  catch(e){if(gen===this.generation&&audio===this.audio&&this.wantPlay){this.wantPlay=false;this.emit('problem',e.name==='NotAllowedError'?'Pulsa reproducir para iniciar el audio.':e.message);this.emit('update')}}
  }
  async resume(){
   if(!this.track)return;
@@ -180,7 +210,7 @@ export class Player extends EventTarget{
   const i=this.index+1;return i<this.queue.length?i:ended&&!this.repeat?-1:0;
  }
  upcoming(){const i=this.nextIndex(true);return i>=0?this.queue[i]:null}
- next(ended=false){const i=this.nextIndex(ended,true);if(i<0){this.wantPlay=false;this.cancelPrepared();this.emit('update');return}if(ended&&this.repeat===2){this.seek(0);this.resume();return}const p=this.prepared;if(ended&&this.gapless&&p?.ready&&p.id===this.queue[i].id&&p.audio.readyState>=2){if(!p.audio.paused){this.promote(p,i);return}const gen=this.generation;this.loading=true;if(this.eq.enabled)this.graph(p.audio);this.emit('update');void p.audio.play().then(()=>{if(gen===this.generation&&this.prepared===p&&this.wantPlay)this.promote(p,i)}).catch(()=>{if(gen===this.generation&&this.prepared===p&&this.wantPlay)this.load(this.queue[i])});return}this.load(this.queue[i])}
+ next(ended=false){const i=this.nextIndex(ended,true);if(i<0){this.wantPlay=false;this.cancelPrepared();this.emit('update');return}if(ended&&this.repeat===2){this.seek(0);this.resume();return}const p=this.prepared;if(ended&&!this.backgroundNative&&this.gapless&&p?.ready&&p.id===this.queue[i].id&&p.audio.readyState>=2){if(!p.audio.paused){this.promote(p,i);return}const gen=this.generation;this.loading=true;if(this.eq.enabled)this.graph(p.audio);this.emit('update');void p.audio.play().then(()=>{if(gen===this.generation&&this.prepared===p&&this.wantPlay)this.promote(p,i)}).catch(()=>{if(gen===this.generation&&this.prepared===p&&this.wantPlay)this.load(this.queue[i])});return}this.load(this.queue[i])}
  prev(){if(this.position>3){this.seek(0);return}if(this.queue.length)this.load(this.queue[(this.index-1+this.queue.length)%this.queue.length])}
  enqueue(t){if(!this.queue.some(x=>x.id===t.id)){this.queue.push(t);if(this.shuffle&&Array.isArray(this.shufflePlan))this.shufflePlan.push(t.id);this.plannedNext=null}this.emit('update')}
  media(t){if(!('mediaSession'in navigator)||!window.MediaMetadata)return;try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:t.cover?[{src:new URL(t.cover,document.baseURI).href}]:[]})}catch{}}
