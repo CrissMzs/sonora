@@ -21,6 +21,7 @@ function syncLabel(){
 }
 const tabNavigation=createTabNavigation();
 let navigationReady=false;
+try{history.scrollRestoration='manual'}catch{}
 function captureNavigation(){
  if(!navigationReady)return;
  tabNavigation.remember($('.main').scrollTop);
