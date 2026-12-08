@@ -68,7 +68,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:5,ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:6,ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  stage='cover authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -165,13 +165,18 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
   const data=await r.json();if(data?.error)throw Error(String(data.error?.message||'API error').slice(0,80));return data;
  };
  const api=(endpoint,params)=>{const url=new URL(endpoint);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);return url};
+ // Wikimedia migrated thumbnails to thumb.wikimedia.org in 2026.
+ const commonsHost=img=>['upload.wikimedia.org','thumb.wikimedia.org'].includes(img.hostname);
+ const commonsURL=value=>{
+  try{const img=new URL(value);return img.protocol==='https:'&&commonsHost(img)&&!img.username&&!img.password&&!img.port?img.href:null}catch{return null}
+ };
  const imageResponse=async(url,source,credit,hostAllowed)=>{
   let img=new URL(url),r;
   const signal=AbortSignal.timeout(7000);
   // Cloudflare compatibility dates may not support redirect:'error'.
   // Follow at most three redirects, validating each destination before fetching it.
   for(let hop=0;hop<=3;hop++){
-   if(img.protocol!=='https:'||!hostAllowed(img)||img.username||img.password||img.port)throw Error('Unexpected image URL');
+   if(img.protocol!=='https:'||!hostAllowed(img)||img.username||img.password||img.port)throw Error('Unexpected image URL host: '+img.hostname);
    r=await fetch(img.href,{headers:agent,redirect:'manual',signal});
    if(![301,302,303,307,308].includes(r.status))break;
    const location=r.headers.get('Location');
@@ -223,8 +228,8 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
   const source='https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(file.replace(/ /g,'_'));
   const creator=String(info.extmetadata?.Artist?.value||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,150);
   const credit=[creator,license,'Wikimedia Commons'].filter(Boolean).join(' · ');
-  for(const candidate of [...new Set([info.thumburl,Number(info.size)<=2*1024*1024?info.url:null].filter(Boolean))]){
-   const result=await attempt('Commons image',()=>imageResponse(candidate,source,credit,img=>img.hostname==='upload.wikimedia.org'));
+  for(const candidate of [...new Set([commonsURL(info.thumburl),Number(info.size)<=2*1024*1024?commonsURL(info.url):null].filter(Boolean))]){
+   const result=await attempt('Commons image',()=>imageResponse(candidate,source,credit,commonsHost));
    if(result)return result;
   }
   return null;
@@ -251,18 +256,17 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
   }
   let entity=null;
   if(resolved)entity=await attempt('Wikidata entity',async()=>{const d=await getJSON('https://www.wikidata.org/wiki/Special:EntityData/'+resolved+'.json');return d.entities?.[resolved]||null});
-  const fileParams={prop:'imageinfo',iiprop:'url|extmetadata|size|mime',iiurlwidth:'400',iiextmetadatafilter:'LicenseShortName|Artist',format:'json',formatversion:'2'};
+  const fileParams={prop:'imageinfo',iiprop:'url|extmetadata|size|mime',iiurlwidth:'500',iiextmetadatafilter:'LicenseShortName|Artist',format:'json',formatversion:'2'};
   const previews=[],previewSeen=new Set(choices.map(x=>x.source));
   function addPages(d){
    for(const p of (d?.query?.pages||[]).sort((a,b)=>(a.index??999)-(b.index??999))){
     const info=p.imageinfo?.[0],license=info?.extmetadata?.LicenseShortName?.value||'',file=String(p.title||'').replace(/^File:/,'');
-    if(!file||!info?.thumburl||!/^(CC BY(?:-SA)?|CC0|Public domain)/i.test(license)||!/^image\/(?:jpeg|png|webp)$/.test(info.mime||''))continue;
-    let img;try{img=new URL(info.thumburl)}catch{continue}
-    if(img.protocol!=='https:'||img.hostname!=='upload.wikimedia.org'||img.username||img.password||img.port)continue;
+    if(!file||!/^(CC BY(?:-SA)?|CC0|Public domain)/i.test(license)||!/^image\/(?:jpeg|png|webp)$/.test(info?.mime||''))continue;
+    const preview=commonsURL(info.thumburl)||(Number(info.size)<=2*1024*1024?commonsURL(info.url):null);if(!preview)continue;
     const source='https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(file.replace(/ /g,'_'));
     if(previewSeen.has(source))continue;previewSeen.add(source);
     const creator=String(info.extmetadata?.Artist?.value||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,150);
-    previews.push({file,source,credit:[creator,license,'Wikimedia Commons'].filter(Boolean).join(' · '),preview:img.href});
+    previews.push({file,source,credit:[creator,license,'Wikimedia Commons'].filter(Boolean).join(' · '),preview});
    }
   }
   if(entity&&page===0){
@@ -277,8 +281,11 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
   if(!queries.length)queries.push('"'+name.replace(/["\\]/g,'')+'" filetype:bitmap');
   const result=await Promise.all(queries.map(q=>attempt('Commons gallery',()=>getJSON(api(endpoint,{action:'query',generator:'search',gsrsearch:q,gsrnamespace:'6',gsrlimit:String(pageSize),gsroffset:String(page*pageSize),...fileParams})))));
   for(const d of result)addPages(d);
-  if(!choices.length&&!previews.length&&failures.length&&result.every(x=>!x))return reply('Artist photo providers: '+failures.join(' | ').slice(0,500),502);
-  return json({choices:[...choices,...previews],nextPage:page<500&&result.some(d=>d?.continue?.gsroffset!==undefined)?page+1:null,warning:failures.slice(0,3).join(' | '),unverified:!resolved});
+  // If identity/category searches produce no usable previews, allow a name search for manual review.
+  let fallback=null;
+  if(!previews.length&&resolved){fallback=await attempt('Commons name search',()=>getJSON(api(endpoint,{action:'query',generator:'search',gsrsearch:'"'+name.replace(/["\\]/g,'')+'" filetype:bitmap',gsrnamespace:'6',gsrlimit:String(pageSize),gsroffset:String(page*pageSize),...fileParams})));addPages(fallback)}
+  if(!choices.length&&!previews.length&&failures.length&&result.every(x=>!x)&&!fallback)return reply('Artist photo providers: '+failures.join(' | ').slice(0,500),502);
+  return json({choices:[...choices,...previews],nextPage:page<500&&[...result,fallback].some(d=>d?.continue?.gsroffset!==undefined)?page+1:null,warning:failures.slice(0,3).join(' | '),unverified:!resolved||!!fallback});
  }
  const wikidataPhoto=async id=>{
   const d=await getJSON('https://www.wikidata.org/wiki/Special:EntityData/'+id+'.json');

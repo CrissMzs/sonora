@@ -56,7 +56,7 @@ function paintArtistPicker(){
  const grid=$('#artist-picker-grid');grid.innerHTML=p.choices.map((item,i)=>'<button type="button" class="artist-picker-card'+(p.selected===i?' selected':'')+'" data-action="artist-picker-select" data-id="'+i+'" aria-pressed="'+(p.selected===i)+'" '+(p.saving?'disabled':'')+'><span class="artist-picker-image"><img src="'+esc(item.url)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">'+(p.selected===i?'<span class="artist-picker-check">'+icon('check')+'</span>':'')+'</span><strong>'+esc(item.current?'Foto actual':item.source==='user-upload'?'Foto personalizada':item.cloudCurrent?'Guardada en la nube':item.source.includes('deezer.com')?'Deezer':'Wikimedia')+'</strong><small>'+esc(item.credit||'Fotografía del artista')+'</small></button>').join('');
  $('#artist-picker-status').textContent=p.saving?'Guardando fotografía…':p.loading?(p.choices.length?'Buscando más fotografías…':'Buscando fotografías de '+p.name+'…'):p.error||(p.choices.length?p.choices.length+' fotografías · Selecciona la que prefieras.':'No encontramos fotografías.')+(p.unverified?' · Revisa que las imágenes correspondan al artista.':'')+(p.warning?' · Algunas fuentes no respondieron.':'');
  $('#artist-picker-save').disabled=p.selected<0||p.saving||p.choices[p.selected]?.current===true;
- $('#artist-picker-more').hidden=p.nextPage===null||p.loading||p.saving;
+ $('#artist-picker-more').hidden=p.nextPage===null||p.loading||p.saving||!!p.error;
  $('#artist-picker-retry').hidden=p.loading||p.saving||!p.error;
  $('#artist-picker-close').disabled=p.saving;
  $('#artist-picker-upload').disabled=p.saving;

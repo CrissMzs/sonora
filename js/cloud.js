@@ -163,15 +163,22 @@ export async function saveArtistPhoto(name,blob,source,credit,signal,replace=fal
 export async function artistPhotoChoices(name,signal,page=0){
  const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);u.searchParams.set('choices','2');u.searchParams.set('page',String(page));
  const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
- if(!r.ok){if(r.status===404)throw Error('Actualiza el Worker a la versión de fotos 5.');throw await workerFailure(r)}
- if(!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Actualiza el Worker a la versión de fotos 5.');
- const data=await r.json();if(!Array.isArray(data.choices)||!Object.hasOwn(data,'nextPage'))throw Error('Actualiza el Worker a la versión de fotos 5.');
+ if(!r.ok){
+  const err=await workerFailure(r);
+  // Only diagnose the deployed version after an explicit gallery request fails.
+  let version=null;
+  try{const health=await fetch(workerEndpoint('/health'),{signal,cache:'no-store'});if(health.ok)version=(await health.json()).artistPhotoVersion??0}catch{}
+  if(version!==null&&version<6)throw Error('Worker activo: fotos v'+version+'. Despliega la versión 6.');
+  throw err;
+ }
+ if(!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Despliega el Worker de fotos v6.');
+ const data=await r.json();if(!Array.isArray(data.choices)||!Object.hasOwn(data,'nextPage'))throw Error('Despliega el Worker de fotos v6.');
  return {warning:String(data.warning||''),unverified:!!data.unverified,nextPage:Number.isInteger(data.nextPage)&&data.nextPage>page?data.nextPage:null,choices:data.choices.slice(0,60).flatMap(x=>{
   try{
    if(typeof x.source!=='string'||(x.source!=='user-upload'&&!/^https:\/\/(?:(?:www\.)?deezer\.com\/artist\/\d+|commons\.wikimedia\.org\/wiki\/File:[^\s]+)$/.test(x.source)))return [];
    const meta={source:x.source,credit:String(x.credit||''),current:!!x.current};
    if(x.preview&&typeof x.file==='string'&&x.file.length<=250&&!x.file.includes('|')){
-    const url=new URL(x.preview);if(url.protocol==='https:'&&url.hostname==='upload.wikimedia.org'&&!url.username&&!url.password&&!url.port)return [{...meta,preview:url.href,file:x.file}];
+    const url=new URL(x.preview);if(url.protocol==='https:'&&['upload.wikimedia.org','thumb.wikimedia.org'].includes(url.hostname)&&!url.username&&!url.password&&!url.port)return [{...meta,preview:url.href,file:x.file}];
    }
    if(!/^image\/(jpeg|png|webp)$/.test(x.type)||typeof x.data!=='string'||x.data.length>2800000)return [];
    const raw=atob(x.data);if(!raw.length||raw.length>2*1024*1024)return [];
