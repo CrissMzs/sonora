@@ -37,3 +37,24 @@ body{background:var(--bg);color:var(--text)}.main{background:var(--bg);scrollbar
 /* Allow native scrolling if content does not fit; drag handle and cover remain interactive. */
 .now-inner{touch-action:pan-y}.now-playing.sheet-fit .now-inner{touch-action:none}.now-inner .full-art{width:min(100%,410px,max(150px,calc(100dvh - 438px - env(safe-area-inset-top) - env(safe-area-inset-bottom))))}
 @media(max-height:739px){.now-inner .full-art{width:min(100%,330px,max(145px,calc(100dvh - 345px - env(safe-area-inset-top) - env(safe-area-inset-bottom))))}}
+
+/* v1.3.1: the primary controls occupy exactly the available viewport.
+   The extras begin below it and scroll normally, including on Safari. */
+.now-playing{height:100dvh;inset:0 0 auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;padding:0;touch-action:pan-y;scrollbar-width:none}
+.now-inner,.now-playing.sheet-fit .now-inner{display:block;width:100%;max-width:480px;min-height:0;height:auto;margin:0 auto;padding:0;touch-action:pan-y}
+.now-primary{height:100dvh;min-height:360px;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 7px) 27px calc(env(safe-area-inset-bottom) + 13px);display:flex;flex-direction:column;gap:clamp(8px,1.45dvh,17px);touch-action:pan-y}
+.now-primary>*{flex-shrink:0}.now-inner [data-sheet-drag]{touch-action:pan-y}
+.now-art-space{display:flex;align-items:center;justify-content:center;flex:1 1 0%;min-height:0;overflow:visible;container-type:size;min-width:0}
+.now-inner .full-art{flex:none;display:grid;place-items:center;aspect-ratio:1;width:min(100cqw,100cqh,410px);height:auto;max-width:100%;max-height:none;margin:0;border-radius:25px}
+.now-inner .full-art img{width:100%;height:100%;object-fit:cover}
+.now-primary .now-meta{min-height:47px}
+.now-primary .full-controls{align-items:center}
+.now-tools{grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+.now-tools button{width:100%}
+.now-quality{margin:0;line-height:1.25;font-size:12px}
+.now-extras{padding:14px 27px calc(26px + env(safe-area-inset-bottom));min-height:130px;touch-action:pan-y}
+.now-extras .up-next{min-height:75px}
+.full-timeline .seek{touch-action:pan-x}
+@media(max-width:370px){.now-primary,.now-extras{padding-left:18px;padding-right:18px}}
+@media(max-height:739px){.now-primary{gap:9px}.now-inner .full-art{width:min(100cqw,100cqh,410px);border-radius:21px}.now-primary .full-controls .play-btn{width:57px;height:57px}.now-tools button{height:42px}}
+@media(max-height:530px){.now-primary{gap:5px;padding-top:calc(env(safe-area-inset-top) + 3px);padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}.now-primary .now-meta{min-height:35px}.now-primary .now-meta h1{font-size:19px}.now-primary .now-artist{font-size:13px;margin-top:2px}.now-primary .full-controls .play-btn{width:43px;height:43px}.now-primary .full-controls .icon-btn{height:35px}.now-tools button{height:32px}.now-primary .sheet-handle{height:7px}.now-primary .now-round{width:30px;height:30px}}
