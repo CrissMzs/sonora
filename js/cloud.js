@@ -48,7 +48,7 @@ async function diagnoseUpload(){
   try{
     const r=await fetch(workerEndpoint('/health'),{cache:'no-store',signal:AbortSignal.timeout(8000)});
     const data=await r.json();
-    if(!['sonora-upload-v4','sonora-upload-v5','sonora-upload-v6','sonora-upload-v7','sonora-upload-v8','sonora-upload-v9'].includes(data.version))return 'El Worker no tiene la actualización de importación.';
+    if(!['sonora-upload-v4','sonora-upload-v5','sonora-upload-v6','sonora-upload-v7','sonora-upload-v8','sonora-upload-v9','sonora-upload-v10'].includes(data.version))return 'El Worker no tiene la actualización de importación.';
     if(!data.ready)return 'Falta configurar en Cloudflare: '+(data.missing||[]).join(', ');
     return 'El Worker responde, pero la subida falló. Consulta Observability → Logs y reintenta sin cambiar el archivo.';
   }catch{return 'No se pudo leer la respuesta de Cloudflare. Comprueba la URL del Worker, APP_ORIGIN y la conexión; abre /health en Safari.'}
@@ -89,7 +89,7 @@ export async function writeLibraryRow(uid,row,data){
 export async function checkImportWorker(){
  const r=await fetch(workerEndpoint('/health'),{cache:'no-store'});
  if(!r.ok)throw Error('Worker no disponible: HTTP '+r.status);
- const health=await r.json();if(!['sonora-upload-v6','sonora-upload-v7','sonora-upload-v8','sonora-upload-v9'].includes(health.version)||!health.ready)throw Error('Actualiza el Worker de Cloudflare a sonora-upload-v6 para importar música.');
+ const health=await r.json();if(!['sonora-upload-v6','sonora-upload-v7','sonora-upload-v8','sonora-upload-v9','sonora-upload-v10'].includes(health.version)||!health.ready)throw Error('Actualiza el Worker de Cloudflare a sonora-upload-v6 para importar música.');
 }
 export async function ensureCover(blob){
  const bytes=await blob.arrayBuffer(),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -129,4 +129,24 @@ export async function publicRelease(params,source='musicbrainz'){
  const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},cache:'no-store'});
  if(!r.ok){const err=await workerFailure(r);err.status=r.status;if((r.status===404||r.status===405)&&!params.release)err.message='Actualiza el Worker a sonora-upload-v9 para consultar el catálogo alternativo.';throw err}
  return r.json();
+}
+
+export async function publicLyrics(params,signal){
+ const u=workerEndpoint('/lyrics');for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
+ if(!r.ok)throw await workerFailure(r);return r.json();
+}
+const header=(r,k)=>{try{return decodeURIComponent(r.headers.get(k)||'')}catch{return ''}};
+export async function artistPhoto(name,signal){
+ const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
+ if(r.status===404)return null;
+ if(!r.ok)throw await workerFailure(r);
+ const blob=await r.blob();if(!blob.type.startsWith('image/')||blob.size>2*1024*1024||!blob.size)throw Error('Foto no válida');
+ return {blob,source:header(r,'X-Sonora-Photo-Source'),credit:header(r,'X-Sonora-Photo-Credit'),cached:r.headers.get('X-Sonora-Photo-Cached')==='1'};
+}
+export async function saveArtistPhoto(name,blob,source,credit,signal){
+ const u=workerEndpoint('/artist-photo');for(const [k,v] of Object.entries({name,source,credit}))u.searchParams.set(k,v);
+ const r=await fetch(u,{method:'PUT',headers:{Authorization:'Bearer '+await token(),'Content-Type':'image/jpeg'},body:blob,signal});
+ if(!r.ok)throw await workerFailure(r);return r.json();
 }
