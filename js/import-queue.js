@@ -9,7 +9,7 @@ const compare=(a,b)=>String(a.album||'Sencillos').localeCompare(String(b.album||
 export function createImporter({inspect,getCatalog,onTrack,notify,icon,esc,fmt,bytes,canStart}){
  const modal=document.getElementById('import-dialog'),body=modal.querySelector('.import-content'),top=document.querySelector('.upload-button');
  let rows=[],reading=false,running=false,owner=null,message='',expanded=new Set(),generation=0,selectedCount=0,readCount=0,groupDirty=false,topActive=null;
- const coverRefs=new Map();
+ const coverRefs=new Map(),legacyRefs=new Map();
  const editable=r=>['ready','error'].includes(r.status)&&!!r.file;
  const label=r=>({ready:'Lista para subir',pending:'En espera',encoding:'Comprimiendo',cover:'Preparando portada',uploading:'Subiendo',completed:'Completado',invalid:'No compatible',error:'Error · reintentar'})[r.status]||'Preparando';
  const complete=()=>rows.filter(r=>r.status==='completed').length;
@@ -24,7 +24,7 @@ export function createImporter({inspect,getCatalog,onTrack,notify,icon,esc,fmt,b
  function close(){if(visible())modal.close()}
  function reset(){
   generation++;for(const r of rows)if(r.preview)URL.revokeObjectURL(r.preview);
-  rows=[];expanded.clear();coverRefs.clear();message='';owner=null;groupDirty=false;selectedCount=0;readCount=0;refreshTop();
+  rows=[];expanded.clear();coverRefs.clear();legacyRefs.clear();message='';owner=null;groupDirty=false;selectedCount=0;readCount=0;refreshTop();
  }
  function open(){
   if(!running&&!reading&&!rows.length&&!canStart())return;
@@ -91,7 +91,7 @@ export function createImporter({inspect,getCatalog,onTrack,notify,icon,esc,fmt,b
   // Never substitute another cover when the selected files contain different images.
   if(hashes.size===1){const other=siblings[0];return resolveCover(other)}
   if(hashes.size>1)return '';
-  const candidates=[...new Set(getCatalog().filter(x=>albumKey(x)===key&&x.coverKey).map(x=>x.coverKey))];
+  const candidates=[...new Set(getCatalog().filter(x=>albumKey(x)===key&&x.coverKey).map(x=>legacyRefs.get(x.coverKey)||x.coverKey))];
   return candidates.length===1?candidates[0]:'';
  }
  async function start(){
@@ -114,6 +114,8 @@ export function createImporter({inspect,getCatalog,onTrack,notify,icon,esc,fmt,b
      r.status='uploading';r.detail='Subiendo a R2…';update(r);
      const track=await cloud.uploadAudio(compressed,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),...(coverKey?{coverKey}:{})},p=>{r.progress=p??0;r.detail=p===100?'Confirmando en R2…':p===null?'Subiendo…':'Subiendo '+p+'%';update(r)});
      if(cloud.account()?.id!==owner)throw Error('La cuenta cambió');
+     if(coverKey&&track.coverKey&&coverKey!==track.coverKey)legacyRefs.set(coverKey,track.coverKey);
+     if(r.hash&&track.coverKey)coverRefs.set(r.hash,track.coverKey);
      r.status='completed';r.detail='Completado';r.progress=100;r.file=null;
      // Keep only the small cover while this queue is displayed; it can be reused by other rows.
      update(r);try{onTrack(track,owner)}catch(e){console.warn('Catalog refresh',e)}
