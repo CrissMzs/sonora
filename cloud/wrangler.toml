@@ -5,7 +5,7 @@ compatibility_date = "2026-01-01"
 binding = "MUSIC"
 bucket_name = "sonora-music"
 [vars]
-APP_ORIGIN = "https://crissmzs.github.io"
+APP_ORIGIN = "https://YOUR_SITE.example"
 SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
 SUPABASE_KEY = "YOUR_PUBLIC_KEY"
 OWNER_USER_ID = "YOUR_USER_UUID"
