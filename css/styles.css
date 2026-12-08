@@ -542,3 +542,26 @@ input[type=range],input[type=checkbox],input[type=file]{-webkit-user-select:none
 .queue-pager{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:none;padding:8px 2px;font-size:11px;color:var(--muted)}
 .queue-pager button{color:var(--accent);padding:8px;border-radius:10px;background:var(--soft);white-space:nowrap}
 .queue-pager button:disabled{opacity:.4}
+
+/* 2.1.0 — one clear title, pull-to-search and full-width home cards. */
+.header-brand [hidden],#view .page-title[hidden],#music-search-wrap[hidden],#music-search-count[hidden],#music-search-empty[hidden]{display:none!important}
+body:not(.home-route) .sidebar .brand{display:none}
+.top-page-title{font-size:clamp(28px,3vw,38px);font-weight:800;line-height:1.13;letter-spacing:-1px;margin:0;color:var(--text);overflow-wrap:anywhere}
+.header-brand .top-page-title{max-width:100%}
+.now-brand{font-size:13px;letter-spacing:.02em}
+.home-carousel{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;position:relative;padding-bottom:3px}
+.home-carousel::-webkit-scrollbar{display:none}
+.home-carousel>.featured{flex:0 0 100%;min-width:0;box-sizing:border-box;scroll-snap-align:start;scroll-snap-stop:always}
+.featured-copy h2{font-size:clamp(28px,4vw,46px);font-weight:800;line-height:1.06;letter-spacing:-1px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.featured-copy p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.hero-dots{display:flex;justify-content:center;align-items:center;gap:7px;padding:12px 0 0}
+.hero-dots button{width:8px;height:8px;padding:0;border-radius:99px;background:var(--line);transition:width .2s,background .2s}
+.hero-dots button[aria-current=true]{width:20px;background:var(--accent)}
+.music-search-inner{display:flex;align-items:center;gap:10px;margin:10px 0 14px}
+.music-search-inner .search-box{flex:1;min-width:0;margin:0}
+.music-search-cancel{color:var(--accent);font-size:13px;font-weight:650;padding:10px 0;flex:none}
+.music-search-reveal{animation:music-search-reveal .22s cubic-bezier(.2,.75,.25,1)}
+@keyframes music-search-reveal{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:translateY(0)}}
+#music-search-count{margin-bottom:8px}
+@media(max-width:760px){.top-page-title{font-size:31px}.home-carousel .featured-copy h2{font-size:30px}}
+@media(prefers-reduced-motion:reduce){.music-search-reveal,.hero-dots button{animation:none;transition:none}}
