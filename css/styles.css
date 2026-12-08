@@ -349,3 +349,30 @@ input[type=range],input[type=checkbox],input[type=file]{-webkit-user-select:none
 .crossfade-setting input[type=range]{width:100%;accent-color:var(--accent);height:32px;margin:7px 0}
 .crossfade-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
 @media(prefers-reduced-motion:reduce){.download-job-bar i{transition:none}}
+
+/* SONORA 1.12 — multi-track selection */
+.track-selection-bar[hidden],.selection-menu[hidden],.track-select-mark[hidden]{display:none!important}
+.track-selection-bar{position:sticky;top:0;z-index:12;margin:0 19px 10px;padding:7px 0;background:var(--bg);isolation:isolate}
+.selection-toolbar{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:7px;min-height:52px;box-shadow:0 4px 18px #00000009}
+.selection-toolbar .icon-btn{flex:none;width:36px;height:36px;border-radius:12px;color:var(--accent);background:var(--accent-soft)}
+.selection-count{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.selection-all{color:var(--accent);font-size:11px;font-weight:650;padding:6px 2px;white-space:nowrap}
+.selection-menu{position:absolute;right:0;top:calc(100% - 4px);width:min(290px,100%);display:grid;gap:3px;border-radius:19px;padding:7px;background:var(--raised);border:1px solid var(--line);box-shadow:0 12px 40px #0003}
+.selection-option{display:flex;align-items:center;gap:12px;min-width:0;padding:11px 10px;text-align:left;border-radius:12px}
+.selection-option:hover,.selection-option:active{background:var(--soft)}
+.selection-option svg{width:20px;height:20px;flex:none;color:var(--accent)}
+.selection-option>span{display:grid;gap:3px;min-width:0}
+.selection-option strong{font-size:13px}.selection-option small{font-size:11px;color:var(--muted)}
+.selection-option.selection-danger,.selection-option.selection-danger svg{color:#c95865}
+.selecting-tracks .track{border-radius:13px;cursor:pointer}
+.selecting-tracks .track.multi-selected{background:var(--accent-soft)}
+.selecting-tracks .track .icon-btn,.selecting-tracks .track-time{display:none}
+.selecting-tracks .track.current:not(.multi-selected){background:transparent}
+.track-select-mark{display:grid;place-items:center;width:24px;height:24px;flex:0 0 24px;border:1px solid var(--muted);border-radius:50%;color:var(--on-accent)}
+.track-select-mark svg{width:16px;height:16px}
+.multi-selected .track-select-mark{background:var(--accent);border-color:var(--accent)}
+.bulk-playlist-list{display:grid;gap:8px;max-height:50dvh;overflow-y:auto;overscroll-behavior:contain}
+.bulk-playlist-option{min-height:64px;background:var(--soft);border-radius:14px}
+.bulk-playlist-option:disabled{opacity:.55;cursor:default}
+@media(min-width:761px){.track-selection-bar{margin-inline:36px}}
+@media(max-width:350px){.selection-count{font-size:12px}.selection-toolbar{gap:5px}.selection-all{font-size:10px}}
