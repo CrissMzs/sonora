@@ -71,3 +71,11 @@
  #now-playing .sheet-handle{height:7px}
  #now-playing .now-round{width:30px;height:30px}
 }
+
+/* Ambient palette and paused artwork scale: no layout reflow. */
+#now-playing .now-art-space{isolation:isolate;position:relative;overflow:visible}
+#now-playing #full-art{position:relative;z-index:1;transform:scale(.94);transition:transform .32s cubic-bezier(.2,.75,.25,1),box-shadow .32s ease;transform-origin:center}
+#now-playing #full-art.art-playing{transform:scale(1)}
+#now-playing .now-art-space.has-palette #full-art{box-shadow:-9px 0 25px color-mix(in srgb,var(--art-glow-a) 42%,transparent),9px 0 25px color-mix(in srgb,var(--art-glow-b) 42%,transparent),0 9px 28px color-mix(in srgb,var(--art-glow-a) 30%,transparent)}
+#now-playing .now-art-space.has-palette #full-art.art-playing{box-shadow:-10px 0 29px color-mix(in srgb,var(--art-glow-a) 56%,transparent),10px 0 29px color-mix(in srgb,var(--art-glow-b) 56%,transparent),0 10px 32px color-mix(in srgb,var(--art-glow-a) 40%,transparent)}
+@media(prefers-reduced-motion:reduce){#now-playing #full-art{transition:none;transform:none}}
