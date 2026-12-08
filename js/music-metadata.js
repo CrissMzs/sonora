@@ -1,26 +1,47 @@
 const trim=v=>String(v||'').trim();
 export const numberTag=v=>{const n=parseInt(String(v||'').split('/')[0],10);return Number.isInteger(n)&&n>0&&n<=999?n:0};
-export const artistNames=t=>Array.isArray(t?.artists)&&t.artists.length?t.artists:[trim(t?.artist)||'Desconocido'];
+// Strip accents/case, not punctuation: AC/DC is never collapsed into AC DC.
+export const nameKey=v=>trim(v).normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es').replace(/\s+/g,' ');
+const rawNames=t=>Array.isArray(t?.artists)&&t.artists.length?t.artists:[trim(t?.artist)||'Desconocido'];
+const accentScore=s=>(s.normalize('NFD').match(/\p{M}/gu)||[]).length;
+export function preferredName(a,b){
+ a=trim(a);b=trim(b);if(!a)return b;if(!b)return a;
+ const diff=accentScore(b)-accentScore(a);if(diff)return diff>0?b:a;
+ const quality=s=>s===s.toLocaleUpperCase('es')||s===s.toLocaleLowerCase('es')?0:1;
+ if(quality(a)!==quality(b))return quality(b)>quality(a)?b:a;
+ return a.localeCompare(b,'es',{sensitivity:'variant'})<=0?a:b;
+}
+export function canonicalNames(rows){
+ const map=new Map();
+ for(const t of rows)for(const n of [...rawNames(t),trim(t.albumArtist)].filter(Boolean)){const key=nameKey(n);map.set(key,preferredName(map.get(key),n))}
+ return map;
+}
+export function canonicalArtists(t,map){return uniqueNames(rawNames(t).map(n=>map?.get(nameKey(n))||n))}
+export const artistNames=t=>uniqueNames(rawNames(t));
+export function canonicalFields(t,map){
+ const artists=canonicalArtists(t,map),owner=albumArtist(t);
+ return {artists,albumArtist:map.get(nameKey(owner))||owner};
+}
 export const artistText=t=>artistNames(t).join(', ');
 export const conflict=v=>/[/;&,]|\s+(?:feat\.?|ft\.?|featuring|with|x|×)\s+/iu.test(trim(v));
 export const suggested=v=>trim(v).split(/\s*[/;&,]\s*|\s+(?:feat\.?|ft\.?|featuring|with|x|×)\s+/iu).map(trim).filter(Boolean);
-export const uniqueNames=a=>[...new Map(a.map(trim).filter(Boolean).map(n=>[n.toLocaleLowerCase(),n])).values()];
+export const uniqueNames=a=>{const m=new Map();for(const n of a.map(trim).filter(Boolean)){const k=nameKey(n);m.set(k,preferredName(m.get(k),n))}return [...m.values()]};
 export const albumName=t=>trim(t.album)||'Sencillos';
 export const albumArtist=t=>trim(t.albumArtist)||artistNames(t)[0];
-export const albumId=t=>JSON.stringify([albumName(t),albumArtist(t)]);
+export const albumId=t=>JSON.stringify([nameKey(albumName(t)),nameKey(albumArtist(t))]);
 export const albumSort=(a,b)=>(numberTag(a.discNumber)||1)-(numberTag(b.discNumber)||1)||(numberTag(a.trackNumber)||1000)-(numberTag(b.trackNumber)||1000)||String(a.title).localeCompare(String(b.title),'es',{numeric:true});
-export const albumMatches=(t,id)=>albumId(t)===id||albumName(t)===id; // older hash routes remain usable
+export const albumMatches=(t,id)=>{try{const a=JSON.parse(id);if(Array.isArray(a)&&a.length===2)return albumId(t)===JSON.stringify(a.map(nameKey))}catch{}return nameKey(albumName(t))===nameKey(id)};
 export function fillAlbumArtists(rows){
  const groups=new Map();
- for(const t of rows){const name=albumName(t).toLocaleLowerCase();if(name==='sencillos')continue;if(!groups.has(name))groups.set(name,[]);groups.get(name).push(t)}
+ for(const t of rows){const name=nameKey(albumName(t));if(name==='sencillos')continue;if(!groups.has(name))groups.set(name,[]);groups.get(name).push(t)}
  for(const group of groups.values()){
   const explicit=uniqueNames(group.map(t=>t.albumArtist));
-  const counts=new Map();for(const t of group)for(const name of artistNames(t))counts.set(name,(counts.get(name)||0)+1);
+  const counts=new Map(),labels=canonicalNames(group);for(const t of group)for(const name of artistNames(t)){const key=nameKey(name);counts.set(key,(counts.get(key)||0)+1)}
   const common=[...counts].sort((a,b)=>b[1]-a[1]);
-  const inferred=explicit.length===1?explicit[0]:!explicit.length&&common.length&&common[0][1]===group.length?common[0][0]:'';
+  const inferred=explicit.length===1?explicit[0]:!explicit.length&&common.length&&common[0][1]===group.length?labels.get(common[0][0]):'';
   for(const t of group)if(!trim(t.albumArtist)){
    const matchingCover=group.some(other=>other!==t&&trim(other.albumArtist)===inferred&&((t.hash&&other.hash===t.hash)||(t.coverKey&&other.coverKey===t.coverKey)));
-   const compatible=inferred&&(artistNames(t).some(n=>n.toLocaleLowerCase()===inferred.toLocaleLowerCase())||matchingCover);
+   const compatible=inferred&&(artistNames(t).some(n=>nameKey(n)===nameKey(inferred))||matchingCover);
    t.albumArtist=compatible?inferred:artistNames(t)[0];
   }
  }
