@@ -483,3 +483,11 @@ input[type=range],input[type=checkbox],input[type=file]{-webkit-user-select:none
 .eq-bottom button{padding:8px;color:var(--accent);font-weight:650;font-size:13px}
 @media(max-width:360px){.eq-editor{padding:11px;gap:13px}.eq-bands{gap:2px}.eq-bands button{padding:6px 1px}.lyrics-full-label{display:none}}
 @media(prefers-reduced-motion:reduce){.track,#lyrics-full[open],#lyrics-full .lyrics-lines p{transition:none;animation:none}}
+
+/* SONORA 1.14.1 — touch gesture and fixed EQ band types */
+.track-list{overflow-x:hidden;overflow-x:clip}
+.track,.track-main,.track-main *{touch-action:pan-y}
+.track.swiping::before{width:108px}
+.eq-type-label strong{color:var(--text);font-size:12px}
+.eq-not-applicable{opacity:.55}
+.eq-not-applicable input{pointer-events:none}
