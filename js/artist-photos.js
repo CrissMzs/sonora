@@ -21,7 +21,7 @@ async function resized(blob){
 // Discover only reads IndexedDB. Only start() can initiate network requests.
 export function createArtistPhotos({canRun,onChange,onStatus}){
  const rows=new Map(),hydrating=new Map();let names=new Map(),accountId='',epoch=0,job=null;
- const idle=()=>({running:false,phase:'idle',total:0,done:0,downloaded:0,cached:0,missing:0,failed:0,current:''});
+ const idle=()=>({running:false,phase:'idle',total:0,done:0,downloaded:0,cached:0,missing:0,failed:0,current:'',lastError:''});
  let status=idle();
  function publish(next){status={...next};try{onStatus?.({...status})}catch{}}
  function info(name){return rows.get(nameKey(name))||null}
@@ -56,6 +56,7 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
    hydrating.set(key,load);
   }
  }
+ function rowCached(key){return !!rows.get(key)?.blob&&!!rows.get(key)?.cloudSaved}
  function active(j){return job===j&&j.epoch===epoch&&!j.cancelled&&cloud.account()?.id===j.uid}
  async function persist(key,row,j){
   if(!active(j))return;
@@ -79,9 +80,9 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
     if(!names.has(key)){publish({...status,done:status.done+1,cached:status.cached+1});continue}
     publish({...status,current:name});
     const c=new AbortController();j.controller=c;
-    const timeout=setTimeout(()=>c.abort(),90000);
+    const timeout=setTimeout(()=>c.abort(),120000);
     const still=()=>active(j)&&!c.signal.aborted;
-    let outcome='cached';
+    let outcome='cached';const wasCached=rowCached(key);
     try{
      let row=rows.get(key);
      if(!row?.blob){
@@ -101,10 +102,11 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
       if(!still())throw Error('Photo request cancelled or timed out');
       await persist(key,{...row,cloudSaved:true},j);
      }
-    }catch{outcome='failed'}
+    }catch(e){outcome='failed';if(active(j))publish({...status,lastError:c.signal.aborted?'Tiempo de espera agotado':String(e?.message||'Error de fotografía').slice(0,200)})}
     finally{clearTimeout(timeout);j.controller=null}
     if(!active(j))break;
     publish({...status,done:status.done+1,[outcome]:status[outcome]+1});
+    if(!wasCached&&active(j)&&status.done<status.total)await new Promise(resolve=>setTimeout(resolve,1100));
    }
   }finally{
    if(job===j){job=null;publish({...status,running:false,phase:j.cancelled||status.done<status.total?'cancelled':'finished',current:''})}

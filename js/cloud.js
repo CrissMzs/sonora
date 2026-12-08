@@ -149,7 +149,7 @@ const header=(r,k)=>{try{return decodeURIComponent(r.headers.get(k)||'')}catch{r
 export async function artistPhoto(name,signal){
  const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);
  const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
- if(r.status===404)return null;
+ if(r.status===404){const reason=await r.text();if(reason==='artist-photo:not-found')return null;throw Error('Worker de fotos desactualizado: despliega cloud/worker.js');}
  if(!r.ok)throw await workerFailure(r);
  const blob=await r.blob();if(!blob.type.startsWith('image/')||blob.size>2*1024*1024||!blob.size)throw Error('Foto no válida');
  return {blob,source:header(r,'X-Sonora-Photo-Source'),credit:header(r,'X-Sonora-Photo-Credit'),cached:r.headers.get('X-Sonora-Photo-Cached')==='1'};

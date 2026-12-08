@@ -36,7 +36,7 @@ function updateArtistPhotoStatus(s){
  $('#artist-photo-progress').value=percentage;
  $('#artist-photo-count').textContent=s.done+' de '+s.total+' artistas procesados';
  $('#artist-photo-current').textContent=s.phase==='cancelling'?'Cancelando…':s.phase==='cancelled'?'Sincronización cancelada':s.phase==='finished'?'Sincronización terminada':s.current?'Buscando '+s.current+'…':'Preparando artistas…';
- $('#artist-photo-results').textContent=s.downloaded+' descargadas · '+s.cached+' conservadas · '+s.missing+' sin foto · '+s.failed+' con error';
+ $('#artist-photo-results').textContent=s.downloaded+' descargadas · '+s.cached+' conservadas · '+s.missing+' sin foto · '+s.failed+' con error'+(s.lastError?' · Último error: '+s.lastError:'');
  $('#artist-photo-cancel').disabled=!s.running||s.phase==='cancelling';
  $('#artist-photo-minimize').textContent=s.running?'Minimizar':'Cerrar';
  if(s.phase==='finished'||s.phase==='cancelled')notify(s.phase==='cancelled'?'Sincronización cancelada. Las fotos guardadas se conservan.':'Fotos sincronizadas: '+s.downloaded+' nuevas'+(s.missing||s.failed?' · '+(s.missing+s.failed)+' pendientes':''));
