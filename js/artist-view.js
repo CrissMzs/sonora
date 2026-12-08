@@ -1,4 +1,4 @@
-import {albumId,albumName,albumSort,nameKey} from './music-metadata.js';
+import {albumId,albumName,albumSort,nameKey,albumArtist} from './music-metadata.js';
 
 // Rank only tracks actually in this artist's library; merge listening across devices.
 export function artistHighlights(tracks,stats=[],recent=[]){
@@ -15,4 +15,13 @@ export function artistHighlights(tracks,stats=[],recent=[]){
 export function artistAlbumGroups(tracks){
  const map=new Map();for(const t of tracks){const k=albumId(t);if(!map.has(k))map.set(k,[]);map.get(k).push(t)}
  return [...map.entries()].map(([id,rows])=>({id,title:albumName(rows[0]),tracks:rows.sort(albumSort)})).sort((a,b)=>nameKey(a.title).localeCompare(nameKey(b.title),'es',{numeric:true})||a.id.localeCompare(b.id));
+}
+
+export function splitArtistAlbums(tracks,artist){
+ const key=nameKey(artist),own=[],appears=[];
+ for(const group of artistAlbumGroups(tracks)){
+  // The album artist, not the featured track credits, determines ownership.
+  (nameKey(albumArtist(group.tracks[0]))===key?own:appears).push(group);
+ }
+ return {own,appears};
 }
