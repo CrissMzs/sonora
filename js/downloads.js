@@ -7,10 +7,10 @@ export class Downloads extends EventTarget{
  changed(){this.dispatchEvent(new Event('change'))}
  has(id){return this.items.has(id)}
  bytes(){return [...this.items.values()].reduce((n,x)=>n+x.size,0)}
- async add(track,quality,onProgress=()=>{}){
+ async add(track,quality,onProgress=()=>{},replaceExisting=false){
   quality=String(quality);if(!QUALITIES.includes(quality))quality='128';
   if(this.clearing)throw Error('Se están eliminando las descargas');
-  if(this.items.get(track.id)?.quality===quality)return;
+  if(this.has(track.id)&&(!replaceExisting||this.items.get(track.id)?.quality===quality))return;
   if(this.active.has(track.id))return this.active.get(track.id);
   const task=this.fetch(track,quality,onProgress);this.active.set(track.id,task);this.changed();
   try{return await task}finally{this.active.delete(track.id);this.changed()}
@@ -32,5 +32,5 @@ export class Downloads extends EventTarget{
  }
  async remove(id){if(this.active.has(id))throw Error('La descarga sigue en curso. Espera a que termine.');await removeAudio(id);this.items.delete(id);this.changed()}
  async clear(){if(this.active.size)throw Error('Espera a que terminen las descargas en curso');this.clearing=true;try{await clearAudio();this.items.clear();this.changed()}finally{this.clearing=false}}
- async playlist(tracks,q,progress){let errors=0;for(let i=0;i<tracks.length;i++){try{await this.add(tracks[i],q)}catch{errors++}progress?.(i+1,tracks.length,errors)}return errors}
+ async playlist(tracks,q,progress,replaceExisting=false){let errors=0;for(let i=0;i<tracks.length;i++){try{await this.add(tracks[i],q,undefined,replaceExisting)}catch{errors++}progress?.(i+1,tracks.length,errors)}return errors}
 }
