@@ -528,3 +528,17 @@ input[type=range],input[type=checkbox],input[type=file]{-webkit-user-select:none
 .search-more{display:block;width:100%;margin:14px 0;color:var(--accent)}
 @supports(content-visibility:auto){.track-list>.track{content-visibility:auto;contain-intrinsic-size:auto 72px}.collection-grid>.music-card,.artist-album-grid>.music-card{content-visibility:auto;contain-intrinsic-size:auto 200px}.track-list>.track.swiping{content-visibility:visible}}
 @media(prefers-reduced-motion:reduce){.ghost-row>span::after,.ghost-row i::after{animation:none}}
+
+/* 2.0.1 — virtual library rows: exact height, no layout of offscreen songs. */
+.music-list-actions{display:flex;margin:12px 0 16px}
+.music-list-actions .primary{min-width:0}
+.track-list.virtual-track-list{display:block;overflow-anchor:none;gap:0}
+.virtual-track-list .virtual-spacer{display:block;width:1px;pointer-events:none;overflow:hidden}
+.virtual-track-list .virtual-rows{display:block}
+.virtual-track-list .virtual-rows>.track{height:var(--virtual-row-height,64px);min-height:var(--virtual-row-height,64px);max-height:var(--virtual-row-height,64px);box-sizing:border-box;margin:0;padding-block:6px;content-visibility:visible}
+.virtual-track-list .track-main{height:100%;min-height:0}
+.virtual-track-list .track-art{width:44px;height:44px}
+.virtual-track-list .track-title,.virtual-track-list .track-sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.queue-pager{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:none;padding:8px 2px;font-size:11px;color:var(--muted)}
+.queue-pager button{color:var(--accent);padding:8px;border-radius:10px;background:var(--soft);white-space:nowrap}
+.queue-pager button:disabled{opacity:.4}
