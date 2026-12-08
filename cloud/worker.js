@@ -68,7 +68,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:2,ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:3,ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  stage='cover authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -155,9 +155,19 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
  };
  const api=(endpoint,params)=>{const url=new URL(endpoint);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);return url};
  const imageResponse=async(url,source,credit,hostAllowed)=>{
-  const img=new URL(url);
-  if(img.protocol!=='https:'||!hostAllowed(img)||img.username||img.password)throw Error('Unexpected image URL');
-  const r=await fetch(img.href,{headers:agent,redirect:'error',signal:AbortSignal.timeout(7000)});
+  let img=new URL(url),r;
+  const signal=AbortSignal.timeout(7000);
+  // Cloudflare compatibility dates may not support redirect:'error'.
+  // Follow at most three redirects, validating each destination before fetching it.
+  for(let hop=0;hop<=3;hop++){
+   if(img.protocol!=='https:'||!hostAllowed(img)||img.username||img.password||img.port)throw Error('Unexpected image URL');
+   r=await fetch(img.href,{headers:agent,redirect:'manual',signal});
+   if(![301,302,303,307,308].includes(r.status))break;
+   const location=r.headers.get('Location');
+   if(r.body)await r.body.cancel().catch(()=>{});
+   if(!location||hop===3)throw Error('Invalid or excessive image redirects');
+   img=new URL(location,img.href);
+  }
   if(!r.ok)throw Error('Image HTTP '+r.status);
   const type=(r.headers.get('Content-Type')||'').split(';')[0].toLowerCase();
   if(!/^image\/(?:jpeg|png|webp)$/.test(type))throw Error('Invalid image type');
