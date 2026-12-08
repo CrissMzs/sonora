@@ -584,3 +584,20 @@ body:not(.home-route) .sidebar .brand{display:none}
 #import-playlist-dialog form label{display:grid;gap:7px}
 #import-playlist-dialog textarea{resize:vertical;min-height:72px}
 #import-playlist-dialog .dialog-actions{display:flex;flex-wrap:wrap;gap:10px}
+
+/* Manual artist photo synchronization */
+.artist-sync-button[hidden]{display:none!important}
+.artist-sync-button{width:42px;height:42px;flex:none;border-radius:50%;background:var(--accent-soft);color:var(--accent)}
+.artist-sync-button svg{width:22px;height:22px}
+.artist-sync-button.is-running svg{animation:artist-sync-spin 1.2s linear infinite;transform-origin:center}
+@keyframes artist-sync-spin{to{transform:rotate(360deg)}}
+#artist-photo-dialog{width:min(92vw,420px);border-radius:24px}
+#artist-photo-dialog .dialog-actions{display:flex;gap:10px}
+#artist-photo-dialog .dialog-actions button{flex:1}
+#artist-photo-dialog .dialog-actions button:disabled{opacity:.45;cursor:default}
+.artist-sync-meter{display:grid;gap:10px;text-align:center;padding:14px 0}
+.artist-sync-meter strong{font-size:38px;font-weight:750;letter-spacing:-1.5px;color:var(--accent);font-variant-numeric:tabular-nums}
+.artist-sync-meter progress{width:100%;height:8px;accent-color:var(--accent)}
+#artist-photo-current{overflow-wrap:anywhere;text-align:center}
+#artist-photo-results{text-align:center;line-height:1.5}
+@media(prefers-reduced-motion:reduce){.artist-sync-button.is-running svg{animation-duration:3s}}

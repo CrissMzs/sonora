@@ -2,7 +2,6 @@ import * as cloud from './cloud.js';
 import {getEnrichment,putEnrichment,allEnrichment,removeEnrichment} from './enrichment-db.js';
 import {nameKey,artistNames,preferredName} from './music-metadata.js';
 
-const day=86400000;
 async function resized(blob){
  const src=URL.createObjectURL(blob);
  try{
@@ -19,85 +18,101 @@ async function resized(blob){
   throw Error('Portrait exceeds cache limit');
  }finally{URL.revokeObjectURL(src)}
 }
-export function createArtistPhotos({canRun,onChange}){
- const rows=new Map(),pending=new Map(),hydrating=new Map();let wanted=new Set(),timer=0,running=false,controller=null,accountId='',epoch=0,currentKey='';
- function rowId(key){return accountId+'|'+key}
+// Discover only reads IndexedDB. Only start() can initiate network requests.
+export function createArtistPhotos({canRun,onChange,onStatus}){
+ const rows=new Map(),hydrating=new Map();let names=new Map(),accountId='',epoch=0,job=null;
+ const idle=()=>({running:false,phase:'idle',total:0,done:0,downloaded:0,cached:0,missing:0,failed:0,current:''});
+ let status=idle();
+ function publish(next){status={...next};try{onStatus?.({...status})}catch{}}
+ function info(name){return rows.get(nameKey(name))||null}
  function install(key,row){
   const old=rows.get(key);if(old?.url)URL.revokeObjectURL(old.url);
   const next={...row,url:row.blob?URL.createObjectURL(row.blob):''};rows.set(key,next);
   if(next.url||old?.url)try{onChange?.(key,next)}catch{}
  }
+ function cancel(){
+  if(!job||job.cancelled)return;
+  job.cancelled=true;job.controller?.abort();publish({...status,phase:'cancelling'});
+ }
  function reset(uid){
   uid=uid||'local';if(uid===accountId)return;
-  epoch++;controller?.abort();clearTimeout(timer);timer=0;
-  for(const r of rows.values())if(r.url)URL.revokeObjectURL(r.url);
-  rows.clear();pending.clear();hydrating.clear();wanted.clear();accountId=uid;
- }
- function info(name){return rows.get(nameKey(name))||null}
- function schedule(delay=1600){
-  if(timer||running||!pending.size)return;
-  timer=setTimeout(()=>{timer=0;void pump()},delay);
+  if(job){job.cancelled=true;job.controller?.abort();job=null}
+  epoch++;for(const r of rows.values())if(r.url)URL.revokeObjectURL(r.url);
+  rows.clear();hydrating.clear();names.clear();accountId=uid;publish(idle());
  }
  function discover(tracks,uid){
-  reset(uid);const names=new Map();
+  reset(uid);const next=new Map();
   for(const t of tracks)for(const name of artistNames(t)){
    const key=nameKey(name);if(!key||key==='desconocido'||key==='various artists'||key==='varios artistas')continue;
-   names.set(key,preferredName(names.get(key),name));
+   next.set(key,preferredName(next.get(key),name));
   }
-  wanted=new Set(names.keys());for(const key of pending.keys())if(!wanted.has(key))pending.delete(key);if(currentKey&&!wanted.has(currentKey))controller?.abort();
+  names=next;
   for(const [key,name] of names){
-   const row=rows.get(key);
-   if(row){
-    if((!row.blob||!row.cloudSaved)&&(!row.retryAt||row.retryAt<=Date.now()))pending.set(key,name);
-    continue;
-   }
-   if(hydrating.has(key))continue;
-   const g=epoch,id=rowId(key);
+   if(rows.has(key)||hydrating.has(key))continue;
+   const g=epoch,id=accountId+'|'+key;
    const load=Promise.resolve().then(()=>getEnrichment('artists',id)).catch(()=>null).then(saved=>{
-    if(g!==epoch||!wanted.has(key))return;
-    install(key,saved||{id,name,retryAt:0});
-    if((!saved?.blob||!saved?.cloudSaved)&&(!saved?.retryAt||saved.retryAt<=Date.now()))pending.set(key,name);
-   }).finally(()=>{if(g===epoch){hydrating.delete(key);schedule()}});
+    if(g===epoch&&!rows.has(key))install(key,saved||{id,name});
+   }).finally(()=>{if(g===epoch)hydrating.delete(key)});
    hydrating.set(key,load);
   }
-  schedule();
  }
- async function persist(key,row,g){
-  if(g!==epoch)return;
-  try{await putEnrichment('artists',row)}catch{}
-  if(g===epoch)install(key,row);
+ function active(j){return job===j&&j.epoch===epoch&&!j.cancelled&&cloud.account()?.id===j.uid}
+ async function persist(key,row,j){
+  if(!active(j))return;
+  const {url,...stored}=row;
+  await putEnrichment('artists',stored);
+  if(active(j))install(key,stored);
  }
- async function pump(){
-  if(running||!pending.size)return;
-  if(!canRun()||!cloud.account()||!navigator.onLine||document.visibilityState==='hidden')return;
-  const [key,name]=pending.entries().next().value;pending.delete(key);
-  const uid=cloud.account()?.id,g=epoch,id=rowId(key),c=new AbortController();controller=c;running=true;currentKey=key;
-  const timeout=setTimeout(()=>c.abort(),45000);
-  const still=()=>g===epoch&&uid===cloud.account()?.id&&wanted.has(key)&&!c.signal.aborted;
+ async function start(tracks,uid){
+  if(job)return;
+  if(!uid||uid!==cloud.account()?.id||!canRun())throw Error('Conéctate e inicia sesión para sincronizar las fotos.');
+  discover(tracks,uid);
+  const entries=[...names];
+  if(!entries.length)throw Error('No hay artistas para sincronizar.');
+  const j={uid,epoch,cancelled:false,controller:null};job=j;
+  publish({...idle(),running:true,phase:'running',total:entries.length});
   try{
-   let row=rows.get(key);
-   if(!row?.blob){
-    const result=await cloud.artistPhoto(name,c.signal);if(!still())return;
-    if(!result){await persist(key,{id,name,retryAt:Date.now()+day},g);return}
-    // Even cached server photos are bounded and normalized locally.
-    const blob=await resized(result.blob);if(!still())return;
-    row={id,name,blob,source:result.source,credit:result.credit,cloudSaved:result.cached,retryAt:0,fetchedAt:Date.now()};
-    await persist(key,row,g);
+   await Promise.all(entries.map(([key])=>hydrating.get(key)));
+   for(const [key,name] of entries){
+    if(!active(j))break;
+    if(!canRun()){cancel();break}
+    if(!names.has(key)){publish({...status,done:status.done+1,cached:status.cached+1});continue}
+    publish({...status,current:name});
+    const c=new AbortController();j.controller=c;
+    const timeout=setTimeout(()=>c.abort(),90000);
+    const still=()=>active(j)&&!c.signal.aborted;
+    let outcome='cached';
+    try{
+     let row=rows.get(key);
+     if(!row?.blob){
+      const result=await cloud.artistPhoto(name,c.signal);
+      if(!still())throw Error('Photo request cancelled or timed out');
+      if(!result)outcome='missing';
+      else{
+       const blob=await resized(result.blob);
+       if(!still())throw Error('Photo request cancelled or timed out');
+       row={id:uid+'|'+key,name,blob,source:result.source,credit:result.credit,cloudSaved:result.cached,fetchedAt:Date.now()};
+       await persist(key,row,j);outcome='downloaded';
+      }
+     }
+     if(row?.blob&&!row.cloudSaved){
+      if(!still())throw Error('Photo request cancelled or timed out');
+      await cloud.saveArtistPhoto(name,row.blob,row.source,row.credit,c.signal);
+      if(!still())throw Error('Photo request cancelled or timed out');
+      await persist(key,{...row,cloudSaved:true},j);
+     }
+    }catch{outcome='failed'}
+    finally{clearTimeout(timeout);j.controller=null}
+    if(!active(j))break;
+    publish({...status,done:status.done+1,[outcome]:status[outcome]+1});
    }
-   if(!still()||!row?.blob||row.cloudSaved)return;
-   if(!canRun()){pending.set(key,name);return}
-   await cloud.saveArtistPhoto(name,row.blob,row.source,row.credit,c.signal);
-   if(still())await persist(key,{...row,url:undefined,cloudSaved:true,retryAt:0},g);
-  }catch(e){
-   if(g!==epoch||!wanted.has(key))return;
-   if(c.signal.aborted&&!canRun()){pending.set(key,name);return}
-   const previous=rows.get(key)||{id,name};await persist(key,{...previous,url:undefined,retryAt:Date.now()+15*60000},g);
   }finally{
-   clearTimeout(timeout);if(controller===c)controller=null;if(g===epoch&&wanted.has(key)&&c.signal.aborted&&!canRun())pending.set(key,name);running=false;currentKey='';schedule(2200);
+   if(job===j){job=null;publish({...status,running:false,phase:j.cancelled||status.done<status.total?'cancelled':'finished',current:''})}
   }
  }
- function priority(){if(!canRun())controller?.abort();else schedule()}
+ // Priority can stop a manually started job, but never start or resume one.
+ function priority(){if(job&&(!canRun()||cloud.account()?.id!==job.uid))cancel()}
  async function forgetAccount(uid){reset('local');try{for(const row of await allEnrichment('artists'))if(row.id.startsWith(uid+'|'))await removeEnrichment('artists',row.id)}catch{}}
  function dispose(){reset('local')}
- return {discover,info,priority,dispose,forgetAccount};
+ return {discover,info,start,cancel,priority,dispose,forgetAccount,status:()=>({...status})};
 }
