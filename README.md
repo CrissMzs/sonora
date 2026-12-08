@@ -64,3 +64,10 @@ npx wrangler deploy
 - https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers
 - https://developers.cloudflare.com/r2/api/workers/workers-api-usage/
 - https://supabase.com/docs/guides/database/postgres/row-level-security
+
+
+## 7. Importar música desde Sonora (botón +)
+Para habilitar la nueva interfaz, despliega la versión actual de `cloud/worker.js` en tu Worker existente. Conserva el binding `MUSIC`, las variables de Supabase y el secreto `SIGNING_SECRET`. No habilites acceso público al bucket. El nuevo Worker añade `PUT /upload` y `GET /catalog`, ambos limitados al propietario autenticado.
+Abre Sonora, inicia sesión, pulsa + y selecciona un MP3, M4A o WAV de hasta 25 MiB. Se lee la duración y, cuando están disponibles, las etiquetas MP3/M4A de título, artista y álbum. Puedes corregirlas antes de subir. La canción se registra en los metadatos del propio objeto R2 bajo `music/uploads/`; aparece automáticamente en el catálogo, sin editar JSON ni hacer otro commit. Las demos se conservan.
+La subida mantiene el audio original; no convierte ni genera variantes AAC automáticamente, ni extrae portadas. La descarga offline de estas pistas usa el mismo archivo original. Para generar versiones de menor tamaño, sigue el procedimiento de FFmpeg de la sección 3. Los archivos subidos manualmente al bucket sin metadatos de Sonora no se incorporan automáticamente por este endpoint.
+La primera prueba debe hacerse con una sesión válida y un archivo pequeño; el progreso de envío no implica confirmación hasta que R2 responde correctamente. Si la subida falla, conserva el modal y permite reintentar.
