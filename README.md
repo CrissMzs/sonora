@@ -1,4 +1,8 @@
-# SONORA 2.0
+# SONORA 2.0.1
+
+### Biblioteca de música optimizada
+
+Biblioteca → Música muestra el catálogo completo mediante una lista virtualizada de filas de 64 px, con un pequeño margen fuera de pantalla. No crea miles de elementos DOM ni descarga todos los audios al abrir la vista. El catálogo de metadatos se conserva en memoria; la API existente lo obtiene por páginas. Las carátulas de filas montadas usan carga diferida. En modo offline solo aparecen las canciones descargadas. Seleccionar todo incluye toda la colección, no solo las filas visibles. La cola admite la colección completa, muestra hasta 80 pistas próximas por página y guarda su estructura solo al cambiar; la posición se guarda por separado. Se mantiene la inserción inmediata de repeticiones. Las mejoras anteriores de búsqueda y esqueletos de carga se incluyen en la caché 2.0.1. Prueba simulada de 4,000 pistas: máximo 48 filas montadas con viewport de 720 px, acceso a la última pista y cola completa. Pendiente medir rendimiento real en iOS. No requiere cambios de Worker ni Supabase.
 
 **Tu música, tu mundo.** Reproductor musical personal, instalable como PWA, con biblioteca privada en la nube y reproducción sin conexión. Diseñado para dispositivos móviles y escritorio, sin un servidor de aplicaciones propio que deba permanecer encendido.
 
