@@ -14,6 +14,17 @@ async function storeCover(env,bytes){
  return key;
 }
 const clean=(s,fallback)=>String(s||'').trim().slice(0,120)||fallback;
+const validId=id=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id);
+function metadata(input,old={}){
+ const raw=clean(input.artist??old.artist,'Desconocido');
+ let artists=input.artists??old.artists;
+ if(artists===undefined)return {artist:raw};
+ if(!Array.isArray(artists)||!artists.length||artists.length>12||artists.some(x=>typeof x!=='string'||!x.trim()||x.length>120))throw new TypeError('Invalid artists');
+ artists=[...new Map(artists.map(n=>[n.trim().toLocaleLowerCase(),n.trim()])).values()];
+ const num=(v,fallback)=>{if(v===undefined||v===null||v==='')return fallback;const n=Number(v);if(!Number.isInteger(n)||n<0||n>999)throw new TypeError('Invalid track number');return n};
+ return {artist:raw,artists,albumArtist:clean(input.albumArtist??old.albumArtist,artists[0]),trackNumber:num(input.trackNumber??old.trackNumber,0),discNumber:num(input.discNumber??old.discNumber,1)||1,metadataVersion:1};
+}
+
 async function owner(req,env){
   const auth=req.headers.get('Authorization');
   if(!auth?.startsWith('Bearer '))return 401;
@@ -57,7 +68,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v5',ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v6',ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  stage='cover authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -71,6 +82,36 @@ if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  const bytes=new Uint8Array(size);let pos=0;for(const chunk of chunks){bytes.set(chunk,pos);pos+=chunk.length}
  if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||await coverHash(bytes)!==hash)return reply('Invalid cover bytes',400);
  return json({exists:true,key:await storeCover(env,bytes)});
+}
+if(u.pathname==='/metadata'&&req.method==='PUT'){
+ stage='metadata authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const id=u.searchParams.get('id')||'';if(!validId(id))return reply('Invalid track',400);
+ let fields;try{const data=await boundedBody(req);if(data.length>8192)return reply('Metadata too large',413);fields=JSON.parse(new TextDecoder().decode(data));if(!Array.isArray(fields.artists))return reply('Artists required',400)}catch{return reply('Invalid metadata',400)}
+ // R2 does not support in-place custom metadata patches. Rewrite the identical bytes internally,
+ // with the original ETag as a condition, preserving all audio and artwork references.
+ let result=null;
+ for(const ext of Object.keys(TYPES)){
+  const key='music/uploads/'+id+'.'+ext,old=await env.MUSIC.get(key);if(!old)continue;
+  const t=trackFrom(old);if(!t||t.id!==id)continue;
+  let m;try{m=metadata(fields,t)}catch{return reply('Invalid structured metadata',400)}
+  if(old.size>MAX_UPLOAD)return reply('Original too large for safe metadata migration',413);
+  const {sources,...stored}=t;const next={...stored,...m};
+  if(new TextEncoder().encode(JSON.stringify(next)).length>1800)return reply('Track metadata too large',400);
+  stage='metadata rewrite';const obj=await env.MUSIC.put(key,await old.arrayBuffer(),{httpMetadata:old.httpMetadata,customMetadata:{...old.customMetadata,sonora:JSON.stringify(next)},onlyIf:{etagMatches:old.etag}});
+  if(!obj)return reply('Track changed; retry migration',409);
+  const changed=trackFrom(obj)||{...next,sources};if(!result||changed.quality==='128')result=changed;
+ }
+ return result?json(await decorate(result)):reply('Track not found',404);
+}
+if(u.pathname==='/clean'&&req.method==='DELETE'){
+ stage='clean authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ if(u.searchParams.get('confirm')!=='LIMPIAR R2')return reply('Explicit confirmation required',400);
+ // Dedicated Sonora bucket. Delete every object, including orphaned shared covers.
+ // Always list the first remaining page: cursors may skip objects after deletion.
+ stage='R2 cleanup';const page=await env.MUSIC.list({limit:500});
+ if(page.objects.length)await env.MUSIC.delete(page.objects.map(o=>o.key));
+ const remaining=await env.MUSIC.list({limit:1});
+ return json({deleted:page.objects.length,done:remaining.objects.length===0});
 }
 if(u.pathname==='/catalog'&&req.method==='GET'){
   stage='catalog authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -127,7 +168,9 @@ if(u.pathname==='/upload'&&req.method==='PUT'){
       coverKey=await storeCover(env,bytes);
     }else return reply('Invalid cover reference',400);
   }
-  const track={id,title:clean(u.searchParams.get('title'),'Sin título'),artist:clean(u.searchParams.get('artist'),'Desconocido'),album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',coverKey,color:'#44533d',tags:['importada'],quality,bitrate:Math.round(data.byteLength*8/duration/1000),size:data.byteLength,createdAt:oldTrack?.createdAt||new Date().toISOString()};
+  let structured;try{const raw=u.searchParams.get('artists');structured=metadata({artist:u.searchParams.get('artist')||undefined,artists:raw?JSON.parse(raw):undefined,albumArtist:u.searchParams.get('albumArtist')??undefined,trackNumber:u.searchParams.get('trackNumber')??undefined,discNumber:u.searchParams.get('discNumber')??undefined},oldTrack||{})}catch{return reply('Invalid structured metadata',400)}
+  const track={id,title:clean(u.searchParams.get('title'),'Sin título'),...structured,album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',coverKey,color:'#44533d',tags:['importada'],quality,bitrate:Math.round(data.byteLength*8/duration/1000),size:data.byteLength,createdAt:oldTrack?.createdAt||new Date().toISOString()};
+  if(new TextEncoder().encode(JSON.stringify(track)).length>1800)return reply('Track metadata too large',400);
   stage='R2 write';const obj=await env.MUSIC.put(key,data,{httpMetadata:{contentType:TYPES[ext]},customMetadata:{sonora:JSON.stringify(track)},onlyIf:previous?{etagMatches:previous.etag}:{etagDoesNotMatch:'*'}});
   if(!obj){const existing=await env.MUSIC.head(key);const t=existing&&trackFrom(existing);return t?json(await decorate(t)):reply('Upload conflict',409)}
   if(old&&replaceKey!==key){stage='R2 remove original';await env.MUSIC.delete(replaceKey)}
