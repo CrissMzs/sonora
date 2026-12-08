@@ -68,7 +68,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v7',ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v8',ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  stage='cover authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -113,6 +113,29 @@ if(u.pathname==='/clean'&&req.method==='DELETE'){
  const remaining=await env.MUSIC.list({limit:1});
  return json({deleted:page.objects.length,done:remaining.objects.length===0});
 }
+if(u.pathname==='/itunes'&&req.method==='GET'){
+ stage='public metadata authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const id=u.searchParams.get('release')||'',album=(u.searchParams.get('album')||'').trim(),artist=(u.searchParams.get('artist')||'').trim(),country=(u.searchParams.get('country')||'MX').toUpperCase();
+ if(!['MX','US'].includes(country)|| (id&&!/^\d{1,20}$/.test(id)) || (!id&&(!album||!artist||album.length>120||artist.length>120)))return reply('Invalid search',400);
+ const endpoint=new URL('https://itunes.apple.com/'+(id?'lookup':'search'));
+ endpoint.searchParams.set('country',country);
+ if(id){endpoint.searchParams.set('id',id);endpoint.searchParams.set('entity','song');endpoint.searchParams.set('limit','200')}
+ else{endpoint.searchParams.set('term',artist+' '+album);endpoint.searchParams.set('media','music');endpoint.searchParams.set('entity','album');endpoint.searchParams.set('limit','25')}
+ stage='iTunes lookup';
+ const upstream=await fetch(endpoint.href,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
+ if(!upstream.ok)return reply('iTunes HTTP '+upstream.status,upstream.status===429||upstream.status===503?503:502);
+ const data=await upstream.json(),results=Array.isArray(data.results)?data.results:[];
+ const release=x=>({id:String(x.collectionId),title:x.collectionName,date:String(x.releaseDate||'').slice(0,10),country,disambiguation:'',artists:[x.artistName].filter(Boolean),trackCount:x.trackCount||0,source:'itunes',media:[]});
+ const albums=results.filter(x=>x.wrapperType==='collection'&&x.collectionId&&x.collectionName);
+ if(!id)return json({releases:albums.map(release)});
+ const collection=albums.find(x=>String(x.collectionId)===id);if(!collection)return reply('iTunes release not found',404);
+ const out=release(collection),discs=new Map();
+ for(const t of results){if(t.wrapperType!=='track'||t.kind!=='song'||String(t.collectionId)!==id||!t.trackName||!Number.isInteger(t.trackNumber)||t.trackNumber<=0)continue;
+  const n=Number(t.discNumber)||1;if(!discs.has(n))discs.set(n,{position:n,format:'Digital',tracks:[]});
+  discs.get(n).tracks.push({title:t.trackName,position:t.trackNumber,length:t.trackTimeMillis,artists:[t.artistName].filter(Boolean)});
+ }
+ out.media=[...discs.values()].sort((a,b)=>a.position-b.position);return json(out);
+}
 if(u.pathname==='/musicbrainz'&&req.method==='GET'){
  stage='public metadata authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
  const id=u.searchParams.get('release')||'',album=(u.searchParams.get('album')||'').trim(),artist=(u.searchParams.get('artist')||'').trim();
@@ -129,7 +152,7 @@ if(u.pathname==='/musicbrainz'&&req.method==='GET'){
  const data=await upstream.json();
  // Return only the public track list and edition identity, never credentials.
  const credit=a=>Array.isArray(a)?a.map(x=>x.name||x.artist?.name).filter(Boolean):[];
- const release=x=>({id:x.id,title:x.title,date:x.date||'',country:x.country||'',disambiguation:x.disambiguation||'',artists:credit(x['artist-credit']),trackCount:x['track-count']||0,media:(x.media||[]).map(m=>({position:m.position,format:m.format||'',tracks:(m.tracks||[]).map(t=>({title:t.title||t.recording?.title,position:t.position,length:t.length??t.recording?.length,artists:credit(t['artist-credit']||t.recording?.['artist-credit'])}))}))});
+ const release=x=>({source:'musicbrainz',id:x.id,title:x.title,date:x.date||'',country:x.country||'',disambiguation:x.disambiguation||'',artists:credit(x['artist-credit']),trackCount:x['track-count']||0,media:(x.media||[]).map(m=>({position:m.position,format:m.format||'',tracks:(m.tracks||[]).map(t=>({title:t.title||t.recording?.title,position:t.position,length:t.length??t.recording?.length,artists:credit(t['artist-credit']||t.recording?.['artist-credit'])}))}))});
  return json(id?release(data):{releases:(data.releases||[]).map(release)});
 }
 if(u.pathname==='/catalog'&&req.method==='GET'){
