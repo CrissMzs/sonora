@@ -1,4 +1,11 @@
-# SONORA 2.0.1
+# SONORA 2.0.2
+
+### Novedades de 2.0.2
+
+- Aleatorio: Anterior recupera la entrada realmente reproducida y la reinserta en el recorrido correcto al volver a avanzar. Se conserva el historial local al recargar; incluye las transiciones por precarga/crossfade y distingue repeticiones de una misma canción. Las sesiones anteriores a esta versión no contienen historial inverso recuperable.
+- Artistas: Más escuchadas, Álbumes y También aparece en. La propiedad se determina por el artista del álbum; si falta ese dato se usa el primer artista de la pista. Las estadísticas siguen siendo personales, no cifras públicas.
+- Biblioteca → Música → Descargar toda la música: preferencia local persistente que descarga las canciones faltantes, incluidas nuevas importaciones, en la calidad preferida. Alimenta hasta seis trabajos activos/pendientes en el gestor de dos descargas simultáneas. Respeta pausa, conexión y Wi-Fi cuando el navegador puede detectarlo. Desactivar cancela solo trabajos automáticos pendientes/en curso y conserva archivos ya guardados; las cancelaciones o eliminaciones explícitas se omiten durante la sesión. Si un trabajo falla definitivamente, el alimentador se pausa; reintenta la descarga fallida desde el centro de descargas. iOS puede suspender la app cerrada; se reanudan las faltantes al abrirla con conexión. El listado de canciones descargadas también está virtualizado.
+- Pruebas simuladas de historial inverso, repetición, persistencia, clasificación de álbumes y alimentación acotada superadas. Pendiente validación física en Safari. No requiere cambios de Worker, R2 ni Supabase.
 
 ### Biblioteca de música optimizada
 
