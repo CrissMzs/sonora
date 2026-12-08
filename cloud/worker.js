@@ -58,7 +58,7 @@ function validAudio(b,ext){
 export default {async fetch(req,env){
 const u=new URL(req.url),origin=req.headers.get('Origin');
 const appOrigin=String(env.APP_ORIGIN||'https://crissmzs.github.io').trim().replace(/\/+$/,'');
-const cors={'Access-Control-Allow-Origin':appOrigin,'Access-Control-Allow-Methods':'GET, HEAD, PUT, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, Content-Type','Access-Control-Expose-Headers':'Content-Length, Content-Range, Accept-Ranges','Access-Control-Max-Age':'300','Vary':'Origin','Cache-Control':'private, no-store'};
+const cors={'Access-Control-Allow-Origin':appOrigin,'Access-Control-Allow-Methods':'GET, HEAD, PUT, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, Content-Type','Access-Control-Expose-Headers':'Content-Length, Content-Range, Accept-Ranges, X-Sonora-Photo-Source, X-Sonora-Photo-Credit, X-Sonora-Photo-Cached','Access-Control-Max-Age':'300','Vary':'Origin','Cache-Control':'private, no-store'};
 const reply=(s,status=200)=>new Response(s,{status,headers:{...cors,'Content-Type':'text/plain; charset=utf-8'}});
 const signed=async key=>{const expires=Math.floor(Date.now()/1000)+3600;const url=new URL('/audio',u.origin);url.searchParams.set('key',key);url.searchParams.set('expires',expires);url.searchParams.set('sig',await signature(env.SIGNING_SECRET,key,expires));return url.href};
 const decorate=async t=>t?{...t,cover:(sharedCover(t.coverKey)||t.coverKey===('music/covers/'+t.id+'.jpg'))?await signed(t.coverKey):''}:null;
@@ -68,7 +68,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v9',ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  stage='cover authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -112,6 +112,83 @@ if(u.pathname==='/clean'&&req.method==='DELETE'){
  if(page.objects.length)await env.MUSIC.delete(page.objects.map(o=>o.key));
  const remaining=await env.MUSIC.list({limit:1});
  return json({deleted:page.objects.length,done:remaining.objects.length===0});
+}
+// Private owner-only proxies. No user-supplied network destinations are fetched.
+if(u.pathname==='/lyrics'&&req.method==='GET'){
+ stage='lyrics authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const title=(u.searchParams.get('title')||'').trim(),artist=(u.searchParams.get('artist')||'').trim(),album=(u.searchParams.get('album')||'').trim(),duration=Number(u.searchParams.get('duration')),search=u.searchParams.get('search')==='1';
+ if(!title||!artist||[title,artist,album].some(x=>x.length>240)||!Number.isFinite(duration)||duration<1||duration>7200)return reply('Invalid track',400);
+ const url=new URL('https://lrclib.net/api/'+(search?'search':'get-cached'));
+ url.searchParams.set('track_name',title);url.searchParams.set('artist_name',artist);
+ if(album&&!search)url.searchParams.set('album_name',album);
+ if(!search)url.searchParams.set('duration',String(Math.round(duration)));
+ stage='LRCLIB lookup';
+ const r=await fetch(url.href,{headers:{Accept:'application/json','User-Agent':'Sonora/1.9.0 (https://github.com/CrissMzs/sonora)'},signal:AbortSignal.timeout(12000)});
+ if(r.status===404)return json([]);if(!r.ok)return reply('LRCLIB HTTP '+r.status,r.status===429?429:502);
+ const data=await r.json(),rows=Array.isArray(data)?data:[data];
+ return json(rows.slice(0,20).filter(x=>x&&x.trackName).map(x=>({id:x.id,trackName:x.trackName,artistName:x.artistName,albumName:x.albumName,duration:x.duration,instrumental:!!x.instrumental,syncedLyrics:typeof x.syncedLyrics==='string'?x.syncedLyrics.slice(0,65000):null,plainLyrics:typeof x.plainLyrics==='string'?x.plainLyrics.slice(0,65000):null})));
+}
+if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
+ stage='artist photo authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const name=(u.searchParams.get('name')||'').trim(),normalize=v=>String(v||'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es').replace(/\s+/g,' '),normalized=normalize(name);
+ if(!normalized||name.length>120)return reply('Invalid artist',400);
+ const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(normalized)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ const key='music/artists/'+hash+'.jpg';
+ const photoHeaders=(source,credit,cached)=>({...cors,'Content-Type':'image/jpeg','X-Sonora-Photo-Source':encodeURIComponent(source||''),'X-Sonora-Photo-Credit':encodeURIComponent(credit||''),'X-Sonora-Photo-Cached':cached?'1':'0'});
+ if(req.method==='PUT'){
+  const source=u.searchParams.get('source')||'',credit=(u.searchParams.get('credit')||'').slice(0,250);
+  if(!/^https:\/\/(?:www\.)?deezer\.com\/artist\/\d+$/.test(source)&&!/^https:\/\/commons\.wikimedia\.org\/wiki\/File:[^\s]+$/.test(source))return reply('Invalid photo source',400);
+  const bytes=await boundedBody(req);if(bytes.byteLength>120*1024||bytes.byteLength<4||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return reply('Invalid JPEG',400);
+  // First successful copy wins. No overwrite of previously stored artist images.
+  await env.MUSIC.put(key,bytes,{httpMetadata:{contentType:'image/jpeg'},customMetadata:{source,credit,name},onlyIf:{etagDoesNotMatch:'*'}});
+  return json({saved:true});
+ }
+ const existing=await env.MUSIC.get(key);if(existing)return new Response(existing.body,{headers:photoHeaders(existing.customMetadata?.source,existing.customMetadata?.credit,true)});
+ stage='artist profile lookup';
+ let candidates=[];
+ try{
+  const search=new URL('https://api.deezer.com/search/artist');search.searchParams.set('q',name);search.searchParams.set('limit','25');
+  const res=await fetch(search.href,{signal:AbortSignal.timeout(10000)});
+  if(res.ok){const data=await res.json();if(data.error)throw Error('Deezer error');candidates=[...new Map((data.data||[]).filter(x=>normalize(x.name)===normalized&&x.id).map(x=>[String(x.id),x])).values()]}
+ }catch{}
+ if(candidates.length===1){
+  const artist=candidates[0],source='https://www.deezer.com/artist/'+artist.id;
+  try{
+   const picture=new URL(artist.picture_big||artist.picture_medium||'');
+   if(picture.protocol==='https:'&&/^(?:[a-z0-9-]+\.)*dzcdn\.net$/i.test(picture.hostname)&&picture.pathname.includes('/images/artist/')){
+    const image=await fetch(picture.href,{redirect:'error',signal:AbortSignal.timeout(10000)});
+    if(image.ok&&/^image\/jpeg/i.test(image.headers.get('Content-Type')||'')){const bytes=await image.arrayBuffer();if(bytes.byteLength<=2*1024*1024)return new Response(bytes,{headers:photoHeaders(source,'Perfil público de Deezer',false)})}
+   }
+  }catch{}
+ }
+ // Fallback: exact Wikidata name plus a musical occupation; retrieve a licensed Commons file.
+ // Skip ambiguous names rather than using a random image.
+ try{
+  const agent={'User-Agent':'Sonora/1.9.0 (https://github.com/CrissMzs/sonora)'};
+  const w=new URL('https://www.wikidata.org/w/api.php');for(const [k,v] of Object.entries({action:'wbsearchentities',search:name,language:'es',uselang:'es',format:'json',limit:'15'}))w.searchParams.set(k,v);
+  const sr=await fetch(w.href,{headers:agent,signal:AbortSignal.timeout(8000)});if(!sr.ok)throw Error('Wikidata');
+  const hits=(await sr.json()).search||[],exact=hits.filter(x=>normalize(x.label)===normalized&&/^Q\d+$/.test(x.id)&&/cantante|raper|m[uú]sic|compositor|banda|grupo musical|disc jockey|productor musical|singer|rapper|musician|musical group|music producer/i.test(x.description||''));
+  if(exact.length===1){
+   const er=await fetch('https://www.wikidata.org/wiki/Special:EntityData/'+exact[0].id+'.json',{headers:agent,signal:AbortSignal.timeout(8000)});if(!er.ok)throw Error('Wikidata entity');
+   const entity=(await er.json()).entities?.[exact[0].id],file=entity?.claims?.P18?.find(x=>x.rank!=='deprecated')?.mainsnak?.datavalue?.value;
+   if(typeof file==='string'&&file.length<=250){
+    const cu=new URL('https://commons.wikimedia.org/w/api.php');for(const [k,v] of Object.entries({action:'query',titles:'File:'+file,prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'480',format:'json'}))cu.searchParams.set(k,v);
+    const cr=await fetch(cu.href,{headers:agent,signal:AbortSignal.timeout(8000)});if(!cr.ok)throw Error('Commons');
+    const info=Object.values((await cr.json()).query?.pages||{})[0]?.imageinfo?.[0],license=info?.extmetadata?.LicenseShortName?.value||'';
+    if(info?.thumburl&&/^(CC BY(?:-SA)?|CC0|Public domain)/i.test(license)){
+     const image=new URL(info.thumburl),source='https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(file.replace(/ /g,'_'));
+     if(image.protocol==='https:'&&image.hostname==='upload.wikimedia.org'){
+      const ir=await fetch(image.href,{headers:agent,redirect:'error',signal:AbortSignal.timeout(8000)});
+      if(ir.ok&&/^image\/(?:jpeg|png|webp)/i.test(ir.headers.get('Content-Type')||'')){const bytes=await ir.arrayBuffer();if(bytes.byteLength<=2*1024*1024){
+       const creator=String(info.extmetadata?.Artist?.value||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,150);
+       return new Response(bytes,{headers:{...photoHeaders(source,[creator,license,'Wikimedia Commons'].filter(Boolean).join(' · '),false),'Content-Type':ir.headers.get('Content-Type')}})
+      }}
+     }
+    }
+   }
+  }
+ }catch{}
+ return reply('No verified artist photo available',404);
 }
 if(u.pathname==='/deezer'&&req.method==='GET'){
  stage='public metadata authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
