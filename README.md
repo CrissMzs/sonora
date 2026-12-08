@@ -1,4 +1,10 @@
-# SONORA 2.1.0
+# SONORA 2.1.1
+
+### Novedades de 2.1.1
+
+- El carrusel de Inicio avanza automáticamente cada cinco segundos y vuelve a la primera tarjeta al terminar. Se pausa durante la interacción, cuando no está visible, al abrir el reproductor o un diálogo, y si el sistema solicita reducir movimiento. Se puede navegar manualmente.
+- El buscador de Música permanece montado y recortado. Un segundo gesto iniciado en el extremo superior descubre su altura progresivamente siguiendo el dedo; al soltar completa la apertura con una transición de 320 ms. Un arrastre insuficiente se recoge. Cancelar lo vuelve a ocultar con la transición inversa y restablece la lista virtualizada. No se anima con reducción de movimiento activada.
+- Pruebas simuladas de avance cíclico, suspensión del carrusel, arrastre progresivo, cancelación y segundo gesto superadas; falta verificar visualmente en Safari real. Sin cambios de servidor.
 
 ### Novedades de 2.1.0
 
