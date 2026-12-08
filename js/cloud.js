@@ -48,7 +48,7 @@ async function diagnoseUpload(){
   try{
     const r=await fetch(workerEndpoint('/health'),{cache:'no-store',signal:AbortSignal.timeout(8000)});
     const data=await r.json();
-    if(data.version!=='sonora-upload-v4')return 'El Worker no tiene la actualización de importación.';
+    if(!['sonora-upload-v4','sonora-upload-v5'].includes(data.version))return 'El Worker no tiene la actualización de importación.';
     if(!data.ready)return 'Falta configurar en Cloudflare: '+(data.missing||[]).join(', ');
     return 'El Worker responde, pero la subida falló. Consulta Observability → Logs y reintenta sin cambiar el archivo.';
   }catch{return 'No se pudo leer la respuesta de Cloudflare. Comprueba la URL del Worker, APP_ORIGIN y la conexión; abre /health en Safari.'}
@@ -84,4 +84,20 @@ export async function writeLibraryRow(uid,row,data){
  const q=row?'?user_id=eq.'+encodeURIComponent(uid)+'&updated_at=eq.'+encodeURIComponent(row.updated_at):'';
  const r=await fetch(base()+'/rest/v1/sonora_library'+q,{method:row?'PATCH':'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({user_id:uid,data,updated_at:stamp})});
  if(r.status===409)return false;if(!r.ok)throw Error('Supabase · HTTP '+r.status);return (await r.json()).length===1;
+}
+
+export async function checkImportWorker(){
+ const r=await fetch(workerEndpoint('/health'),{cache:'no-store'});
+ if(!r.ok)throw Error('Worker no disponible: HTTP '+r.status);
+ const health=await r.json();if(health.version!=='sonora-upload-v5'||!health.ready)throw Error('Actualiza el Worker de Cloudflare a sonora-upload-v5 para importar música.');
+}
+export async function ensureCover(blob){
+ const bytes=await blob.arrayBuffer(),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ const url=workerEndpoint('/cover');url.searchParams.set('hash',hash);
+ const access=await token(),headers={Authorization:'Bearer '+access};
+ let r=await fetch(url,{headers,cache:'no-store'});if(!r.ok)throw await workerFailure(r);
+ let data=await r.json();
+ if(!data.exists){r=await fetch(url,{method:'PUT',headers:{...headers,'Content-Type':'image/jpeg'},body:blob});if(!r.ok)throw await workerFailure(r);data=await r.json()}
+ if(data.key!=='music/covers/shared/'+hash+'.jpg')throw Error('Respuesta de portada inválida');
+ return data.key;
 }
