@@ -1,3 +1,9 @@
+# Sonora — v1.3.1
+
+Corrección de regresión del reproductor: los controles se actualizan sobre colecciones de elementos, no sobre un solo nodo. La posición, duración, descargas y persistencia ya no dependen de esa llamada defectuosa. El reproductor principal ocupa el viewport dinámico y termina en la calidad del audio; la cola se encuentra debajo, accesible al desplazar. Dos controles inferiores de ancho completo (cola y descarga), palomita si existe una descarga local. Restauración pausada de canción, posición y cola por cuenta. No requiere cambios en R2 o Supabase. Se verificaron la sintaxis y pruebas simuladas de DOM y almacenamiento; queda pendiente validación en Safari real.
+
+---
+
 # Sonora — v1.2.0
 
 ## Diseño 1.2
