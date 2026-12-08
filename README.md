@@ -1,3 +1,12 @@
+# SONORA — v1.14.1
+
+- EQ: bandas 1–2 de estante de graves, 3–8 de campana, 9–10 de estante de agudos. Los tipos son fijos; Q queda deshabilitado en los cuatro estantes. Las preferencias/presets previos conservan frecuencia, ganancia y activación.
+- Gestos: manejo touch nativo en iOS con bloqueo de eje, umbral de 52 px o gesto rápido de 32 px, conservación de scroll vertical, pulsación prolongada y prevención de clic accidental.
+- iOS: se declara AudioSession playback cuando está disponible. Al ocultar la página, una pista conectada a Web Audio cambia a un elemento nativo con la misma fuente y posición; se desactiva temporalmente el procesamiento/crossfade y se recupera la EQ en primer plano. Si Safari rechaza el inicio nativo, se intenta recuperar al volver sin forzar una pausa explícita ni duplicar el historial. No garantiza continuidad si iOS suspende/termina el proceso o impide iniciar audio en segundo plano.
+- Pruebas simuladas de migración, continuidad de pista y cola, posición, pausa, retorno a EQ y gestos superadas. Pendiente prueba física en Safari. Sin cambios en Worker, R2 ni Supabase.
+
+---
+
 # SONORA — v1.14.0
 
 - Gestos en filas de canciones: deslizar a la derecha agrega a la cola sin duplicados; a la izquierda alterna favoritos. El desplazamiento vertical y la pulsación prolongada de selección se mantienen independientes.
