@@ -6,3 +6,4 @@ export const putAudio=v=>tx('audio','readwrite',s=>s.put(v));
 export const removeAudio=id=>tx('audio','readwrite',s=>s.delete(id));
 export const getState=()=>tx('state','readonly',s=>s.get('library'));
 export const putState=v=>tx('state','readwrite',s=>s.put(v,'library'));
+export const clearAudio=()=>tx('audio','readwrite',s=>s.clear());
