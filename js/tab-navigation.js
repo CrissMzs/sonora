@@ -1,8 +1,8 @@
 // Each bottom tab has its own navigation stack, including each view's scroll position.
 // No account data or album metadata is written here.
 export const ROOTS=['home','search','library','settings'];
-const valid=r=>typeof r==='string'&&(['home','search','library','downloads','settings','favorites','recent','songs','albums','artists','playlists','account','appearance','audio-settings','equalizer','about','wrapped'].includes(r)||/^(playlist|album|artist|artist-tracks):.+$/.test(r));
-export function rootFor(route){if(ROOTS.includes(route))return route;if(['account','appearance','audio-settings','equalizer','about','wrapped'].includes(route))return 'settings';if(route==='recent')return 'home';return 'library'}
+const valid=r=>typeof r==='string'&&(['home','search','library','downloads','settings','favorites','recent','songs','albums','artists','playlists','account','credentials','appearance','audio-settings','equalizer','about','wrapped'].includes(r)||/^(playlist|album|artist|artist-tracks):.+$/.test(r));
+export function rootFor(route){if(ROOTS.includes(route))return route;if(['account','credentials','appearance','audio-settings','equalizer','about','wrapped'].includes(route))return 'settings';if(route==='recent')return 'home';return 'library'}
 const frame=route=>({route,scroll:0});
 const cleanStack=(stack,tab)=>{const s=Array.isArray(stack)?stack.filter(x=>valid(x?.route)).slice(-60).map(x=>({route:x.route,scroll:Math.max(0,Number(x.scroll)||0)})):[];return s.length?s:[frame(tab)]};
 export function createTabNavigation(){
