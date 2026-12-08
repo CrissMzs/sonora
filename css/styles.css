@@ -150,3 +150,12 @@ body{background:var(--bg);color:var(--text)}.main{background:var(--bg);scrollbar
 .album-adjust-row strong{flex-shrink:0;color:var(--accent);font-variant-numeric:tabular-nums}
 .album-adjust-missing{display:grid;gap:5px;color:var(--muted);max-height:160px;overflow:auto}
 .detail-actions{flex-wrap:wrap}
+
+/* Album controls: match the compact one-row mockup at all widths. */
+.detail-actions.album-detail-actions{display:flex;flex-wrap:nowrap;align-items:stretch;gap:9px;width:100%;margin-bottom:23px}
+.detail-actions.album-detail-actions>.primary{flex:1 1 0;min-width:0;height:52px;min-height:52px;border-radius:16px;padding:0 12px;color:#fff;font-size:15px;font-weight:650;white-space:nowrap}
+.detail-actions.album-detail-actions>.icon-btn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 49px;width:49px;height:52px;min-width:49px;margin:0;padding:0;border-radius:16px;background:var(--soft);border:1px solid transparent;color:var(--accent)}
+.detail-actions.album-detail-actions>.icon-btn svg{width:22px;height:22px}
+.detail-actions.album-detail-actions>.icon-btn.active{background:var(--accent-soft);color:var(--accent)}
+.album-owner-link{color:var(--accent);padding:0;font:inherit;text-align:left;display:inline}
+@media(max-width:340px){.detail-actions.album-detail-actions{gap:6px}.detail-actions.album-detail-actions>.icon-btn{width:44px;min-width:44px;flex-basis:44px}.detail-actions.album-detail-actions>.primary{padding-inline:6px;font-size:13px}}
