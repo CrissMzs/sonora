@@ -1,3 +1,15 @@
+# SONORA — v1.7.0
+
+## Ajuste de álbumes y artistas
+- Abre un álbum → **Ajustar orden** (icono de sincronización). Solo al pulsarlo consulta MusicBrainz, mediante el Worker v7 con identificación de aplicación, sin enviar audios ni credenciales al catálogo público. Se buscan hasta seis ediciones y se comparan títulos, créditos y duración. Selecciona la edición y aplica los cambios propuestos; las coincidencias ambiguas o ausentes permanecen intactas. No se realiza ninguna consulta externa al importar música.
+- Se requiere internet para buscar y guardar el ajuste; después se conservan los números en los metadatos de R2 y copias descargadas. No se vuelve a subir audio desde el dispositivo.
+- Biblioteca, búsqueda, perfiles de artistas y Wrapped agrupan acentos, mayúsculas y espacios equivalentes. No se divide AC/DC ni se unen nombres con distinta puntuación. Se prefiere una variante existente con más acentos; los nombres pueden corregirse manualmente. No se modifican los contadores de escucha ni se duplican por variante.
+- Perfil → Audio y descargas → **Unificar nombres de artistas** guarda las variantes canónicas de las canciones ya confirmadas. Revisar artistas y pistas también permite volver a ejecutar esta normalización cuando no quedan canciones antiguas. Los datos nuevos se normalizan al importar sin consultar MusicBrainz.
+- Despliega el nuevo `cloud/worker.js` (health `sonora-upload-v7`) para habilitar la consulta pública. Las funciones antiguas siguen siendo compatibles con v6. No hay cambios SQL.
+- MusicBrainz puede no contener una edición concreta o su duración; la revisión no inventa números ni sustituye audios.
+
+---
+
 # SONORA — v1.6.0
 
 ## Artistas, numeración y mantenimiento R2
