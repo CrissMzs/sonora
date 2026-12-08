@@ -1,9 +1,9 @@
 import {publicLyrics} from './cloud.js';
 import {getEnrichment,putEnrichment} from './enrichment-db.js';
 import {nameKey,artistNames,albumName} from './music-metadata.js';
-const cleanTitle=v=>nameKey(v).replace(/[’‘]/g,"'").replace(/\s*\.+$/u,'').replace(/\s*[\[(]\s*(?:feat\.?|ft\.?|featuring)\s+.*?[\])]\s*$/u,'').replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.+$/u,'').trim();
+const cleanTitle=v=>nameKey(v).replace(/[’‘]/g,"'").replace(/\s*\.+$/u,'').replace(/\s*[\[(]\s*(?:feat\.?|ft\.?|featuring)\s+.*?[\])]\s*$/u,'').replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.+$/u,'').replace(/\s*\.+$/u,'').trim();
 const cleanArtist=v=>nameKey(v);
-const creditParts=v=>[cleanArtist(v),...cleanArtist(v).split(/\s+(?:&|and|feat\.?|ft\.?|featuring|x|with)\s+|\s*[,;/]\s*/u)];
+const creditParts=v=>[cleanArtist(v),...cleanArtist(v).split(/\s+(?:&|and|feat\.?|ft\.?|featuring|x|with)\s+|\s*[,;]\s*|\s+\/\s+/u)];
 export function parseLRC(text){
  if(typeof text!=='string')return [];
  const offset=Number(text.match(/^\[offset:\s*([+-]?\d+)\]/im)?.[1]||0)/1000,rows=[];
@@ -25,7 +25,7 @@ const keyFor=t=>JSON.stringify([t.id,cleanTitle(t.title),artistNames(t).map(name
 export function selectLyrics(track,rows){
  const title=cleanTitle(track.title),album=nameKey(track.album),credits=artistNames(track).map(cleanArtist),duration=Number(track.duration);
  const candidates=(Array.isArray(rows)?rows:[]).filter(r=>{
-  if(!title||cleanTitle(r.trackName)!==title||!creditParts(r.artistName).some(n=>credits.includes(n))||!Number.isFinite(duration)||Math.abs(Number(r.duration)-duration)>Math.max(3,duration*.015))return false;
+  if(!title||cleanTitle(r.trackName)!==title||!(cleanArtist(r.artistName)===cleanArtist(track.artist)||creditParts(r.artistName).some(n=>credits.includes(n)))||!Number.isFinite(duration)||!Number.isFinite(Number(r.duration))||Math.abs(Number(r.duration)-duration)>Math.max(3,duration*.015))return false;
   const remoteAlbum=nameKey(r.albumName);
   return !album||album==='sencillos'||!remoteAlbum||remoteAlbum===album;
  }).map(r=>({...r,lines:parseLRC(r.syncedLyrics),score:(album&&nameKey(r.albumName)===album?10:0)+(Math.abs(Number(r.duration)-duration)<=1?3:0)}));
