@@ -8,6 +8,7 @@ export function createTrackSelection({root,bar,icon,onChange,onOptions}){
   if(!selected.size)enabled=false;
   bar.hidden=!enabled;root.classList.toggle('selecting-tracks',enabled);
   bar.querySelector('.selection-count').textContent=selected.size+' '+(selected.size===1?'seleccionada':'seleccionadas');
+  bar.querySelector('[data-select-all]').textContent=visible.size&&selected.size===visible.size?'Deseleccionar':'Seleccionar todo';
   for(const r of rows()){
    const chosen=selected.has(r.dataset.trackRow);r.classList.toggle('multi-selected',chosen);
    const b=r.querySelector('.track-main'),check=r.querySelector('.track-select-mark');
@@ -27,7 +28,7 @@ export function createTrackSelection({root,bar,icon,onChange,onOptions}){
  },{passive:true});
  root.addEventListener('pointermove',e=>{if(press&&press.pointer===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10)cancelPress()},{passive:true});
  for(const event of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(event,e=>{if(press?.pointer===e.pointerId)cancelPress();if(event==='pointerup'&&suppressed)suppressed.until=Date.now()+350},true);
- root.addEventListener('scroll',cancelPress,{capture:true,passive:true});
+ root.addEventListener('scroll',cancelPress,{capture:true,passive:true});root.closest('.main')?.addEventListener('scroll',cancelPress,{passive:true});
  root.addEventListener('click',e=>{
   const row=rowOf(e.target);if(!row)return;const id=row.dataset.trackRow;
   if(suppressed?.id===id&&Date.now()<suppressed.until){suppressed=null;e.preventDefault();e.stopImmediatePropagation();return}
