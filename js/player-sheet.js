@@ -3,9 +3,26 @@ export function createPlayerSheet(sheet){
  let gesture=null,closingTimer=0,suppressUntil=0;
  const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  const offset=y=>sheet.style.setProperty('--sheet-y',Math.max(0,y)+'px');
+ const artSpace=sheet.querySelector('.now-art-space');
+ function sizeCover(){
+  if(sheet.hidden||!artSpace)return;
+  const size=Math.floor(Math.min(artSpace.clientWidth,artSpace.clientHeight,410));
+  if(size>0)sheet.style.setProperty('--cover-size',size+'px');
+  else sheet.style.setProperty('--cover-size','0px');
+ }
+ function syncViewport(){
+  if(sheet.hidden)return;
+  const vv=window.visualViewport;
+  const height=vv&&Math.abs(vv.scale-1)<.01?vv.height:window.innerHeight;
+  if(Number.isFinite(height)&&height>0)sheet.style.setProperty('--player-viewport',Math.floor(height)+'px');
+  sizeCover();
+ }
+ window.addEventListener('resize',syncViewport);
+ window.visualViewport?.addEventListener('resize',syncViewport);
+ if(artSpace&&typeof ResizeObserver!=='undefined')new ResizeObserver(sizeCover).observe(artSpace);
  function reset(){sheet.classList.remove('sheet-dragging','sheet-closing');offset(0)}
  function open(){
-  clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();sheet.scrollTop=0;
+  clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();sheet.scrollTop=0;syncViewport();
   if(!reduced()){sheet.classList.add('sheet-dragging');offset(sheet.clientHeight||window.innerHeight);sheet.getBoundingClientRect();sheet.classList.remove('sheet-dragging');offset(0)}
  }
  function close(immediate=false){
