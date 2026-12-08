@@ -1,7 +1,7 @@
 import {publicRelease} from './cloud.js';
 import {nameKey,numberTag,artistNames,albumName,albumArtist} from './music-metadata.js';
 const titleKey=v=>nameKey(v).replace(/[’‘]/g,"'").replace(/[–—]/g,'-').replace(/\s*\.+$/u,'');
-const titleNoFt=v=>titleKey(v).replace(/\s*[\[(]\s*(?:feat\.?|ft\.?|featuring)\s+.*?[\])]\s*$/u,'').replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.+$/u,'').trim();
+const titleNoFt=v=>titleKey(v).replace(/\s*[\[(]\s*(?:feat\.?|ft\.?|featuring)\s+.*?[\])]\s*$/u,'').replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.+$/u,'').replace(/\s*\.+$/u,'').trim();
 const titleMatches=(a,b)=>titleKey(a)===titleKey(b)||titleNoFt(a)===titleNoFt(b);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const last=new Map(),cooldown=new Map();
