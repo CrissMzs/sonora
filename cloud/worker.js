@@ -17,7 +17,7 @@ function trackFrom(o){
   try{
     const t=JSON.parse(o.customMetadata?.sonora||'null');
     if(!t||typeof t.id!=='string'||typeof t.title!=='string'||typeof t.artist!=='string'||!/^music\/uploads\/[a-f0-9-]+\.(mp3|m4a|wav)$/.test(o.key))return null;
-    return {...t,sources:{original:'r2:'+o.key}};
+    return {...t,sources:{[t.quality==='128'?'128':'original']:'r2:'+o.key}};
   }catch{return null}
 }
 async function boundedBody(req){
@@ -39,35 +39,67 @@ function validAudio(b,ext){
 export default {async fetch(req,env){
 const u=new URL(req.url),origin=req.headers.get('Origin');
 const appOrigin=String(env.APP_ORIGIN||'https://crissmzs.github.io').trim().replace(/\/+$/,'');
-const cors={'Access-Control-Allow-Origin':appOrigin,'Access-Control-Allow-Methods':'GET, HEAD, PUT, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, Content-Type','Access-Control-Expose-Headers':'Content-Length, Content-Range, Accept-Ranges','Access-Control-Max-Age':'300','Vary':'Origin','Cache-Control':'private, no-store'};
+const cors={'Access-Control-Allow-Origin':appOrigin,'Access-Control-Allow-Methods':'GET, HEAD, PUT, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, Content-Type','Access-Control-Expose-Headers':'Content-Length, Content-Range, Accept-Ranges','Access-Control-Max-Age':'300','Vary':'Origin','Cache-Control':'private, no-store'};
 const reply=(s,status=200)=>new Response(s,{status,headers:{...cors,'Content-Type':'text/plain; charset=utf-8'}});
+const signed=async key=>{const expires=Math.floor(Date.now()/1000)+3600;const url=new URL('/audio',u.origin);url.searchParams.set('key',key);url.searchParams.set('expires',expires);url.searchParams.set('sig',await signature(env.SIGNING_SECRET,key,expires));return url.href};
+const decorate=async t=>t?{...t,cover:t.coverKey===('music/covers/'+t.id+'.jpg')?await signed(t.coverKey):''}:null;
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{...cors,'Content-Type':'application/json; charset=utf-8'}});
 let stage='configuration';
 try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v3',ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v4',ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/catalog'&&req.method==='GET'){
   stage='catalog authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
   const cursor=u.searchParams.get('cursor')||undefined;
   stage='R2 catalog';const page=await env.MUSIC.list({prefix:'music/uploads/',include:['customMetadata'],limit:100,...(cursor?{cursor}:{})});
-  return json({tracks:page.objects.map(trackFrom).filter(Boolean),cursor:page.truncated?page.cursor:null});
+  return json({tracks:await Promise.all(page.objects.map(trackFrom).filter(Boolean).map(decorate)),cursor:page.truncated?page.cursor:null});
+}
+
+if(u.pathname==='/delete'&&req.method==='DELETE'){
+  stage='delete authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+  const id=u.searchParams.get('id')||'';
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))return reply('Invalid track',400);
+  stage='R2 delete';const keys=[];
+  for(const ext of Object.keys(TYPES)){const key='music/uploads/'+id+'.'+ext;const o=await env.MUSIC.head(key);if(o&&trackFrom(o)?.id===id)keys.push(key)}
+  // Idempotent deletion also clears the optional thumbnail.
+  keys.push('music/covers/'+id+'.jpg');await env.MUSIC.delete(keys);return json({deleted:true,id});
 }
 if(u.pathname==='/upload'&&req.method==='PUT'){
   stage='upload authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
   const ext=u.searchParams.get('ext')||'',id=u.searchParams.get('id')||'',duration=Number(u.searchParams.get('duration'));
-  if(!Object.hasOwn(TYPES,ext)||!/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(id)||!Number.isFinite(duration)||duration<=0||duration>86400)return reply('Invalid audio metadata',400);
+  const quality=u.searchParams.get('quality')||'original',replaceKey=u.searchParams.get('replace')||'';
+  if(!Object.hasOwn(TYPES,ext)||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id)||!Number.isFinite(duration)||duration<=0||duration>86400||!['original','128'].includes(quality)||(quality==='128'&&ext!=='mp3'))return reply('Invalid audio metadata',400);
   const key='music/uploads/'+id+'.'+ext;
-  stage='R2 lookup';const previous=await env.MUSIC.head(key);
-  if(previous){const existing=trackFrom(previous);return existing?json(existing):reply('Object already exists',409)}
-  stage='read audio';let data;try{data=await boundedBody(req)}catch(e){if(e instanceof RangeError)return reply('File exceeds 25 MiB',413);throw e}
+  if(replaceKey&&!Object.keys(TYPES).some(e=>replaceKey==='music/uploads/'+id+'.'+e))return reply('Invalid replacement',400);
+  stage='R2 lookup';const previous=await env.MUSIC.head(key);const prior=previous&&trackFrom(previous);
+  if(previous&&(!replaceKey||prior?.quality==='128'))return prior?json(await decorate(prior)):reply('Object already exists',409);
+  const old=replaceKey?(replaceKey===key?previous:await env.MUSIC.head(replaceKey)):null;
+  const oldTrack=old&&trackFrom(old);
+  if(replaceKey&&(!oldTrack||oldTrack.id!==id||oldTrack.quality==='128'))return reply('Original track not found or already optimized',409);
+  if(previous&&replaceKey!==key)return reply('Upload conflict',409);
+  stage='read audio';let data,cover=null;
+  try{
+    data=await boundedBody(req);
+    const type=req.headers.get('Content-Type')||'';
+    if(type.startsWith('multipart/form-data')){
+      const form=await new Response(data,{headers:{'Content-Type':type}}).formData(),audio=form.get('audio'),image=form.get('cover');
+      if(!audio||typeof audio.arrayBuffer!=='function')return reply('Audio missing',400);
+      data=new Uint8Array(await audio.arrayBuffer());
+      if(image&&typeof image.arrayBuffer==='function'&&image.size>0&&image.size<=256*1024){const bytes=new Uint8Array(await image.arrayBuffer());if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)cover=bytes;}
+    }
+  }catch(e){if(e instanceof RangeError)return reply('File exceeds 25 MiB',413);throw e}
   if(!validAudio(data,ext))return reply('Invalid or unsupported audio',415);
-  const track={id,title:clean(u.searchParams.get('title'),'Sin título'),artist:clean(u.searchParams.get('artist'),'Desconocido'),album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',color:'#44533d',tags:['importada'],bitrate:Math.round(data.byteLength*8/duration/1000),createdAt:new Date().toISOString()};
-  stage='R2 write';const obj=await env.MUSIC.put(key,data,{httpMetadata:{contentType:TYPES[ext]},customMetadata:{sonora:JSON.stringify(track)},onlyIf:{etagDoesNotMatch:'*'}});
-  if(!obj){const existing=await env.MUSIC.head(key);const t=existing&&trackFrom(existing);return t?json(t):reply('Upload conflict',409)}
-  return json(trackFrom(obj)||{...track,sources:{original:'r2:'+key}},201);
+  if(quality==='128'&&data.byteLength*8/duration/1000>150)return reply('Compressed audio exceeds expected size',400);
+  const coverKey=cover?'music/covers/'+id+'.jpg':oldTrack?.coverKey||'';
+  const track={id,title:clean(u.searchParams.get('title'),'Sin título'),artist:clean(u.searchParams.get('artist'),'Desconocido'),album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',coverKey,color:'#44533d',tags:['importada'],quality,bitrate:Math.round(data.byteLength*8/duration/1000),size:data.byteLength,createdAt:oldTrack?.createdAt||new Date().toISOString()};
+  if(cover){stage='R2 cover';await env.MUSIC.put(coverKey,cover,{httpMetadata:{contentType:'image/jpeg'}})}
+  stage='R2 write';const obj=await env.MUSIC.put(key,data,{httpMetadata:{contentType:TYPES[ext]},customMetadata:{sonora:JSON.stringify(track)},onlyIf:previous?{etagMatches:previous.etag}:{etagDoesNotMatch:'*'}});
+  if(!obj){const existing=await env.MUSIC.head(key);const t=existing&&trackFrom(existing);return t?json(await decorate(t)):reply('Upload conflict',409)}
+  if(old&&replaceKey!==key){stage='R2 remove original';await env.MUSIC.delete(replaceKey)}
+  return json(await decorate(trackFrom(obj)||{...track,sources:{[quality==='128'?'128':'original']:'r2:'+key}}),201);
 }
 if(!['GET','HEAD'].includes(req.method))return reply('Method not allowed',405);const key=u.searchParams.get('key')||'';if(!key.startsWith('music/')||key.includes('..')||key.length>500)return reply('Invalid object',400);
 if(u.pathname==='/sign'){const auth=req.headers.get('Authorization');if(!auth?.startsWith('Bearer '))return reply('Unauthorized',401);const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1/user',{headers:{apikey:env.SUPABASE_KEY,Authorization:auth}});if(!r.ok)return reply('Unauthorized',401);const user=await r.json();if(user.id!==env.OWNER_USER_ID)return reply('Forbidden',403);const expires=Math.floor(Date.now()/1000)+3600;const url=new URL('/audio',u.origin);url.searchParams.set('key',key);url.searchParams.set('expires',expires);url.searchParams.set('sig',await signature(env.SIGNING_SECRET,key,expires));return new Response(JSON.stringify({url:url.href}),{headers:{...cors,'Content-Type':'application/json'}})}
