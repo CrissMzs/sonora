@@ -33,3 +33,7 @@ body{background:var(--bg);color:var(--text)}.main{background:var(--bg);scrollbar
 @media(max-height:739px){.now-inner{gap:10px}.now-inner .full-art{width:min(100%,36dvh,330px);border-radius:21px}.full-controls .play-btn{width:57px;height:57px}.now-tools button{height:42px}.now-round{width:36px;height:36px}.up-next-art{width:44px;height:44px}.up-next{padding:8px 10px}}
 @media(max-width:370px){.now-inner{padding-left:18px;padding-right:18px}.now-meta h1{font-size:22px}.now-brand{font-size:12px;letter-spacing:3px}.full-controls .icon-btn{width:36px}.full-controls .icon-btn svg{width:25px;height:25px}}
 @media(prefers-reduced-motion:reduce){.now-playing{transition:none!important}}
+
+/* Allow native scrolling if content does not fit; drag handle and cover remain interactive. */
+.now-inner{touch-action:pan-y}.now-playing.sheet-fit .now-inner{touch-action:none}.now-inner .full-art{width:min(100%,410px,max(150px,calc(100dvh - 438px - env(safe-area-inset-top) - env(safe-area-inset-bottom))))}
+@media(max-height:739px){.now-inner .full-art{width:min(100%,330px,max(145px,calc(100dvh - 345px - env(safe-area-inset-top) - env(safe-area-inset-bottom))))}}
