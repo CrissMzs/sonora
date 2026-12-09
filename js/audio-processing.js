@@ -48,7 +48,7 @@ function tagsFrom(file){
   try{window.jsmediatags.read(file,{onSuccess:r=>done(r.tags),onError:()=>done({})})}catch{done({})}
  });
 }
-async function thumbnail(picture){
+export async function thumbnail(picture){
  if(!picture?.data?.length||picture.data.length>12*1024*1024)return null;
  const input=new Blob([new Uint8Array(picture.data)],{type:picture.format||'image/jpeg'}),url=URL.createObjectURL(input);
  try{

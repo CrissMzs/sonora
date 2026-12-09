@@ -95,7 +95,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  stage='cover authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
@@ -110,17 +110,32 @@ if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||await coverHash(bytes)!==hash)return reply('Invalid cover bytes',400);
  return json({exists:true,key:await storeCover(env,bytes)});
 }
+// Owner-only cover proxy. Only the fixed artwork CDNs returned by album searches are allowed.
+if(u.pathname==='/album-artwork'&&req.method==='GET'){
+ stage='album artwork authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const allowed=v=>{try{const x=new URL(v);return x.protocol==='https:'&&!x.username&&!x.password&&!x.port&&!x.search&&!x.hash&&((/^is[0-9]+-ssl\.mzstatic\.com$/.test(x.hostname)&&/^\/image\/thumb\/[A-Za-z0-9_./%+-]+\.(?:jpg|jpeg|png|webp)$/i.test(x.pathname))||(x.hostname==='cdn-images.dzcdn.net'&&/^\/images\/cover\/[a-f0-9]+\/[A-Za-z0-9_.-]+\.jpg$/i.test(x.pathname)))}catch{return false}};
+ let url=u.searchParams.get('url')||'';if(url.length>1000||!allowed(url))return reply('Invalid album artwork URL',400);
+ const signal=AbortSignal.timeout(12000);let r;
+ for(let hop=0;hop<=3;hop++){if(!allowed(url))return reply('Invalid artwork redirect',400);r=await fetch(url,{redirect:'manual',signal});if(![301,302,303,307,308].includes(r.status))break;const location=r.headers.get('Location');await r.body?.cancel();if(!location||hop===3)return reply('Invalid artwork redirect',502);url=new URL(location,url).href}
+ const type=(r.headers.get('Content-Type')||'').split(';')[0].toLowerCase(),limit=4*1024*1024;
+ if(!r.ok||!/^image\/(?:jpeg|png|webp)$/.test(type)||Number(r.headers.get('Content-Length'))>limit)return reply('Artwork unavailable',502);
+ const reader=r.body?.getReader();if(!reader)return reply('Empty artwork',502);
+ const chunks=[];let total=0;try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();return reply('Artwork too large',413)}chunks.push(value)}}finally{reader.releaseLock()}
+ if(!total)return reply('Empty artwork',502);
+ return new Response(new Blob(chunks,{type}),{headers:{...cors,'Content-Type':type,'Cache-Control':'no-store'}});
+}
 if(u.pathname==='/metadata'&&req.method==='PUT'){
  stage='metadata authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
  const id=u.searchParams.get('id')||'';if(!validId(id))return reply('Invalid track',400);
- let fields;try{const data=await boundedBody(req);if(data.length>8192)return reply('Metadata too large',413);fields=JSON.parse(new TextDecoder().decode(data));if(!Array.isArray(fields.artists))return reply('Artists required',400)}catch{return reply('Invalid metadata',400)}
+ let fields;try{const data=await boundedBody(req);if(data.length>8192)return reply('Metadata too large',413);fields=JSON.parse(new TextDecoder().decode(data));if(!fields||typeof fields!=='object'||Array.isArray(fields))return reply('Invalid metadata',400);if(!fields.albumEdit&&!Array.isArray(fields.artists))return reply('Artists required',400)}catch{return reply('Invalid metadata',400)}
+ if(fields.albumEdit){const e=fields.albumEdit;if(!e||typeof e!=='object'||Array.isArray(e)||typeof e.fromAlbum!=='string'||typeof e.fromArtist!=='string'||(!Object.hasOwn(e,'name')&&!Object.hasOwn(e,'coverKey'))||Object.hasOwn(e,'name')&&(typeof e.name!=='string'||!e.name.trim()||e.name.length>120)||Object.hasOwn(e,'coverKey')&&(!sharedCover(e.coverKey)||!await env.MUSIC.head(e.coverKey)))return reply('Invalid album update',400)}
  // R2 does not support in-place custom metadata patches. Rewrite the identical bytes internally,
  // with the original ETag as a condition, preserving all audio and artwork references.
  let result=null;
  for(const ext of Object.keys(TYPES)){
   const key='music/uploads/'+id+'.'+ext,old=await env.MUSIC.get(key);if(!old)continue;
   const t=trackFrom(old);if(!t||t.id!==id)continue;
-  let m;try{m=metadata(fields,t)}catch{return reply('Invalid structured metadata',400)}
+  let m;try{if(fields.albumEdit){const e=fields.albumEdit,n=v=>String(v||'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es').replace(/\s+/g,' ');if(n(t.album||'Sencillos')!==n(e.fromAlbum)||n(t.albumArtist||t.artists?.[0]||t.artist||'Desconocido')!==n(e.fromArtist))return reply('Album changed; refresh and retry',409);m={metadataVersion:Math.max(1,Number(t.metadataVersion)||0),...(Object.hasOwn(e,'name')?{album:e.name.trim()}:{}),...(Object.hasOwn(e,'coverKey')?{coverKey:e.coverKey}:{})}}else m=metadata(fields,t)}catch{return reply('Invalid structured metadata',400)}
   if(old.size>MAX_UPLOAD)return reply('Original too large for safe metadata migration',413);
   const {sources,...stored}=t;const next={...stored,...m};
   if(new TextEncoder().encode(JSON.stringify(next)).length>1800)return reply('Track metadata too large',400);
@@ -443,7 +458,7 @@ if(u.pathname==='/deezer'&&req.method==='GET'){
  const upstream=await fetch(endpoint.href,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});
  if(!upstream.ok)return reply('Deezer HTTP '+upstream.status,upstream.status===429?429:502);
  const data=await upstream.json();if(data.error)return reply('Deezer: '+String(data.error.message||'service unavailable').slice(0,150),data.error.code===4?429:502);
- const release=x=>({source:'deezer',id:String(x.id),title:x.title,date:x.release_date||'',artists:[x.artist?.name].filter(Boolean),trackCount:x.nb_tracks||0,media:[]});
+ const release=x=>({source:'deezer',id:String(x.id),title:x.title,date:x.release_date||'',artists:[x.artist?.name].filter(Boolean),trackCount:x.nb_tracks||0,artwork:x.cover_xl||x.cover_big||x.cover_medium||'',media:[]});
  if(!id)return json({releases:(data.data||[]).filter(x=>x.id&&x.title).map(release)});
  const out=release(data),discs=new Map();let tracks=data.tracks?.data||[];
  // Read additional track pages only at the fixed public host, never a supplied URL.
@@ -466,7 +481,7 @@ if(u.pathname==='/itunes'&&req.method==='GET'){
  const upstream=await fetch(endpoint.href,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
  if(!upstream.ok)return reply('iTunes HTTP '+upstream.status,upstream.status===429||upstream.status===503?503:502);
  const data=await upstream.json(),results=Array.isArray(data.results)?data.results:[];
- const release=x=>({id:String(x.collectionId),title:x.collectionName,date:String(x.releaseDate||'').slice(0,10),country,disambiguation:'',artists:[x.artistName].filter(Boolean),trackCount:x.trackCount||0,source:'itunes',media:[]});
+ const release=x=>({id:String(x.collectionId),title:x.collectionName,date:String(x.releaseDate||'').slice(0,10),country,disambiguation:'',artists:[x.artistName].filter(Boolean),trackCount:x.trackCount||0,source:'itunes',artwork:String(x.artworkUrl100||'').replace(/100x100bb\.(jpg|png)$/, '600x600bb.$1'),media:[]});
  const albums=results.filter(x=>x.wrapperType==='collection'&&x.collectionId&&x.collectionName);
  if(!id)return json({releases:albums.map(release)});
  const collection=albums.find(x=>String(x.collectionId)===id);if(!collection)return reply('iTunes release not found',404);

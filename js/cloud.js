@@ -151,6 +151,17 @@ export async function ensureCover(blob){
  return data.key;
 }
 
+export async function checkAlbumEditWorker(){
+ const r=await fetch(workerEndpoint('/health'),{cache:'no-store'});
+ if(!r.ok||(await r.json()).albumEditVersion!==1)throw Error('Actualiza cloud/worker.js en Cloudflare para editar álbumes.');
+}
+export async function albumArtwork(url,signal){
+ const u=workerEndpoint('/album-artwork');u.searchParams.set('url',url);
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
+ if(!r.ok)throw await workerFailure(r);const blob=await r.blob();
+ if(!/^image\/(jpeg|png|webp)$/.test(blob.type)||!blob.size||blob.size>4*1024*1024)throw Error('Portada inválida');
+ return blob;
+}
 export async function updateTrackMetadata(id,fields){
  const u=workerEndpoint('/metadata');u.searchParams.set('id',id);
  const r=await fetch(u,{method:'PUT',headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify(fields)});
