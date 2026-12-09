@@ -836,3 +836,6 @@ body:not(.home-route) .sidebar .brand{display:none}
 
 /* Bounded import pages: never mount hundreds of metadata editors. */
 .import-pagination{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:end;margin:12px 0}.import-pagination label{display:grid;gap:3px;margin:0;text-align:center;min-width:0}.import-pagination select{width:100%;min-width:82px;padding:8px;font-size:13px}.import-pagination .secondary{font-size:12px;gap:4px;padding:10px 6px;justify-content:center;white-space:nowrap;min-width:0}.import-pagination .secondary svg{width:14px;height:14px;flex:none}.import-page-range{text-align:center;margin:6px 0}.import-block-status{font-size:13px;font-weight:700;color:var(--accent);margin:8px 0}.import-row-fields:empty{display:none}@media(max-width:360px){.import-pagination{gap:4px}.import-pagination .secondary{font-size:11px;padding-inline:4px}}
+
+/* Nøise 3.0: deployment configuration is file-only. */
+.credentials-card .field[readonly]{background:var(--soft);color:var(--muted);cursor:default;opacity:1}.credentials-card .config-file-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.config-file-actions button{min-width:0;justify-content:center;white-space:normal;font-size:12px}.config-file-actions button svg{flex:none}.credentials-card #config-file-input[hidden]{display:none!important}

@@ -20,3 +20,21 @@ export async function testConfig(v){
  const h=await b.json();if(!h.ready)throw Error('Worker: faltan '+(h.missing||[]).join(', '));
  return 'Supabase y Worker responden. La autorización de propietario se verifica al iniciar sesión.';
 }
+
+// Portable frontend configuration only. Do not serialize authentication tokens.
+export function exportConfigFile(value){
+ return JSON.stringify(validateConfig(value),null,2)+'\n';
+}
+export function parseConfigFile(text){
+ if(typeof text!=='string'||text.length>16384)throw Error('Archivo de configuración no válido.');
+ let data;try{data=JSON.parse(text.replace(/^\uFEFF/,''))}catch{throw Error('El archivo no contiene JSON válido.')}
+ if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(blank).some(k=>typeof data[k]!=='string'))throw Error('El archivo debe contener los cuatro valores de configuración.');
+ return validateConfig(data);
+}
+export function configImportPlan(current,next,signedIn){
+ next=validateConfig(next);
+ if(Object.keys(blank).every(k=>current[k]===next[k]))return 'same';
+ const sameDeployment=['supabaseUrl','workerUrl','ownerId'].every(k=>current[k]===next[k]);
+ if(signedIn&&!sameDeployment)throw Error('La configuración corresponde a otro despliegue. No se aplicó para conservar tu sesión actual.');
+ return sameDeployment?'apply':'reload';
+}

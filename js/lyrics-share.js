@@ -71,7 +71,7 @@ function ellipsis(ctx,text,width){
 function drawMark(ctx,x,y,color){
  ctx.strokeStyle=color;ctx.lineWidth=7;ctx.lineCap='round';
  for(const [i,h] of [23,43,65,43,23].entries()){ctx.beginPath();ctx.moveTo(x+i*14,y-h/2);ctx.lineTo(x+i*14,y+h/2);ctx.stroke()}
- ctx.fillStyle=color;font(ctx,40,850);ctx.textBaseline='middle';ctx.fillText('SONORA',x+78,y+1);
+ ctx.fillStyle=color;font(ctx,40,850);ctx.textBaseline='middle';ctx.fillText('Nøise',x+78,y+1);
 }
 export async function renderLyricCard({title,artist,cover,color,lines}){
  if(!Array.isArray(lines)||!lines.length||lines.length>MAX_LINES||lines.some(x=>typeof x!=='string'||!x.trim()))throw Error('Selecciona de 1 a 3 renglones.');
@@ -136,7 +136,7 @@ export function createLyricShare({dialog,button,getSnapshot}){
    const result=await renderLyricCard({...current,lines:current.selected.map(i=>current.lines[i])});
    if(g!==sequence||state!==current||!dialog.open)return;
    if(current.url)URL.revokeObjectURL(current.url);current.url=URL.createObjectURL(result.blob);
-   current.file=new File([result.blob],'SONORA-'+String(current.title||'letra').replace(/[^\p{L}\p{N} _-]/gu,'').slice(0,65)+'.png',{type:'image/png'});
+   current.file=new File([result.blob],'Nøise-'+String(current.title||'letra').replace(/[^\p{L}\p{N} _-]/gu,'').slice(0,65)+'.png',{type:'image/png'});
    image.src=current.url;dialog.style.setProperty('--share-bg',result.palette.background);dialog.style.setProperty('--share-ink',result.palette.foreground);status.textContent='';save.disabled=false;
    try{share.hidden=!(navigator.share&&navigator.canShare?.({files:[current.file]}))}catch{}
   }catch(e){if(g===sequence){status.textContent=e.message||'No se pudo generar la imagen.'}}

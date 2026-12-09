@@ -1,6 +1,6 @@
 {
-  "name": "sonora",
-  "version": "2.2.1",
+  "name": "noise",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "scripts": {

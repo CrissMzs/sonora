@@ -18,7 +18,7 @@ export async function signIn(email,password){
  const next=await auth('token?grant_type=password',{email,password});
  // Confirm SONORA membership before installing a new local session.
  const response=await fetch(workerEndpoint('/me'),{headers:{Authorization:'Bearer '+next.access_token},cache:'no-store'});
- if(!response.ok)throw Error(response.status===403?'Esta cuenta no tiene acceso a SONORA.':'No se pudo verificar el acceso a SONORA.');
+ if(!response.ok)throw Error(response.status===403?'Esta cuenta no tiene acceso a Nøise.':'No se pudo verificar el acceso a Nøise.');
  const me=await response.json();if(me.id!==next.user?.id)throw Error('Respuesta de autorización inválida');
  return save(next);
 }
@@ -309,7 +309,7 @@ async function playlistShareRequest(method,code,snapshot,signal){
   throw Error('Actualiza cloud/worker.js en Cloudflare para usar códigos cortos.');
  }
  if(r.status===413)throw Error('La playlist supera el tamaño máximo para compartir.');
- if(r.status===403)throw Error('Esta cuenta no tiene acceso a SONORA.');
+ if(r.status===403)throw Error('Esta cuenta no tiene acceso a Nøise.');
  if(!r.ok)throw await workerFailure(r);
  return r.json();
 }

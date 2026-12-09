@@ -37,7 +37,7 @@ export function relaySpotifyPopup(){
  if(channel)channel.onmessage=e=>{if(e.data?.type==='sonora-spotify-ack'&&e.data.state===message.state)finish()};
  window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data?.type==='sonora-spotify-ack'&&e.data.state===message.state)finish()});
  const u=new URL(location.href);for(const k of ['state','code','error','error_description'])u.searchParams.delete(k);history.replaceState(null,'',u.href);
- document.title='Spotify · SONORA';document.body.textContent='Autorización recibida. Puedes regresar a SONORA.';
+ document.title='Spotify · Nøise';document.body.textContent='Autorización recibida. Puedes regresar a Nøise.';
  send();retry=setInterval(send,300);timer=setTimeout(finish,3000);
  return true;
 }
