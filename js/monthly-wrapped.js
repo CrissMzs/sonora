@@ -7,7 +7,16 @@ export function monthWindow(now=new Date()){
  const year=now.getFullYear(),month=now.getMonth(),days=new Date(year,month+1,0).getDate();
  const key=year+'-'+String(month+1).padStart(2,'0'),lastWeek=now.getDate()>=days-6;
  const label=new Intl.DateTimeFormat('es-MX',{month:'long'}).format(now);
- return {key,year,label:label.charAt(0).toUpperCase()+label.slice(1),lastWeek,through:key+'-'+String(now.getDate()).padStart(2,'0')};
+ return {key,year,month:month+1,label:label.charAt(0).toUpperCase()+label.slice(1),lastWeek,through:key+'-'+String(now.getDate()).padStart(2,'0')};
+}
+// An opening offset uses only the first half of the duration. Exclude the previous slot.
+export function recapStartPosition(duration,previous=null,random=Math.random){
+ const half=positive(duration)/2;if(!half)return 0;
+ const slots=Math.max(2,Math.ceil(half));
+ const last=previous!=null&&Number.isFinite(previous)&&previous>=0&&previous<half?Math.min(slots-1,Math.floor(previous/half*slots)):-1;
+ const count=slots-(last>=0?1:0),r=clamp(Number(random())||0,0,1-Number.EPSILON);
+ let slot=Math.min(count-1,Math.floor(r*count));if(last>=0&&slot>=last)slot++;
+ return slot/slots*half;
 }
 export const showMonthlyWrapped=(now=new Date(),demo=WRAPPED_DEMO)=>demo||monthWindow(now).lastWeek;
 export function monthlySummary(rows,now=new Date()){
@@ -68,7 +77,7 @@ export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFin
  function finish(){if(!data||dialog.open)return;ending=true;if(frame)cancelAnimationFrame(frame);frame=0;release();data=null;stage.replaceChildren();onFinish?.()}
  function audioState({retry=false,message=''}={}){audioButton.hidden=!retry;audioMessage.textContent=message}
  function open(s){
-  if(dialog.open||data)return;data=s;index=0;ending=false;elapsed=0;previous=0;audioState();paint();
+  if(dialog.open||data)return;data=s;dialog.dataset.recapMonth=String(s.month||new Date().getMonth()+1);index=0;ending=false;elapsed=0;previous=0;audioState();paint();
   try{dialog.showModal()}catch(e){data=null;throw e}
   frame=requestAnimationFrame(tick);onStart?.(s);
  }

@@ -397,3 +397,5 @@ La tarjeta de letras aparece antes de A continuación. Su botón de descarga abr
 
 ### Resumen mensual (demo)
 Cinco historias con artistas ordenados por tiempo escuchado y canciones por reproducciones registradas (desempate por tiempo). Usa el mes calendario y los datos reales de la cuenta; no inventa posiciones. WRAPPED_DEMO=true mantiene la tarjeta siempre disponible; false la limita a los últimos siete días del mes. El audio usa el reproductor existente, restaura la cola/posición al cerrar y no cuenta las escuchas del resumen. Mantener pulsado congela las animaciones y el progreso, no el audio.
+
+El resumen utiliza doce paletas por mes, coherentes entre la portada y las cinco historias. Cada apertura comienza la canción del mes en una posición aleatoria estrictamente anterior a la mitad de su duración, evitando repetir la última posición de esa canción durante la sesión. El gesto de mantener pulsado sigue funcionando sin texto de ayuda.

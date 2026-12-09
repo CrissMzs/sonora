@@ -1,15 +1,29 @@
+/* Calendar palette: the home card and all five stories share one monthly identity. */
+.recap-hero,#monthly-wrapped{--month-dark:#14392F;--month-mid:#26745A;--month-accent:#A1EAC6;--month-light:#E2F9EC}
+[data-recap-month="1"]{--month-dark:#132C50;--month-mid:#315F92;--month-accent:#9BD5FF;--month-light:#E2F3FF} /* Azul glaciar */
+[data-recap-month="2"]{--month-dark:#481B38;--month-mid:#993F6B;--month-accent:#FFB5D0;--month-light:#FFE4EF} /* Rosa */
+[data-recap-month="3"]{--month-dark:#203C26;--month-mid:#497C43;--month-accent:#B6ED9B;--month-light:#E8F8DF} /* Verde primavera */
+[data-recap-month="4"]{--month-dark:#32244E;--month-mid:#7955AA;--month-accent:#D5B9FF;--month-light:#F1E8FF} /* Lavanda */
+[data-recap-month="5"]{--month-dark:#50271F;--month-mid:#B35743;--month-accent:#FFB5A2;--month-light:#FFE9E0} /* Coral */
+[data-recap-month="6"]{--month-dark:#103B42;--month-mid:#247E83;--month-accent:#95E9E1;--month-light:#DDFBF6} /* Turquesa */
+[data-recap-month="7"]{--month-dark:#48330F;--month-mid:#956715;--month-accent:#FFDA78;--month-light:#FFF4D0} /* Dorado */
+[data-recap-month="8"]{--month-dark:#512B12;--month-mid:#AE591F;--month-accent:#FFC08B;--month-light:#FFF0DC} /* Naranja */
+[data-recap-month="9"]{--month-dark:#25234E;--month-mid:#514FB0;--month-accent:#B8BBFF;--month-light:#EBEAFF} /* Índigo */
+[data-recap-month="10"]{--month-dark:#4D1F29;--month-mid:#943C4B;--month-accent:#FFB1BE;--month-light:#FFE4E7} /* Borgoña */
+[data-recap-month="11"]{--month-dark:#3E2C24;--month-mid:#855D45;--month-accent:#E9C2A3;--month-light:#F9EBDF} /* Bronce */
+[data-recap-month="12"]{--month-dark:#14392F;--month-mid:#26745A;--month-accent:#A1EAC6;--month-light:#E2F9EC} /* Esmeralda */
 
 /* SONORA monthly listening stories — no third-party animation runtime. */
-.recap-hero.featured{padding:0;background:#2e2052;isolation:isolate}
-.recap-hero-action{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;text-align:left;width:100%;height:100%;padding:24px;overflow:hidden;color:#fff;background:linear-gradient(145deg,#211538,#4b326f 65%,#ad7bcd)}
-.recap-hero-graphic{position:absolute;z-index:-1;width:74%;aspect-ratio:1;right:-15%;top:-20%;border:clamp(16px,5vw,42px) solid #d8b8ff;border-radius:35% 65% 44% 56%;transform:rotate(-32deg);box-shadow:0 0 0 24px #aa7bdb55,0 0 0 55px #a16fba33}
+.recap-hero.featured{padding:0;background:var(--month-dark);isolation:isolate}
+.recap-hero-action{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;text-align:left;width:100%;height:100%;padding:24px;overflow:hidden;color:#fff;background:linear-gradient(145deg,var(--month-dark),var(--month-mid) 65%,color-mix(in srgb,var(--month-mid) 65%,var(--month-accent)))}
+.recap-hero-graphic{position:absolute;z-index:-1;width:74%;aspect-ratio:1;right:-15%;top:-20%;border:clamp(16px,5vw,42px) solid var(--month-accent);border-radius:35% 65% 44% 56%;transform:rotate(-32deg);box-shadow:0 0 0 24px color-mix(in srgb,var(--month-accent) 33%,transparent),0 0 0 55px color-mix(in srgb,var(--month-accent) 18%,transparent)}
 .recap-hero-brand{font-size:11px;font-weight:800;letter-spacing:2px}
-.recap-hero-copy{display:grid;gap:7px;max-width:100%}.recap-hero-copy small{color:#e7caff;font-size:14px;font-weight:650}.recap-hero-copy strong{font-size:clamp(34px,7vw,60px);line-height:.92;letter-spacing:-2px;font-weight:900}.recap-hero-copy>span{font-size:13px;color:#f1e5ff}.recap-hero-copy i{font-style:normal;margin-left:5px;font-size:20px}
-#monthly-wrapped{position:fixed;inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;padding:0;border:0;border-radius:0;overflow:hidden;background:#1b1230;color:#fff;box-shadow:none;--recap-bg:#291b47;--recap-accent:#d5bcff;--recap-ink:#fff}
-#monthly-wrapped[data-story="1"]{--recap-bg:#d7bfff;--recap-accent:#592a8a;--recap-ink:#211434}
-#monthly-wrapped[data-story="2"]{--recap-bg:#492032;--recap-accent:#ffbdad;--recap-ink:#fff6ed}
-#monthly-wrapped[data-story="3"]{--recap-bg:#b6ebd7;--recap-accent:#155b51;--recap-ink:#123d35}
-#monthly-wrapped[data-story="4"]{--recap-bg:#231a38;--recap-accent:#e4c4ff;--recap-ink:#fff}
+.recap-hero-copy{display:grid;gap:7px;max-width:100%}.recap-hero-copy small{color:var(--month-light);font-size:14px;font-weight:650}.recap-hero-copy strong{font-size:clamp(34px,7vw,60px);line-height:.92;letter-spacing:-2px;font-weight:900}.recap-hero-copy>span{font-size:13px;color:var(--month-light)}.recap-hero-copy i{font-style:normal;margin-left:5px;font-size:20px}
+#monthly-wrapped{position:fixed;inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;padding:0;border:0;border-radius:0;overflow:hidden;background:var(--month-dark);color:#fff;box-shadow:none;--recap-bg:var(--month-dark);--recap-accent:var(--month-accent);--recap-ink:#fff}
+#monthly-wrapped[data-story="1"]{--recap-bg:var(--month-light);--recap-accent:var(--month-dark);--recap-ink:var(--month-dark)}
+#monthly-wrapped[data-story="2"]{--recap-bg:color-mix(in srgb,var(--month-dark) 75%,var(--month-mid));--recap-accent:var(--month-accent);--recap-ink:var(--month-light)}
+#monthly-wrapped[data-story="3"]{--recap-bg:var(--month-accent);--recap-accent:var(--month-dark);--recap-ink:var(--month-dark)}
+#monthly-wrapped[data-story="4"]{--recap-bg:color-mix(in srgb,var(--month-dark) 85%,black);--recap-accent:var(--month-accent);--recap-ink:var(--month-light)}
 #monthly-wrapped[open]{display:grid;place-items:stretch}
 #monthly-wrapped [hidden]{display:none!important}
 .recap-story-shell{position:relative;isolation:isolate;width:100%;height:100%;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 10px) clamp(22px,6vw,56px) calc(env(safe-area-inset-bottom,0px) + 14px);background:var(--recap-bg);color:var(--recap-ink);overflow:hidden;transform:translateY(var(--recap-drag,0px));transition:background .35s ease;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -37,7 +51,7 @@
 .recap-metric span,.recap-song-metrics span{font-size:clamp(12px,3.4vw,16px);font-weight:650}
 .recap-record{animation:recap-record-in 1s cubic-bezier(.2,.8,.2,1) both;transform:translateX(-9%)}
 .recap-song-cover{width:88%;height:88%;border-radius:15px;object-fit:cover;box-shadow:0 12px 25px #0005;transform:rotate(-7deg)}
-.recap-disc{position:absolute;inset:2% -22% 2% 24%;border-radius:50%;background:repeating-radial-gradient(circle,#20151b 0 5px,#4e3440 6px 7px,#20151b 8px 10px);z-index:-1;animation:recap-disc 5s linear infinite}
+.recap-disc{position:absolute;inset:2% -22% 2% 24%;border-radius:50%;background:repeating-radial-gradient(circle,color-mix(in srgb,var(--month-dark) 40%,black) 0 5px,var(--month-dark) 6px 7px,color-mix(in srgb,var(--month-dark) 40%,black) 8px 10px);z-index:-1;animation:recap-disc 5s linear infinite}
 .recap-disc:after{content:"";position:absolute;inset:40%;border-radius:50%;background:var(--recap-accent)}
 .recap-subtitle{font-size:clamp(13px,4vw,18px);opacity:.8}
 .recap-song-metrics{display:grid;grid-template-columns:1fr 1fr;gap:20px;width:100%;animation-delay:.65s!important}.recap-song-metrics div{display:grid;gap:6px}.recap-song-metrics strong{font-size:clamp(32px,9vw,52px)}
@@ -51,16 +65,16 @@
 .recap-rank div{min-width:0;display:grid;gap:3px}
 .recap-rank strong,.recap-rank div small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:inherit}
 .recap-rank strong{font-size:clamp(14px,4vw,18px)}.recap-rank small{font-size:11px;opacity:.75;color:inherit}.recap-rank>span:last-child{font-weight:850;font-size:clamp(15px,4.4vw,22px);white-space:nowrap}
-.recap-summary{width:min(100%,450px);padding:clamp(14px,4vw,25px);background:#f3e5ff;color:#2e1a49;border-radius:22px;box-shadow:0 16px 50px #0003;display:grid;gap:clamp(8px,1.6dvh,16px)}
+.recap-summary{width:min(100%,450px);padding:clamp(14px,4vw,25px);background:var(--month-light);color:var(--month-dark);border-radius:22px;box-shadow:0 16px 50px #0003;display:grid;gap:clamp(8px,1.6dvh,16px)}
 .recap-summary-head{display:flex;justify-content:space-between;gap:5px;font-size:10px;font-weight:850;letter-spacing:1px}
 .recap-summary h2{font-size:clamp(34px,10vw,60px);line-height:.95;font-weight:900;letter-spacing:-2px}
 .recap-summary-covers{display:grid;grid-template-columns:1fr 1fr;gap:8px}.recap-summary-covers>*{width:100%;height:clamp(60px,15dvh,125px);object-fit:cover;border-radius:12px}
-.recap-summary-lists{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recap-summary-lists>div{min-width:0}.recap-summary-lists h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;color:#7146a1}
-.recap-summary-lists ol{margin:0;padding-left:18px;display:grid;gap:5px}.recap-summary-lists li{font-weight:750;font-size:clamp(11px,3.2vw,15px);min-width:0;line-height:1.14}.recap-summary-lists li span,.recap-summary-lists li small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.recap-summary-lists li small{font-size:10px;font-weight:500;color:#725e8c}
-.recap-summary-total{border-top:1px solid #cbb6e1;padding-top:8px;display:flex;align-items:baseline;gap:8px}.recap-summary-total strong{font-size:clamp(28px,8vw,46px);letter-spacing:-1px;font-weight:900}.recap-summary-total span{font-size:12px;font-weight:650}
+.recap-summary-lists{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recap-summary-lists>div{min-width:0}.recap-summary-lists h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;color:var(--month-dark)}
+.recap-summary-lists ol{margin:0;padding-left:18px;display:grid;gap:5px}.recap-summary-lists li{font-weight:750;font-size:clamp(11px,3.2vw,15px);min-width:0;line-height:1.14}.recap-summary-lists li span,.recap-summary-lists li small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.recap-summary-lists li small{font-size:10px;font-weight:500;color:color-mix(in srgb,var(--month-dark) 78%,var(--month-light))}
+.recap-summary-total{border-top:1px solid color-mix(in srgb,var(--month-dark) 23%,var(--month-light));padding-top:8px;display:flex;align-items:baseline;gap:8px}.recap-summary-total strong{font-size:clamp(28px,8vw,46px);letter-spacing:-1px;font-weight:900}.recap-summary-total span{font-size:12px;font-weight:650}
 .recap-placeholder{display:grid;place-items:center;background:color-mix(in srgb,currentColor 15%,transparent)}.recap-placeholder svg{width:35%;height:35%}
 .recap-empty{display:grid;text-align:center;gap:18px;max-width:330px}.recap-empty h2{font-size:36px;line-height:1.05}
-.recap-bottom{position:relative;z-index:4;flex:none;display:grid;justify-items:center;gap:7px;min-height:22px;text-align:center}.recap-bottom p{font-size:12px;max-width:350px}.recap-bottom p:empty{display:none}.recap-bottom button{font-size:12px;font-weight:750;padding:8px 15px;border:1px solid currentColor;border-radius:999px}.recap-hint{font-size:10px;opacity:.65}
+.recap-bottom{position:relative;z-index:4;flex:none;display:grid;justify-items:center;gap:7px;min-height:22px;text-align:center}.recap-bottom p{font-size:12px;max-width:350px}.recap-bottom p:empty{display:none}.recap-bottom button{font-size:12px;font-weight:750;padding:8px 15px;border:1px solid currentColor;border-radius:999px} .recap-bottom:has(p:empty):has(button[hidden]){display:none}
 .recap-enter{animation:recap-enter .65s .18s cubic-bezier(.2,.8,.2,1) both}
 .recap-frozen .recap-story-shell *{animation-play-state:paused!important}
 @keyframes recap-drop{0%{transform:translateY(-65dvh) rotate(-25deg) scale(.7);opacity:0}65%{opacity:1}80%{transform:translateY(8px) rotate(3deg) scale(1.03)}100%{transform:translateY(0) rotate(0) scale(1);opacity:1}}
@@ -72,3 +86,17 @@
 @media(prefers-reduced-motion:reduce){#monthly-wrapped *{animation:none!important;transition:none!important}}
 
 @media(max-height:520px){.recap-story-shell{padding-top:calc(env(safe-area-inset-top,0px) + 5px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 5px)}.recap-top-row{padding-top:4px}.recap-close{height:34px;width:34px}.recap-reveal{display:grid;grid-template-columns:1fr 1fr;align-items:center;column-gap:20px}.recap-reveal .recap-kicker,.recap-reveal .recap-metric,.recap-reveal .recap-song-metrics{grid-column:1/-1}.recap-portrait-drop,.recap-record{width:min(29vw,29dvh)}.recap-rank-page{gap:4px}.recap-rank-page .recap-title br{display:none}.recap-title{font-size:27px}.recap-rank{grid-template-columns:24px 26px minmax(0,1fr) auto;padding:3px 7px}.recap-ranking{gap:4px}.recap-summary{grid-template-columns:1fr 1fr;max-width:550px;gap:5px 12px}.recap-summary-head,.recap-summary-total,.recap-summary-lists{grid-column:1/-1}.recap-summary-covers>*{height:35px}.recap-summary h2{font-size:28px}.recap-summary-lists ol{gap:2px}}
+
+/* Theme rules follow the ID-based dialog defaults to override their specificity. */
+#monthly-wrapped[data-recap-month="1"]{--month-dark:#132C50;--month-mid:#315F92;--month-accent:#9BD5FF;--month-light:#E2F3FF}
+#monthly-wrapped[data-recap-month="2"]{--month-dark:#481B38;--month-mid:#993F6B;--month-accent:#FFB5D0;--month-light:#FFE4EF}
+#monthly-wrapped[data-recap-month="3"]{--month-dark:#203C26;--month-mid:#497C43;--month-accent:#B6ED9B;--month-light:#E8F8DF}
+#monthly-wrapped[data-recap-month="4"]{--month-dark:#32244E;--month-mid:#7955AA;--month-accent:#D5B9FF;--month-light:#F1E8FF}
+#monthly-wrapped[data-recap-month="5"]{--month-dark:#50271F;--month-mid:#B35743;--month-accent:#FFB5A2;--month-light:#FFE9E0}
+#monthly-wrapped[data-recap-month="6"]{--month-dark:#103B42;--month-mid:#247E83;--month-accent:#95E9E1;--month-light:#DDFBF6}
+#monthly-wrapped[data-recap-month="7"]{--month-dark:#48330F;--month-mid:#956715;--month-accent:#FFDA78;--month-light:#FFF4D0}
+#monthly-wrapped[data-recap-month="8"]{--month-dark:#512B12;--month-mid:#AE591F;--month-accent:#FFC08B;--month-light:#FFF0DC}
+#monthly-wrapped[data-recap-month="9"]{--month-dark:#25234E;--month-mid:#514FB0;--month-accent:#B8BBFF;--month-light:#EBEAFF}
+#monthly-wrapped[data-recap-month="10"]{--month-dark:#4D1F29;--month-mid:#943C4B;--month-accent:#FFB1BE;--month-light:#FFE4E7}
+#monthly-wrapped[data-recap-month="11"]{--month-dark:#3E2C24;--month-mid:#855D45;--month-accent:#E9C2A3;--month-light:#F9EBDF}
+#monthly-wrapped[data-recap-month="12"]{--month-dark:#14392F;--month-mid:#26745A;--month-accent:#A1EAC6;--month-light:#E2F9EC}
