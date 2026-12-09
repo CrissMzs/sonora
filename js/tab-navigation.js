@@ -41,3 +41,22 @@ export function createTabNavigation(){
  function parent(fallback){return stacks[tab].length>1?stacks[tab].at(-2).route:fallback}
  return {current,remember,snapshot,restore,select,open,parent,active:()=>tab};
 }
+
+// Translate the per-tab stack to real browser entries. Each branch begins at
+// its own root and is contiguous, so native Back visits its actual parent.
+export function browserHistoryPlan(before,after,marker){
+ const old=before?.stack||[],next=after?.stack||[];
+ const sameTab=before?.tab===after?.tab;
+ const matched=!!marker&&sameTab&&marker.tab===before.tab&&marker.depth===old.length-1&&marker.route===old.at(-1)?.route&&typeof marker.branch==='string';
+ const shared=sameTab&&old.slice(0,Math.min(old.length,next.length)).every((f,i)=>f.route===next[i].route);
+ if(matched&&shared&&next.length<old.length)return {type:'back',delta:next.length-old.length};
+ if(matched&&shared&&next.length===old.length)return {type:'replace'};
+ if(matched&&shared&&next.length===old.length+1)return {type:'push'};
+ return {type:'branch'};
+}
+export function browserHistoryFrames(snapshot,branch){
+ return snapshot.stack.map((frame,depth)=>({snapshot:{tab:snapshot.tab,stack:snapshot.stack.slice(0,depth+1).map(f=>({...f}))},marker:{branch,tab:snapshot.tab,depth,route:frame.route}}));
+}
+export function matchesBrowserEntry(snapshot,marker){
+ return !!marker&&typeof marker.branch==='string'&&marker.tab===snapshot?.tab&&marker.depth===snapshot?.stack?.length-1&&marker.route===snapshot?.stack?.at(-1)?.route;
+}

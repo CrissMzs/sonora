@@ -19,3 +19,9 @@ export function restorePlaybackOrigin(value){
  if(Object.hasOwn(fixed,value.kind))return createPlaybackOrigin(value.kind);
  return null;
 }
+
+ // Playlist views historically pass a bare local ID to playback.
+export function normalizePlaybackContext(context,hasPlaylist){
+ if(typeof context!=='string')return 'all';
+ return !context.includes(':')&&hasPlaylist(context)?'playlist:'+context:context;
+}
