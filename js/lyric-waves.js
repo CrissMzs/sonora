@@ -1,10 +1,24 @@
 // A low-cost visualizer: one existing audio element, no preloading or playback changes.
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 export const RHYTHM_GAIN=3;
-export function bandEnergy(bins,rate,fft,lo,hi){
- const first=Math.max(1,Math.ceil(lo*fft/rate)),last=Math.min(bins.length-1,Math.floor(hi*fft/rate));
- let sum=0,n=0;for(let i=first;i<=last;i++){const v=bins[i];if(Number.isFinite(v)){sum+=clamp((v+82)/58)**2;n++}}
- return n?Math.sqrt(sum/n):0;
+// RMS of the complete mixed audio signal, with DC offset removed.
+export function musicEnergy(samples){
+ let sum=0,squares=0,n=0;
+ for(const v of samples){if(Number.isFinite(v)){sum+=v;squares+=v*v;n++}}
+ return n?Math.sqrt(Math.max(0,squares/n-(sum/n)**2)):0;
+}
+// One continuous envelope for the whole song; no instrument or beat classifier.
+export function createMusicEnvelope(){
+ let level=0,reference=.18;
+ return {update(rms,dt=32){
+  rms=clamp(Number.isFinite(rms)?rms:0);
+  dt=clamp(Number.isFinite(dt)?dt:32,1,100);
+  reference=Math.max(.18,rms,reference*Math.exp(-dt/3000));
+  const target=clamp((rms-.003)/Math.max(.001,reference-.003));
+  level+=(target-level)*(1-Math.exp(-dt/(target>level?48:155)));
+  if(level<.001&&target===0)level=0;
+  return level;
+ }};
 }
 // A ribbon is bounded by two nearby, smooth curves, never by the SVG floor.
 export function waveShape(phase,energy=0,layer=0){
@@ -35,34 +49,17 @@ export function waveShape(phase,energy=0,layer=0){
  const line=curve(upper,begin,end,true);
  return {line,fill:line+' '+curve(lower,end,begin,false)+' Z'};
 }
-// Adaptive onset detection: positive changes in the kick and percussion bands,
-// not a fixed BPM or an animation driven solely by overall loudness.
-export function createRhythmDetector(){
- let prevLow=0,prevPerc=0,baseline=0,elapsed=0,sinceHit=1000,pulse=0,ready=false;
- return {update(low,perc,dt=32){
-  low=clamp(Number.isFinite(low)?low:0);perc=clamp(Number.isFinite(perc)?perc:0);
-  dt=clamp(Number.isFinite(dt)?dt:32,1,100);elapsed+=dt;sinceHit+=dt;
-  const flux=ready?.72*Math.max(0,low-prevLow)+.28*Math.max(0,perc-prevPerc):0;
-  const threshold=Math.max(.026,baseline*1.9+.018);
-  const hit=ready&&elapsed>=100&&sinceHit>=130&&flux>threshold&&Math.max(low,perc)>.12;
-  baseline+=(flux-baseline)*(1-Math.exp(-dt/650));
-  pulse*=Math.exp(-dt/230);
-  if(hit){pulse=Math.max(pulse,clamp(.30+flux*2.6,.30,1));sinceHit=0}
-  prevLow=low;prevPerc=perc;ready=true;
-  return {hit,pulse};
- }};
-}
 export function createLyricWaves(panel,player){
  const svg=panel.querySelector('.lyric-waves'),front=svg.querySelector('[data-wave-front]'),back=svg.querySelector('[data-wave-back]'),stroke=svg.querySelector('[data-wave-stroke]');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- let visible=false,frame=0,at=0,phase=0,low=0,mid=0,pulse=0,bins=null,source=null,still=true,detector=createRhythmDetector(),trackKey='';
+ let visible=false,frame=0,at=0,phase=0,level=0,samples=null,source=null,still=true,envelope=createMusicEnvelope(),trackKey='';
  function draw(){
-  const a=waveShape(phase,clamp(low*.46+pulse*.72),0),b=waveShape(phase*.8+.4,clamp(mid*.48+pulse*.48),1);
+  const a=waveShape(phase,level*.48,0),b=waveShape(phase*.8+.4,level*.50,1);
   front.setAttribute('d',a.fill);back.setAttribute('d',b.fill);stroke.setAttribute('d',a.line);
-  stroke.setAttribute('opacity',String(.64+.36*clamp(pulse*RHYTHM_GAIN)));front.setAttribute('opacity',String(.70+.30*clamp(pulse*RHYTHM_GAIN)));
+  stroke.setAttribute('opacity',String(.60+.40*level));front.setAttribute('opacity',String(.64+.36*level));
  }
  function reset(){
-  low=mid=pulse=0;detector=createRhythmDetector();trackKey='';bins=null;
+  level=0;envelope=createMusicEnvelope();trackKey='';samples=null;
   if(source)player.releaseVisualAnalyser?.(source);source=null;
  }
  function stop(){if(frame)cancelAnimationFrame(frame);frame=0;at=0}
@@ -72,19 +69,14 @@ export function createLyricWaves(panel,player){
   if(!at||now-at>=30){
    const dt=at?Math.min(80,now-at):32;at=now;
    const a=player.visualAnalyser?.();
-   if(a){
+   if(a&&typeof a.getFloatTimeDomainData==='function'){
     const key=String(player.generation??'')+'|'+String(player.track?.id??'');
-    if(source!==a||trackKey!==key){source=a;bins=new Float32Array(a.frequencyBinCount);trackKey=key;detector=createRhythmDetector();low=mid=pulse=0}
-    a.getFloatFrequencyData(bins);
-    const rate=player.context?.sampleRate||48000,fft=a.fftSize;
-    const kick=bandEnergy(bins,rate,fft,40,155),bass=bandEnergy(bins,rate,fft,45,280),percussion=bandEnergy(bins,rate,fft,1600,6200),m=bandEnergy(bins,rate,fft,280,2400);
-    const rhythm=detector.update(kick,percussion,dt);
-    low+=(bass-low)*(1-Math.exp(-dt/100));mid+=(m-mid)*(1-Math.exp(-dt/130));
-    pulse+=(rhythm.pulse-pulse)*(1-Math.exp(-dt/(rhythm.pulse>pulse?16:95)));
-    // Beats accelerate the ribbon and produce a brief luminous swell.
-    // Sustained notes only contribute a gentle drift, not repeated artificial beats.
-    const energy=Math.max(low,mid,pulse);
-    phase=(phase+dt*RHYTHM_GAIN*(.00022*energy+.0032*pulse))%(Math.PI*200);
+    if(source!==a||trackKey!==key){source=a;samples=new Float32Array(a.fftSize);trackKey=key;envelope=createMusicEnvelope();level=0}
+    a.getFloatTimeDomainData(samples);
+    level=envelope.update(musicEnergy(samples),dt);
+    // Both ribbons move with the same continuous musical energy, at different phases.
+    // A sustained musical passage flows continuously and a silence comes to rest.
+    phase=(phase+dt*RHYTHM_GAIN*(.00075*level+.00245*level*level))%(Math.PI*200);
     still=false;draw();
    }else if(!still||source){reset();draw();still=true}
   }

@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bandEnergy,waveShape,createRhythmDetector,RHYTHM_GAIN} from '../js/lyric-waves.js';
-test('silence gives zero and energetic bass increases amplitude',()=>{const bins=new Float32Array(1024).fill(-100);assert.equal(bandEnergy(bins,48000,2048,45,280),0);bins.fill(-25,2,12);assert.ok(bandEnergy(bins,48000,2048,45,280)>.8);assert.equal(bandEnergy(bins,48000,2048,280,2400),0)});
+import {musicEnergy,waveShape,createMusicEnvelope,RHYTHM_GAIN} from '../js/lyric-waves.js';
+test('complete waveform RMS measures silence and mixed audio',()=>{
+ assert.equal(musicEnergy(new Float32Array(2048)),0);
+ assert.equal(musicEnergy([.5,-.5,.5,-.5]),.5);
+ assert.equal(musicEnergy([.25,.25,.25]),0);
+ assert.ok(Math.abs(musicEnergy([.75,-.25,.75,-.25])-.5)<1e-9);
+ assert.equal(musicEnergy([NaN,Infinity]),0);
+});
 test('waves remain finite and react to energy',()=>{const a=waveShape(0,0),b=waveShape(0,1);assert.notEqual(a.line,b.line);assert.ok(b.fill.endsWith(' Z'));assert.ok(!/L400 100|L0 100/.test(b.fill));assert.ok(!/NaN|Infinity/.test(b.fill))});
 
 test('ribbons remain thin, smooth and away from top and bottom for every phase',()=>{
@@ -18,28 +24,6 @@ test('ribbons remain thin, smooth and away from top and bottom for every phase',
  }
 });
 
-test('detects successive musical attacks and decays between them',()=>{
- const d=createRhythmDetector();let result;
- for(let i=0;i<8;i++)result=d.update(.09,.08,32);
- assert.equal(result.hit,false);
- const first=d.update(.8,.5,32);assert.equal(first.hit,true);assert.ok(first.pulse>.8);
- for(let i=0;i<4;i++){result=d.update(.8,.5,32);assert.equal(result.hit,false)}
- assert.ok(result.pulse<first.pulse);
- for(let i=0;i<10;i++){result=d.update(.09,.08,32);assert.equal(result.hit,false)}
- assert.ok(result.pulse<.25);
- assert.equal(d.update(.75,.4,32).hit,true);
-});
-test('constant loud audio or silence does not invent a beat',()=>{
- for(const level of [0,.6,1]){
-  const d=createRhythmDetector();
-  for(let i=0;i<80;i++){const r=d.update(level,level,32);assert.equal(r.hit,false);assert.equal(r.pulse,0)}
- }
-});
-test('refractory period prevents repeated hits from the same attack',()=>{
- const d=createRhythmDetector();for(let i=0;i<8;i++)d.update(.08,.08,32);
- assert.equal(d.update(.9,.9,32).hit,true);d.update(.1,.1,32);assert.equal(d.update(.9,.9,32).hit,false);
-});
-
 test('musical displacement is tripled below the safety ceiling without thickening the ribbon',()=>{
  assert.equal(RHYTHM_GAIN,3);
  for(const layer of [0,1]){
@@ -50,8 +34,21 @@ test('musical displacement is tripled below the safety ceiling without thickenin
   assert.ok(Math.abs(actual-factor*e*10*3)<.021);
  }
 });
-test('quieter rhythmic attacks are detected without reacting to a constant tone',()=>{
- const d=createRhythmDetector();for(let i=0;i<10;i++)d.update(.18,.1,32);
- assert.equal(d.update(.225,.12,32).hit,true);
- for(let i=0;i<10;i++)assert.equal(d.update(.225,.12,32).hit,false);
+
+test('continuous envelope follows the entire song without requiring beats',()=>{
+ const e=createMusicEnvelope();
+ for(let i=0;i<8;i++)assert.equal(e.update(0),0);
+ const quiet=e.update(.04);const louder=e.update(.13);
+ assert.ok(quiet>0&&louder>quiet);
+ let steady=louder;for(let i=0;i<20;i++)steady=e.update(.13);
+ assert.ok(steady>louder&&steady<1);
+ const fading=e.update(0);assert.ok(fading>0&&fading<steady);
+ for(let i=0;i<100;i++)steady=e.update(0);
+ assert.equal(steady,0);
+});
+test('adaptive envelope stays bounded and recovers after loud passages',()=>{
+ const e=createMusicEnvelope();for(let i=0;i<30;i++)assert.ok(e.update(.9)>=0);
+ let low;for(let i=0;i<120;i++)low=e.update(.045);
+ assert.ok(low>.1&&low<.4);
+ for(const v of [NaN,Infinity,-1,10]){const x=e.update(v);assert.ok(Number.isFinite(x)&&x>=0&&x<=1)}
 });
