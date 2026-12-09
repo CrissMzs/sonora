@@ -774,3 +774,5 @@ body:not(.home-route) .sidebar .brand{display:none}
 @media(max-width:350px){.playlist-share-head>.icon-btn{flex-basis:38px;width:38px;height:38px}.playlist-share-head .detail-art{width:76px}.playlist-share-head .page-title{font-size:21px}.playlist-code-copy{grid-template-columns:1fr}.playlist-copy-button{justify-self:end}}
 
 .playlist-code-field{text-transform:none;font-variant:normal}
+
+.playlist-paste-label{display:flex;align-items:center;justify-content:space-between;gap:10px}.playlist-paste-label .playlist-paste-button{padding:6px 12px;font-size:12px}.playlist-code-field{font-size:16px;font-variant:normal;text-transform:none;-webkit-text-size-adjust:100%}

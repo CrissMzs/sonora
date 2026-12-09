@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {encodePlaylistCode,decodePlaylistCode,createPlaylistFromCode,normalizePlaylistCode} from '../js/playlist-code.js';
+import {encodePlaylistCode,decodePlaylistCode,createPlaylistFromCode,normalizePlaylistCode,insertPlaylistClipboard,bindPlaylistCodeInput} from '../js/playlist-code.js';
 test('restores independent playlist after deletion with unicode and original order',()=>{
  const source={id:'old',name:'🔗 Música ñ',description:'Álvaro · 夜',tracks:['b','a','c'],auto:true,owner:'secret',url:'private'};
  const code=encodePlaylistCode(source);
@@ -36,4 +36,17 @@ test('case-insensitive prefix and checksum do not change case-sensitive payload'
  const dot=code.indexOf('.');
  assert.deepEqual(decodePlaylistCode(code.slice(0,dot).toUpperCase()+code.slice(dot)),source);
  assert.throws(()=>decodePlaylistCode(code.toLowerCase()));
+});
+
+test('receiving field intercepts paste and preserves every case-sensitive payload character',()=>{
+ const source={name:'Mi música',description:'',tracks:['AbCd','XyZ']},code=encodePlaylistCode(source);
+ const listeners={},input={value:'',selectionStart:0,selectionEnd:0,addEventListener(k,fn){listeners[k]=fn},setSelectionRange(a,b){this.selectionStart=a;this.selectionEnd=b}};
+ bindPlaylistCodeInput(input);
+ let prevented=false;
+ listeners.paste({clipboardData:{getData(type){assert.equal(type,'text/plain');return code}},preventDefault(){prevented=true}});
+ assert.equal(prevented,true);assert.equal(input.value,code);assert.deepEqual(decodePlaylistCode(input.value),source);
+ input.value=code.replace('SONORA-PL1:','sonora-pl1:');listeners.input();assert.equal(input.value,code);
+ insertPlaylistClipboard(input,code,{replaceAll:true});assert.equal(input.value,code);
+ input.value='';input.selectionStart=0;input.selectionEnd=0;
+ insertPlaylistClipboard(input,code.replace('SONORA-PL1:','sonora-pl1:'));assert.equal(input.value,code);
 });

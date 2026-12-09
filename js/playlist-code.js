@@ -40,6 +40,29 @@ export function normalizePlaylistCode(input){
  // Normalize only the case-insensitive prefix and hexadecimal checksum. Base64URL is case-sensitive.
  return input.replace(/\s+/g,'').replace(/^sonora-pl1:/i,PREFIX).replace(/^(SONORA-PL1:)([0-9a-f]{8})(?=\.)/i,(_,prefix,hash)=>PREFIX+hash.toLowerCase());
 }
+// Use the clipboard's exact plain text instead of the keyboard's insertion pipeline.
+export function insertPlaylistClipboard(input,text,{replaceAll=false}={}){
+ if(typeof text!=='string'||!text.length)return false;
+ const current=input.value||'',start=replaceAll?0:input.selectionStart??current.length,end=replaceAll?current.length:input.selectionEnd??start;
+ const before=current.slice(0,start)+text,raw=before+current.slice(end);
+ // Do not normalize the case-sensitive payload or discard partial manual input.
+ const value=raw.replace(/^(\s*)sonora-pl1:/i,(_,space)=>space+PREFIX);
+ input.value=value;
+ const caret=before.length;
+ try{input.setSelectionRange(caret,caret)}catch{}
+ return true;
+}
+export function bindPlaylistCodeInput(input){
+ if(!input)return;
+ input.addEventListener('paste',event=>{
+  const text=event.clipboardData?.getData('text/plain');
+  if(!text)return;event.preventDefault();insertPlaylistClipboard(input,text);
+ });
+ input.addEventListener('input',()=>{
+  const value=input.value.replace(/^(\s*)sonora-pl1:/i,(_,space)=>space+PREFIX);
+  if(value!==input.value){const start=input.selectionStart,end=input.selectionEnd;input.value=value;try{input.setSelectionRange(start,end)}catch{}}
+ });
+}
 export function decodePlaylistCode(input){
  if(typeof input!=='string'||input.length>MAX_CODE+65536)throw invalid();
  const code=normalizePlaylistCode(input);
