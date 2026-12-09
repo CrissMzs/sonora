@@ -828,3 +828,8 @@ body:not(.home-route) .sidebar .brand{display:none}
 
 /* Short cloud playlist codes; legacy text can still be pasted in the input. */
 .playlist-short-input{font-size:16px;line-height:1.5;letter-spacing:.015em;white-space:nowrap;overflow-x:auto;overflow-y:hidden;min-height:46px;resize:none}.playlist-code-copy .playlist-short-input{font-weight:650;letter-spacing:0}.playlist-code-copy .playlist-copy-button:disabled{opacity:.5}
+
+/* Playlist provenance stays inline without nesting an interactive link inside a button. */
+.playlist-row-title{display:flex;align-items:center;gap:7px;min-width:0}.playlist-row-title>strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.playlist-row-spotify{display:inline-flex;align-items:center;flex:none;color:var(--muted)}.playlist-row-spotify svg{width:17px;height:17px;display:block}
+/* Keep search and sources visible while only the windowed results scroll. */
+.picker-toolbar{flex:none;min-width:0;padding:2px 15px 0}.picker-toolbar .picker-sources{max-height:22dvh;overflow-y:auto;overscroll-behavior:contain}.picker-toolbar .picker-filters{margin-bottom:10px}.picker-body{padding-top:0}.picker-list.virtual-track-list{display:block;gap:0;overflow-anchor:none}.picker-virtual-row{height:64px;box-sizing:border-box;padding-bottom:6px}.picker-virtual-row>.picker-track{width:100%;height:58px;min-height:58px;max-height:58px;box-sizing:border-box}.picker-virtual-row .picker-track-art>svg{width:23px;height:23px}@media(max-width:350px){.picker-toolbar{padding-inline:10px}.picker-filters button svg{width:12px;height:12px}}

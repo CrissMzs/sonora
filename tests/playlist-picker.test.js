@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createPickerIndex} from '../js/playlist-picker.js';
+const normalize=v=>String(v||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/\s+/g,' ');
+const tracks=[{id:'a',title:'Ángel',artist:'Víctor',album:'Noche',createdAt:'2026-01-01'},{id:'b',title:'Bajo',artist:'Otro',album:'Sol',createdAt:'2026-02-01'},{id:'c',title:'Cielo',artist:'Víctor',album:'Sol',createdAt:'2026-03-01'}];
+const make=()=>createPickerIndex(tracks,{artist:t=>t.artist,normalize});
+const ids=rows=>rows.map(r=>r.id);
+test('favorite default and all-catalog search include non-downloaded music',()=>{const idx=make();assert.deepEqual(ids(idx.rows({filter:'favorites',favorites:['c']})),['c']);assert.deepEqual(ids(idx.rows({query:'angel victor'})),['a']);assert.deepEqual(ids(idx.rows({query:'sol victor'})),['c'])});
+test('source order, duplicate elimination, alphabetical and recent ordering',()=>{const idx=make();assert.deepEqual(ids(idx.rows({ids:['c','a','c','missing']})),['c','a']);assert.deepEqual(ids(idx.rows({filter:'az',ids:['c','a']})),['a','c']);assert.deepEqual(ids(idx.rows({filter:'recent',recent:['a']})),['a','c','b'])});
+test('4000 tracks index artist labels once; repeated search does not rebuild metadata',()=>{let calls=0;const rows=Array.from({length:4000},(_,i)=>({id:String(i),title:'Canción '+i,artist:'Artista '+(i%10),album:'Disco'}));const idx=createPickerIndex(rows,{artist:t=>{calls++;return t.artist},normalize});assert.equal(calls,4000);for(let i=0;i<20;i++)idx.rows({query:'cancion '+i});assert.equal(calls,4000);assert.equal(idx.rows({query:'cancion 3999'}).length,1)});

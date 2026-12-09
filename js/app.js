@@ -20,7 +20,7 @@ function flushEQ(){if(eqSaveTimer){clearTimeout(eqSaveTimer);eqSaveTimer=0;void 
 function changeEQ(value,unlock){state.settings.equalizer=normalizeEQ(value);player.setEqualizer(state.settings.equalizer,unlock);clearTimeout(eqSaveTimer);eqSaveTimer=setTimeout(()=>{eqSaveTimer=0;void save(false)},180)}
 
 const lyrics=createLyrics({panel:$('#lyrics-panel'),full:$('#lyrics-full'),shareDialog:$('#lyrics-share'),downloadDialog:$('#lyric-download-dialog'),notify,shareTrack:t=>({title:t.title,artist:displayArtists(t),cover:coverOf(t)}),player,canFetch:()=>navigator.onLine&&!player.offline&&!downloads.active.size&&!progress&&!maintenance&&!uploadBusy&&!importer.busy()});
-const playlistPicker=createPlaylistPicker({dialog:$('#playlist-picker'),getPlaylist:playlist,getPlaylists:()=>state.playlists,getCatalog:()=>catalog,getTrack:track,playlistArt,isDownloaded:has,recentIds:()=>state.recent,artist:t=>displayArtists(t),art,esc,icon,normalize:nameKey,commit:addManyToPlaylist,notify});
+const playlistPicker=createPlaylistPicker({dialog:$('#playlist-picker'),getPlaylist:playlist,getPlaylists:()=>state.playlists,getCatalog:()=>catalog,getTrack:track,playlistArt,favoriteIds:()=>state.favorites,recentIds:()=>state.recent,artist:t=>displayArtists(t),art,esc,icon,normalize:nameKey,commit:addManyToPlaylist,notify});
 const queueSheet=createQueueSheet({dialog:$('#queue-sheet'),player,art,artist:t=>displayArtists(t),esc,icon,fmt,onChange:()=>savePlayback(true)});
 const playlistReorder=createPlaylistReorder({dialog:$('#playlist-reorder'),getPlaylist:playlist,getTrack:track,getAccount:()=>cloud.account()?.id||'local',art,artist:displayArtists,esc,icon,fmt,notify,commit:async(id,order,original,account)=>{
  const p=playlist(id);if(!p||account!==(cloud.account()?.id||'local')||!sameOrder(p.tracks,original))throw Error('La playlist cambió. Vuelve a abrirla.');
@@ -390,7 +390,7 @@ $('#approval-dialog').addEventListener('cancel',e=>{if(approvalState.busy)e.prev
 const remoteCacheKey=uid=>'sonora.remote.v2.'+encodeURIComponent(config.workerUrl)+'|'+uid;
 const recentAdded=()=>[...available()].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
 const horizontal=ts=>'<div class="cards horizontal-cards">'+ts.map(card).join('')+'</div>';
-const playlistRows=ps=>'<div class="library-list">'+ps.map(p=>`<div class="list-line playlist-row"><button class="playlist-main" data-nav="playlist:${esc(p.id)}"><div class="cover">${playlistArt(p)}</div><div><strong>${esc(p.name)}</strong><small>${tracks(p.tracks).length} canciones${p.auto?' · Auto descarga':''}</small></div></button>${btn('more','edit-playlist','Editar playlist',p.id)}</div>`).join('')+'</div>';
+const playlistRows=ps=>'<div class="library-list">'+ps.map(p=>`<div class="list-line playlist-row"><button class="playlist-main" data-nav="playlist:${esc(p.id)}"><div class="cover">${playlistArt(p)}</div><div><span class="playlist-row-title"><strong>${esc(p.name)}</strong>${spotifyCoverSource(p.spotifyCover)?'<span class="playlist-row-spotify" role="img" aria-label="Importado desde Spotify" title="Importado desde Spotify">'+icon('spotify-mono')+'</span>':''}</span><small>${tracks(p.tracks).length} canciones${p.auto?' · Auto descarga':''}</small></div></button>${btn('more','edit-playlist','Editar playlist',p.id)}</div>`).join('')+'</div>';
 let homePicks=null;
 function homeChoices(ts){
  const key=(cloud.account()?.id||'local')+'|'+offlineSearch(),ids=new Set(ts.map(t=>t.id));
@@ -1163,7 +1163,7 @@ async function optimizeRemote(id){
 }
 async function addManyToPlaylist(id,ids){
  const p=playlist(id);if(!p)throw Error('La playlist ya no existe');
- const added=[...new Set(ids)].filter(t=>track(t)&&!p.tracks.includes(t));if(!added.length)return;
+ const existing=new Set(p.tracks),added=[...new Set(ids)].filter(t=>track(t)&&!existing.has(t));if(!added.length)return;
  p.tracks.push(...added);await save();render();
  notify(added.length===1?'Canción agregada':added.length+' canciones agregadas');
  // Commit the playlist before any network work; the picker closes immediately.
