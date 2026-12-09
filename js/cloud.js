@@ -151,6 +151,12 @@ export async function ensureCover(blob){
  return data.key;
 }
 
+export async function storageUsagePage(cursor,signal){
+ const u=workerEndpoint('/storage-usage');if(cursor)u.searchParams.set('cursor',cursor);
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
+ if(r.status===404||r.status===405)throw Error('Actualiza el Worker de Cloudflare para consultar el almacenamiento R2.');
+ if(!r.ok)throw await workerFailure(r);return r.json();
+}
 export async function checkAlbumEditWorker(){
  const r=await fetch(workerEndpoint('/health'),{cache:'no-store'});
  if(!r.ok||(await r.json()).albumEditVersion!==1)throw Error('Actualiza cloud/worker.js en Cloudflare para editar álbumes.');

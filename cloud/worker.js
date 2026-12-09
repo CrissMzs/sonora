@@ -95,8 +95,23 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
+// Owner-only, read-only inventory. List object sizes, never download their contents.
+if(u.pathname==='/storage-usage'&&req.method==='GET'){
+ stage='storage authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const cursor=u.searchParams.get('cursor')||undefined;
+ if(cursor&&cursor.length>4096)return reply('Invalid cursor',400);
+ stage='storage inventory';const page=await env.MUSIC.list({limit:1000,...(cursor?{cursor}:{})});
+ const totals={audio:0,covers:0,artists:0,pending:0,other:0};let bytes=0,standardBytes=0,objects=0;
+ for(const o of page.objects){
+  const size=o.size;if(!Number.isSafeInteger(size)||size<0)return reply('Invalid object size',502);
+  const kind=o.key.startsWith('music/uploads/')?'audio':o.key.startsWith('music/covers/')?'covers':o.key.startsWith('music/artists/')?'artists':o.key.startsWith('music/pending/')?'pending':'other';
+  totals[kind]+=size;bytes+=size;objects++;
+  if(o.storageClass!=='InfrequentAccess')standardBytes+=size;
+ }
+ return json({bytes,standardBytes,objects,totals,cursor:page.truncated?page.cursor:null});
+}
 if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  stage='cover authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
  const hash=u.searchParams.get('hash')||'';if(!/^[a-f0-9]{64}$/.test(hash))return reply('Invalid cover hash',400);
