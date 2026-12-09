@@ -1,4 +1,7 @@
-# SONORA 2.2.0
+# SONORA 2.2.1
+
+### Novedades de 2.2.1
+- Modal de reordenamiento de playlists con el aspecto de la cola, arrastre en vivo, desplazamiento animado de canciones, auto-scroll y controles de guardar/cancelar. La lista virtual mantiene fluidez con colecciones grandes. Funciona con teclado y sin conexión, conserva referencias no disponibles y guarda el nuevo orden en la biblioteca sincronizada, sin tocar la cola en reproducción. Si la playlist cambia mientras el modal está abierto, se solicita volver a abrirlo antes de guardar.
 
 ### Novedades de 2.2.0
 - Exportar una playlist mediante el botón circular de enlace en su cabecera. El código de texto conserva nombre, descripción y referencias ordenadas de las canciones; no depende de la playlist original ni incluye credenciales o audio.

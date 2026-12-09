@@ -778,3 +778,35 @@ body:not(.home-route) .sidebar .brand{display:none}
 .playlist-paste-label{display:flex;align-items:center;justify-content:space-between;gap:10px}.playlist-paste-label .playlist-paste-button{padding:6px 12px;font-size:12px}.playlist-code-field{font-size:16px;font-variant:normal;text-transform:none;-webkit-text-size-adjust:100%}
 
 #album-editor-form{display:grid;gap:12px}#album-editor-form .artist-picker-image img{object-fit:contain}#album-editor-form .artist-picker-grid{max-height:38dvh;overflow:auto}#album-editor-form .artist-picker-card:disabled{opacity:.65}#album-editor-form .dialog-actions{position:sticky;bottom:0;background:var(--panel);padding-top:8px}#album-editor-form .field{width:100%}
+
+/* Same visual language as queue sheet; live lift and animated row displacement. */
+#playlist-reorder{position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,600px);max-width:none;height:min(83dvh,850px);max-height:calc(100dvh - 16px);padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px));border:0;border-radius:28px 28px 0 0;background:var(--bg);color:var(--text);overflow:hidden;box-shadow:0 -12px 60px #0002}
+#playlist-reorder[open]{display:flex;flex-direction:column;gap:14px;animation:queue-appear .25s cubic-bezier(.22,.8,.25,1)}
+#playlist-reorder::backdrop{background:#24203540;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#playlist-reorder .reorder-top{flex:none}
+#playlist-reorder .queue-handle{margin-bottom:14px}
+#playlist-reorder .queue-header{display:flex;align-items:center;gap:8px;padding:2px 4px 6px}
+#playlist-reorder .queue-heading p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#playlist-reorder .queue-close{width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;color:var(--muted);padding:0}
+#playlist-reorder .queue-close svg{width:19px;height:19px}
+#playlist-reorder .reorder-list{overflow:auto;position:relative;min-height:0;flex:1;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y;overflow-anchor:none}
+#playlist-reorder .reorder-canvas{position:relative;margin:0 3px;min-height:0}
+#playlist-reorder .reorder-row{position:absolute;top:0;left:0;right:0;height:68px;min-height:68px;margin:0;gap:6px;transition:transform .22s cubic-bezier(.2,.8,.2,1),background .18s,box-shadow .18s;will-change:transform;user-select:none;-webkit-user-select:none}
+#playlist-reorder .reorder-position{width:20px;flex:none;text-align:center;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+#playlist-reorder .queue-track{pointer-events:none}
+#playlist-reorder .queue-art{width:46px;height:46px;flex-basis:46px}
+#playlist-reorder .queue-drag{width:40px;flex-basis:40px;height:48px;touch-action:none;cursor:grab}
+#playlist-reorder .queue-drag svg{width:21px;height:21px}
+#playlist-reorder .reorder-lifted{z-index:10;transition:none;background:var(--accent-soft);box-shadow:0 8px 20px #0003,inset 0 0 0 1px var(--accent);opacity:.97}
+#playlist-reorder .reorder-lifted .queue-drag{color:var(--accent);cursor:grabbing}
+#playlist-reorder .reorder-footer{flex:none;display:grid;gap:9px;padding:4px 3px 0}
+#playlist-reorder [data-reorder-status]{font-size:12px;color:var(--muted);min-height:17px;text-align:center}
+#playlist-reorder .reorder-actions{display:grid;grid-template-columns:1fr 1.5fr;gap:9px}
+#playlist-reorder .reorder-actions button{height:48px;justify-content:center;border-radius:16px}
+#playlist-reorder .reorder-actions button:disabled{opacity:.5}
+#playlist-reorder[open].reorder-closing{animation:reorder-dismiss .24s cubic-bezier(.22,.8,.25,1) both;pointer-events:none}
+@keyframes reorder-dismiss{to{transform:translateY(105%);opacity:.5}}
+.detail-actions.playlist-detail-actions>.icon-btn{flex-basis:clamp(36px,10vw,46px);width:clamp(36px,10vw,46px)}
+@media(min-width:700px){#playlist-reorder{bottom:18px;border-radius:28px}}
+@media(max-width:340px){.detail-actions.playlist-detail-actions{gap:5px}.detail-actions.playlist-detail-actions>.icon-btn{flex-basis:34px;width:34px}.detail-actions.playlist-detail-actions>.primary{font-size:12px;padding-inline:4px}#playlist-reorder .queue-duration{display:none}}
+@media(prefers-reduced-motion:reduce){#playlist-reorder[open],#playlist-reorder[open].reorder-closing{animation:none}#playlist-reorder .reorder-row{transition:none}}
