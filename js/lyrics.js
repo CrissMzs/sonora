@@ -56,7 +56,7 @@ async function find(track,signal){
 }
 export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,shareTrack=t=>t}){
  const views=[panel,full].filter(Boolean).map(el=>({el,content:el.querySelector('.lyrics-lines'),status:el.querySelector('.lyrics-status'),source:el.querySelector('.lyrics-source'),mounted:false,last:-2,nodes:new Map()}));
- const mini=views[0],expanded=views.find(v=>v.el===full),sheet=panel.closest('#now-playing'),waves=createLyricWaves(panel,player),reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const mini=views[0],expanded=views.find(v=>v.el===full),sheet=panel.closest('#now-playing'),waves=createLyricWaves(panel,player),fullWaves=full?createLyricWaves(full,player):null,reduced=matchMedia('(prefers-reduced-motion: reduce)');
  let key='',song=null,record=null,controller=null,seq=0,job=null,attemptAfter=0,message='Letra sincronizada',intersects=false;
  const shareButton=full?.querySelector('[data-lyrics-share]');
  const sharing=shareDialog&&shareButton?createLyricShare({dialog:shareDialog,button:shareButton,getSnapshot:()=>{
@@ -76,7 +76,7 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
   return !document.querySelector('dialog[open]')&&intersects&&!sheet?.hidden&&!panel.hidden;
  }
  function clear(v){
-  v.content.replaceChildren();v.nodes.clear();v.last=-2;v.mounted=false;v.source.hidden=true;v.status.hidden=true;v.el.classList.remove('plain-lyrics','lyrics-ready');
+  v.content.replaceChildren();v.nodes.clear();v.marker=null;v.last=-2;v.mounted=false;v.source.hidden=true;v.status.hidden=true;v.el.classList.remove('plain-lyrics','lyrics-ready');
  }
  function display(text){
   message=text;sharing?.available(false);
@@ -90,8 +90,14 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
   if(record.lines?.length){
    v.el.classList.add('lyrics-ready');
    // The compact card only mounts a sliding seven-row window, never the entire song.
-   if(v===expanded)for(const [i,line] of record.lines.entries()){
-    const p=document.createElement('p');p.textContent=line.text||'♪';p.dataset.lineIndex=String(i);p.tabIndex=0;p.setAttribute('role','button');v.content.append(p)
+   if(v===expanded){
+    const pad=Math.round(v.content.clientHeight*.43);v.content.style.setProperty('--lyric-scroll-pad',pad+'px');
+    const fragment=document.createDocumentFragment();
+    for(const [i,line] of record.lines.entries()){
+     const p=document.createElement('p');p.textContent=line.text||'♪';p.dataset.lineIndex=String(i);p.tabIndex=0;p.setAttribute('role','button');if(!line.text)p.classList.add('lyric-interlude');fragment.append(p);
+    }
+    v.content.append(fragment);
+    const marker=document.createElement('span');marker.className='lyrics-full-marker';marker.setAttribute('aria-hidden','true');marker.hidden=true;v.content.append(marker);v.marker=marker;
    }
   }else if(record.plain){
    v.el.classList.add('plain-lyrics');const p=document.createElement('p');p.className='lyrics-plain';p.textContent=v===mini?record.plain.split(/\r?\n/).filter(x=>x.trim()).slice(0,5).join('\n'):record.plain;v.content.append(p);
@@ -124,11 +130,32 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
   if(instant){v.content.getBoundingClientRect();v.content.classList.remove('lyrics-instant')}
  }
  function paintFull(v,i,force){
-  const previous=v.last;
-  for(const item of v.content.querySelectorAll('.current,.near'))item.classList.remove('current','near');
-  if(i>=0){const current=v.content.children[i];current?.classList.add('current');for(const j of [i-2,i-1,i+1,i+2])v.content.children[j]?.classList.add('near');
-   if(current){const top=current.offsetTop-(v.content.clientHeight-current.clientHeight)/2;const animate=!force&&previous>=0&&Math.abs(i-previous)<=2&&!reduced.matches;if(animate){v.content.scrollTo({top,behavior:'smooth'});current.animate?.([{opacity:.68,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],{duration:300,easing:'ease-out'})}else v.content.scrollTop=top}
-  }else v.content.scrollTop=0;
+  const previous=v.last,content=v.content,old=previous>=0?content.children[previous]:null,oldTop=old?.offsetTop;
+  const animate=!force&&previous>=0&&Math.abs(i-previous)<=2&&!reduced.matches;
+  content.classList.toggle('lyrics-full-instant',!animate);
+  for(const item of content.querySelectorAll('.current,.near,.sung'))item.classList.remove('current','near','sung');
+  if(i>=0){
+   const current=content.children[i];
+   current?.classList.add('current');
+   let first=current;
+   // Keep the two preceding sung lines illuminated as a phrase, stopping at pauses.
+   if(record.lines[i]?.text)for(let j=i-1;j>=Math.max(0,i-2);j--){
+    if(!record.lines[j]?.text)break;
+    const row=content.children[j];row?.classList.add('sung');if(row)first=row;
+   }
+   if(record.lines[i+1]?.text)content.children[i+1]?.classList.add('near');
+   if(current){
+    if(v.marker){
+     v.marker.hidden=!record.lines[i]?.text;
+     if(!v.marker.hidden){v.marker.style.setProperty('--marker-y',(first.offsetTop+3)+'px');v.marker.style.setProperty('--marker-h',Math.max(12,current.offsetTop+current.offsetHeight-first.offsetTop-6)+'px')}
+    }
+    if(animate&&old&&Number.isFinite(oldTop))content.scrollTop+=old.offsetTop-oldTop;
+    const top=current.offsetTop+current.offsetHeight/2-content.clientHeight*.47;
+    if(animate){content.scrollTo({top,behavior:'smooth'});current.animate?.([{transform:'scale(.91)',opacity:.84},{transform:'scale(1)',opacity:1}],{duration:420,easing:'cubic-bezier(.2,.78,.22,1)'})}
+    else content.scrollTop=top;
+   }
+  }else{content.scrollTop=0;if(v.marker)v.marker.hidden=true}
+  if(!animate){content.getBoundingClientRect();content.classList.remove('lyrics-full-instant')}
  }
  function updateLine(v,force=false){
   if(!v.mounted||!record?.lines?.length)return;
@@ -137,7 +164,7 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
  }
  function sync(){
   for(const v of views){const on=visible(v);if(on){const fresh=!v.mounted;if(fresh)mount(v);updateLine(v,fresh)}else if(v.mounted)clear(v)}
-  const on=visible(mini);waves.setVisible(on);waves.refresh();
+  const on=visible(mini),fullOn=!!expanded&&visible(expanded);if(!on)waves.setVisible(false);if(!fullOn)fullWaves?.setVisible(false);if(on){waves.setVisible(true);waves.refresh()}if(fullOn){fullWaves?.setVisible(true);fullWaves?.refresh()}
   if(song&&views.some(visible)&&!record&&!job&&Date.now()>=attemptAfter){
    const g=seq;job=Promise.resolve().then(()=>{if(g===seq&&views.some(visible))return resolve(song,key,g)}).finally(()=>{if(g===seq){job=null;if(!record&&!attemptAfter)attemptAfter=Date.now()+3000}});
   }
@@ -150,11 +177,14 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
   const observer=new MutationObserver(checkViewport);if(sheet)observer.observe(sheet,{attributes:true,attributeFilter:['hidden']});
   observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
  }
- if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{if(visible(mini)&&mini.mounted)updateLine(mini,true)}).observe(mini.content);
+ if(typeof ResizeObserver!=='undefined'){
+  new ResizeObserver(()=>{if(visible(mini)&&mini.mounted)updateLine(mini,true)}).observe(mini.content);
+  if(expanded)new ResizeObserver(()=>{if(visible(expanded)&&expanded.mounted){expanded.content.style.setProperty('--lyric-scroll-pad',Math.round(expanded.content.clientHeight*.43)+'px');updateLine(expanded,true)}}).observe(expanded.content);
+ }
  document.addEventListener('visibilitychange',checkViewport);
  // A gesture can unlock a neutral analyser even with EQ disabled. No audio is loaded here.
  sheet?.addEventListener('touchend',()=>{if(inViewport()&&!reduced.matches){player.prepareVisualAudio?.();checkViewport()}},{passive:true});
- function open(){if(!full||!player.track)return;if(!full.open)full.showModal();update(player.track,true);requestAnimationFrame(()=>{sync();if(expanded)updateLine(expanded,true)})}
+ function open(){if(!full||!player.track)return;player.prepareVisualAudio?.();if(!full.open)full.showModal();update(player.track,true);requestAnimationFrame(()=>{sync();if(expanded)updateLine(expanded,true)})}
  panel.addEventListener('click',e=>{if(!e.target.closest('a,button'))open()});
  panel.addEventListener('keydown',e=>{if(e.target===panel&&['Enter',' '].includes(e.key)){e.preventDefault();open()}});
  if(full){

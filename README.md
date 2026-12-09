@@ -388,3 +388,6 @@ La consulta upcoming() solo devuelve metadatos de la cola. Media Session usa un 
 
 ### Tarjeta de letras del reproductor
 Tarjeta compacta con paleta de portada, cinco renglones visuales y ondas suaves basadas en el analizador del audio actual. Solo se montan letras y se dibujan ondas cuando su vista está visible; se respeta la preferencia de movimiento reducido. No se añade precarga ni un segundo audio. Si Web Audio no está disponible, las ondas son estáticas.
+
+### Letras a pantalla completa
+Cabecera con portada, título, artista y compartir; letras con jerarquía de tamaño, barra luminosa para la frase activa, ondas reactivas y controles en zonas separadas. El selector de 1–3 renglones usa tipografía compacta sin cambiar el PNG generado. Solo se animan las ondas de la vista de letras visible.
