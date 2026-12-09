@@ -372,3 +372,6 @@ En Supabase: Settings → API Keys → Secret keys, crea una clave de servidor (
 
 ### Reproducción normal (streamVersion 2)
 El reproductor usa un solo elemento Audio con preload=none. Las canciones siguientes solo se solicitan al terminar la actual o al cambiar de pista. El ecualizador sigue siendo opcional. El Worker autoriza el audio publicado para propietario y colaboradores activos, comprueba la visibilidad al firmar y servir, y puede resolver referencias antiguas al archivo optimizado de la misma canción. La app renueva una sesión rechazada una vez y muestra los códigos de autorización. Despliega el Worker y actualiza la PWA antes de probar Android.
+
+### Controles de reproducción (streamVersion 3)
+La consulta upcoming() solo devuelve metadatos de la cola. Media Session usa un único elemento de audio y actualiza su posición al buscar, pausar y reproducir. El Worker sirve rangos explícitos con 206 y Content-Range; la interfaz del sistema depende del navegador. No se precarga la siguiente canción.

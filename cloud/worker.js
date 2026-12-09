@@ -85,7 +85,7 @@ function validAudio(b,ext){
 export default {async fetch(req,env){
 const u=new URL(req.url),origin=req.headers.get('Origin');
 const appOrigin=String(env.APP_ORIGIN||'').trim().replace(/\/+$/,'');
-const cors={'Access-Control-Allow-Origin':appOrigin,'Access-Control-Allow-Methods':'GET, HEAD, POST, PUT, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, Content-Type','Access-Control-Expose-Headers':'Content-Length, Content-Range, Accept-Ranges, X-Sonora-Photo-Source, X-Sonora-Photo-Credit, X-Sonora-Photo-Cached','Access-Control-Max-Age':'300','Vary':'Origin','Cache-Control':'private, no-store'};
+const cors={'Access-Control-Allow-Origin':appOrigin,'Access-Control-Allow-Methods':'GET, HEAD, POST, PUT, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, Content-Type','Access-Control-Expose-Headers':'Content-Length, Content-Range, Accept-Ranges, ETag, X-Sonora-Photo-Source, X-Sonora-Photo-Credit, X-Sonora-Photo-Cached','Access-Control-Max-Age':'300','Vary':'Origin','Cache-Control':'private, no-store'};
 const reply=(s,status=200)=>new Response(s,{status,headers:{...cors,'Content-Type':'text/plain; charset=utf-8'}});
 const signed=async key=>{const expires=Math.floor(Date.now()/1000)+3600;const url=new URL('/audio',u.origin);url.searchParams.set('key',key);url.searchParams.set('expires',expires);url.searchParams.set('sig',await signature(env.SIGNING_SECRET,key,expires));return url.href};
 const decorate=async t=>t?{...t,cover:(sharedCover(t.coverKey)||t.coverKey===('music/covers/'+t.id+'.jpg'))?await signed(t.coverKey):''}:null;
@@ -95,7 +95,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:2,userManagementVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  stage='cover authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
@@ -697,4 +697,29 @@ if(u.pathname==='/sign'){
  return json({url:await signed(key)});
 }
 if(u.pathname!=='/audio')return reply('Not found',404);if(!publicAudio(key)&&!sharedCover(key)&&!legacyCover(key))return reply('Forbidden',403);const expires=Number(u.searchParams.get('expires')),sig=u.searchParams.get('sig')||'';if(!Number.isSafeInteger(expires)||expires<Math.floor(Date.now()/1000)||expires>Math.floor(Date.now()/1000)+3600||!safeEqual(sig,await signature(env.SIGNING_SECRET,key,expires)))return reply('Expired or invalid URL',403);
-let object;try{object=req.method==='HEAD'?await env.MUSIC.head(key):await env.MUSIC.get(key,{range:req.headers})}catch(e){if(String(e).includes('10039')){const info=await env.MUSIC.head(key);return new Response(null,{status:416,headers:{...cors,'Accept-Ranges':'bytes','Content-Range':'bytes */'+(info?.size??0)}})}throw e}if(!object)return reply('Not found',404);if(publicAudio(key)&&trackFrom(object)?.visible!==true){if(object.body)await object.body.cancel().catch(()=>{});return reply('Not found',404)}const h=new Headers(cors);object.writeHttpMetadata(h);h.set('Cache-Control','private, no-store');h.set('Content-Type',object.httpMetadata?.contentType||'audio/mp4');h.set('Accept-Ranges','bytes');h.set('ETag',object.httpEtag);let status=200;h.set('Content-Length',String(object.size));if(req.method!=='HEAD'&&req.headers.has('Range')&&object.range){const range=object.range;const start=range.offset??Math.max(0,object.size-(range.suffix||object.size));const length=range.length??Math.max(0,object.size-start);h.set('Content-Range',`bytes ${start}-${start+length-1}/${object.size}`);h.set('Content-Length',String(length));status=206}return new Response(req.method==='HEAD'?null:object.body,{status,headers:h})}catch(e){console.error('Sonora request failed',stage,e?.name||'Error');return reply('Internal error at '+stage,500)}}};
+// Resolve byte ranges explicitly so Safari/Android get an accurate 206 even for
+// the initial bytes=0-1 probe, open-ended seeks, and suffix requests.
+stage='R2 audio stream';
+const rangeHeader=req.method==='GET'?req.headers.get('Range'):null;
+const info=await env.MUSIC.head(key);
+if(!info||publicAudio(key)&&trackFrom(info)?.visible!==true)return reply('Not found',404);
+const unsatisfied=()=>new Response(null,{status:416,headers:{...cors,'Accept-Ranges':'bytes','Content-Range':'bytes */'+info.size}});
+let range=null;
+if(rangeHeader){
+ const m=/^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+ if(!m||(!m[1]&&!m[2]))return unsatisfied();
+ const size=info.size;let start,end;
+ if(!m[1]){const suffix=Number(m[2]);if(!Number.isSafeInteger(suffix)||suffix<=0||size<=0)return unsatisfied();start=Math.max(0,size-suffix);end=size-1}
+ else{start=Number(m[1]);end=m[2]?Number(m[2]):size-1;if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>=size||end<start)return unsatisfied();end=Math.min(end,size-1)}
+ range={offset:start,length:end-start+1};
+}
+let object;
+try{object=req.method==='HEAD'?info:await env.MUSIC.get(key,range?{range,onlyIf:{etagMatches:info.etag}}:{onlyIf:{etagMatches:info.etag}})}
+catch(e){if(String(e).includes('10039'))return unsatisfied();throw e}
+if(!object)return reply('Not found',404);
+if(req.method==='GET'&&!object.body)return reply('Audio changed; retry request',409);
+if(publicAudio(key)&&trackFrom(object)?.visible!==true){if(object.body)await object.body.cancel().catch(()=>{});return reply('Not found',404)}
+const h=new Headers(cors);object.writeHttpMetadata(h);h.set('Cache-Control','private, no-store');h.set('Content-Type',object.httpMetadata?.contentType||(key.endsWith('.mp3')?'audio/mpeg':key.endsWith('.wav')?'audio/wav':key.endsWith('.jpg')?'image/jpeg':'audio/mp4'));h.set('Accept-Ranges','bytes');h.set('ETag',object.httpEtag);
+h.set('Content-Length',String(range?range.length:object.size));
+if(range)h.set('Content-Range','bytes '+range.offset+'-'+(range.offset+range.length-1)+'/'+object.size);
+return new Response(req.method==='HEAD'?null:object.body,{status:range?206:200,headers:h})}catch(e){console.error('Sonora request failed',stage,e?.name||'Error');return reply('Internal error at '+stage,500)}}};
