@@ -21,10 +21,10 @@ const redirect=()=>location.origin+location.pathname;
 const pendingKey='sonora.spotify.pending.v1';
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null){
+export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false){
  if(!/^[a-f0-9]{32}$/i.test(clientId))throw Error('Client ID de Spotify inválido');
  const state=random(),verifier=random(),challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
- sessionStorage.setItem(pendingKey,JSON.stringify({state,verifier,clientId,playlistId,account,targetPlaylist,at:Date.now()}));
+ sessionStorage.setItem(pendingKey,JSON.stringify({state,verifier,clientId,playlistId,account,targetPlaylist,saveArtwork:saveArtwork===true,at:Date.now()}));
  const u=new URL('https://accounts.spotify.com/authorize');
  for(const [k,v] of Object.entries({client_id:clientId,response_type:'code',redirect_uri:redirect(),state,code_challenge_method:'S256',code_challenge:challenge,scope:'playlist-read-private playlist-read-collaborative'}))u.searchParams.set(k,v);
  location.assign(u.href);
@@ -40,7 +40,7 @@ export async function resumeSpotify(account){
  const res=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:redirect(),client_id:pending.clientId,code_verifier:pending.verifier})});
  if(!res.ok)throw Error('No se pudo autorizar Spotify: HTTP '+res.status);
  const token=await res.json();if(!token.access_token)throw Error('Spotify no devolvió autorización');
- return {token:token.access_token,id:pending.playlistId,account,targetPlaylist:pending.targetPlaylist||null};
+ return {token:token.access_token,id:pending.playlistId,account,targetPlaylist:pending.targetPlaylist||null,saveArtwork:pending.saveArtwork===true};
 }
 export async function readSpotifyPlaylist(id,token,onProgress=()=>{},request=fetch){
  if(!/^[A-Za-z0-9]{22}$/.test(id))throw Error('Enlace inválido');

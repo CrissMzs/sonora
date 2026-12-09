@@ -161,6 +161,12 @@ export async function checkAlbumEditWorker(){
  const r=await fetch(workerEndpoint('/health'),{cache:'no-store'});
  if(!r.ok||(await r.json()).albumEditVersion!==1)throw Error('Actualiza cloud/worker.js en Cloudflare para editar álbumes.');
 }
+export async function spotifyArtwork(url,signal){
+ const u=workerEndpoint('/spotify-artwork');u.searchParams.set('url',url);
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
+ if(r.status===404||r.status===405)throw Error('Actualiza el Worker de Cloudflare para guardar esta portada.');
+ if(!r.ok)throw await workerFailure(r);return r.blob();
+}
 export async function albumArtwork(url,signal){
  const u=workerEndpoint('/album-artwork');u.searchParams.set('url',url);
  const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});

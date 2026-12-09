@@ -95,7 +95,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 // Owner-only, read-only inventory. List object sizes, never download their contents.
 if(u.pathname==='/storage-usage'&&req.method==='GET'){
@@ -126,6 +126,20 @@ if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  return json({exists:true,key:await storeCover(env,bytes)});
 }
 // Owner-only cover proxy. Only the fixed artwork CDNs returned by album searches are allowed.
+// Authenticated image-only proxy; no arbitrary hosts, no Spotify token, no persistent server copy.
+if(u.pathname==='/spotify-artwork'&&req.method==='GET'){
+ stage='spotify artwork authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
+ const allowed=v=>{try{const x=new URL(v);return x.protocol==='https:'&&!x.username&&!x.password&&!x.port&&!x.hash&&/^(?:[a-z0-9-]+\.)*(?:scdn\.co|spotifycdn\.com)$/i.test(x.hostname)}catch{return false}};
+ let url=u.searchParams.get('url')||'';if(url.length>2048||!allowed(url))return reply('Invalid Spotify artwork URL',400);
+ const signal=AbortSignal.timeout(12000);let r;
+ for(let hop=0;hop<=3;hop++){if(!allowed(url))return reply('Invalid artwork redirect',400);r=await fetch(url,{redirect:'manual',signal});if(![301,302,303,307,308].includes(r.status))break;const location=r.headers.get('Location');await r.body?.cancel();if(!location||hop===3)return reply('Invalid artwork redirect',502);url=new URL(location,url).href}
+ const type=(r.headers.get('Content-Type')||'').split(';')[0].toLowerCase(),limit=4*1024*1024;
+ if(!r.ok||!/^image\/(?:jpeg|png|webp)$/.test(type)||Number(r.headers.get('Content-Length'))>limit)return reply('Artwork unavailable',502);
+ const reader=r.body?.getReader();if(!reader)return reply('Empty artwork',502);
+ const chunks=[];let total=0;try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>limit){await reader.cancel();return reply('Artwork too large',413)}chunks.push(value)}}finally{reader.releaseLock()}
+ if(!total)return reply('Empty artwork',502);
+ return new Response(new Blob(chunks,{type}),{headers:{...cors,'Content-Type':type,'Cache-Control':'no-store'}});
+}
 if(u.pathname==='/album-artwork'&&req.method==='GET'){
  stage='album artwork authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
  const allowed=v=>{try{const x=new URL(v);return x.protocol==='https:'&&!x.username&&!x.password&&!x.port&&!x.search&&!x.hash&&((/^is[0-9]+-ssl\.mzstatic\.com$/.test(x.hostname)&&/^\/image\/thumb\/[A-Za-z0-9_./%+-]+\.(?:jpg|jpeg|png|webp)$/i.test(x.pathname))||(x.hostname==='cdn-images.dzcdn.net'&&/^\/images\/cover\/[a-f0-9]+\/[A-Za-z0-9_.-]+\.jpg$/i.test(x.pathname)))}catch{return false}};
