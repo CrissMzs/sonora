@@ -749,3 +749,26 @@ body:not(.home-route) .sidebar .brand{display:none}
 
 /* Clear only the main Search tab; keep the input and its keyboard focus intact. */
 .main-search-box input{flex:1;min-width:0;width:0}.main-search-box input::-webkit-search-cancel-button,.main-search-box input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}.main-search-box .search-clear{flex:none;width:30px;height:30px;display:grid;place-items:center;padding:0;border-radius:50%;background:color-mix(in srgb,var(--muted) 13%,transparent);color:var(--muted);touch-action:manipulation}.main-search-box .search-clear[hidden]{display:none}.main-search-box .search-clear svg{width:17px;height:17px;stroke-width:2.2}.main-search-box .search-clear:active{transform:scale(.92)}
+
+/* Portable playlist codes — round actions aligned with creation and detail metadata. */
+.playlist-create-actions{display:flex;align-items:center;gap:10px}
+.playlist-create-actions>.icon-btn,.playlist-share-head>.icon-btn{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;padding:0;border-radius:50%;background:var(--accent-soft);color:var(--accent)}
+.playlist-create-actions>.icon-btn svg,.playlist-share-head>.icon-btn svg{width:22px;height:22px}
+.detail-head.playlist-share-head{align-items:center;gap:clamp(10px,3vw,23px)}
+.playlist-share-head>div:nth-child(2){flex:1;min-width:0}
+.playlist-share-head>.icon-btn{align-self:center;margin-left:auto}
+.playlist-share-head .detail-art{width:clamp(82px,24vw,190px)}
+.playlist-share-head .playlist-unavailable{font-size:11px;margin-top:6px;color:var(--muted)}
+#playlist-code-form{display:grid;gap:11px}
+#playlist-code-form label,#dialog-content label[for="playlist-code-output"]{font-size:13px;font-weight:700;display:block;margin-top:6px}
+.playlist-code-field{display:block;min-width:0;width:100%;resize:none;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;word-break:break-all;white-space:pre-wrap;padding:12px;border-radius:12px;color:var(--text)}
+.playlist-code-field[readonly]{background:var(--soft)}
+.playlist-code-intro{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.playlist-code-intro .cover{width:54px;height:54px;border-radius:11px;overflow:hidden;display:grid;place-items:center;flex:none}
+.playlist-code-intro>div{min-width:0;overflow-wrap:anywhere}
+.playlist-code-copy{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin-top:7px}
+.playlist-copy-button{display:flex;gap:6px;align-items:center;justify-content:center;white-space:nowrap;padding:10px 13px}
+.playlist-copy-button svg{width:17px;height:17px}
+#playlist-code-status:empty,#playlist-copy-status:empty{display:none}
+#playlist-copy-status{margin-top:8px}
+@media(max-width:350px){.playlist-share-head>.icon-btn{flex-basis:38px;width:38px;height:38px}.playlist-share-head .detail-art{width:76px}.playlist-share-head .page-title{font-size:21px}.playlist-code-copy{grid-template-columns:1fr}.playlist-copy-button{justify-self:end}}

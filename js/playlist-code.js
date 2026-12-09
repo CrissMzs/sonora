@@ -1,0 +1,52 @@
+// Portable, self-contained playlist snapshot. No owner IDs, credentials, URLs or audio.
+const PREFIX='SONORA-PL1:';
+const MAX_TRACKS=50000,MAX_CODE=12000000;
+const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const invalid=()=>Error('Código de playlist inválido o incompleto.');
+function validate(value){
+ if(!value||typeof value.name!=='string'||!value.name.trim()||value.name.length>70||
+    typeof value.description!=='string'||value.description.length>200||
+    !Array.isArray(value.tracks)||value.tracks.length>MAX_TRACKS||
+    value.tracks.some(id=>typeof id!=='string'||!id.length||id.length>150||/[\u0000-\u001f\u007f]/.test(id)))throw invalid();
+ return {name:value.name,description:value.description,tracks:[...value.tracks]};
+}
+function encode(bytes){
+ let out='';
+ for(let i=0;i<bytes.length;i+=3){
+  const a=bytes[i],b=bytes[i+1]||0,c=bytes[i+2]||0;
+  out+=alphabet[a>>2]+alphabet[((a&3)<<4)|(b>>4)];
+  if(i+1<bytes.length)out+=alphabet[((b&15)<<2)|(c>>6)];
+  if(i+2<bytes.length)out+=alphabet[c&63];
+ }
+ return out;
+}
+function decode(value){
+ if(!value||value.length%4===1||!/^[A-Za-z0-9_-]+$/.test(value))throw invalid();
+ const bytes=new Uint8Array(Math.floor(value.length*6/8));let acc=0,bits=0,i=0;
+ for(const ch of value){acc=(acc<<6)|alphabet.indexOf(ch);bits+=6;if(bits>=8){bits-=8;bytes[i++]=(acc>>bits)&255;acc&=(1<<bits)-1}}
+ if(acc!==0)throw invalid();
+ return bytes;
+}
+// Detect accidental corruption or truncation. Not a signature or encryption.
+function checksum(bytes){let hash=2166136261;for(const n of bytes)hash=Math.imul(hash^n,16777619);return (hash>>>0).toString(16).padStart(8,'0')}
+export function encodePlaylistCode(playlist){
+ const data=validate({name:playlist?.name,description:playlist?.description??'',tracks:playlist?.tracks});
+ const bytes=new TextEncoder().encode(JSON.stringify(data)),code=PREFIX+checksum(bytes)+'.'+encode(bytes);
+ if(code.length>MAX_CODE)throw Error('La playlist es demasiado grande para compartir.');
+ return code;
+}
+export function decodePlaylistCode(input){
+ if(typeof input!=='string'||input.length>MAX_CODE+65536)throw invalid();
+ const code=input.replace(/\s+/g,'');
+ if(!code.startsWith(PREFIX)||code.length>MAX_CODE)throw invalid();
+ const payload=code.slice(PREFIX.length),dot=payload.indexOf('.');
+ if(dot!==8||!/^[a-f0-9]{8}$/.test(payload.slice(0,dot)))throw invalid();
+ try{
+  const bytes=decode(payload.slice(dot+1));if(checksum(bytes)!==payload.slice(0,dot))throw invalid();
+  return validate(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+ }catch{throw invalid()}
+}
+export function createPlaylistFromCode(code,id){
+ if(typeof id!=='string'||!id)throw Error('No se pudo crear la playlist.');
+ return {id,...decodePlaylistCode(code),auto:false};
+}
