@@ -1,5 +1,6 @@
 // A low-cost visualizer: one existing audio element, no preloading or playback changes.
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+export const RHYTHM_GAIN=3;
 export function bandEnergy(bins,rate,fft,lo,hi){
  const first=Math.max(1,Math.ceil(lo*fft/rate)),last=Math.min(bins.length-1,Math.floor(hi*fft/rate));
  let sum=0,n=0;for(let i=first;i<=last;i++){const v=bins[i];if(Number.isFinite(v)){sum+=clamp((v+82)/58)**2;n++}}
@@ -8,7 +9,9 @@ export function bandEnergy(bins,rate,fft,lo,hi){
 // A ribbon is bounded by two nearby, smooth curves, never by the SVG floor.
 export function waveShape(phase,energy=0,layer=0){
  phase=Number.isFinite(phase)?phase:0;
- const e=clamp(Number.isFinite(energy)?energy:0),base=layer?53:49,amplitude=(layer?8:12)+e*10;
+ const e=clamp(Number.isFinite(energy)?energy:0),base=layer?53:49;
+ // Triple the musical displacement, with a geometric ceiling to keep the ribbons inside the viewport.
+ const amplitude=Math.min(layer?24:27,(layer?8:12)+e*10*RHYTHM_GAIN);
  const begin=-12,end=412,steps=20;
  const upper=x=>{
   const t=x/400;
@@ -40,8 +43,8 @@ export function createRhythmDetector(){
   low=clamp(Number.isFinite(low)?low:0);perc=clamp(Number.isFinite(perc)?perc:0);
   dt=clamp(Number.isFinite(dt)?dt:32,1,100);elapsed+=dt;sinceHit+=dt;
   const flux=ready?.72*Math.max(0,low-prevLow)+.28*Math.max(0,perc-prevPerc):0;
-  const threshold=Math.max(.045,baseline*2.3+.025);
-  const hit=ready&&elapsed>=100&&sinceHit>=150&&flux>threshold&&Math.max(low,perc)>.12;
+  const threshold=Math.max(.026,baseline*1.9+.018);
+  const hit=ready&&elapsed>=100&&sinceHit>=130&&flux>threshold&&Math.max(low,perc)>.12;
   baseline+=(flux-baseline)*(1-Math.exp(-dt/650));
   pulse*=Math.exp(-dt/230);
   if(hit){pulse=Math.max(pulse,clamp(.30+flux*2.6,.30,1));sinceHit=0}
@@ -56,7 +59,7 @@ export function createLyricWaves(panel,player){
  function draw(){
   const a=waveShape(phase,clamp(low*.46+pulse*.72),0),b=waveShape(phase*.8+.4,clamp(mid*.48+pulse*.48),1);
   front.setAttribute('d',a.fill);back.setAttribute('d',b.fill);stroke.setAttribute('d',a.line);
-  stroke.setAttribute('opacity',String(.76+.24*pulse));front.setAttribute('opacity',String(.80+.20*pulse));
+  stroke.setAttribute('opacity',String(.64+.36*clamp(pulse*RHYTHM_GAIN)));front.setAttribute('opacity',String(.70+.30*clamp(pulse*RHYTHM_GAIN)));
  }
  function reset(){
   low=mid=pulse=0;detector=createRhythmDetector();trackKey='';bins=null;
@@ -76,12 +79,12 @@ export function createLyricWaves(panel,player){
     const rate=player.context?.sampleRate||48000,fft=a.fftSize;
     const kick=bandEnergy(bins,rate,fft,40,155),bass=bandEnergy(bins,rate,fft,45,280),percussion=bandEnergy(bins,rate,fft,1600,6200),m=bandEnergy(bins,rate,fft,280,2400);
     const rhythm=detector.update(kick,percussion,dt);
-    low+=(bass-low)*(1-Math.exp(-dt/180));mid+=(m-mid)*(1-Math.exp(-dt/220));
-    pulse+=(rhythm.pulse-pulse)*(1-Math.exp(-dt/(rhythm.pulse>pulse?35:120)));
+    low+=(bass-low)*(1-Math.exp(-dt/100));mid+=(m-mid)*(1-Math.exp(-dt/130));
+    pulse+=(rhythm.pulse-pulse)*(1-Math.exp(-dt/(rhythm.pulse>pulse?16:95)));
     // Beats accelerate the ribbon and produce a brief luminous swell.
     // Sustained notes only contribute a gentle drift, not repeated artificial beats.
     const energy=Math.max(low,mid,pulse);
-    phase=(phase+dt*(.00022*energy+.0032*pulse))%(Math.PI*200);
+    phase=(phase+dt*RHYTHM_GAIN*(.00022*energy+.0032*pulse))%(Math.PI*200);
     still=false;draw();
    }else if(!still||source){reset();draw();still=true}
   }
