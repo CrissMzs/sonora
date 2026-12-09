@@ -1,4 +1,8 @@
-# SONORA 2.1.3
+# SONORA 2.1.3.1
+
+### Novedades de 2.1.3.1
+- Se elimina el texto adicional de la vista previa de las tarjetas de letras.
+- La versión visible es 2.1.3.1; package.json usa 2.1.3+1 para conservar SemVer válido.
 
 ### Novedades de 2.1.3
 - Compartir letras desde la vista a pantalla completa: selecciona de 1 a 3 renglones, genera una tarjeta PNG con los colores de la portada, título, artista y marca SONORA.
