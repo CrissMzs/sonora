@@ -421,3 +421,6 @@ Perfil → Administración → Almacenamiento (solo propietario). El Worker debe
 
 ### Simulador R2
 Almacenamiento → Simulador: agrega GB o canciones, usando el promedio de música y arte por canción del catálogo. Compara $0.015 y $0.0185 USD/GB-mes (anuncio 2026-12-08; suscripciones nuevas desde 2027-01-01 y existentes desde 2027-03-15), descuenta 10 GB-mes Standard, redondea unidades y admite operaciones A/B opcionales. Proyección de mes completo, no factura. No incluye impuestos, otros buckets, IA u otros servicios. Sin cambios del Worker.
+
+### Importar playlists de Spotify
+Crea una app en Spotify Developer Dashboard, registra la URL exacta de SONORA sin hash ni query como Redirect URI, añade tu cuenta a usuarios autorizados y pega el Client ID en el modal. OAuth PKCE sin secreto. La app de desarrollo requiere propietario Premium y solo puede leer playlists propias o colaborativas según la autorización de Spotify. Recupera todas las páginas, compara título, artista principal, duración y álbum, conserva orden y repeticiones, muestra ambiguas/pendientes y permite copiar su lista. Solo importa referencias existentes, no audio. Nombre/descripción se ajustan a los límites actuales de SONORA (70/200 caracteres). No guarda el token ni sincroniza automáticamente los pendientes.

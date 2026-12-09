@@ -1,0 +1,58 @@
+import {nameKey,artistNames} from './music-metadata.js';
+export function spotifyPlaylistId(value){
+ const s=String(value||'').trim(),uri=s.match(/^spotify:playlist:([A-Za-z0-9]{22})$/);if(uri)return uri[1];
+ try{const u=new URL(s);if(u.protocol!=='https:'||u.hostname!=='open.spotify.com'||u.port||u.username||u.password)return null;return u.pathname.match(/^\/(?:intl-[a-zA-Z-]+\/)?playlist\/([A-Za-z0-9]{22})\/?$/)?.[1]||null}catch{return null}
+}
+const key=(title,artist)=>JSON.stringify([nameKey(title),nameKey(artist)]);
+export function matchSpotify(rows,catalog){
+ const index=new Map();
+ for(const t of catalog){const k=key(t.title,artistNames(t)[0]);if(!index.has(k))index.set(k,[]);index.get(k).push(t)}
+ return rows.map(s=>{
+  if(!s||s.type!=='track'||!s.name||!s.artists?.[0]?.name)return {title:s?.name||'Elemento no disponible',artist:'',id:null,reason:'No disponible o no musical'};
+  const title=s.name,artist=s.artists.map(a=>a.name).join(', '),all=index.get(key(title,s.artists[0].name))||[];
+  const candidates=all.filter(t=>!s.duration_ms||!t.duration||Math.abs(t.duration-s.duration_ms/1000)<=3);
+  const exact=candidates.filter(t=>nameKey(t.album)===nameKey(s.album?.name));
+  const pool=exact.length?exact:candidates;
+  const match=pool.length===1?pool[0]:null;
+  return {title,artist,id:match?.id||null,reason:match?'':pool.length?'Varias coincidencias':'No está en el catálogo'};
+ });
+}
+const redirect=()=>location.origin+location.pathname;
+const pendingKey='sonora.spotify.pending.v1';
+const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
+const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+export async function authorizeSpotify(clientId,playlistId,account){
+ if(!/^[a-f0-9]{32}$/i.test(clientId))throw Error('Client ID de Spotify inválido');
+ const state=random(),verifier=random(),challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+ sessionStorage.setItem(pendingKey,JSON.stringify({state,verifier,clientId,playlistId,account,at:Date.now()}));
+ const u=new URL('https://accounts.spotify.com/authorize');
+ for(const [k,v] of Object.entries({client_id:clientId,response_type:'code',redirect_uri:redirect(),state,code_challenge_method:'S256',code_challenge:challenge,scope:'playlist-read-private playlist-read-collaborative'}))u.searchParams.set(k,v);
+ location.assign(u.href);
+}
+export async function resumeSpotify(account){
+ const u=new URL(location.href),state=u.searchParams.get('state'),code=u.searchParams.get('code'),error=u.searchParams.get('error');
+ let pending;try{pending=JSON.parse(sessionStorage.getItem(pendingKey)||'null')}catch{}
+ if(!pending||(!code&&!error))return null;
+ sessionStorage.removeItem(pendingKey);
+ for(const k of ['state','code','error','error_description'])u.searchParams.delete(k);history.replaceState(history.state,'',u.href);
+ if(state!==pending.state||account!==pending.account||Date.now()-pending.at>600000)throw Error('La autorización expiró o cambió la cuenta. Intenta nuevamente.');
+ if(error)throw Error('Spotify no autorizó el acceso.');
+ const res=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:redirect(),client_id:pending.clientId,code_verifier:pending.verifier})});
+ if(!res.ok)throw Error('No se pudo autorizar Spotify: HTTP '+res.status);
+ const token=await res.json();if(!token.access_token)throw Error('Spotify no devolvió autorización');
+ return {token:token.access_token,id:pending.playlistId,account};
+}
+export async function readSpotifyPlaylist(id,token,onProgress=()=>{},request=fetch){
+ if(!/^[A-Za-z0-9]{22}$/.test(id))throw Error('Enlace inválido');
+ const get=async path=>{const r=await request('https://api.spotify.com/v1/playlists/'+id+path,{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(r.status===403||r.status===404)throw Error('Spotify no permite leer esta playlist. Debes ser propietario o colaborador autorizado.');if(r.status===429)throw Error('Spotify limitó las consultas. Intenta más tarde.');if(!r.ok)throw Error('Spotify HTTP '+r.status);return r.json()};
+ const meta=await get('?fields=name,description,snapshot_id');
+ const rows=[];let offset=0;
+ for(let page=0;page<1000;page++){
+  const p=await get('/items?limit=50&offset='+offset);
+  if(!Array.isArray(p.items))throw Error('Respuesta de Spotify inválida');
+  rows.push(...p.items.map(x=>x?.item??x?.track??null));onProgress(rows.length);
+  if(!p.next){const end=await get('?fields=snapshot_id');if(meta.snapshot_id&&end.snapshot_id!==meta.snapshot_id)throw Error('La playlist cambió durante la consulta. Reintenta.');return {name:String(meta.name||'Playlist de Spotify'),description:String(meta.description||''),rows}}
+  if(!p.items.length)throw Error('Paginación incompleta');offset+=p.items.length;
+ }
+ throw Error('Playlist demasiado grande');
+}
