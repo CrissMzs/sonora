@@ -1,34 +1,51 @@
-import {compactPlayerFrame} from './player-compact.js';
+import {compactPlayerThreshold,compactPlayerMode} from './player-compact.js';
 // Native upward scrolling, interactive downward dismissal at the top.
 export function createPlayerSheet(sheet){
  let gesture=null,closingTimer=0,suppressUntil=0;
  const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  const offset=y=>sheet.style.setProperty('--sheet-y',Math.max(0,y)+'px');
- const artSpace=sheet.querySelector('.now-art-space'),meta=sheet.querySelector('.now-meta'),header=sheet.querySelector('.now-header'),compactOrigin=sheet.querySelector('#now-origin-compact');
- let geometry=null,scrollFrame=0,lastProgress=-1;
+ const artSpace=sheet.querySelector('.now-art-space'),meta=sheet.querySelector('.now-meta'),header=sheet.querySelector('.now-header'),handle=sheet.querySelector('.now-primary .sheet-handle'),compactHeader=sheet.querySelector('.now-fixed-header'),fullArt=sheet.querySelector('#full-art'),compactArt=sheet.querySelector('#compact-art'),fullCopy=meta?.querySelector('.now-title-wrap'),compactCopy=compactHeader?.querySelector('.now-title-wrap'),timeline=sheet.querySelector('.full-timeline');
+ let threshold=null,scrollFrame=0,compact=false,animations=[];
+ function cancelAnimations(){for(const a of animations)a.cancel();animations=[]}
+ function animateFrom(el,rect,resize=false){
+  if(!el||!rect||!el.animate||reduced())return;
+  const to=el.getBoundingClientRect();if(!to.width||!to.height||!rect.width||!rect.height)return;
+  const x=resize?rect.left+rect.width/2-to.left-to.width/2:rect.left-to.left;
+  const y=resize?rect.top+rect.height/2-to.top-to.height/2:rect.top-to.top;
+  const scale=resize?rect.width/to.width:1,base=getComputedStyle(el).transform,transform=base==='none'?'':base;
+  animations.push(el.animate([{transform:'translate3d('+x+'px,'+y+'px,0) scale('+scale+') '+transform},{transform:base}],{duration:260,easing:'cubic-bezier(.22,.72,.19,1)'}));
+ }
+ function setCompact(next,animate=true){
+  if(compact===next)return;
+  const fromArt=(compact?compactArt:fullArt)?.getBoundingClientRect(),fromCopy=(compact?compactCopy:fullCopy)?.getBoundingClientRect();
+  cancelAnimations();compact=next;sheet.classList.toggle('now-compact',next);
+  for(const el of [artSpace,meta,header,handle])if(el){el.inert=next;el.setAttribute('aria-hidden',String(next))}
+  if(compactHeader){compactHeader.inert=!next;compactHeader.setAttribute('aria-hidden',String(!next))}
+  if(animate&&!reduced()){animateFrom(next?compactArt:fullArt,fromArt,true);animateFrom(next?compactCopy:fullCopy,fromCopy)}
+ }
  function paintCompact(){
-  scrollFrame=0;if(sheet.hidden||!geometry)return;
-  const f=compactPlayerFrame(sheet.scrollTop,geometry,reduced());
-  if(f.progress===lastProgress)return;lastProgress=f.progress;
-  const style=sheet.style;style.setProperty('--compact-progress',String(f.progress));style.setProperty('--compact-x',f.x+'px');style.setProperty('--compact-y',f.y+'px');style.setProperty('--compact-scale',String(f.scale));style.setProperty('--compact-inset',f.inset+'px');style.setProperty('--compact-radius',f.radius+'px');
-  sheet.classList.toggle('now-compacting',f.progress>0);sheet.classList.toggle('now-compact',f.compact);
-  if(compactOrigin){compactOrigin.tabIndex=f.compact?0:-1;compactOrigin.setAttribute('aria-hidden',String(!f.compact));}
+  scrollFrame=0;if(sheet.hidden||!threshold)return;
+  setCompact(compactPlayerMode(sheet.scrollTop,threshold,compact));
  }
  function scheduleCompact(){if(!scrollFrame)scrollFrame=requestAnimationFrame(paintCompact)}
- function measureCompact(coverSize){
-  if(!coverSize||!meta||!header)return;
-  const a=artSpace.getBoundingClientRect(),m=meta.getBoundingClientRect(),h=header.getBoundingClientRect(),s=sheet.getBoundingClientRect();
-  const size=Math.min(coverSize,68,Math.max(36,meta.clientHeight));
-  // Anchor the compact row where the original header was, and leave the rest of the page naturally scrollable.
-  const distance=Math.max(1,m.top-h.top);
-  geometry={distance,dx:m.left+size/2-(a.left+a.width/2),dy:m.top+m.height/2-(a.top+a.height/2),scale:size/coverSize,size};
-  sheet.style.setProperty('--collapse-distance',Math.ceil(distance)+'px');lastProgress=-1;scheduleCompact();
+ function measureCompact(){
+  if(!meta||!compactHeader||!timeline)return;
+  const s=sheet.getBoundingClientRect(),title=sheet.querySelector('#full-title'),m=(title||meta).getBoundingClientRect(),h=compactHeader.getBoundingClientRect(),tl=timeline.getBoundingClientRect();
+  // The title remains in the original layout, even while hidden. Only the lower
+  // controls are translated, so measuring the threshold cannot feed back into itself.
+  const titleTop=m.top-s.top+sheet.scrollTop;
+  threshold=compactPlayerThreshold(titleTop,sheet.clientHeight,h.height);
+  const unshifted=tl.top-s.top+sheet.scrollTop+(compact?(parseFloat(sheet.style.getPropertyValue('--compact-lift'))||0):0);
+  const lift=Math.max(0,unshifted-threshold.enter-h.height-12);
+  sheet.style.setProperty('--compact-lift',Math.round(lift)+'px');
+  sheet.style.setProperty('--collapse-distance',Math.ceil(threshold.enter+lift+24)+'px');
+  scheduleCompact();
  }
  sheet.addEventListener('scroll',scheduleCompact,{passive:true});
  function sizeCover(){
   if(sheet.hidden||!artSpace)return;
   const size=Math.floor(Math.min(artSpace.clientWidth,artSpace.clientHeight,410));
-  if(size>0){sheet.style.setProperty('--cover-size',size+'px');measureCompact(size)}
+  if(size>0){sheet.style.setProperty('--cover-size',size+'px');measureCompact()}
   else sheet.style.setProperty('--cover-size','0px');
  }
  function syncViewport(){
@@ -40,17 +57,17 @@ export function createPlayerSheet(sheet){
  }
  window.addEventListener('resize',syncViewport);
  window.visualViewport?.addEventListener('resize',syncViewport);
- if(artSpace&&typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(sizeCover);observer.observe(artSpace);if(meta)observer.observe(meta)}
+ if(artSpace&&typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(sizeCover);observer.observe(artSpace);if(meta)observer.observe(meta);if(compactHeader)observer.observe(compactHeader)}
  function reset(){sheet.classList.remove('sheet-dragging','sheet-closing');offset(0)}
  function open(){
-  clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();sheet.scrollTop=0;syncViewport();lastProgress=-1;paintCompact();
+  clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();setCompact(false,false);cancelAnimations();sheet.scrollTop=0;syncViewport();paintCompact();
   if(!reduced()){sheet.classList.add('sheet-dragging');offset(sheet.clientHeight||window.innerHeight);sheet.getBoundingClientRect();sheet.classList.remove('sheet-dragging');offset(0)}
  }
  function close(immediate=false){
   clearTimeout(closingTimer);gesture=null;sheet.classList.remove('sheet-dragging');
-  if(sheet.hidden||immediate||reduced()){sheet.hidden=true;reset();return}
+  if(sheet.hidden||immediate||reduced()){sheet.hidden=true;setCompact(false,false);cancelAnimations();reset();return}
   sheet.classList.add('sheet-closing');offset(sheet.clientHeight||window.innerHeight);
-  closingTimer=setTimeout(()=>{sheet.hidden=true;reset();sheet.scrollTop=0},310);
+  closingTimer=setTimeout(()=>{sheet.hidden=true;setCompact(false,false);cancelAnimations();reset();sheet.scrollTop=0},310);
  }
  function begin(id,x,y,target){
   if(sheet.hidden||sheet.classList.contains('sheet-closing')||sheet.scrollTop>2||!target.closest('.now-primary')||target.closest('button,input,select,a,textarea,[contenteditable]'))return;

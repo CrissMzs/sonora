@@ -713,8 +713,8 @@ function updatePlayer(){
  const t=player.track,a=player.audio,dur=Math.max(0,player.duration||0),pos=Math.max(0,Math.min(player.position||0,dur||Infinity)),ratio=dur?Math.min(1,pos/dur):0;
  updatePlaybackOrigin(t);updateNowArtist(t);
  document.body.classList.toggle('has-track',!!t);$('#player').style.setProperty('--played',(ratio*100)+'%');
- for(const [sel,value] of [['#mini-title',t?.title||'Tu música te espera'],['#mini-artist',t?displayArtists(t):'Elige una canción'],['#full-title',t?.title||'Tu música te espera'],['#full-artist',t?displayArtists(t):'Sonora'],['#now-quality',t?deviceName()+' · '+(/Descargado/.test(player.sourceQuality)?'Descargado':/Streaming/.test(player.sourceQuality)?'Streaming':player.sourceQuality||'En pausa'):'Sonora · Audio']])$(sel).textContent=value;
- for(const sel of ['#mini-art','#full-art']){const el=$(sel),key=(t?.id||'-')+'|'+coverOf(t);if(el.dataset.id!==key){el.dataset.id=key;el.innerHTML=art(t)}}
+ for(const [sel,value] of [['#mini-title',t?.title||'Tu música te espera'],['#mini-artist',t?displayArtists(t):'Elige una canción'],['#full-title',t?.title||'Tu música te espera'],['#full-artist',t?displayArtists(t):'Sonora'],['#compact-title',t?.title||'Tu música te espera'],['#compact-artist',t?displayArtists(t):'Sonora'],['#now-quality',t?deviceName()+' · '+(/Descargado/.test(player.sourceQuality)?'Descargado':/Streaming/.test(player.sourceQuality)?'Streaming':player.sourceQuality||'En pausa'):'Sonora · Audio']])$(sel).textContent=value;
+ for(const sel of ['#mini-art','#full-art','#compact-art']){const el=$(sel),key=(t?.id||'-')+'|'+coverOf(t);if(el.dataset.id!==key){el.dataset.id=key;el.innerHTML=art(t)}}
  const playing=!a.paused||(player.loading&&player.wantPlay);coverEffects(coverOf(t),!!t&&!a.paused&&!a.ended);
  for(const b of $$('[data-action="toggle"]')){const k=playing?'pause':'play';if(b.dataset.renderedIcon!==k){b.dataset.renderedIcon=k;b.innerHTML=icon(k)}b.setAttribute('aria-label',playing?'Pausar':'Reproducir')}
  for(const el of $$('.elapsed'))el.textContent=fmt(pos);

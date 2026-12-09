@@ -125,26 +125,32 @@
 /* Playback queue origin; keep the original header and album-art geometry. */
 #now-playing .now-heading{display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center}#now-playing .now-heading .now-brand{max-width:100%;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#now-playing .now-origin{display:block;max-width:100%;min-width:0;padding:1px 2px;font-size:11px;line-height:1.25;font-weight:550;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);background:none;border:0;text-align:center;opacity:1}#now-playing .now-origin[hidden]{display:none}#now-playing .now-origin.origin-link{cursor:pointer}#now-playing .now-origin.origin-link:active{color:var(--accent)}#now-playing .now-origin:disabled{cursor:default;opacity:1}#now-playing .now-origin:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}#now-playing .now-header>.now-round{flex:none}@media(max-height:530px){#now-playing .now-heading{gap:2px}#now-playing .now-origin{font-size:10px}}
 
-/* Scroll-linked player: the existing artwork travels to the metadata row.
-   The grid remains stable throughout; only the artwork transform and text inset change. */
-#now-playing{--compact-progress:0;--compact-x:0px;--compact-y:0px;--compact-scale:1;--compact-inset:0px;--compact-radius:25px;overflow-anchor:none}
-#now-playing .sheet-handle{position:sticky;top:calc(env(safe-area-inset-top,0px) + 7px);z-index:5;pointer-events:none}
-#now-playing .now-meta{height:64px;min-height:64px;position:relative;z-index:2}
-#now-playing .now-title-wrap{min-width:0;display:flex;flex-direction:column;justify-content:center;margin-left:var(--compact-inset);overflow:hidden}
-#now-playing .now-meta h1{font-size:calc(clamp(23px,6vw,31px) - 5px * var(--compact-progress));line-height:1.13}
-#now-playing .now-artist{font-size:calc(17px - 3px * var(--compact-progress));margin-top:calc(5px - 3px * var(--compact-progress));line-height:1.2}
-#now-playing .now-meta .now-origin-compact{max-width:100%;width:fit-content;text-align:left;opacity:var(--compact-progress);max-height:calc(17px * var(--compact-progress));line-height:1.2;font-size:11px;padding:0;margin:0;overflow:hidden;pointer-events:none;visibility:hidden}
-#now-playing.now-compacting .now-meta .now-origin-compact:not([hidden]){visibility:visible}
-#now-playing.now-compact .now-meta .now-origin-compact.origin-link{pointer-events:auto}
-#now-playing .now-header{opacity:calc(1 - var(--compact-progress))}
-#now-playing.now-compact .now-header{visibility:hidden}
-#now-playing #full-art{--paused-cover-scale:.94;transform:translate3d(var(--compact-x),var(--compact-y),0) scale(var(--compact-scale)) scale(calc(var(--paused-cover-scale) + (1 - var(--paused-cover-scale)) * var(--compact-progress)));border-radius:var(--compact-radius)}
-#now-playing #full-art.art-playing{--paused-cover-scale:1;transform:translate3d(var(--compact-x),var(--compact-y),0) scale(var(--compact-scale))}
-#now-playing.now-compacting #full-art{transition:box-shadow .18s ease;will-change:transform}
-#now-playing.now-compact .now-art-space #full-art{box-shadow:none}
-#now-playing .now-extras{display:flex;flex-direction:column;gap:24px;min-height:max(130px,var(--collapse-distance,0px));padding-top:12px}
+/* Discrete sticky compact header. The expanded grid stays in flow as a
+   stable measuring reference; the header remains visible throughout the extras. */
+#now-playing{--compact-lift:0px;--collapse-distance:0px;overflow-anchor:none}
+#now-playing .now-fixed-anchor{position:sticky;top:0;height:0;z-index:8;pointer-events:none}
+#now-playing .now-fixed-header{position:absolute;inset:0 0 auto;box-sizing:border-box;visibility:hidden;pointer-events:none;padding:calc(env(safe-area-inset-top,0px) + 4px) 27px 13px;background:var(--bg)}
+#now-playing.now-compact .now-fixed-header{visibility:visible;pointer-events:auto}
+#now-playing.now-compact .now-primary>.now-header,#now-playing.now-compact .now-primary>.sheet-handle,#now-playing.now-compact .now-primary>.now-art-space,#now-playing.now-compact .now-primary>.now-meta{visibility:hidden;pointer-events:none}
+#now-playing .now-fixed-handle{display:grid;place-items:center;width:100%;height:20px;padding:0;margin:0 0 9px;background:transparent}
+#now-playing .now-fixed-handle span{display:block;width:53px;height:4.5px;border-radius:99px;background:var(--muted);opacity:.35}
+#now-playing .now-fixed-row{display:flex;align-items:center;gap:12px;min-width:0}
+#now-playing .now-fixed-art{width:clamp(49px,15vw,68px);aspect-ratio:1;flex:none;display:grid;place-items:center;background:var(--art-bg);border-radius:12px;overflow:hidden}
+#now-playing .now-fixed-art img{width:100%;height:100%;object-fit:cover}
+#now-playing .now-fixed-art>svg{width:26px;height:26px;color:var(--accent)}
+#now-playing .now-fixed-row .now-title-wrap{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+#now-playing #compact-title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(16px,4.5vw,20px);font-weight:800;line-height:1.15;letter-spacing:-.3px}
+#now-playing .now-fixed-row .now-artist{font-size:14px;margin:0;line-height:1.2}
+#now-playing .now-fixed-row .now-origin-compact{font-size:11px;line-height:1.2;text-align:left;align-self:flex-start;padding:0;max-width:100%}
+#now-playing .now-fixed-row .now-heart{flex:none}
+#now-playing .now-primary>.full-timeline,#now-playing .now-primary>.full-controls,#now-playing .now-primary>.now-tools,#now-playing .now-primary>.now-quality,#now-playing .now-extras{transform:translateY(0);transition:transform .26s cubic-bezier(.22,.72,.19,1)}
+#now-playing.now-compact .now-primary>.full-timeline,#now-playing.now-compact .now-primary>.full-controls,#now-playing.now-compact .now-primary>.now-tools,#now-playing.now-compact .now-primary>.now-quality,#now-playing.now-compact .now-extras{transform:translateY(calc(-1 * var(--compact-lift)))}
+#now-playing .now-extras{display:flex;flex-direction:column;gap:24px;min-height:max(130px,var(--collapse-distance));padding-top:12px}
 #now-playing .now-extras .lyrics-panel{flex:none;margin:0}
 #now-playing .now-extras .up-next{flex:none;margin:0}
+@media(max-width:370px){#now-playing .now-fixed-header{padding-inline:18px}#now-playing .now-fixed-row{gap:9px}}
+@media(max-height:530px){#now-playing .now-fixed-header{padding-top:calc(env(safe-area-inset-top,0px) + 2px);padding-bottom:7px}#now-playing .now-fixed-handle{height:12px;margin-bottom:4px}#now-playing .now-fixed-art{width:44px}#now-playing #compact-title{font-size:15px}#now-playing .now-fixed-row .now-artist{font-size:12px}#now-playing .now-fixed-row .now-origin-compact{font-size:10px}}
+@media(prefers-reduced-motion:reduce){#now-playing .now-primary>.full-timeline,#now-playing .now-primary>.full-controls,#now-playing .now-primary>.now-tools,#now-playing .now-primary>.now-quality,#now-playing .now-extras{transition:none}}
 #now-playing .now-artist-info{display:grid;gap:12px;width:100%;min-width:0}
 #now-playing .now-artist-info[hidden]{display:none}
 #now-playing .now-artist-card{display:flex;align-items:center;text-align:left;gap:13px;width:100%;min-width:0;padding:14px;border-radius:20px;background:var(--soft);color:var(--text)}
@@ -156,5 +162,3 @@
 #now-playing .now-artist-stat{display:inline-flex;align-items:center;gap:4px;padding:5px 7px;border-radius:99px;background:var(--accent-soft);font-size:10px;white-space:nowrap;line-height:1.2}
 #now-playing .now-artist-stat svg{width:13px;height:13px;flex:none;color:var(--accent)}
 #now-playing .now-artist-card:active{background:var(--accent-soft)}
-@media(max-height:530px){#now-playing .now-meta{height:49px;min-height:49px}#now-playing .now-meta h1{font-size:calc(19px - 2px * var(--compact-progress))}#now-playing .now-artist{font-size:calc(13px - 1px * var(--compact-progress));margin-top:2px}#now-playing .now-meta .now-origin-compact{font-size:10px;max-height:calc(13px * var(--compact-progress))}}
-@media(prefers-reduced-motion:reduce){#now-playing #full-art,#now-playing.now-compacting #full-art{transition:none}}

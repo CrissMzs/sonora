@@ -1,10 +1,13 @@
-// Scroll interpolation does not modify the scroll container's height or the audio state.
-export function compactPlayerFrame(scroll,geometry,reduced=false){
- const {distance=1,dx=0,dy=0,scale=1,size=64}=geometry;
- const raw=Math.max(0,Math.min(1,(Number(scroll)||0)/Math.max(1,distance)));
- const progress=reduced?(raw>=.5?1:0):raw;
- const s=1+(scale-1)*progress;
- return {progress,x:dx*progress,y:dy*progress,scale:s,inset:(size+12)*progress,radius:(25+(11-25)*progress)/Math.max(.01,s),compact:progress>=.65};
+// Discrete responsive threshold with hysteresis (in CSS pixels).
+export function compactPlayerThreshold(titleTop,viewportHeight,headerHeight){
+ const height=Math.max(1,Number(viewportHeight)||1);
+ const limit=Math.max(Number(headerHeight)||0,Math.min(220,Math.max(90,height*.27)));
+ const enter=Math.max(16,(Number(titleTop)||0)-limit);
+ return {enter,exit:Math.max(0,enter-18)};
+}
+export function compactPlayerMode(scroll,threshold,compact=false){
+ const y=Math.max(0,Number(scroll)||0);
+ return compact?y>threshold.exit:y>=threshold.enter;
 }
 // Only songs in this account's catalog count; a playlist is counted once.
 export function artistLibraryCounts(rows,playlists,artistKey,{artists,key,albumId}){
