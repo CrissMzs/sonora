@@ -51,6 +51,7 @@ export async function remoteCatalog(){
 }
 async function recoverUpload(id){
   // A lost response does not necessarily mean the upload failed.
+  try{const r=await fetch(workerEndpoint('/submission?id='+encodeURIComponent(id)),{headers:{Authorization:'Bearer '+await token()},cache:'no-store'});if(r.ok)return await r.json()}catch{}
   try{const rows=await remoteCatalog();return rows.find(t=>t.id===id)||null}catch{return null}
 }
 async function diagnoseUpload(){
@@ -98,7 +99,7 @@ export async function writeLibraryRow(uid,row,data){
 export async function checkImportWorker(){
  const r=await fetch(workerEndpoint('/health'),{cache:'no-store'});
  if(!r.ok)throw Error('Worker no disponible: HTTP '+r.status);
- const health=await r.json();if(!['sonora-upload-v6','sonora-upload-v7','sonora-upload-v8','sonora-upload-v9','sonora-upload-v10'].includes(health.version)||!health.ready)throw Error('Actualiza el Worker de Cloudflare a sonora-upload-v6 para importar música.');
+ const health=await r.json();if(!['sonora-upload-v6','sonora-upload-v7','sonora-upload-v8','sonora-upload-v9','sonora-upload-v10'].includes(health.version)||!health.ready||health.approvalVersion!==1)throw Error('Actualiza el Worker de Cloudflare a la versión de aprobaciones 1 para importar música.');
 }
 export async function ensureCover(blob){
  const bytes=await blob.arrayBuffer(),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -197,4 +198,28 @@ export async function artistPhotoFile(name,file,signal,artwork){
  if(!r.ok)throw await workerFailure(r);
  const blob=await r.blob();if(!/^image\/(jpeg|png|webp)$/.test(blob.type)||!blob.size||blob.size>2*1024*1024)throw Error('Foto no válida');
  return {blob,source:header(r,'X-Sonora-Photo-Source'),credit:header(r,'X-Sonora-Photo-Credit')};
+}
+
+export async function approvalQueue(){
+ const uid=account()?.id;if(!uid)throw Error('Inicia sesión');
+ const tracks=[],seen=new Set();let cursor=null,admin=false;
+ do{
+  const u=workerEndpoint('/approvals');if(cursor)u.searchParams.set('cursor',cursor);
+  const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},cache:'no-store',signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw await workerFailure(r);const v=await r.json();
+  if(account()?.id!==uid||!Array.isArray(v.tracks)||typeof v.admin!=='boolean')throw Error('Respuesta de aprobaciones inválida');
+  admin=v.admin;tracks.push(...v.tracks);cursor=v.cursor;
+  if(cursor){if(seen.has(cursor))throw Error('Paginación inválida');seen.add(cursor)}
+ }while(cursor);
+ return {admin,tracks};
+}
+export async function reviewSubmission(uid,id,decision){
+ const u=workerEndpoint('/approvals');for(const [k,v] of Object.entries({uid,id,decision}))u.searchParams.set(k,v);
+ const r=await fetch(u,{method:'PUT',headers:{Authorization:'Bearer '+await token()},signal:AbortSignal.timeout(60000)});
+ if(!r.ok)throw await workerFailure(r);return r.json();
+}
+export async function migrateVisibility(cursor){
+ const u=workerEndpoint('/migrate-visibility');if(cursor)u.searchParams.set('cursor',cursor);
+ const r=await fetch(u,{method:'PUT',headers:{Authorization:'Bearer '+await token()},signal:AbortSignal.timeout(120000)});
+ if(!r.ok)throw await workerFailure(r);return r.json();
 }

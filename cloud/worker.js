@@ -25,20 +25,30 @@ function metadata(input,old={}){
  return {artist:raw,artists,albumArtist:clean(input.albumArtist??old.albumArtist,artists[0]),trackNumber:num(input.trackNumber??old.trackNumber,0),discNumber:num(input.discNumber??old.discNumber,1)||1,metadataVersion:1};
 }
 
-async function owner(req,env){
-  const auth=req.headers.get('Authorization');
-  if(!auth?.startsWith('Bearer '))return 401;
-  const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1/user',{headers:{apikey:env.SUPABASE_KEY,Authorization:auth}});
-  if(!r.ok)return 401;
-  return (await r.json()).id===env.OWNER_USER_ID?200:403;
+async function member(req,env){
+ const auth=req.headers.get('Authorization');if(!auth?.startsWith('Bearer '))return {status:401};
+ const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1/user',{headers:{apikey:env.SUPABASE_KEY,Authorization:auth}});
+ if(!r.ok)return {status:401};const user=await r.json();
+ if(!validId(user.id))return {status:403};
+ const admin=user.id===env.OWNER_USER_ID;
+ const allowed=String(env.CONTRIBUTOR_USER_IDS||'').split(/[\s,]+/).filter(validId);
+ return admin||allowed.includes(user.id)?{status:200,id:user.id,admin}:{status:403};
 }
+async function owner(req,env){const a=await member(req,env);return a.status!==200?a.status:a.admin?200:403}
+const pendingKey=(uid,id)=>'music/pending/'+uid+'/'+id+'.mp3';
+const decisionKey=(uid,id)=>'music/reviews/'+uid+'/'+id+'.json';
+const publicAudio=key=>/^music\/uploads\/[a-f0-9-]{36}\.(mp3|m4a|wav)$/.test(key||'');
+const pendingAudio=key=>/^music\/pending\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.mp3$/.test(key||'');
 function trackFrom(o){
-  try{
-    const t=JSON.parse(o.customMetadata?.sonora||'null');
-    if(!t||typeof t.id!=='string'||typeof t.title!=='string'||typeof t.artist!=='string'||!/^music\/uploads\/[a-f0-9-]+\.(mp3|m4a|wav)$/.test(o.key))return null;
-    return {...t,sources:{[t.quality==='128'?'128':'original']:'r2:'+o.key}};
-  }catch{return null}
+ try{
+  const t=JSON.parse(o.customMetadata?.sonora||'null'),pending=pendingAudio(o.key);
+  if(!t||!validId(t.id)||typeof t.title!=='string'||typeof t.artist!=='string'||(!publicAudio(o.key)&&!pending))return null;
+  if(pending&&(t.visible!==false||!validId(t.uploadedBy)||o.key!==pendingKey(t.uploadedBy,t.id)))return null;
+  if(!pending&&o.key.split('/').pop().split('.')[0]!==t.id)return null;
+  return {...t,visible:pending?false:t.visible!==false,sources:{[t.quality==='128'?'128':'original']:'r2:'+o.key}};
+ }catch{return null}
 }
+async function readDecision(env,uid,id){const o=await env.MUSIC.get(decisionKey(uid,id));return o?JSON.parse(await o.text()):null}
 async function boundedBody(req){
   const declared=Number(req.headers.get('Content-Length')||0);
   if(declared>MAX_UPLOAD)throw new RangeError('too large');
@@ -68,10 +78,10 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
- stage='cover authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ stage='cover authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
  const hash=u.searchParams.get('hash')||'';if(!/^[a-f0-9]{64}$/.test(hash))return reply('Invalid cover hash',400);
  const key='music/covers/shared/'+hash+'.jpg';stage='R2 cover';
  if(await env.MUSIC.head(key))return json({exists:true,key});
@@ -115,7 +125,7 @@ if(u.pathname==='/clean'&&req.method==='DELETE'){
 }
 // Private owner-only proxies. No user-supplied network destinations are fetched.
 if(u.pathname==='/lyrics'&&req.method==='GET'){
- stage='lyrics authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ stage='lyrics authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
  const title=(u.searchParams.get('title')||'').trim(),artist=(u.searchParams.get('artist')||'').trim(),album=(u.searchParams.get('album')||'').trim(),duration=Number(u.searchParams.get('duration')),search=u.searchParams.get('search')==='1';
  if(!title||!artist||[title,artist,album].some(x=>x.length>240)||!Number.isFinite(duration)||duration<1||duration>7200)return reply('Invalid track',400);
  const url=new URL('https://lrclib.net/api/'+(search?'search':'get-cached'));
@@ -129,7 +139,8 @@ if(u.pathname==='/lyrics'&&req.method==='GET'){
  return json(rows.slice(0,20).filter(x=>x&&x.trackName).map(x=>({id:x.id,trackName:x.trackName,artistName:x.artistName,albumName:x.albumName,duration:x.duration,instrumental:!!x.instrumental,syncedLyrics:typeof x.syncedLyrics==='string'?x.syncedLyrics.slice(0,65000):null,plainLyrics:typeof x.plainLyrics==='string'?x.plainLyrics.slice(0,65000):null})));
 }
 if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
- stage='artist photo authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ stage='artist photo authorization';const photoActor=await member(req,env);if(photoActor.status!==200)return reply('Unauthorized',photoActor.status);
+ if(!photoActor.admin&&(req.method!=='GET'||u.searchParams.has('choices')||u.searchParams.has('file')||u.searchParams.has('artwork')))return reply('Unauthorized',403);
  const name=(u.searchParams.get('name')||'').trim(),normalize=v=>String(v||'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es').replace(/\s+/g,' '),normalized=normalize(name);
  if(!normalized||name.length>120)return reply('Invalid artist',400);
  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(normalized)))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -160,6 +171,7 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
   galleryBytes+=bytes.length;seen.add(source);choices.push({source,credit,type:response.headers.get('Content-Type'),data:btoa(binary),current:response.headers.get('X-Sonora-Photo-Cached')==='1'});return null;
  };
  const existing=!selectedFile&&!selectedArtwork&&page===0?await env.MUSIC.get(key):null;if(existing){const result=await offer(new Response(existing.body,{headers:photoHeaders(existing.customMetadata?.source,existing.customMetadata?.credit,true)}));if(result)return result;}
+ if(!photoActor.admin)return reply('artist-photo:not-found',404);
  stage='artist profile lookup';
  // Provider failures are not evidence that an artist has no photo.
  const galleryDeadline=Date.now()+55000;
@@ -405,7 +417,7 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
  return reply('artist-photo:not-found',404);
 }
 if(u.pathname==='/deezer'&&req.method==='GET'){
- stage='public metadata authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ stage='public metadata authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
  const id=u.searchParams.get('release')||'',album=(u.searchParams.get('album')||'').trim(),artist=(u.searchParams.get('artist')||'').trim();
  if((id&&!/^\d{1,20}$/.test(id))||(!id&&(!album||!artist||album.length>120||artist.length>120)))return reply('Invalid search',400);
  const endpoint=new URL('https://api.deezer.com/'+(id?'album/'+id:'search/album'));
@@ -426,7 +438,7 @@ if(u.pathname==='/deezer'&&req.method==='GET'){
  out.media=[...discs.values()].sort((a,b)=>a.position-b.position);return json(out);
 }
 if(u.pathname==='/itunes'&&req.method==='GET'){
- stage='public metadata authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ stage='public metadata authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
  const id=u.searchParams.get('release')||'',album=(u.searchParams.get('album')||'').trim(),artist=(u.searchParams.get('artist')||'').trim(),country=(u.searchParams.get('country')||'MX').toUpperCase();
  if(!['MX','US'].includes(country)|| (id&&!/^\d{1,20}$/.test(id)) || (!id&&(!album||!artist||album.length>120||artist.length>120)))return reply('Invalid search',400);
  const endpoint=new URL('https://itunes.apple.com/'+(id?'lookup':'search'));
@@ -449,7 +461,7 @@ if(u.pathname==='/itunes'&&req.method==='GET'){
  out.media=[...discs.values()].sort((a,b)=>a.position-b.position);return json(out);
 }
 if(u.pathname==='/musicbrainz'&&req.method==='GET'){
- stage='public metadata authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ stage='public metadata authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
  const id=u.searchParams.get('release')||'',album=(u.searchParams.get('album')||'').trim(),artist=(u.searchParams.get('artist')||'').trim();
  if(id&&!validId(id))return reply('Invalid release ID',400);
  if(!id&&(!album||!artist||album.length>120||artist.length>120))return reply('Invalid search',400);
@@ -467,11 +479,85 @@ if(u.pathname==='/musicbrainz'&&req.method==='GET'){
  const release=x=>({source:'musicbrainz',id:x.id,title:x.title,date:x.date||'',country:x.country||'',disambiguation:x.disambiguation||'',artists:credit(x['artist-credit']),trackCount:x['track-count']||0,media:(x.media||[]).map(m=>({position:m.position,format:m.format||'',tracks:(m.tracks||[]).map(t=>({title:t.title||t.recording?.title,position:t.position,length:t.length??t.recording?.length,artists:credit(t['artist-credit']||t.recording?.['artist-credit'])}))}))});
  return json(id?release(data):{releases:(data.releases||[]).map(release)});
 }
+// Only the server grants roles. Client-supplied role or visibility is ignored.
+if(u.pathname==='/me'&&req.method==='GET'){
+ const a=await member(req,env);return a.status===200?json({id:a.id,admin:a.admin}):reply('Unauthorized',a.status);
+}
+if(u.pathname==='/approvals'&&req.method==='GET'){
+ const a=await member(req,env);if(a.status!==200)return reply('Unauthorized',a.status);
+ const cursor=u.searchParams.get('cursor')||undefined;
+ const page=await env.MUSIC.list({prefix:a.admin?'music/pending/':'music/pending/'+a.id+'/',include:['customMetadata'],limit:20,...(cursor?{cursor}:{})});
+ const tracks=await Promise.all(page.objects.map(trackFrom).filter(Boolean).map(async t=>{
+  const decision=await readDecision(env,t.uploadedBy,t.id);
+  // Failed/incomplete decisions remain reviewable by the admin for retry.
+  return {id:t.id,title:t.title,artist:t.artist,album:t.album,duration:t.duration,size:t.size,createdAt:t.createdAt,uploadedBy:t.uploadedBy,visible:false,decision:decision?.action||null,...(a.admin?{cover:(await decorate(t)).cover}:{})};
+ }));
+ return json({admin:a.admin,tracks,cursor:page.truncated?page.cursor:null});
+}
+if(u.pathname==='/submission'&&req.method==='GET'){
+ const a=await member(req,env);if(a.status!==200)return reply('Unauthorized',a.status);
+ const id=u.searchParams.get('id')||'';if(!validId(id))return reply('Invalid track',400);
+ const o=await env.MUSIC.head(pendingKey(a.id,id)),t=o&&trackFrom(o);
+ if(t)return json(t);
+ const decision=await readDecision(env,a.id,id);
+ if(decision?.action==='approve'){
+  const approved=await env.MUSIC.head('music/uploads/'+id+'.mp3'),track=approved&&trackFrom(approved);
+  if(track?.uploadedBy===a.id&&track.visible)return json(await decorate(track));
+ }
+ return reply('Submission not found',404);
+}
+if(u.pathname==='/approvals'&&req.method==='PUT'){
+ stage='approval authorization';const a=await member(req,env);if(a.status!==200||!a.admin)return reply('Unauthorized',a.status===200?403:a.status);
+ const uid=u.searchParams.get('uid')||'',id=u.searchParams.get('id')||'',action=u.searchParams.get('decision')||'';
+ if(!validId(uid)||!validId(id)||!['approve','reject'].includes(action))return reply('Invalid approval',400);
+ const pk=pendingKey(uid,id),dk=decisionKey(uid,id),pub='music/uploads/'+id+'.mp3';
+ let decision=await readDecision(env,uid,id),obj=await env.MUSIC.get(pk);
+ if(!decision){
+  if(!obj||!trackFrom(obj))return reply('Submission not found',404);
+  // Immutable decision marker makes simultaneous opposite actions mutually exclusive.
+  await env.MUSIC.put(dk,JSON.stringify({action,at:new Date().toISOString()}),{httpMetadata:{contentType:'application/json'},onlyIf:{etagDoesNotMatch:'*'}});
+  decision=await readDecision(env,uid,id);
+ }
+ if(decision?.action!==action){if(obj?.body)await obj.body.cancel().catch(()=>{});return reply('A different decision was already recorded',409);}
+ if(action==='reject'){if(obj?.body)await obj.body.cancel().catch(()=>{});await env.MUSIC.delete(pk);return json({id,visible:false,rejected:true})}
+ let approved=await env.MUSIC.head(pub);
+ if(approved){
+  if(obj?.body)await obj.body.cancel().catch(()=>{});
+  const t=trackFrom(approved);if(!t?.visible||t.uploadedBy!==uid)return reply('Track ID conflict',409);
+ }else{
+  if(!obj)obj=await env.MUSIC.get(pk);
+  const t=obj&&trackFrom(obj);if(!t||obj.size>MAX_UPLOAD)return reply('Submission unavailable',409);
+  const {sources,...stored}=t;const next={...stored,visible:true};
+  if(enc.encode(JSON.stringify(next)).length>1800)return reply('Metadata too large',400);
+  await env.MUSIC.put(pub,await obj.arrayBuffer(),{httpMetadata:obj.httpMetadata,customMetadata:{...obj.customMetadata,sonora:JSON.stringify(next)},onlyIf:{etagDoesNotMatch:'*'}});
+  approved=await env.MUSIC.head(pub);
+  const published=approved&&trackFrom(approved);if(!published?.visible||published.uploadedBy!==uid)return reply('Track ID conflict',409);
+ }
+ await env.MUSIC.delete(pk);
+ return json({id,visible:true});
+}
+if(u.pathname==='/migrate-visibility'&&req.method==='PUT'){
+ stage='visibility migration';const a=await member(req,env);if(a.status!==200||!a.admin)return reply('Unauthorized',a.status===200?403:a.status);
+ const cursor=u.searchParams.get('cursor')||undefined;
+ const page=await env.MUSIC.list({prefix:'music/uploads/',include:['customMetadata'],limit:8,...(cursor?{cursor}:{})});
+ let updated=0,skipped=0,conflicts=0;
+ for(const row of page.objects){
+  const t=trackFrom(row);if(!t){skipped++;continue}
+  const raw=JSON.parse(row.customMetadata.sonora);
+  if(typeof raw.visible==='boolean'){skipped++;continue}
+  const next={...raw,visible:true};
+  if(enc.encode(JSON.stringify(next)).length>1800){conflicts++;continue}
+  const obj=await env.MUSIC.get(row.key);if(!obj||obj.etag!==row.etag||obj.size>MAX_UPLOAD){conflicts++;continue}
+  const saved=await env.MUSIC.put(row.key,await obj.arrayBuffer(),{httpMetadata:obj.httpMetadata,customMetadata:{...obj.customMetadata,sonora:JSON.stringify(next)},onlyIf:{etagMatches:obj.etag}});
+  if(saved)updated++;else conflicts++;
+ }
+ return json({updated,skipped,conflicts,cursor:page.truncated?page.cursor:null});
+}
 if(u.pathname==='/catalog'&&req.method==='GET'){
-  stage='catalog authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+  stage='catalog authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
   const cursor=u.searchParams.get('cursor')||undefined;
   stage='R2 catalog';const page=await env.MUSIC.list({prefix:'music/uploads/',include:['customMetadata'],limit:100,...(cursor?{cursor}:{})});
-  return json({tracks:await Promise.all(page.objects.map(trackFrom).filter(Boolean).map(decorate)),cursor:page.truncated?page.cursor:null});
+  return json({tracks:await Promise.all(page.objects.map(trackFrom).filter(t=>t&&t.visible===true).map(decorate)),cursor:page.truncated?page.cursor:null});
 }
 
 if(u.pathname==='/delete'&&req.method==='DELETE'){
@@ -484,14 +570,19 @@ if(u.pathname==='/delete'&&req.method==='DELETE'){
   keys.push('music/covers/'+id+'.jpg');await env.MUSIC.delete(keys);return json({deleted:true,id});
 }
 if(u.pathname==='/upload'&&req.method==='PUT'){
-  stage='upload authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+  stage='upload authorization';const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
   const ext=u.searchParams.get('ext')||'',id=u.searchParams.get('id')||'',duration=Number(u.searchParams.get('duration'));
   const quality=u.searchParams.get('quality')||'original',replaceKey=u.searchParams.get('replace')||'';
   if(!Object.hasOwn(TYPES,ext)||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id)||!Number.isFinite(duration)||duration<=0||duration>86400||!['original','128'].includes(quality)||(quality==='128'&&ext!=='mp3'))return reply('Invalid audio metadata',400);
-  const key='music/uploads/'+id+'.'+ext;
+  if(!actor.admin&&(replaceKey||ext!=='mp3'||quality!=='128'))return reply('Contributor uploads must be new compressed MP3s',403);
+  const key=actor.admin?'music/uploads/'+id+'.'+ext:pendingKey(actor.id,id);
+  if(!actor.admin){
+   if(await readDecision(env,actor.id,id))return reply('Submission already reviewed',409);
+   for(const type of Object.keys(TYPES))if(await env.MUSIC.head('music/uploads/'+id+'.'+type))return reply('Track ID already exists',409);
+  }
   if(replaceKey&&!Object.keys(TYPES).some(e=>replaceKey==='music/uploads/'+id+'.'+e))return reply('Invalid replacement',400);
   stage='R2 lookup';const previous=await env.MUSIC.head(key);const prior=previous&&trackFrom(previous);
-  if(previous&&(!replaceKey||prior?.quality==='128'))return prior?json(await decorate(prior)):reply('Object already exists',409);
+  if(previous&&(!replaceKey||prior?.quality==='128'))return prior?json(actor.admin?await decorate(prior):prior):reply('Object already exists',409);
   const old=replaceKey?(replaceKey===key?previous:await env.MUSIC.head(replaceKey)):null;
   const oldTrack=old&&trackFrom(old);
   if(replaceKey&&(!oldTrack||oldTrack.id!==id||oldTrack.quality==='128'))return reply('Original track not found or already optimized',409);
@@ -523,14 +614,24 @@ if(u.pathname==='/upload'&&req.method==='PUT'){
     }else return reply('Invalid cover reference',400);
   }
   let structured;try{const raw=u.searchParams.get('artists');structured=metadata({artist:u.searchParams.get('artist')||undefined,artists:raw?JSON.parse(raw):undefined,albumArtist:u.searchParams.get('albumArtist')??undefined,trackNumber:u.searchParams.get('trackNumber')??undefined,discNumber:u.searchParams.get('discNumber')??undefined},oldTrack||{})}catch{return reply('Invalid structured metadata',400)}
-  const track={id,title:clean(u.searchParams.get('title'),'Sin título'),...structured,album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',coverKey,color:'#44533d',tags:['importada'],quality,bitrate:Math.round(data.byteLength*8/duration/1000),size:data.byteLength,createdAt:oldTrack?.createdAt||new Date().toISOString()};
+  const track={id,title:clean(u.searchParams.get('title'),'Sin título'),...structured,album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',coverKey,color:'#44533d',tags:['importada'],quality,bitrate:Math.round(data.byteLength*8/duration/1000),size:data.byteLength,createdAt:oldTrack?.createdAt||new Date().toISOString(),visible:actor.admin,uploadedBy:oldTrack?.uploadedBy||actor.id};
   if(new TextEncoder().encode(JSON.stringify(track)).length>1800)return reply('Track metadata too large',400);
   stage='R2 write';const obj=await env.MUSIC.put(key,data,{httpMetadata:{contentType:TYPES[ext]},customMetadata:{sonora:JSON.stringify(track)},onlyIf:previous?{etagMatches:previous.etag}:{etagDoesNotMatch:'*'}});
-  if(!obj){const existing=await env.MUSIC.head(key);const t=existing&&trackFrom(existing);return t?json(await decorate(t)):reply('Upload conflict',409)}
+  if(!obj){const existing=await env.MUSIC.head(key);const t=existing&&trackFrom(existing);return t?json(actor.admin?await decorate(t):t):reply('Upload conflict',409)}
   if(old&&replaceKey!==key){stage='R2 remove original';await env.MUSIC.delete(replaceKey)}
+  if(!actor.admin){
+   const decision=await readDecision(env,actor.id,id);
+   if(decision?.action==='reject'){await env.MUSIC.delete(key);return reply('Submission already reviewed',409)}
+   return json(trackFrom(obj)||{...track,sources:{'128':'r2:'+key}},201);
+  }
   return json(await decorate(trackFrom(obj)||{...track,sources:{[quality==='128'?'128':'original']:'r2:'+key}}),201);
 }
 if(!['GET','HEAD'].includes(req.method))return reply('Method not allowed',405);const key=u.searchParams.get('key')||'';if(!key.startsWith('music/')||key.includes('..')||key.length>500)return reply('Invalid object',400);
-if(u.pathname==='/sign'){const auth=req.headers.get('Authorization');if(!auth?.startsWith('Bearer '))return reply('Unauthorized',401);const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1/user',{headers:{apikey:env.SUPABASE_KEY,Authorization:auth}});if(!r.ok)return reply('Unauthorized',401);const user=await r.json();if(user.id!==env.OWNER_USER_ID)return reply('Forbidden',403);const expires=Math.floor(Date.now()/1000)+3600;const url=new URL('/audio',u.origin);url.searchParams.set('key',key);url.searchParams.set('expires',expires);url.searchParams.set('sig',await signature(env.SIGNING_SECRET,key,expires));return new Response(JSON.stringify({url:url.href}),{headers:{...cors,'Content-Type':'application/json'}})}
-if(u.pathname!=='/audio')return reply('Not found',404);const expires=Number(u.searchParams.get('expires')),sig=u.searchParams.get('sig')||'';if(!Number.isSafeInteger(expires)||expires<Math.floor(Date.now()/1000)||expires>Math.floor(Date.now()/1000)+3600||!safeEqual(sig,await signature(env.SIGNING_SECRET,key,expires)))return reply('Expired or invalid URL',403);
+if(u.pathname==='/sign'){
+ const a=await member(req,env);if(a.status!==200)return reply('Unauthorized',a.status);
+ if(publicAudio(key)){const o=await env.MUSIC.head(key),t=o&&trackFrom(o);if(!t?.visible)return reply('Not found',404)}
+ else if(!sharedCover(key)&&!legacyCover(key))return reply('Forbidden',403);
+ return json({url:await signed(key)});
+}
+if(u.pathname!=='/audio')return reply('Not found',404);if(!publicAudio(key)&&!sharedCover(key)&&!legacyCover(key))return reply('Forbidden',403);const expires=Number(u.searchParams.get('expires')),sig=u.searchParams.get('sig')||'';if(!Number.isSafeInteger(expires)||expires<Math.floor(Date.now()/1000)||expires>Math.floor(Date.now()/1000)+3600||!safeEqual(sig,await signature(env.SIGNING_SECRET,key,expires)))return reply('Expired or invalid URL',403);
 let object;try{object=req.method==='HEAD'?await env.MUSIC.head(key):await env.MUSIC.get(key,{range:req.headers})}catch(e){if(String(e).includes('10039'))return reply('Range not satisfiable',416);throw e}if(!object)return reply('Not found',404);const h=new Headers(cors);object.writeHttpMetadata(h);h.set('Cache-Control','private, no-store');h.set('Content-Type',object.httpMetadata?.contentType||'audio/mp4');h.set('Accept-Ranges','bytes');h.set('ETag',object.httpEtag);let status=200;h.set('Content-Length',String(object.size));if(req.method!=='HEAD'&&req.headers.has('Range')&&object.range){const range=object.range;const start=range.offset??Math.max(0,object.size-(range.suffix||object.size));const length=range.length??(object.size-start);h.set('Content-Range',`bytes ${start}-${start+length-1}/${object.size}`);h.set('Content-Length',String(length));status=206}return new Response(req.method==='HEAD'?null:object.body,{status,headers:h})}catch(e){console.error('Sonora request failed',stage,e?.name||'Error');return reply('Internal error at '+stage,500)}}};

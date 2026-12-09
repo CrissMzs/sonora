@@ -630,3 +630,19 @@ body:not(.home-route) .sidebar .brand{display:none}
 .artist-picker-note{font-size:11px;margin:0}
 .artist-picker-more{width:100%;justify-content:center;margin:8px 0}
 #artist-picker .artist-picker-image img{object-fit:contain}
+
+/* Shared catalog moderation */
+.approval-bell[hidden],#approval-dialog [hidden],#approval-count[hidden]{display:none!important}
+.approval-bell{position:relative;flex:none;width:42px;height:42px;border-radius:50%;color:var(--accent);background:var(--accent-soft)}
+.approval-bell svg{width:22px;height:22px}
+#approval-count{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;padding:0 4px;display:grid;place-items:center;background:var(--accent);color:white;font-size:10px;font-weight:750;border-radius:999px}
+#approval-dialog{width:min(94vw,500px);max-height:84dvh;overflow:auto;border-radius:24px}
+.approval-list{display:grid;gap:12px}
+.approval-row{border:1px solid var(--line);border-radius:15px;padding:12px;display:grid;gap:10px}
+.approval-copy{display:flex;align-items:center;gap:10px;min-width:0}
+.approval-copy>div{min-width:0;display:grid;gap:3px}
+.approval-copy img,.approval-placeholder{width:48px;height:48px;flex:none;object-fit:cover;border-radius:9px;background:var(--soft)}
+.approval-placeholder{display:grid;place-items:center}
+.approval-copy small{font-size:11px;overflow-wrap:anywhere;color:var(--muted)}
+.approval-row-actions,.approval-actions{display:flex;gap:8px;flex-wrap:wrap}
+.approval-row-actions button,.approval-actions button{flex:1}

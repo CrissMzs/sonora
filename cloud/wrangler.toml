@@ -9,3 +9,6 @@ APP_ORIGIN = "https://YOUR_SITE.example"
 SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
 SUPABASE_KEY = "YOUR_PUBLIC_KEY"
 OWNER_USER_ID = "YOUR_USER_UUID"
+
+# Comma-separated UUIDs from Supabase Authentication > Users. Empty = owner only.
+CONTRIBUTOR_USER_IDS = ""

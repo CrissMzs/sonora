@@ -151,7 +151,7 @@ export function createImporter({inspect,getCatalog,refreshCatalog,onTrack,onBatc
      if(cloud.account()?.id!==owner)throw Error('La cuenta cambió');
      if(coverKey&&track.coverKey&&coverKey!==track.coverKey)legacyRefs.set(coverKey,track.coverKey);
      if(r.hash&&track.coverKey)coverRefs.set(r.hash,track.coverKey);
-     r.status='completed';r.resultId=track.id;resolved.set(r.id,track.id);r.detail='Completado';r.progress=100;r.file=null;
+     r.status='completed';r.pendingApproval=track.visible===false;r.resultId=track.id;resolved.set(r.id,track.id);r.detail=r.pendingApproval?'Enviada · pendiente de aprobación':'Completado';r.progress=100;r.file=null;
      update(r);try{onTrack(track,owner)}catch(e){console.warn('Catalog refresh',e)}
     },
     prepared:r=>{r.status='pending';r.detail='Audio preparado · esperando espacio de subida';r.progress=100;update(r)}
@@ -161,9 +161,9 @@ export function createImporter({inspect,getCatalog,refreshCatalog,onTrack,onBatc
     const id=resolved.get(decision.dependsOn);if(id)markDuplicate(r,id);
     else fail(r,Error('La primera copia no se pudo subir. Reintenta.'));
    }
-   const result=playlistImportResult(rows);message=result.uploaded+' subidas · '+result.duplicates+' duplicadas omitidas'+(result.invalid?' · '+result.invalid+' incompatibles':'')+(rows.some(r=>r.status==='error')?' · Hay errores pendientes de reintentar.':'');notify(message);
+   const result=playlistImportResult(rows);message=result.uploaded+' subidas'+(rows.some(r=>r.pendingApproval)?' · '+rows.filter(r=>r.pendingApproval).length+' pendientes de aprobación':'')+' · '+result.duplicates+' duplicadas omitidas'+(result.invalid?' · '+result.invalid+' incompatibles':'')+(rows.some(r=>r.status==='error')?' · Hay errores pendientes de reintentar.':'');notify(message);
   }catch(e){message=e.message;notify(message)}
-  finally{for(const r of todo)if(['checking','pending','decoding','decoded','encoding','cover','uploading'].includes(r.status)){r.status='error';r.detail='Pendiente · reintentar'}running=false;render();if(!offered&&rows.length>1&&!rows.some(r=>r.status==='error')&&cloud.account()?.id===owner){const result=playlistImportResult(rows);if(result.ids.length){offered=true;close();try{onBatch({...result,owner})}catch(e){console.warn('Playlist import',e)}}}}
+  finally{for(const r of todo)if(['checking','pending','decoding','decoded','encoding','cover','uploading'].includes(r.status)){r.status='error';r.detail='Pendiente · reintentar'}running=false;render();if(!offered&&rows.length>1&&!rows.some(r=>r.status==='error'||r.pendingApproval)&&cloud.account()?.id===owner){const result=playlistImportResult(rows);if(result.ids.length){offered=true;close();try{onBatch({...result,owner})}catch(e){console.warn('Playlist import',e)}}}}
  }
  modal.addEventListener('change',e=>{if(e.target.id==='import-files'){const files=Array.from(e.target.files||[]);void select(files)}});
  modal.addEventListener('input',e=>{const k=e.target.dataset.importField;if(!['title','artist','album','albumArtist','trackNumber','discNumber'].includes(k))return;const r=rows.find(x=>x.id===e.target.dataset.row);if(!r||!editable(r)||running||reading)return;r[k]=['trackNumber','discNumber'].includes(k)?numberTag(e.target.value):e.target.value;if(k==='artist'){delete r.artists}if(['album','artist','albumArtist'].includes(k))groupDirty=true;const el=e.target.closest('[data-import-row]');if(el){el.querySelector('.import-row-copy strong').textContent=r.title||r.fileName;el.querySelector('.import-row-copy small').textContent=(r.artist||'Desconocido')+' · '+(r.duration?fmt(r.duration):'—')}});
