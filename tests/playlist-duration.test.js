@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {playlistDuration} from '../js/playlist-duration.js';
+test('sum seconds before rounding and format hours',()=>{assert.equal(playlistDuration([{duration:40},{duration:40}]),'1 min');assert.equal(playlistDuration([{duration:3600},{duration:720}]),'1 h 12 min');assert.equal(playlistDuration([{duration:25}]),'25 s')});
+test('empty, unavailable and duplicate tracks',()=>{assert.equal(playlistDuration([]),'0 min');assert.equal(playlistDuration([],2),'Duración no disponible');assert.equal(playlistDuration([{duration:180},{duration:NaN}],3),'≥ 3 min');assert.equal(playlistDuration([{duration:180},{duration:180}]),'6 min')});
