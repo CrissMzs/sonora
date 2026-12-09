@@ -21,14 +21,14 @@ test('pasted whitespace and 4000-song playlists round trip',()=>{
 });
 test('malformed and corrupted codes are rejected',()=>{
  const code=encodePlaylistCode({name:'Original',tracks:['a']});
- for(const v of ['',null,'https://example.invalid',code.slice(0,-1),code.replace('PL1','PL2'),code.replace(/.$/,code.endsWith('A')?'B':'A')])assert.throws(()=>decodePlaylistCode(v));
+ for(const v of ['',null,'https://example.invalid',code.slice(0,-1),code.replace('pl1','pl2'),code.replace(/.$/,code.endsWith('A')?'B':'A')])assert.throws(()=>decodePlaylistCode(v));
  for(const p of [{name:'',tracks:[]},{name:'A',tracks:[null]},{name:'A',tracks:['a\n']},{name:'A',tracks:[],description:'x'.repeat(201)}])assert.throws(()=>encodePlaylistCode(p));
 });
 
 test('case-insensitive prefix and checksum do not change case-sensitive payload',()=>{
  const source={name:'🔗 Álvaro',description:'Mi lista',tracks:['A-b','XyZ']};
- const code=encodePlaylistCode(source),prefix='SONORA-PL1:',suffix=code.slice(prefix.length);
- for(const p of ['sonora-pl1:','SoNoRa-Pl1:',prefix]){
+ const code=encodePlaylistCode(source),prefix='sonora-pl1:',suffix=code.slice(prefix.length);
+ for(const p of ['SONORA-PL1:','SoNoRa-Pl1:',prefix]){
   const pasted=p+suffix;
   assert.equal(normalizePlaylistCode(pasted),code);
   assert.deepEqual(decodePlaylistCode(pasted),source);
@@ -45,8 +45,16 @@ test('receiving field intercepts paste and preserves every case-sensitive payloa
  let prevented=false;
  listeners.paste({clipboardData:{getData(type){assert.equal(type,'text/plain');return code}},preventDefault(){prevented=true}});
  assert.equal(prevented,true);assert.equal(input.value,code);assert.deepEqual(decodePlaylistCode(input.value),source);
- input.value=code.replace('SONORA-PL1:','sonora-pl1:');listeners.input();assert.equal(input.value,code);
+ input.value=code.replace('sonora-pl1:','SONORA-PL1:');listeners.input();assert.equal(input.value,code);
  insertPlaylistClipboard(input,code,{replaceAll:true});assert.equal(input.value,code);
  input.value='';input.selectionStart=0;input.selectionEnd=0;
- insertPlaylistClipboard(input,code.replace('SONORA-PL1:','sonora-pl1:'));assert.equal(input.value,code);
+ insertPlaylistClipboard(input,code.replace('sonora-pl1:','SONORA-PL1:'));assert.equal(input.value,code);
+});
+
+test('new codes use lowercase prefix and retain the exact legacy suffix',()=>{
+ const source={name:'Música',description:'',tracks:['AbCd','XyZ']};
+ const code=encodePlaylistCode(source),legacy='SONORA-PL1:'+code.slice('sonora-pl1:'.length);
+ assert.equal(code.startsWith('sonora-pl1:'),true);
+ assert.equal(normalizePlaylistCode(legacy),code);
+ assert.deepEqual(decodePlaylistCode(legacy),source);
 });

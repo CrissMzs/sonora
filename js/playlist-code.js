@@ -1,5 +1,5 @@
 // Portable, self-contained playlist snapshot. No owner IDs, credentials, URLs or audio.
-const PREFIX='SONORA-PL1:';
+const PREFIX='sonora-pl1:';
 const MAX_TRACKS=50000,MAX_CODE=12000000;
 const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const invalid=()=>Error('Código de playlist inválido o incompleto.');
@@ -38,7 +38,7 @@ export function encodePlaylistCode(playlist){
 export function normalizePlaylistCode(input){
  if(typeof input!=='string'||input.length>MAX_CODE+65536)throw invalid();
  // Normalize only the case-insensitive prefix and hexadecimal checksum. Base64URL is case-sensitive.
- return input.replace(/\s+/g,'').replace(/^sonora-pl1:/i,PREFIX).replace(/^(SONORA-PL1:)([0-9a-f]{8})(?=\.)/i,(_,prefix,hash)=>PREFIX+hash.toLowerCase());
+ return input.replace(/\s+/g,'').replace(/^sonora-pl1:/i,PREFIX).replace(/^(sonora-pl1:)([0-9a-f]{8})(?=\.)/i,(_,prefix,hash)=>PREFIX+hash.toLowerCase());
 }
 // Use the clipboard's exact plain text instead of the keyboard's insertion pipeline.
 export function insertPlaylistClipboard(input,text,{replaceAll=false}={}){

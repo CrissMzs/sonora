@@ -3,7 +3,7 @@
 ### Novedades de 2.2.0
 - Exportar una playlist mediante el botón circular de enlace en su cabecera. El código de texto conserva nombre, descripción y referencias ordenadas de las canciones; no depende de la playlist original ni incluye credenciales o audio.
 - Importar el código desde el botón de enlace junto a Nueva playlist. Se crea una playlist independiente con un nuevo ID, incluso si se borró la original. Se conservan las referencias no disponibles; su reproducción depende del catálogo autorizado. La descarga automática se mantiene desactivada en la copia para evitar descargas involuntarias.
-- Formato versionado SONORA-PL1, codificado en UTF-8/Base64URL y con comprobación de integridad. Disponible sin conexión cuando el catálogo y la aplicación están guardados.
+- Formato versionado sonora-pl1 (compatible con el prefijo anterior en mayúsculas), codificado en UTF-8/Base64URL y con comprobación de integridad. Disponible sin conexión cuando el catálogo y la aplicación están guardados.
 
 ### Novedades de 2.1.4
 - Botón X en Buscar: limpia la consulta inmediatamente, conserva el filtro seleccionado y devuelve el foco al campo.
