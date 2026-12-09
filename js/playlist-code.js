@@ -35,9 +35,14 @@ export function encodePlaylistCode(playlist){
  if(code.length>MAX_CODE)throw Error('La playlist es demasiado grande para compartir.');
  return code;
 }
+export function normalizePlaylistCode(input){
+ if(typeof input!=='string'||input.length>MAX_CODE+65536)throw invalid();
+ // Normalize only the case-insensitive prefix and hexadecimal checksum. Base64URL is case-sensitive.
+ return input.replace(/\s+/g,'').replace(/^sonora-pl1:/i,PREFIX).replace(/^(SONORA-PL1:)([0-9a-f]{8})(?=\.)/i,(_,prefix,hash)=>PREFIX+hash.toLowerCase());
+}
 export function decodePlaylistCode(input){
  if(typeof input!=='string'||input.length>MAX_CODE+65536)throw invalid();
- const code=input.replace(/\s+/g,'');
+ const code=normalizePlaylistCode(input);
  if(!code.startsWith(PREFIX)||code.length>MAX_CODE)throw invalid();
  const payload=code.slice(PREFIX.length),dot=payload.indexOf('.');
  if(dot!==8||!/^[a-f0-9]{8}$/.test(payload.slice(0,dot)))throw invalid();

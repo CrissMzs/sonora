@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {encodePlaylistCode,decodePlaylistCode,createPlaylistFromCode} from '../js/playlist-code.js';
+import {encodePlaylistCode,decodePlaylistCode,createPlaylistFromCode,normalizePlaylistCode} from '../js/playlist-code.js';
 test('restores independent playlist after deletion with unicode and original order',()=>{
  const source={id:'old',name:'🔗 Música ñ',description:'Álvaro · 夜',tracks:['b','a','c'],auto:true,owner:'secret',url:'private'};
  const code=encodePlaylistCode(source);
@@ -23,4 +23,17 @@ test('malformed and corrupted codes are rejected',()=>{
  const code=encodePlaylistCode({name:'Original',tracks:['a']});
  for(const v of ['',null,'https://example.invalid',code.slice(0,-1),code.replace('PL1','PL2'),code.replace(/.$/,code.endsWith('A')?'B':'A')])assert.throws(()=>decodePlaylistCode(v));
  for(const p of [{name:'',tracks:[]},{name:'A',tracks:[null]},{name:'A',tracks:['a\n']},{name:'A',tracks:[],description:'x'.repeat(201)}])assert.throws(()=>encodePlaylistCode(p));
+});
+
+test('case-insensitive prefix and checksum do not change case-sensitive payload',()=>{
+ const source={name:'🔗 Álvaro',description:'Mi lista',tracks:['A-b','XyZ']};
+ const code=encodePlaylistCode(source),prefix='SONORA-PL1:',suffix=code.slice(prefix.length);
+ for(const p of ['sonora-pl1:','SoNoRa-Pl1:',prefix]){
+  const pasted=p+suffix;
+  assert.equal(normalizePlaylistCode(pasted),code);
+  assert.deepEqual(decodePlaylistCode(pasted),source);
+ }
+ const dot=code.indexOf('.');
+ assert.deepEqual(decodePlaylistCode(code.slice(0,dot).toUpperCase()+code.slice(dot)),source);
+ assert.throws(()=>decodePlaylistCode(code.toLowerCase()));
 });

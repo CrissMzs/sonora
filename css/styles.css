@@ -772,3 +772,5 @@ body:not(.home-route) .sidebar .brand{display:none}
 #playlist-code-status:empty,#playlist-copy-status:empty{display:none}
 #playlist-copy-status{margin-top:8px}
 @media(max-width:350px){.playlist-share-head>.icon-btn{flex-basis:38px;width:38px;height:38px}.playlist-share-head .detail-art{width:76px}.playlist-share-head .page-title{font-size:21px}.playlist-code-copy{grid-template-columns:1fr}.playlist-copy-button{justify-self:end}}
+
+.playlist-code-field{text-transform:none;font-variant:normal}
