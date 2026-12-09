@@ -108,3 +108,16 @@
 #now-playing .lyric-waves{height:29%;overflow:visible}
 #now-playing .lyric-waves [data-wave-front]{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--wave-light) 45%,transparent))}
 #now-playing .lyric-waves [data-wave-stroke]{stroke-width:1.05;filter:drop-shadow(0 0 3px var(--wave-light)) drop-shadow(0 0 7px color-mix(in srgb,var(--wave-light) 60%,transparent))}
+
+/* Lyrics precede the queue preview, with a separate offline action at the top left. */
+#now-playing .lyrics-panel{margin-top:0}
+#now-playing .lyric-card-badge{padding:0;gap:0;z-index:4;background:#ffffff24;overflow:hidden}
+#now-playing .lyric-card-badge button{height:36px;display:flex;align-items:center;justify-content:center;color:inherit;padding:0;margin:0}
+#now-playing .lyric-download-button{width:40px;border-right:1px solid #ffffff20}
+#now-playing .lyric-download-button svg{width:19px;height:19px;stroke-width:2}
+#now-playing .lyric-download-button.downloaded{background:#ffffff24;color:var(--wave-line)}
+#now-playing .lyric-open-button{gap:6px;padding:0 11px!important;font-size:12px;font-weight:700}
+#now-playing .lyric-open-button svg{width:14px;height:14px}
+#now-playing .lyric-card-badge button:focus-visible{outline:2px solid white;outline-offset:-3px}
+#now-playing .lyrics-lines{top:53px}
+#now-playing .plain-lyrics .lyrics-lines{top:65px}

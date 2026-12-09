@@ -744,3 +744,5 @@ body:not(.home-route) .sidebar .brand{display:none}
 #lyrics-full .lyric-waves{overflow:visible}
 #lyrics-full .lyric-waves [data-wave-front]{filter:drop-shadow(0 0 10px color-mix(in srgb,var(--wave-light) 48%,transparent))}
 #lyrics-full .lyric-waves [data-wave-stroke]{stroke-width:1.15;filter:drop-shadow(0 0 3px var(--wave-light)) drop-shadow(0 0 9px color-mix(in srgb,var(--wave-light) 65%,transparent))}
+
+#lyric-download-dialog{width:min(92vw,430px);max-height:80dvh;padding:22px;border-radius:23px}#lyric-download-dialog [data-lyric-description]{line-height:1.55;overflow-wrap:anywhere}#lyric-download-dialog [data-lyric-result]{margin-top:10px}#lyric-download-dialog [data-lyric-result]:empty{display:none}#lyric-download-dialog .dialog-actions{display:flex;gap:8px;flex-wrap:wrap}#lyric-download-dialog .dialog-actions button{flex:1;min-width:100px;justify-content:center}

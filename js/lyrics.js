@@ -1,7 +1,7 @@
 import {publicLyrics} from './cloud.js';
 import {createLyricShare,shareableLines} from './lyrics-share.js';
 import {createLyricWaves} from './lyric-waves.js';
-import {getEnrichment,putEnrichment} from './enrichment-db.js';
+import {getEnrichment,putEnrichment,removeEnrichment} from './enrichment-db.js';
 import {nameKey,artistNames,albumName} from './music-metadata.js';
 const cleanTitle=v=>nameKey(v).replace(/[’‘]/g,"'").replace(/\s*\.+$/u,'').replace(/\s*[\[(]\s*(?:feat\.?|ft\.?|featuring)\s+.*?[\])]\s*$/u,'').replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.+$/u,'').replace(/\s*\.+$/u,'').trim();
 const cleanArtist=v=>nameKey(v);
@@ -54,10 +54,18 @@ async function find(track,signal){
  }
  return best;
 }
-export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,shareTrack=t=>t}){
+// Downloads live in a separate key namespace within the existing IndexedDB store.
+export const lyricDownloadKey=track=>'download:'+String(track.id);
+export const hasLyricText=row=>!!(row&&(row.lines?.some(x=>typeof x.text==='string'&&x.text.trim())||(typeof row.plain==='string'&&row.plain.trim())));
+export function lyricDownloadRecord(track,row){
+ if(!track?.id||!hasLyricText(row))throw Error('No hay letra disponible para descargar.');
+ return {id:lyricDownloadKey(track),trackId:String(track.id),lines:(row.lines||[]).map(x=>({time:x.time,text:x.text})),plain:row.plain||'',instrumental:false,sourceId:row.sourceId||null,downloadedAt:Date.now()};
+}
+export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,shareTrack=t=>t,downloadDialog=null,notify=()=>{}}){
  const views=[panel,full].filter(Boolean).map(el=>({el,content:el.querySelector('.lyrics-lines'),status:el.querySelector('.lyrics-status'),source:el.querySelector('.lyrics-source'),mounted:false,last:-2,nodes:new Map()}));
  const mini=views[0],expanded=views.find(v=>v.el===full),sheet=panel.closest('#now-playing'),waves=createLyricWaves(panel,player),fullWaves=full?createLyricWaves(full,player):null,reduced=matchMedia('(prefers-reduced-motion: reduce)');
  let key='',song=null,record=null,controller=null,seq=0,job=null,attemptAfter=0,message='Letra sincronizada',intersects=false;
+ let downloaded=false,localChecked=false,operation=null,working=false;
  const shareButton=full?.querySelector('[data-lyrics-share]');
  const sharing=shareDialog&&shareButton?createLyricShare({dialog:shareDialog,button:shareButton,getSnapshot:()=>{
   if(!full.open||!song||!record)return null;
@@ -65,6 +73,59 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
   const active=record.lines?.length?shareableLines({lines:record.lines.slice(0,Math.max(0,activeLine(record.lines,player.position)))}).length:0;
   return {...t,lines,color,active};
  }}):null;
+ const downloadButton=panel.querySelector('[data-lyric-download]'),downloadIcon=downloadButton?.querySelector('use'),openButton=panel.querySelector('[data-lyric-open]');
+ const confirmButton=downloadDialog?.querySelector('[data-lyric-confirm]'),description=downloadDialog?.querySelector('[data-lyric-description]'),result=downloadDialog?.querySelector('[data-lyric-result]'),heading=downloadDialog?.querySelector('h2');
+ function paintDownload(){
+  if(!downloadButton)return;
+  const label=downloaded?'Eliminar letra descargada':'Descargar letra';
+  downloadButton.disabled=!song||!localChecked||working||(!downloaded&&!hasLyricText(record));
+  downloadButton.setAttribute('aria-label',label);downloadButton.title=label;
+  downloadButton.classList.toggle('downloaded',downloaded);
+  downloadIcon?.setAttribute('href',downloaded?'#i-check':'#i-download');
+ }
+ function setWorking(value){
+  working=value;if(confirmButton)confirmButton.disabled=value;
+  for(const button of downloadDialog?.querySelectorAll('[data-lyric-cancel]')||[])button.disabled=value;
+  paintDownload();
+ }
+ function openDownload(){
+  if(!downloadDialog||!song||!localChecked||working||(!downloaded&&!hasLyricText(record)))return;
+  operation={track:song,key,seq,remove:downloaded,row:record};
+  heading.textContent=downloaded?'Eliminar letra descargada':'Descargar letra';
+  description.textContent=downloaded?'¿Eliminar la letra de «'+song.title+'» de este dispositivo? Podrás buscarla nuevamente con internet.':'¿Descargar la letra de «'+song.title+'» para consultarla sin internet en este dispositivo?';
+  result.textContent='';confirmButton.textContent=downloaded?'Eliminar':'Descargar';
+  if(!downloadDialog.open)downloadDialog.showModal();
+ }
+ async function confirmDownload(){
+  const op=operation;if(!op||working||op.seq!==seq||op.key!==key)return;
+  setWorking(true);result.textContent=op.remove?'Eliminando…':'Guardando letra…';
+  try{
+   if(op.remove){
+    await removeEnrichment('lyrics',lyricDownloadKey(op.track));
+    // Ignore old automatic caches on read; remove this track's legacy entry too.
+    try{await removeEnrichment('lyrics',op.key)}catch{}
+   }else{
+    await putEnrichment('lyrics',lyricDownloadRecord(op.track,op.row));
+   }
+   if(op.seq===seq&&op.key===key){
+    downloaded=!op.remove;localChecked=true;
+    if(op.remove){
+     // Drop the in-memory copy too, so it cannot be accessed offline after removal.
+     record=null;attemptAfter=0;message='Buscando letra…';sharing?.available(false);
+     for(const v of views)if(v.mounted)clear(v);
+    }
+   }
+   if(downloadDialog.open)downloadDialog.close();
+   notify(op.remove?'Letra descargada eliminada':'Letra descargada · disponible sin conexión');
+  }catch(e){result.textContent=e?.message||'No se pudo guardar el cambio en este dispositivo.'}
+  finally{setWorking(false);sync()}
+ }
+ downloadButton?.addEventListener('click',e=>{e.stopPropagation();openDownload()});
+ openButton?.addEventListener('click',e=>{e.stopPropagation();open()});
+ confirmButton?.addEventListener('click',()=>void confirmDownload());
+ for(const button of downloadDialog?.querySelectorAll('[data-lyric-cancel]')||[])button.addEventListener('click',()=>{if(!working)downloadDialog.close()});
+ downloadDialog?.addEventListener('cancel',e=>{if(working)e.preventDefault()});
+ downloadDialog?.addEventListener('close',()=>{if(!downloadDialog.open)operation=null;checkViewport()});
  function inViewport(){
   if(panel.hidden||sheet?.hidden)return false;
   const a=panel.getBoundingClientRect(),b=sheet?.getBoundingClientRect()||{top:0,left:0,right:innerWidth,bottom:innerHeight};
@@ -72,14 +133,14 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
  }
  function visible(v){
   if(document.hidden||!song)return false;
-  if(v===expanded)return !!full.open&&!shareDialog?.open;
+  if(v===expanded)return !!full.open&&!shareDialog?.open&&!downloadDialog?.open;
   return !document.querySelector('dialog[open]')&&intersects&&!sheet?.hidden&&!panel.hidden;
  }
  function clear(v){
   v.content.replaceChildren();v.nodes.clear();v.marker=null;v.last=-2;v.mounted=false;v.source.hidden=true;v.status.hidden=true;v.el.classList.remove('plain-lyrics','lyrics-ready');
  }
  function display(text){
-  message=text;sharing?.available(false);
+  message=text;sharing?.available(false);paintDownload();
   for(const v of views)if(v.mounted)clear(v);
   sync();
  }
@@ -105,7 +166,7 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
   }else{v.status.textContent=record.instrumental?'Pista instrumental':message;v.status.hidden=false;v.source.hidden=true}
  }
  function install(row){
-  record=row;sharing?.available(shareableLines(row).length>0);
+  record=row;sharing?.available(shareableLines(row).length>0);paintDownload();
   for(const v of views)if(v.mounted)clear(v);
   sync();
  }
@@ -165,7 +226,7 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
  function sync(){
   for(const v of views){const on=visible(v);if(on){const fresh=!v.mounted;if(fresh)mount(v);updateLine(v,fresh)}else if(v.mounted)clear(v)}
   const on=visible(mini),fullOn=!!expanded&&visible(expanded);if(!on)waves.setVisible(false);if(!fullOn)fullWaves?.setVisible(false);if(on){waves.setVisible(true);waves.refresh()}if(fullOn){fullWaves?.setVisible(true);fullWaves?.refresh()}
-  if(song&&views.some(visible)&&!record&&!job&&Date.now()>=attemptAfter){
+  if(song&&views.some(visible)&&!record&&!job&&!working&&Date.now()>=attemptAfter){
    const g=seq;job=Promise.resolve().then(()=>{if(g===seq&&views.some(visible))return resolve(song,key,g)}).finally(()=>{if(g===seq){job=null;if(!record&&!attemptAfter)attemptAfter=Date.now()+3000}});
   }
  }
@@ -194,18 +255,19 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
   full.querySelector('.lyrics-lines').addEventListener('click',jump);full.querySelector('.lyrics-lines').addEventListener('keydown',jump);
  }
  async function resolve(track,k,g){
-  let cached;try{cached=await getEnrichment('lyrics',k)}catch{}
+  let saved;
+  try{saved=await getEnrichment('lyrics',lyricDownloadKey(track))}catch{}
   if(g!==seq)return;
-  if(cached&&(cached.lines?.length||cached.plain||cached.instrumental)){install(cached);return}
-  if(cached?.retryAt>Date.now()){attemptAfter=cached.retryAt;display('Letra sincronizada no disponible');return}
-  if(!canFetch()){display(navigator.onLine?'Letra pendiente':'Sin letra guardada · conecta a internet');return}
-  if(!Number.isFinite(Number(track.duration))||Number(track.duration)<=0){display('Letra no disponible');return}
+  downloaded=hasLyricText(saved);localChecked=true;paintDownload();
+  if(downloaded){install(saved);return}
+  if(!canFetch()){attemptAfter=Date.now()+3000;display(navigator.onLine?'Letra pendiente · no descargada':'Sin letra descargada · conecta a internet');return}
+  if(!Number.isFinite(Number(track.duration))||Number(track.duration)<=0){attemptAfter=Date.now()+30000;display('Letra no disponible');return}
   const c=new AbortController();controller=c;const timer=setTimeout(()=>c.abort(),28000);
   display('Buscando letra sincronizada…');
   try{
    const r=await find(track,c.signal);if(g!==seq||c.signal.aborted)return;
    const row={id:k,lines:r?.lines||[],plain:r?.lines?.length?'':String(r?.plainLyrics||'').slice(0,65000),instrumental:!!r?.instrumental,sourceId:r?.id||null,retryAt:r?0:Date.now()+86400000};
-   try{await putEnrichment('lyrics',row)}catch{}
+   // Online results are session-only. Only the explicit download action writes lyrics to IndexedDB.
    if(g===seq){attemptAfter=row.retryAt;message='Letra sincronizada no disponible';install(row)}
   }catch(e){if(g===seq){attemptAfter=Date.now()+30000;display('Letra no disponible por ahora')}}
   finally{clearTimeout(timer);if(controller===c)controller=null}
@@ -214,6 +276,8 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
   const next=track?keyFor(track):'';
   if(next!==key){
    key=next;song=track;seq++;controller?.abort();controller=null;job=null;record=null;attemptAfter=0;
+   downloaded=false;localChecked=false;paintDownload();
+   if(downloadDialog?.open&&!working)downloadDialog.close();
    panel.hidden=!track;message=track?'Letra sincronizada':'Sin canción';sharing?.available(false);
    for(const v of views)if(v.mounted)clear(v);
    if(!track&&full?.open)full.close();
@@ -222,6 +286,6 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
   if(!track){sync();return}
   sync();
  }
- function retry(){attemptAfter=0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental)record=null}
+ function retry(){attemptAfter=0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental)record=null;sync()}
  return {update,retry,open};
 }

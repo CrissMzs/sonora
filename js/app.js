@@ -9,7 +9,7 @@ let eqUnmount=null,eqSaveTimer=0;
 function flushEQ(){if(eqSaveTimer){clearTimeout(eqSaveTimer);eqSaveTimer=0;void save(false)}}
 function changeEQ(value,unlock){state.settings.equalizer=normalizeEQ(value);player.setEqualizer(state.settings.equalizer,unlock);clearTimeout(eqSaveTimer);eqSaveTimer=setTimeout(()=>{eqSaveTimer=0;void save(false)},180)}
 
-const lyrics=createLyrics({panel:$('#lyrics-panel'),full:$('#lyrics-full'),shareDialog:$('#lyrics-share'),shareTrack:t=>({title:t.title,artist:displayArtists(t),cover:coverOf(t)}),player,canFetch:()=>navigator.onLine&&!player.offline&&!downloads.active.size&&!progress&&!maintenance&&!uploadBusy&&!importer.busy()});
+const lyrics=createLyrics({panel:$('#lyrics-panel'),full:$('#lyrics-full'),shareDialog:$('#lyrics-share'),downloadDialog:$('#lyric-download-dialog'),notify,shareTrack:t=>({title:t.title,artist:displayArtists(t),cover:coverOf(t)}),player,canFetch:()=>navigator.onLine&&!player.offline&&!downloads.active.size&&!progress&&!maintenance&&!uploadBusy&&!importer.busy()});
 const playlistPicker=createPlaylistPicker({dialog:$('#playlist-picker'),getPlaylist:playlist,getPlaylists:()=>state.playlists,getCatalog:()=>catalog,getTrack:track,isDownloaded:has,recentIds:()=>state.recent,artist:t=>displayArtists(t),art,esc,icon,normalize:nameKey,commit:addManyToPlaylist,notify});
 const queueSheet=createQueueSheet({dialog:$('#queue-sheet'),player,art,artist:t=>displayArtists(t),esc,icon,fmt,onChange:()=>savePlayback(true)});
 function photoIdle(){return initialized&&navigator.onLine&&!player.offline&&!maintenance&&!deleting&&!!cloud.account()}

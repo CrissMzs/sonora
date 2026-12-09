@@ -391,3 +391,6 @@ Tarjeta compacta con paleta de portada, cinco renglones visuales y ondas suaves 
 
 ### Letras a pantalla completa
 Cabecera con portada, título, artista y compartir; letras con jerarquía de tamaño, barra luminosa para la frase activa, ondas reactivas y controles en zonas separadas. El selector de 1–3 renglones usa tipografía compacta sin cambiar el PNG generado. Solo se animan las ondas de la vista de letras visible.
+
+### Letras descargadas
+La tarjeta de letras aparece antes de A continuación. Su botón de descarga abre una confirmación; la palomita permite eliminar la copia. Las descargas se guardan localmente en IndexedDB por ID de canción, con marcas de tiempo cuando existen. Se consultan antes que LRCLIB, incluso sin conexión. Los resultados en línea son temporales y la antigua caché automática no cuenta como descarga. No se cambia el audio descargado ni R2.
