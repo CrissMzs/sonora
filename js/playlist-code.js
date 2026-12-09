@@ -1,4 +1,5 @@
-// Portable, self-contained playlist snapshot. No owner IDs, credentials, URLs or audio.
+// Portable playlist snapshot. Personal JPEG art is included; Spotify temporary URLs are not.
+import {validPlaylistCover} from './playlist-cover.js';
 const PREFIX='sonora-pl1:';
 const MAX_TRACKS=50000,MAX_CODE=12000000;
 const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -8,7 +9,8 @@ function validate(value){
     typeof value.description!=='string'||value.description.length>200||
     !Array.isArray(value.tracks)||value.tracks.length>MAX_TRACKS||
     value.tracks.some(id=>typeof id!=='string'||!id.length||id.length>150||/[\u0000-\u001f\u007f]/.test(id)))throw invalid();
- return {name:value.name,description:value.description,tracks:[...value.tracks]};
+ if(value.cover!==undefined&&!validPlaylistCover(value.cover))throw invalid();
+ return {name:value.name,description:value.description,tracks:[...value.tracks],...(value.cover?{cover:value.cover}:{})};
 }
 function encode(bytes){
  let out='';
@@ -30,7 +32,7 @@ function decode(value){
 // Detect accidental corruption or truncation. Not a signature or encryption.
 function checksum(bytes){let hash=2166136261;for(const n of bytes)hash=Math.imul(hash^n,16777619);return (hash>>>0).toString(16).padStart(8,'0')}
 export function encodePlaylistCode(playlist){
- const data=validate({name:playlist?.name,description:playlist?.description??'',tracks:playlist?.tracks});
+ const data=validate({name:playlist?.name,description:playlist?.description??'',tracks:playlist?.tracks,...(validPlaylistCover(playlist?.cover)?{cover:playlist.cover}:{})});
  const bytes=new TextEncoder().encode(JSON.stringify(data)),code=PREFIX+checksum(bytes)+'.'+encode(bytes);
  if(code.length>MAX_CODE)throw Error('La playlist es demasiado grande para compartir.');
  return code;

@@ -1,12 +1,12 @@
 // Pending selections are independent of the active source, filter and search.
-export function createPlaylistPicker({dialog,getPlaylist,getPlaylists,getCatalog,getTrack,isDownloaded,recentIds,artist,art,esc,icon,normalize,commit,notify}){
+export function createPlaylistPicker({dialog,getPlaylist,getPlaylists,getCatalog,getTrack,playlistArt,isDownloaded,recentIds,artist,art,esc,icon,normalize,commit,notify}){
  const $=s=>dialog.querySelector(s),body=$('.picker-body'),list=$('.picker-list'),search=$('.picker-search input'),sources=$('.picker-sources');
  let destination='',source='',filter='recent',selected=new Set(),busy=false;
  const count=n=>n+' '+(n===1?'canción':'canciones');
  function available(){const p=source&&getPlaylist(source);return p?p.tracks.map(getTrack).filter(Boolean):getCatalog()}
  function updateFooter(){const p=getPlaylist(destination),existing=new Set(p?.tracks||[]);for(const id of selected)if(existing.has(id)||!getTrack(id))selected.delete(id);$('.picker-count').textContent=count(selected.size)+' '+(selected.size===1?'seleccionada':'seleccionadas');$('.picker-confirm').disabled=busy||!selected.size}
- function sourceCard(){const p=source&&getPlaylist(source),ts=available();$('.picker-source-name').textContent=p?.name||'Toda tu música';$('.picker-source-desc').textContent=(p?'Playlist':'Biblioteca')+' · '+count(ts.length);$('.picker-source-art').innerHTML=art(ts[0]);}
- function renderSources(){sources.innerHTML=[{id:'',name:'Toda tu música',tracks:getCatalog().map(t=>t.id)},...getPlaylists().filter(p=>p.id!==destination)].map(p=>'<button type="button" data-picker-source="'+esc(p.id)+'" class="picker-source-option" aria-pressed="'+(source===p.id)+'"><span class="picker-source-art">'+art(getTrack(p.tracks[0]))+'</span><span><strong>'+esc(p.name)+'</strong><small>'+count(p.tracks.length)+'</small></span>'+icon(source===p.id?'check':'chevron')+'</button>').join('')}
+ function sourceCard(){const p=source&&getPlaylist(source),ts=available();$('.picker-source-name').textContent=p?.name||'Toda tu música';$('.picker-source-desc').textContent=(p?'Playlist':'Biblioteca')+' · '+count(ts.length);$('.picker-source-art').innerHTML=(p&&playlistArt?playlistArt(p):art(ts[0]));}
+ function renderSources(){sources.innerHTML=[{id:'',name:'Toda tu música',tracks:getCatalog().map(t=>t.id)},...getPlaylists().filter(p=>p.id!==destination)].map(p=>'<button type="button" data-picker-source="'+esc(p.id)+'" class="picker-source-option" aria-pressed="'+(source===p.id)+'"><span class="picker-source-art">'+(playlistArt?playlistArt(p):art(getTrack(p.tracks[0])))+'</span><span><strong>'+esc(p.name)+'</strong><small>'+count(p.tracks.length)+'</small></span>'+icon(source===p.id?'check':'chevron')+'</button>').join('')}
  function renderRows(reset=false){
   const existing=new Set(getPlaylist(destination)?.tracks||[]),q=normalize(search.value),recent=new Map(recentIds().map((id,i)=>[id,i]));
   let rows=[...new Map(available().map(t=>[t.id,t])).values()].filter(t=>!q||[t.title,artist(t),t.album].some(v=>normalize(v).includes(q)));
