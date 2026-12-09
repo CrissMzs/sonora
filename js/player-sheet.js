@@ -1,13 +1,34 @@
+import {compactPlayerFrame} from './player-compact.js';
 // Native upward scrolling, interactive downward dismissal at the top.
 export function createPlayerSheet(sheet){
  let gesture=null,closingTimer=0,suppressUntil=0;
  const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  const offset=y=>sheet.style.setProperty('--sheet-y',Math.max(0,y)+'px');
- const artSpace=sheet.querySelector('.now-art-space');
+ const artSpace=sheet.querySelector('.now-art-space'),meta=sheet.querySelector('.now-meta'),header=sheet.querySelector('.now-header'),compactOrigin=sheet.querySelector('#now-origin-compact');
+ let geometry=null,scrollFrame=0,lastProgress=-1;
+ function paintCompact(){
+  scrollFrame=0;if(sheet.hidden||!geometry)return;
+  const f=compactPlayerFrame(sheet.scrollTop,geometry,reduced());
+  if(f.progress===lastProgress)return;lastProgress=f.progress;
+  const style=sheet.style;style.setProperty('--compact-progress',String(f.progress));style.setProperty('--compact-x',f.x+'px');style.setProperty('--compact-y',f.y+'px');style.setProperty('--compact-scale',String(f.scale));style.setProperty('--compact-inset',f.inset+'px');style.setProperty('--compact-radius',f.radius+'px');
+  sheet.classList.toggle('now-compacting',f.progress>0);sheet.classList.toggle('now-compact',f.compact);
+  if(compactOrigin){compactOrigin.tabIndex=f.compact?0:-1;compactOrigin.setAttribute('aria-hidden',String(!f.compact));}
+ }
+ function scheduleCompact(){if(!scrollFrame)scrollFrame=requestAnimationFrame(paintCompact)}
+ function measureCompact(coverSize){
+  if(!coverSize||!meta||!header)return;
+  const a=artSpace.getBoundingClientRect(),m=meta.getBoundingClientRect(),h=header.getBoundingClientRect(),s=sheet.getBoundingClientRect();
+  const size=Math.min(coverSize,68,Math.max(36,meta.clientHeight));
+  // Anchor the compact row where the original header was, and leave the rest of the page naturally scrollable.
+  const distance=Math.max(1,m.top-h.top);
+  geometry={distance,dx:m.left+size/2-(a.left+a.width/2),dy:m.top+m.height/2-(a.top+a.height/2),scale:size/coverSize,size};
+  sheet.style.setProperty('--collapse-distance',Math.ceil(distance)+'px');lastProgress=-1;scheduleCompact();
+ }
+ sheet.addEventListener('scroll',scheduleCompact,{passive:true});
  function sizeCover(){
   if(sheet.hidden||!artSpace)return;
   const size=Math.floor(Math.min(artSpace.clientWidth,artSpace.clientHeight,410));
-  if(size>0)sheet.style.setProperty('--cover-size',size+'px');
+  if(size>0){sheet.style.setProperty('--cover-size',size+'px');measureCompact(size)}
   else sheet.style.setProperty('--cover-size','0px');
  }
  function syncViewport(){
@@ -19,10 +40,10 @@ export function createPlayerSheet(sheet){
  }
  window.addEventListener('resize',syncViewport);
  window.visualViewport?.addEventListener('resize',syncViewport);
- if(artSpace&&typeof ResizeObserver!=='undefined')new ResizeObserver(sizeCover).observe(artSpace);
+ if(artSpace&&typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(sizeCover);observer.observe(artSpace);if(meta)observer.observe(meta)}
  function reset(){sheet.classList.remove('sheet-dragging','sheet-closing');offset(0)}
  function open(){
-  clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();sheet.scrollTop=0;syncViewport();
+  clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();sheet.scrollTop=0;syncViewport();lastProgress=-1;paintCompact();
   if(!reduced()){sheet.classList.add('sheet-dragging');offset(sheet.clientHeight||window.innerHeight);sheet.getBoundingClientRect();sheet.classList.remove('sheet-dragging');offset(0)}
  }
  function close(immediate=false){
