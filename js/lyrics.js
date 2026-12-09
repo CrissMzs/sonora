@@ -137,17 +137,17 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
   if(i>=0){
    const current=content.children[i];
    current?.classList.add('current');
-   let first=current;
    // Keep the two preceding sung lines illuminated as a phrase, stopping at pauses.
    if(record.lines[i]?.text)for(let j=i-1;j>=Math.max(0,i-2);j--){
     if(!record.lines[j]?.text)break;
-    const row=content.children[j];row?.classList.add('sung');if(row)first=row;
+    const row=content.children[j];row?.classList.add('sung');
    }
    if(record.lines[i+1]?.text)content.children[i+1]?.classList.add('near');
    if(current){
     if(v.marker){
      v.marker.hidden=!record.lines[i]?.text;
-     if(!v.marker.hidden){v.marker.style.setProperty('--marker-y',(first.offsetTop+3)+'px');v.marker.style.setProperty('--marker-h',Math.max(12,current.offsetTop+current.offsetHeight-first.offsetTop-6)+'px')}
+     // The marker follows only the current timed lyric, including its wrapped lines.
+     if(!v.marker.hidden){v.marker.style.setProperty('--marker-y',(current.offsetTop+3)+'px');v.marker.style.setProperty('--marker-h',Math.max(0,current.offsetHeight-6)+'px')}
     }
     if(animate&&old&&Number.isFinite(oldTop))content.scrollTop+=old.offsetTop-oldTop;
     const top=current.offsetTop+current.offsetHeight/2-content.clientHeight*.47;
