@@ -83,7 +83,7 @@ const SHARE_MAX_BYTES=2*1024*1024;
 const SHARE_ALPHABET='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 function shareToken(value){
  if(typeof value!=='string'||value.length>128)return '';
- const s=value.trim().toUpperCase().replace(/^SNR[\s-]*/,'').replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1');
+ const s=value.trim().toUpperCase().replace(/[\s-]/g,'').replace(/^SNR(?=[0-9A-Z]{16}$)/,'').replace(/O/g,'0').replace(/[IL]/g,'1');
  return /^[0-9A-HJKMNP-TV-Z]{16}$/.test(s)?s:'';
 }
 function shareSnapshot(v){

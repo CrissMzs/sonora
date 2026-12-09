@@ -62,6 +62,7 @@ test('new codes use lowercase prefix and retain the exact legacy suffix',()=>{
 test('short identifiers are case insensitive, accept separators and reject malformed codes',()=>{
  assert.equal(normalizeShareCode('snr-7kmx 92rt-4wqh-8n6c'),'SNR-7KMX-92RT-4WQH-8N6C');
  assert.equal(normalizeShareCode('7KMX92RT4WQH8N6C'),'SNR-7KMX-92RT-4WQH-8N6C');
+ assert.equal(normalizeShareCode('SNRX92RT4WQH8N6C'),'SNR-SNRX-92RT-4WQH-8N6C');
  assert.equal(normalizeShareCode('SNR-0O1I-AAAA-BBBB-CCCC'),'SNR-0011-AAAA-BBBB-CCCC');
  for(const v of ['','../secret','SNR-1234','SNR-UUUU-AAAA-BBBB-CCCC','sonora-pl1:long'])assert.equal(normalizeShareCode(v),'');
 });

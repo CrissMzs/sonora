@@ -92,6 +92,6 @@ export function createPlaylistFromSnapshot(snapshot,id){
 // Crockford Base32: case insensitive, tolerant of common transcription errors.
 export function normalizeShareCode(value){
  if(typeof value!=='string'||value.length>128)return '';
- let s=value.trim().toUpperCase().replace(/^SNR[\s-]*/,'').replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1');
+ let s=value.trim().toUpperCase().replace(/[\s-]/g,'').replace(/^SNR(?=[0-9A-Z]{16}$)/,'').replace(/O/g,'0').replace(/[IL]/g,'1');
  return /^[0-9A-HJKMNP-TV-Z]{16}$/.test(s)?'SNR-'+s.match(/.{4}/g).join('-'):'';
 }
