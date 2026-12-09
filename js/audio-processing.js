@@ -50,11 +50,11 @@ function tagsFrom(file){
 }
 export async function thumbnail(picture){
  if(!picture?.data?.length||picture.data.length>12*1024*1024)return null;
- const input=new Blob([new Uint8Array(picture.data)],{type:picture.format||'image/jpeg'}),url=URL.createObjectURL(input);
+ const input=new Blob([new Uint8Array(picture.data)],{type:picture.format||'image/jpeg'}),url=URL.createObjectURL(input);let canvas;
  try{
   const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url});
   if(!image.naturalWidth||!image.naturalHeight)return null;
-  const scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const scale=Math.min(1,720/Math.max(image.naturalWidth,image.naturalHeight));canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
   const ctx=canvas.getContext('2d');ctx.fillStyle='#f7f5fb';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
   // Keep up to 720 px without upscaling the original. Fit the existing private R2 cover limit.
   const maxBytes=250*1024;
@@ -63,7 +63,7 @@ export async function thumbnail(picture){
     if(output&&output.size>0&&output.size<=maxBytes)return output;
   }
   return null;
- }catch{return null}finally{URL.revokeObjectURL(url)}
+ }catch{return null}finally{if(canvas){canvas.width=0;canvas.height=0}URL.revokeObjectURL(url)}
 }
 export async function extractTags(file){
  const t=await tagsFrom(file),result={};

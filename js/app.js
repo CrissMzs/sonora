@@ -26,7 +26,7 @@ const playlistReorder=createPlaylistReorder({dialog:$('#playlist-reorder'),getPl
  const p=playlist(id);if(!p||account!==(cloud.account()?.id||'local')||!sameOrder(p.tracks,original))throw Error('La playlist cambió. Vuelve a abrirla.');
  p.tracks=[...order];await save();render();notify('Orden de playlist actualizado');
 }});
-function photoIdle(){return initialized&&navigator.onLine&&!player.offline&&!maintenance&&!deleting&&!!cloud.account()}
+function photoIdle(){return initialized&&navigator.onLine&&!player.offline&&!maintenance&&!deleting&&!importer.busy()&&!!cloud.account()}
 const artistPhotos=createArtistPhotos({canRun:photoIdle,onStatus:updateArtistPhotoStatus,onChange:(key,row)=>{
  // Patch only artwork nodes: never re-render an active download, input or dialog.
  for(const node of $$('[data-artist-photo]'))if(node.dataset.artistPhoto===key)node.innerHTML=artistImageMarkup(row,node.dataset.fallbackCover);
@@ -129,7 +129,7 @@ async function saveArtistPicker(){
 }
 $('#artist-picker').addEventListener('cancel',e=>{if(artistPicker?.saving)e.preventDefault();else clearArtistPicker()});
 $('#artist-picker').addEventListener('close',()=>{if(!$('#artist-picker').open)clearArtistPicker()});
-const autoDownloads=createAutoDownloads({downloads,getTracks:()=>catalog,getQuality:()=>state.settings.download,enabled:()=>state.settings.autoDownloadAll===true,canRun:()=>initialized&&playbackReady&&!catalogLoading&&!maintenance&&!deleting&&!uploadBusy&&!downloads.clearing,onChange:()=>{const el=$('#music-auto-status');if(el&&state.settings.autoDownloadAll)el.textContent=autoDownloadStatus()}});
+const autoDownloads=createAutoDownloads({downloads,getTracks:()=>catalog,getQuality:()=>state.settings.download,enabled:()=>state.settings.autoDownloadAll===true,canRun:()=>initialized&&playbackReady&&!catalogLoading&&!maintenance&&!deleting&&!uploadBusy&&!downloads.clearing&&!importer.busy(),onChange:()=>{const el=$('#music-auto-status');if(el&&state.settings.autoDownloadAll)el.textContent=autoDownloadStatus()}});
 
 let wrappedPeriod='week';
 const librarySync=createSync({
@@ -1494,8 +1494,16 @@ function showImportedPlaylist(){
  question();d.showModal();
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')showImportedPlaylist()});
+const importedTracks=new Map();let importApprovalPending=false,importTracksOwner=null;
+function flushImportedTracks(uid,paint=true){
+ if(uid!==cloud.account()?.id||importTracksOwner!==uid){importedTracks.clear();importApprovalPending=false;return}
+ if(importedTracks.size){const added=[...importedTracks.values()].reverse(),ids=new Set(importedTracks.keys());importedTracks.clear();++catalogRequest;const key=remoteCacheKey(uid);writeCatalogCache(key,uniqueTracks([...added,...readCatalogCache(key).filter(t=>!ids.has(t.id))]));catalog=[...added,...catalog.filter(t=>!ids.has(t.id))];catalogLoading=false;if(paint){discoverArtists();if(route==='search')refreshSearch();else render()}}
+ if(importApprovalPending&&paint){importApprovalPending=false;void refreshApprovals()}
+ if(paint)autoDownloads.schedule();
+}
+window.addEventListener('pagehide',()=>flushImportedTracks(cloud.account()?.id,false));
 const importer=createImporter({
- inspect:inspectImport,getCatalog:()=>catalog,refreshCatalog:async()=>{if(!await loadCatalog()||!navigator.onLine||player.offline)throw Error('No se pudo verificar el catálogo. Reintenta antes de subir.');return catalog},onBatch:offerImportedPlaylist,notify,icon,esc,fmt,bytes,
+ inspect:inspectImport,getCover:async file=>file?(await extractTags(file)).cover:null,onBlock:uid=>flushImportedTracks(uid),getCatalog:()=>catalog,refreshCatalog:async()=>{if(!await loadCatalog()||!navigator.onLine||player.offline)throw Error('No se pudo verificar el catálogo. Reintenta antes de subir.');return catalog},onBatch:offerImportedPlaylist,notify,icon,esc,fmt,bytes,
  canStart:()=>{
   if(uploadBusy||deleting||maintenance){notify('Espera a que termine la otra operación');return false}
   if(!navigator.onLine||player.offline){notify('Desactiva el modo sin conexión para subir música');return false}
@@ -1504,11 +1512,8 @@ const importer=createImporter({
  },
  onTrack:(t,uid)=>{
   if(cloud.account()?.id!==uid)return;
-  if(t.visible===false){void refreshApprovals();return}
-  ++catalogRequest;const key=remoteCacheKey(uid);
-  writeCatalogCache(key,uniqueTracks([t,...readCatalogCache(key).filter(x=>x.id!==t.id)]));
-  catalog=[t,...catalog.filter(x=>x.id!==t.id)];catalogLoading=false;discoverArtists();autoDownloads.schedule();
-  if(route==='search')refreshSearch();else render();
+  if(importTracksOwner!==uid){importedTracks.clear();importApprovalPending=false;importTracksOwner=uid}
+  if(t.visible===false)importApprovalPending=true;else importedTracks.set(t.id,t);
  }
 });
 $('#dialog').addEventListener('cancel',e=>{if(uploadBusy||deleting||maintenance){e.preventDefault();notify('Espera a que termine la operación')}});
