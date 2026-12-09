@@ -55,7 +55,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   const ready=rows.filter(editable).length,done=complete();
   modal.querySelector('h2').textContent=rows.length>1?'Importar canciones':'Importar canción';
   let html='<p class="import-description">3 lecturas simultáneas de metadatos · bloques de '+IMPORT_BLOCK_SIZE+' canciones · MP3 de 128 kbps.</p>';
-  if(!running&&!reading&&(!rows.length||!rows.some(r=>['completed','duplicate'].includes(r.status))))html+='<label class="import-file-label">Archivos de audio<input class="field" type="file" id="import-files" accept="'+accept+'" multiple></label><small class="import-info">MP3, M4A o WAV · hasta 25 MiB y 20 minutos por canción</small>';
+  if(!running&&!reading&&!reviewing&&(!rows.length||!rows.some(r=>['completed','duplicate'].includes(r.status))))html+='<label class="import-file-label">Archivos de audio<input class="field" type="file" id="import-files" accept="'+accept+'" multiple></label><small class="import-info">MP3, M4A o WAV · hasta 25 MiB y 20 minutos por canción</small>';
   if(reading)html+='<p role="status">Leyendo metadatos… '+readCount+' / '+selectedCount+'</p><progress max="'+selectedCount+'" value="'+readCount+'"></progress>';
   if(running&&blockTotal)html+='<p class="import-block-status" role="status">Bloque '+blockNumber+' de '+blockTotal+' · '+(lowMemory?'1 compresión / 2 subidas':'2 compresiones / 3 subidas')+'</p>';
   if(rows.length===1)html+=rowMarkup(rows[0],true);
@@ -65,7 +65,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   html+='<p id="import-message" role="status" aria-live="polite">'+esc(message)+'</p>';
   html+='<div class="dialog-actions import-actions"><button type="button" class="secondary" data-import-command="close">'+(running||reading?'Minimizar':done?'Cerrar':'Cancelar')+'</button>';
   if(!running&&!reading&&!reviewing&&ready)html+='<button type="button" class="primary" data-import-command="start">'+icon('cloud')+(rows.some(r=>r.status==='error')?'Reintentar / continuar':rows.length===1?'Subir canción':'Subir '+ready+' canciones')+'</button>';
-  if(!running&&!reading&&rows.length)html+='<button type="button" class="secondary" data-import-command="new">Nueva selección</button>';
+  if(!running&&!reading&&!reviewing&&rows.length)html+='<button type="button" class="secondary" data-import-command="new">Nueva selección</button>';
   html+='</div>';body.innerHTML=html;
  }
  function paintRow(r){
@@ -73,7 +73,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   const el=body.querySelector('[data-import-row="'+r.id+'"]');
   if(el){el.className='import-row '+(rows.length===1?'import-single ':'')+r.status;const status=el.querySelector('.import-row-status');status.textContent=r.detail||label(r);const progress=el.querySelector('.import-row-progress');progress.hidden=!['decoding','encoding','cover','uploading'].includes(r.status);progress.value=Number(r.progress)||0;el.querySelector('.import-row-state').innerHTML=['completed','duplicate'].includes(r.status)?icon('check'):['decoding','encoding','cover','uploading'].includes(r.status)?'<span class="import-small-spinner active"></span>':icon('down')}
  }
- function flushUpdates(){paintTimer=0;refreshTop();if(!visible()){dirtyRows.clear();return}for(const r of dirtyRows.values())paintRow(r);dirtyRows.clear();
+ function flushUpdates(){clearTimeout(paintTimer);paintTimer=0;refreshTop();if(!visible()){dirtyRows.clear();return}for(const r of dirtyRows.values())paintRow(r);dirtyRows.clear();
   const active=body.querySelector('#import-active-count');if(active)active.textContent=activeStages();
   const total=body.querySelector('#import-total-text');if(total)total.textContent=complete()+' de '+rows.length+' procesadas';const meter=body.querySelector('#import-total-progress');if(meter)meter.value=complete();
  }
@@ -131,8 +131,9 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
    const connected=()=>cloud.account()?.id===owner&&navigator.onLine;
    const check=()=>{if(!connected())throw Error('Se interrumpió la conexión o la sesión. Puedes continuar cuando vuelva.')};
    const fail=(r,e)=>{r.status='error';r.detail=e?.message||'No se pudo subir';update(r)};
+   const neededCoverAlbums=new Set(todo.filter(r=>!r.hash).map(albumKey).filter(Boolean));
    const markDuplicate=(r,id)=>{
-    r.status='duplicate';r.detail='Omitida · ya en tu biblioteca';r.resultId=id;r.progress=100;if(r.hash&&!coverRefs.has(r.hash)&&r.file)r.coverSource=r.file;release(r);resolved.set(r.id,id);update(r);
+    r.status='duplicate';r.detail='Omitida · ya en tu biblioteca';r.resultId=id;r.progress=100;if(r.hash&&!coverRefs.has(r.hash)&&r.file&&neededCoverAlbums.has(albumKey(r)))r.coverSource=r.file;release(r);resolved.set(r.id,id);update(r);
    };
    // Resolve known duplicates immediately; intra-batch duplicates wait for the upload result.
    const unique=[];
