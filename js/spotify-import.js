@@ -17,17 +17,77 @@ export function matchSpotify(rows,catalog){
   return {title,artist,id:match?.id||null,reason:match?'':pool.length?'Varias coincidencias':'No está en el catálogo'};
  });
 }
+// Public Spotify application identifier; never put a Client Secret here.
+export const SPOTIFY_CLIENT_ID='4bcf44b243cc43f58d99b4ddb9b80c3c';
 const redirect=()=>location.origin+location.pathname;
 const pendingKey='sonora.spotify.pending.v1';
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false){
+let cached=null;
+export function clearSpotifyAuthorization(){cached=null}
+export function spotifyCallbackPayload(url){
+ const u=new URL(url),state=u.searchParams.get('state'),code=u.searchParams.get('code'),error=u.searchParams.get('error');
+ return /^sonora-popup-[a-f0-9]{64}$/.test(state||'')&&(code||error)?{type:'sonora-spotify-callback',state,code,error}:null;
+}
+export function relaySpotifyPopup(){
+ const message=spotifyCallbackPayload(location.href);if(!message)return false;
+ let channel;try{channel=new BroadcastChannel(message.state)}catch{}
+ const send=()=>{try{window.opener?.postMessage(message,location.origin)}catch{}try{channel?.postMessage(message)}catch{}};
+ let retry,timer;const finish=()=>{clearInterval(retry);clearTimeout(timer);channel?.close();window.close()};
+ if(channel)channel.onmessage=e=>{if(e.data?.type==='sonora-spotify-ack'&&e.data.state===message.state)finish()};
+ window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data?.type==='sonora-spotify-ack'&&e.data.state===message.state)finish()});
+ const u=new URL(location.href);for(const k of ['state','code','error','error_description'])u.searchParams.delete(k);history.replaceState(null,'',u.href);
+ document.title='Spotify · SONORA';document.body.textContent='Autorización recibida. Puedes regresar a SONORA.';
+ send();retry=setInterval(send,300);timer=setTimeout(finish,3000);
+ return true;
+}
+function authorization(p,token){return {token,id:p.playlistId,account:p.account,targetPlaylist:p.targetPlaylist||null,saveArtwork:p.saveArtwork===true}}
+async function exchange(pending,code,error,signal){
+ if(error)throw Error('Spotify no autorizó el acceso.');
+ const res=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:redirect(),client_id:pending.clientId,code_verifier:pending.verifier}),signal});
+ if(!res.ok)throw Error('No se pudo autorizar Spotify: HTTP '+res.status);
+ const token=await res.json();if(!token.access_token)throw Error('Spotify no devolvió autorización');
+ if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
+ cached={account:pending.account,clientId:pending.clientId,token:token.access_token,expires:Date.now()+Math.max(0,Number(token.expires_in)||0)*1000};
+ return authorization(pending,token.access_token);
+}
+function waitForPopup(popup,state,signal){
+ return new Promise((resolve,reject)=>{
+  let channel,timer,settled=false;try{channel=new BroadcastChannel(state)}catch{}
+  const cleanup=()=>{clearTimeout(timer);channel?.close();window.removeEventListener('message',onMessage);signal?.removeEventListener('abort',abort)};
+  const fail=e=>{if(settled)return;settled=true;cleanup();try{popup.close()}catch{}reject(e)};
+  const abort=()=>fail(new DOMException('Autorización cancelada','AbortError'));
+  function accept(data){
+   if(settled||data?.type!=='sonora-spotify-callback'||data.state!==state||!(data.code||data.error))return;
+   settled=true;const ack={type:'sonora-spotify-ack',state};try{channel?.postMessage(ack)}catch{}try{popup.postMessage(ack,location.origin)}catch{}cleanup();try{popup.close()}catch{}resolve(data)
+  }
+  function onMessage(e){if(e.origin===location.origin&&e.source===popup)accept(e.data)}
+  window.addEventListener('message',onMessage);if(channel)channel.onmessage=e=>accept(e.data);
+  signal?.addEventListener('abort',abort,{once:true});
+  timer=setTimeout(()=>{const e=Error('No se recibió respuesta de Spotify. Pulsa Importar nuevamente para continuar en esta ventana.');e.code='popup_timeout';fail(e)},120000);
+  if(signal?.aborted)abort();
+ });
+}
+export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false,{forceRedirect=false,signal}={}){
  if(!/^[a-f0-9]{32}$/i.test(clientId))throw Error('Client ID de Spotify inválido');
- const state=random(),verifier=random(),challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
- sessionStorage.setItem(pendingKey,JSON.stringify({state,verifier,clientId,playlistId,account,targetPlaylist,saveArtwork:saveArtwork===true,at:Date.now()}));
+ if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
+ const request={clientId,playlistId,account,targetPlaylist,saveArtwork:saveArtwork===true};
+ if(!forceRedirect&&cached?.account===account&&cached.clientId===clientId&&cached.expires>Date.now()+60000)return authorization(request,cached.token);
+ cached=null;
+ let popup=null;if(!forceRedirect)try{popup=window.open('about:blank','_blank','popup,width=480,height=720')}catch{}
+ if(popup)try{popup.document.title='Conectando con Spotify…';popup.document.body.textContent='Conectando con Spotify…'}catch{}
+ const state=(popup?'sonora-popup-':'')+random(),verifier=random();
+ let challenge;try{challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))))}catch(e){try{popup?.close()}catch{}throw e}
+ if(signal?.aborted){try{popup?.close()}catch{}throw new DOMException('Autorización cancelada','AbortError')}
+ const pending={...request,state,verifier,at:Date.now()};
  const u=new URL('https://accounts.spotify.com/authorize');
  for(const [k,v] of Object.entries({client_id:clientId,response_type:'code',redirect_uri:redirect(),state,code_challenge_method:'S256',code_challenge:challenge,scope:'playlist-read-private playlist-read-collaborative'}))u.searchParams.set(k,v);
- location.assign(u.href);
+ if(popup){
+  try{popup.location.replace(u.href)}catch{try{popup.close()}catch{}popup=null}
+  if(popup){const result=await waitForPopup(popup,state,signal);return exchange(pending,result.code,result.error,signal)}
+ }
+ pending.state=random();u.searchParams.set('state',pending.state);
+ sessionStorage.setItem(pendingKey,JSON.stringify(pending));location.assign(u.href);return null;
 }
 export async function resumeSpotify(account){
  const u=new URL(location.href),state=u.searchParams.get('state'),code=u.searchParams.get('code'),error=u.searchParams.get('error');
@@ -36,15 +96,11 @@ export async function resumeSpotify(account){
  sessionStorage.removeItem(pendingKey);
  for(const k of ['state','code','error','error_description'])u.searchParams.delete(k);history.replaceState(history.state,'',u.href);
  if(state!==pending.state||account!==pending.account||Date.now()-pending.at>600000)throw Error('La autorización expiró o cambió la cuenta. Intenta nuevamente.');
- if(error)throw Error('Spotify no autorizó el acceso.');
- const res=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:redirect(),client_id:pending.clientId,code_verifier:pending.verifier})});
- if(!res.ok)throw Error('No se pudo autorizar Spotify: HTTP '+res.status);
- const token=await res.json();if(!token.access_token)throw Error('Spotify no devolvió autorización');
- return {token:token.access_token,id:pending.playlistId,account,targetPlaylist:pending.targetPlaylist||null,saveArtwork:pending.saveArtwork===true};
+ return exchange(pending,code,error);
 }
 export async function readSpotifyPlaylist(id,token,onProgress=()=>{},request=fetch){
  if(!/^[A-Za-z0-9]{22}$/.test(id))throw Error('Enlace inválido');
- const get=async path=>{const r=await request('https://api.spotify.com/v1/playlists/'+id+path,{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(r.status===403||r.status===404)throw Error('Spotify no permite leer esta playlist. Debes ser propietario o colaborador autorizado.');if(r.status===429)throw Error('Spotify limitó las consultas. Intenta más tarde.');if(!r.ok)throw Error('Spotify HTTP '+r.status);return r.json()};
+ const get=async path=>{const r=await request('https://api.spotify.com/v1/playlists/'+id+path,{headers:{Authorization:'Bearer '+token},cache:'no-store'});if(r.status===401){clearSpotifyAuthorization();throw Error('La sesión de Spotify expiró. Vuelve a importar.')}if(r.status===403||r.status===404)throw Error('Spotify no permite leer esta playlist. Comprueba que tu cuenta esté autorizada y tenga acceso a la lista.');if(r.status===429)throw Error('Spotify limitó las consultas. Intenta más tarde.');if(!r.ok)throw Error('Spotify HTTP '+r.status);return r.json()};
  const meta=await get('?fields=name,description,snapshot_id,images');
  const rows=[];let offset=0;
  for(let page=0;page<1000;page++){
@@ -60,6 +116,6 @@ export async function readSpotifyPlaylist(id,token,onProgress=()=>{},request=fet
 export async function readSpotifyCover(id,token,request=fetch){
  if(!/^[A-Za-z0-9]{22}$/.test(id))throw Error('Playlist inválida');
  const r=await request('https://api.spotify.com/v1/playlists/'+id+'/images',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
- if(!r.ok)throw Error('No se pudo renovar la portada: HTTP '+r.status);
+ if(r.status===401)clearSpotifyAuthorization();if(!r.ok)throw Error('No se pudo renovar la portada: HTTP '+r.status);
  const images=await r.json();return spotifyCoverURL(images?.[0]?.url);
 }
