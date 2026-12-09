@@ -66,17 +66,41 @@ function trackFrom(o){
  }catch{return null}
 }
 async function readDecision(env,uid,id){const o=await env.MUSIC.get(decisionKey(uid,id));return o?JSON.parse(await o.text()):null}
-async function boundedBody(req){
+async function boundedBody(req,limit=MAX_UPLOAD){
   const declared=Number(req.headers.get('Content-Length')||0);
-  if(declared>MAX_UPLOAD)throw new RangeError('too large');
+  if(declared>limit)throw new RangeError('too large');
   // XHR sends a sized Blob. Use the native reader instead of copying every chunk twice.
-  if(declared>0){const data=new Uint8Array(await req.arrayBuffer());if(data.byteLength>MAX_UPLOAD)throw new RangeError('too large');return data}
+  if(declared>0&&limit===MAX_UPLOAD){const data=new Uint8Array(await req.arrayBuffer());if(data.byteLength>limit)throw new RangeError('too large');return data}
   if(!req.body)return new Uint8Array();
   const reader=req.body.getReader(),parts=[];let size=0;
-  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>MAX_UPLOAD){await reader.cancel();throw new RangeError('too large')}parts.push(value)}}
+  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit){await reader.cancel();throw new RangeError('too large')}parts.push(value)}}
   finally{reader.releaseLock()}
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of parts){bytes.set(chunk,offset);offset+=chunk.length}return bytes;
 }
+
+// Private, immutable playlist snapshots; no audio or account data in the object.
+const SHARE_MAX_BYTES=2*1024*1024;
+const SHARE_ALPHABET='0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+function shareToken(value){
+ if(typeof value!=='string'||value.length>128)return '';
+ const s=value.trim().toUpperCase().replace(/^SNR[\s-]*/,'').replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1');
+ return /^[0-9A-HJKMNP-TV-Z]{16}$/.test(s)?s:'';
+}
+function shareSnapshot(v){
+ if(!v||typeof v.name!=='string'||!v.name.trim()||v.name.length>70||typeof v.description!=='string'||v.description.length>200||!Array.isArray(v.tracks)||v.tracks.length>50000||v.tracks.some(id=>typeof id!=='string'||!id.length||id.length>150||/[\u0000-\u001f\u007f]/.test(id)))throw Error('Invalid playlist snapshot');
+ if(v.cover!==undefined&&(typeof v.cover!=='string'||v.cover.length>32791||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v.cover)||!v.cover.startsWith('data:image/jpeg;base64,/9j/')))throw Error('Invalid playlist cover');
+ if(v.spotifyCover!==undefined&&!/^[A-Za-z0-9]{22}$/.test(v.spotifyCover?.id||''))throw Error('Invalid Spotify provenance');
+ return {name:v.name,description:v.description,tracks:[...v.tracks],...(v.cover?{cover:v.cover}:{}),...(v.spotifyCover?{spotifyCover:{id:v.spotifyCover.id}}:{})};
+}
+async function shareCode(secret,uid,payload){
+ const digest=await coverHash(enc.encode(payload));
+ const hex=await signature(secret,'playlist-share:v1:'+uid+':'+digest,0);
+ let bits=0,acc=0,code='';
+ for(let i=0;i<20;i+=2){acc=(acc<<8)|parseInt(hex.slice(i,i+2),16);bits+=8;while(bits>=5){bits-=5;code+=SHARE_ALPHABET[(acc>>bits)&31]}acc&=(1<<bits)-1}
+ return code;
+}
+const shareKey=token=>'playlist-shares/v1/'+token+'.json';
+
 function validAudio(b,ext){
   const at=(i,s)=>[...s].every((ch,j)=>b[i+j]===ch.charCodeAt(0));
   return b.length>=12&&(ext==='mp3'?(at(0,'ID3')||(b[0]===255&&(b[1]&224)===224)):ext==='m4a'?at(4,'ftyp'):ext==='wav'?at(0,'RIFF')&&at(8,'WAVE'):false);
@@ -95,8 +119,28 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
+// Sharing requires an active SONORA account and possession of an unguessable code.
+if(u.pathname==='/playlist-share'&&['GET','POST'].includes(req.method)){
+ stage='playlist sharing authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
+ stage='playlist sharing R2';
+ if(req.method==='GET'){
+  const token=shareToken(u.searchParams.get('code'));if(!token)return reply('Invalid playlist code',400);
+  const object=await env.MUSIC.get(shareKey(token));if(!object)return reply('Playlist share not found',404);
+  if(object.size>SHARE_MAX_BYTES)return reply('Invalid stored playlist',502);
+  try{return json(shareSnapshot(JSON.parse(await object.text())))}catch{return reply('Invalid stored playlist',502)}
+ }
+ if(!req.headers.get('Content-Type')?.toLowerCase().startsWith('application/json'))return reply('JSON required',415);
+ let snapshot;
+ try{const bytes=await boundedBody(req,SHARE_MAX_BYTES);snapshot=shareSnapshot(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)))}catch(e){return reply(e instanceof RangeError?'Playlist too large':'Invalid playlist snapshot',e instanceof RangeError?413:400)}
+ const payload=JSON.stringify(snapshot);if(enc.encode(payload).byteLength>SHARE_MAX_BYTES)return reply('Playlist too large',413);
+ const token=await shareCode(env.SIGNING_SECRET,auth.id,payload),key=shareKey(token);
+ // The conditional write prevents replacement. A repeat of the same snapshot reuses its code.
+ const written=await env.MUSIC.put(key,payload,{httpMetadata:{contentType:'application/json; charset=utf-8'},onlyIf:{etagDoesNotMatch:'*'}});
+ if(!written){const old=await env.MUSIC.get(key);if(!old||old.size>SHARE_MAX_BYTES||await old.text()!==payload)return reply('Playlist share conflict; retry',409)}
+ return json({code:'SNR-'+token.match(/.{4}/g).join('-')},written?201:200);
+}
 // Owner-only, read-only inventory. List object sizes, never download their contents.
 if(u.pathname==='/storage-usage'&&req.method==='GET'){
  stage='storage authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);

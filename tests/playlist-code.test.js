@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {encodePlaylistCode,decodePlaylistCode,createPlaylistFromCode,normalizePlaylistCode,insertPlaylistClipboard,bindPlaylistCodeInput} from '../js/playlist-code.js';
+import {encodePlaylistCode,decodePlaylistCode,createPlaylistFromCode,normalizePlaylistCode,insertPlaylistClipboard,bindPlaylistCodeInput,playlistSnapshot,createPlaylistFromSnapshot,normalizeShareCode} from '../js/playlist-code.js';
 test('restores independent playlist after deletion with unicode and original order',()=>{
  const source={id:'old',name:'🔗 Música ñ',description:'Álvaro · 夜',tracks:['b','a','c'],auto:true,owner:'secret',url:'private'};
  const code=encodePlaylistCode(source);
@@ -57,4 +57,19 @@ test('new codes use lowercase prefix and retain the exact legacy suffix',()=>{
  assert.equal(code.startsWith('sonora-pl1:'),true);
  assert.equal(normalizePlaylistCode(legacy),code);
  assert.deepEqual(decodePlaylistCode(legacy),source);
+});
+
+test('short identifiers are case insensitive, accept separators and reject malformed codes',()=>{
+ assert.equal(normalizeShareCode('snr-7kmx 92rt-4wqh-8n6c'),'SNR-7KMX-92RT-4WQH-8N6C');
+ assert.equal(normalizeShareCode('7KMX92RT4WQH8N6C'),'SNR-7KMX-92RT-4WQH-8N6C');
+ assert.equal(normalizeShareCode('SNR-0O1I-AAAA-BBBB-CCCC'),'SNR-0011-AAAA-BBBB-CCCC');
+ for(const v of ['','../secret','SNR-1234','SNR-UUUU-AAAA-BBBB-CCCC','sonora-pl1:long'])assert.equal(normalizeShareCode(v),'');
+});
+test('cloud snapshots retain artwork, provenance, duplicates and missing tracks but no account fields',()=>{
+ const cover='data:image/jpeg;base64,/9j/AA==',spotifyCover={id:'1234567890123456789012',url:'https://example.test',expires:1};
+ const snapshot=playlistSnapshot({id:'old',name:'Mi playlist',description:'',tracks:['a','missing','a'],cover,spotifyCover,auto:true,owner:'private'});
+ assert.deepEqual(snapshot,{name:'Mi playlist',description:'',tracks:['a','missing','a'],cover,spotifyCover:{id:spotifyCover.id}});
+ assert.deepEqual(createPlaylistFromSnapshot(snapshot,'new'),{id:'new',...snapshot,auto:false});
+ assert.deepEqual(decodePlaylistCode(encodePlaylistCode(snapshot)),snapshot);
+ assert.throws(()=>createPlaylistFromSnapshot({...snapshot,spotifyCover:{id:'invalid'}},'new'));
 });

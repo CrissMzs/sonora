@@ -296,3 +296,22 @@ export async function changeManagedUser(data,create=false){
  const r=await fetch(workerEndpoint('/users'),{method:create?'POST':'PUT',headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
  if(!r.ok)throw await workerFailure(r);return r.json();
 }
+
+async function playlistShareRequest(method,code,snapshot,signal){
+ const uid=account()?.id;if(!uid)throw Error('Inicia sesión para compartir o importar un código corto.');
+ if(!navigator.onLine)throw Error('Necesitas conexión a internet para usar un código corto.');
+ const u=workerEndpoint('/playlist-share');if(code)u.searchParams.set('code',code);
+ const send=access=>{if(account()?.id!==uid)throw Error('La sesión cambió');return fetch(u,{method,headers:{Authorization:'Bearer '+access,...(snapshot?{'Content-Type':'application/json'}:{})},...(snapshot?{body:JSON.stringify(snapshot)}:{}),cache:'no-store',signal})};
+ let access=await token(),r=await send(access);if(r.status===401){access=await token(access);r=await send(access)}
+ if(account()?.id!==uid)throw Error('La sesión cambió');
+ if(r.status===404||r.status===405){
+  if(method==='GET'){const detail=await r.text();if(detail==='Playlist share not found')throw Error('Código no encontrado. Comprueba que sea correcto.')}
+  throw Error('Actualiza cloud/worker.js en Cloudflare para usar códigos cortos.');
+ }
+ if(r.status===413)throw Error('La playlist supera el tamaño máximo para compartir.');
+ if(r.status===403)throw Error('Esta cuenta no tiene acceso a SONORA.');
+ if(!r.ok)throw await workerFailure(r);
+ return r.json();
+}
+export const publishPlaylistShare=(snapshot,signal)=>playlistShareRequest('POST','',snapshot,signal);
+export const fetchPlaylistShare=(code,signal)=>playlistShareRequest('GET',code,null,signal);

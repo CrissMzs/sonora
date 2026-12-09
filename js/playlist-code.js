@@ -4,13 +4,14 @@ const PREFIX='sonora-pl1:';
 const MAX_TRACKS=50000,MAX_CODE=12000000;
 const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const invalid=()=>Error('Código de playlist inválido o incompleto.');
-function validate(value){
+export function validatePlaylistSnapshot(value){
  if(!value||typeof value.name!=='string'||!value.name.trim()||value.name.length>70||
     typeof value.description!=='string'||value.description.length>200||
     !Array.isArray(value.tracks)||value.tracks.length>MAX_TRACKS||
     value.tracks.some(id=>typeof id!=='string'||!id.length||id.length>150||/[\u0000-\u001f\u007f]/.test(id)))throw invalid();
  if(value.cover!==undefined&&!validPlaylistCover(value.cover))throw invalid();
- return {name:value.name,description:value.description,tracks:[...value.tracks],...(value.cover?{cover:value.cover}:{})};
+ if(value.spotifyCover!==undefined&&!/^[A-Za-z0-9]{22}$/.test(value.spotifyCover?.id||''))throw invalid();
+ return {name:value.name,description:value.description,tracks:[...value.tracks],...(value.cover?{cover:value.cover}:{}),...(value.spotifyCover?{spotifyCover:{id:value.spotifyCover.id}}:{})};
 }
 function encode(bytes){
  let out='';
@@ -32,7 +33,7 @@ function decode(value){
 // Detect accidental corruption or truncation. Not a signature or encryption.
 function checksum(bytes){let hash=2166136261;for(const n of bytes)hash=Math.imul(hash^n,16777619);return (hash>>>0).toString(16).padStart(8,'0')}
 export function encodePlaylistCode(playlist){
- const data=validate({name:playlist?.name,description:playlist?.description??'',tracks:playlist?.tracks,...(validPlaylistCover(playlist?.cover)?{cover:playlist.cover}:{})});
+ const data=playlistSnapshot(playlist);
  const bytes=new TextEncoder().encode(JSON.stringify(data)),code=PREFIX+checksum(bytes)+'.'+encode(bytes);
  if(code.length>MAX_CODE)throw Error('La playlist es demasiado grande para compartir.');
  return code;
@@ -73,10 +74,24 @@ export function decodePlaylistCode(input){
  if(dot!==8||!/^[a-f0-9]{8}$/.test(payload.slice(0,dot)))throw invalid();
  try{
   const bytes=decode(payload.slice(dot+1));if(checksum(bytes)!==payload.slice(0,dot))throw invalid();
-  return validate(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+  return validatePlaylistSnapshot(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
  }catch{throw invalid()}
 }
 export function createPlaylistFromCode(code,id){
  if(typeof id!=='string'||!id)throw Error('No se pudo crear la playlist.');
  return {id,...decodePlaylistCode(code),auto:false};
+}
+
+export function playlistSnapshot(playlist){
+ return validatePlaylistSnapshot({name:playlist?.name,description:playlist?.description??'',tracks:playlist?.tracks,...(validPlaylistCover(playlist?.cover)?{cover:playlist.cover}:{}),...(/^[A-Za-z0-9]{22}$/.test(playlist?.spotifyCover?.id||'')?{spotifyCover:{id:playlist.spotifyCover.id}}:{})});
+}
+export function createPlaylistFromSnapshot(snapshot,id){
+ if(typeof id!=='string'||!id)throw Error('No se pudo crear la playlist.');
+ return {id,...validatePlaylistSnapshot(snapshot),auto:false};
+}
+// Crockford Base32: case insensitive, tolerant of common transcription errors.
+export function normalizeShareCode(value){
+ if(typeof value!=='string'||value.length>128)return '';
+ let s=value.trim().toUpperCase().replace(/^SNR[\s-]*/,'').replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1');
+ return /^[0-9A-HJKMNP-TV-Z]{16}$/.test(s)?'SNR-'+s.match(/.{4}/g).join('-'):'';
 }
