@@ -394,3 +394,6 @@ Cabecera con portada, título, artista y compartir; letras con jerarquía de tam
 
 ### Letras descargadas
 La tarjeta de letras aparece antes de A continuación. Su botón de descarga abre una confirmación; la palomita permite eliminar la copia. Las descargas se guardan localmente en IndexedDB por ID de canción, con marcas de tiempo cuando existen. Se consultan antes que LRCLIB, incluso sin conexión. Los resultados en línea son temporales y la antigua caché automática no cuenta como descarga. No se cambia el audio descargado ni R2.
+
+### Resumen mensual (demo)
+Cinco historias con artistas ordenados por tiempo escuchado y canciones por reproducciones registradas (desempate por tiempo). Usa el mes calendario y los datos reales de la cuenta; no inventa posiciones. WRAPPED_DEMO=true mantiene la tarjeta siempre disponible; false la limita a los últimos siete días del mes. El audio usa el reproductor existente, restaura la cola/posición al cerrar y no cuenta las escuchas del resumen. Mantener pulsado congela las animaciones y el progreso, no el audio.

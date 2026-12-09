@@ -1,0 +1,98 @@
+import {canonicalNames,canonicalArtists,nameKey} from './music-metadata.js';
+export const WRAPPED_DEMO=true;
+export const STORY_DURATIONS=[10000,11500,10000,11500,15000];
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const positive=v=>Number.isFinite(Number(v))?Math.max(0,Number(v)):0;
+export function monthWindow(now=new Date()){
+ const year=now.getFullYear(),month=now.getMonth(),days=new Date(year,month+1,0).getDate();
+ const key=year+'-'+String(month+1).padStart(2,'0'),lastWeek=now.getDate()>=days-6;
+ const label=new Intl.DateTimeFormat('es-MX',{month:'long'}).format(now);
+ return {key,year,label:label.charAt(0).toUpperCase()+label.slice(1),lastWeek,through:key+'-'+String(now.getDate()).padStart(2,'0')};
+}
+export const showMonthlyWrapped=(now=new Date(),demo=WRAPPED_DEMO)=>demo||monthWindow(now).lastWeek;
+export function monthlySummary(rows,now=new Date()){
+ const month=monthWindow(now),selected=(rows||[]).filter(r=>typeof r.day==='string'&&r.day.startsWith(month.key+'-')&&r.day<=month.through&&positive(r.seconds)>0);
+ const labels=canonicalNames(selected),artists=new Map(),songs=new Map();let seconds=0,plays=0;
+ for(const r of selected){
+  const time=positive(r.seconds),count=Math.floor(positive(r.plays)),names=canonicalArtists(r,labels);seconds+=time;plays+=count;
+  const song=songs.get(r.id)||{id:r.id,name:r.title||'Sin título',artist:names.join(', '),seconds:0,plays:0};
+  song.seconds+=time;song.plays+=count;songs.set(r.id,song);
+  for(const name of names){const key=nameKey(name),item=artists.get(key)||{name,seconds:0,plays:0,trackId:r.id,trackSeconds:0};
+   item.seconds+=time;item.plays+=count;if(time>item.trackSeconds){item.trackId=r.id;item.trackSeconds=time}artists.set(key,item)}
+ }
+ return {...month,seconds,plays,artistCount:artists.size,songCount:songs.size,
+  artists:[...artists.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays||a.name.localeCompare(b.name)).slice(0,5),
+  songs:[...songs.values()].sort((a,b)=>b.plays-a.plays||b.seconds-a.seconds||String(a.id).localeCompare(String(b.id))).slice(0,5)};
+}
+export function storyGesture(dx,dy,elapsed,x,width){
+ if(dy>85&&dy>Math.abs(dx)*1.25)return 'close';
+ if(Math.hypot(dx,dy)>22||elapsed>=260)return 'hold';
+ return x<width*.38?'previous':x>width*.62?'next':'hold';
+}
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const number=n=>Math.round(n).toLocaleString('es-MX');
+const minutes=s=>Math.round(s/60).toLocaleString('es-MX');
+const image=(url,cls='')=>url?'<img class="'+cls+'" src="'+esc(url)+'" alt="" decoding="async">':'<span class="'+cls+' recap-placeholder"><svg><use href="#i-music"/></svg></span>';
+export function storyMarkup(s,index,{artistImage=()=>'',songImage=()=>''}={}){
+ const artist=s.artists[0],song=s.songs[0],month=esc(s.label);
+ const empty='<div class="recap-empty recap-enter"><span class="recap-kicker">Tu resumen mensual</span><h2>Aún no hay suficientes escuchas</h2><p>Escucha música durante '+month+' para descubrir tu resumen.</p></div>';
+ if(!artist||!song)return empty;
+ const portrait=a=>artistImage(a)||songImage({id:a.trackId});
+ const rank=(items,isArtist)=>'<div class="recap-ranking">'+items.map((r,i)=>'<div class="recap-rank" style="--delay:'+i*105+'ms"><b class="recap-rank-number">0'+(i+1)+'</b>'+image(isArtist?portrait(r):songImage(r),'recap-rank-art')+'<div><strong>'+esc(r.name)+'</strong><small>'+esc(isArtist?'Artista':r.artist)+'</small></div><span>'+minutes(r.seconds)+' <small>min</small></span></div>').join('')+'</div>';
+ if(index===0)return '<div class="recap-reveal"><p class="recap-kicker recap-enter">Tu artista más escuchado</p><div class="recap-portrait-drop"><span class="recap-orbit"></span>'+image(portrait(artist),'recap-portrait')+'<span class="recap-number-one">01</span></div><h2 class="recap-hero-name recap-enter">'+esc(artist.name)+'</h2><div class="recap-metric recap-enter"><strong>'+minutes(artist.seconds)+'</strong><span>minutos compartidos este mes</span></div></div>';
+ if(index===1)return '<div class="recap-rank-page"><p class="recap-kicker recap-enter">'+month+' · tus favoritos</p><h2 class="recap-title recap-enter">Tus artistas<br>más escuchados.</h2>'+rank(s.artists,true)+'</div>';
+ if(index===2)return '<div class="recap-reveal"><p class="recap-kicker recap-enter">Tu canción del mes</p><div class="recap-record"><div class="recap-disc"></div>'+image(songImage(song),'recap-song-cover')+'</div><h2 class="recap-hero-name recap-enter">'+esc(song.name)+'</h2><p class="recap-subtitle recap-enter">'+esc(song.artist)+'</p><div class="recap-song-metrics recap-enter"><div><strong>'+number(song.plays)+'</strong><span>reproducciones</span></div><div><strong>'+minutes(song.seconds)+'</strong><span>minutos escuchados</span></div></div></div>';
+ if(index===3)return '<div class="recap-rank-page"><p class="recap-kicker recap-enter">Las que no dejaste de escuchar</p><h2 class="recap-title recap-enter">Tus 5<br>canciones.</h2>'+rank(s.songs,false)+'</div>';
+ const compact=(rows,songs)=>'<ol>'+rows.map(r=>'<li><span>'+esc(r.name)+'</span>'+(songs?'<small>'+esc(r.artist)+'</small>':'')+'</li>').join('')+'</ol>';
+ return '<div class="recap-summary recap-enter"><div class="recap-summary-head"><span>SONORA / RESUMEN</span><b>'+s.year+'</b></div><h2>'+month+'</h2><div class="recap-summary-covers">'+image(portrait(artist),'')+image(songImage(song),'')+'</div><div class="recap-summary-lists"><div><h3>Artistas</h3>'+compact(s.artists,false)+'</div><div><h3>Canciones</h3>'+compact(s.songs,true)+'</div></div><div class="recap-summary-total"><strong>'+minutes(s.seconds)+'</strong><span>minutos de música</span></div></div>';
+}
+export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFinish,onRetry}){
+ const stage=dialog.querySelector('[data-recap-stage]'),surface=dialog.querySelector('.recap-story-shell'),segments=[...dialog.querySelectorAll('[data-recap-progress]')],audioButton=dialog.querySelector('[data-recap-audio]'),audioMessage=dialog.querySelector('[data-recap-audio-message]');
+ let data=null,index=0,elapsed=0,previous=0,frame=0,pointer=null,held=false,ending=false;
+ function paintProgress(){
+  segments.forEach((el,i)=>{el.style.setProperty('--progress',(i<index?100:i>index?0:clamp(elapsed/STORY_DURATIONS[index]*100,0,100))+'%');el.setAttribute('aria-current',String(i===index))});
+ }
+ function setFrozen(){dialog.classList.toggle('recap-frozen',held||document.hidden)}
+ function paint(){
+  dialog.dataset.story=String(index);stage.innerHTML=storyMarkup(data,index,{artistImage,songImage});elapsed=0;previous=0;paintProgress();setFrozen();
+ }
+ function move(step){if(!data||ending)return;if(index+step>=STORY_DURATIONS.length){close();return}index=clamp(index+step,0,STORY_DURATIONS.length-1);paint()}
+ function tick(now){
+  frame=0;if(!data||!dialog.open||ending)return;
+  const dt=previous?Math.min(120,now-previous):0;previous=now;
+  if(!held&&!document.hidden){elapsed+=dt;if(elapsed>=STORY_DURATIONS[index]){if(index<4)move(1);else elapsed=STORY_DURATIONS[index]}paintProgress()}
+  frame=requestAnimationFrame(tick);
+ }
+ function release(){pointer=null;held=false;previous=0;dialog.style.removeProperty('--recap-drag');setFrozen()}
+ function close(){if(dialog.open)dialog.close()}
+ function finish(){if(!data||dialog.open)return;ending=true;if(frame)cancelAnimationFrame(frame);frame=0;release();data=null;stage.replaceChildren();onFinish?.()}
+ function audioState({retry=false,message=''}={}){audioButton.hidden=!retry;audioMessage.textContent=message}
+ function open(s){
+  if(dialog.open||data)return;data=s;index=0;ending=false;elapsed=0;previous=0;audioState();paint();
+  try{dialog.showModal()}catch(e){data=null;throw e}
+  frame=requestAnimationFrame(tick);onStart?.(s);
+ }
+ surface.addEventListener('pointerdown',e=>{
+  if(!data||pointer||!e.isPrimary||e.button!==0||e.target.closest('.recap-top,.recap-bottom'))return;
+  pointer={id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now()};held=true;setFrozen();
+  try{surface.setPointerCapture(e.pointerId)}catch{}
+ });
+ surface.addEventListener('pointermove',e=>{
+  if(!pointer||pointer.id!==e.pointerId)return;
+  const dy=e.clientY-pointer.y,dx=e.clientX-pointer.x;
+  dialog.style.setProperty('--recap-drag',(dy>0&&dy>Math.abs(dx)?Math.min(160,dy*.52):0)+'px');
+ });
+ surface.addEventListener('pointerup',e=>{
+  if(!pointer||pointer.id!==e.pointerId)return;
+  const p=pointer,r=surface.getBoundingClientRect(),gesture=storyGesture(e.clientX-p.x,e.clientY-p.y,performance.now()-p.time,e.clientX-r.left,r.width);
+  release();if(gesture==='close')close();else if(gesture==='next')move(1);else if(gesture==='previous')move(-1);
+ });
+ for(const event of ['pointercancel','lostpointercapture'])surface.addEventListener(event,e=>{if(pointer?.id===e.pointerId)release()});
+ dialog.querySelector('[data-recap-close]').addEventListener('click',close);
+ for(const [sel,step] of [['[data-recap-prev]',-1],['[data-recap-next]',1]])dialog.querySelector(sel).addEventListener('click',e=>{if(e.detail===0)move(step)});
+ dialog.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1)}});
+ dialog.addEventListener('close',finish);
+ document.addEventListener('visibilitychange',()=>{if(data){release();setFrozen()}});
+ audioButton.addEventListener('click',()=>onRetry?.());
+ return {open,close,audioState,isOpen:()=>dialog.open};
+}
