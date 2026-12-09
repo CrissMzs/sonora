@@ -121,3 +121,6 @@
 #now-playing .lyric-card-badge button:focus-visible{outline:2px solid white;outline-offset:-3px}
 #now-playing .lyrics-lines{top:53px}
 #now-playing .plain-lyrics .lyrics-lines{top:65px}
+
+/* Playback queue origin; keep the original header and album-art geometry. */
+#now-playing .now-heading{display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center}#now-playing .now-heading .now-brand{max-width:100%;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#now-playing .now-origin{display:block;max-width:100%;min-width:0;padding:1px 2px;font-size:11px;line-height:1.25;font-weight:550;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);background:none;border:0;text-align:center;opacity:1}#now-playing .now-origin[hidden]{display:none}#now-playing .now-origin.origin-link{cursor:pointer}#now-playing .now-origin.origin-link:active{color:var(--accent)}#now-playing .now-origin:disabled{cursor:default;opacity:1}#now-playing .now-origin:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}#now-playing .now-header>.now-round{flex:none}@media(max-height:530px){#now-playing .now-heading{gap:2px}#now-playing .now-origin{font-size:10px}}
