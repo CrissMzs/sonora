@@ -21,3 +21,18 @@ export async function readStoragePages(fetchPage,onProgress=()=>{}){
  }
  throw Error('Inventario demasiado grande para esta consulta.');
 }
+
+export function averageLibraryBytes(row,count){
+ const n=row?.totals;if(!n||!Number.isInteger(count)||count<=0)return null;
+ const total=n.audio+n.covers+n.artists;return Number.isFinite(total)&&total>0?total/count:null;
+}
+export function simulateR2({currentBytes,songCount,averageBytes,mode='gb',increase=0,classA=0,classB=0}){
+ if(![currentBytes,songCount,increase,classA,classB].every(n=>Number.isFinite(n)&&n>=0)||!['gb','songs'].includes(mode))throw Error('Datos inválidos');
+ const avg=Number.isFinite(averageBytes)&&averageBytes>0?averageBytes:null;
+ if(mode==='songs'&&!avg)return null;
+ const added=mode==='songs'?Math.floor(increase):avg?Math.floor(increase*1e9/avg):null;
+ const totalBytes=currentBytes+(mode==='songs'?added*avg:increase*1e9);
+ const billedGB=Math.max(0,Math.ceil(totalBytes/1e9)-10);
+ const opsA=Math.max(0,Math.ceil(classA/1e6)-1)*4.5,opsB=Math.max(0,Math.ceil(classB/1e6)-10)*.36;
+ return {totalBytes,added,totalSongs:added===null?null:songCount+added,freeSongs:avg?Math.floor(Math.max(0,FREE_STANDARD_BYTES-currentBytes)/avg):null,billedGB,opsA,opsB,currentCost:billedGB*.015+opsA+opsB,nextCost:billedGB*.0185+opsA+opsB};
+}

@@ -418,3 +418,6 @@ El propietario puede abrir el icono de fotografía del álbum para buscar portad
 
 ### Administración del almacenamiento
 Perfil → Administración → Almacenamiento (solo propietario). El Worker debe informar storageUsageVersion:1 en /health. Consulta paginada de los tamaños de todos los objetos del bucket, sin leer su contenido, con desglose y referencia gratuita Standard de 10 GB-mes por cuenta. La barra representa el tamaño actual, no facturación ni un límite de capacidad. La consulta se reutiliza durante un minuto y puede actualizarse manualmente. Los módulos de almacenamiento y mantenimiento se separan de Audio y descargas. Los colaboradores conservan la gestión local en Centro de descargas.
+
+### Simulador R2
+Almacenamiento → Simulador: agrega GB o canciones, usando el promedio de música y arte por canción del catálogo. Compara $0.015 y $0.0185 USD/GB-mes (anuncio 2026-12-08; suscripciones nuevas desde 2027-01-01 y existentes desde 2027-03-15), descuenta 10 GB-mes Standard, redondea unidades y admite operaciones A/B opcionales. Proyección de mes completo, no factura. No incluye impuestos, otros buckets, IA u otros servicios. Sin cambios del Worker.
