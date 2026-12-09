@@ -1,4 +1,10 @@
-# SONORA 2.1.2
+# SONORA 2.1.3
+
+### Novedades de 2.1.3
+- Compartir letras desde la vista a pantalla completa: selecciona de 1 a 3 renglones, genera una tarjeta PNG con los colores de la portada, título, artista y marca SONORA.
+- Texto ajustado automáticamente, previsualización, edición de selección, guardado local y compartir nativo cuando el navegador lo admite.
+- Reproducción normal de un solo audio, controles multimedia, ecualizador y correcciones de cierre de sesión.
+
 
 ### Novedades de 2.1.2
 

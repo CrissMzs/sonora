@@ -1,4 +1,5 @@
 import {publicLyrics} from './cloud.js';
+import {createLyricShare,shareableLines} from './lyrics-share.js';
 import {getEnrichment,putEnrichment} from './enrichment-db.js';
 import {nameKey,artistNames,albumName} from './music-metadata.js';
 const cleanTitle=v=>nameKey(v).replace(/[’‘]/g,"'").replace(/\s*\.+$/u,'').replace(/\s*[\[(]\s*(?:feat\.?|ft\.?|featuring)\s+.*?[\])]\s*$/u,'').replace(/\s+(?:feat\.?|ft\.?|featuring)\s+.+$/u,'').replace(/\s*\.+$/u,'').trim();
@@ -52,12 +53,20 @@ async function find(track,signal){
  }
  return best;
 }
-export function createLyrics({panel,player,canFetch,full=null}){
+export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,shareTrack=t=>t}){
  const views=[panel,full].filter(Boolean).map(el=>({el,content:el.querySelector('.lyrics-lines'),status:el.querySelector('.lyrics-status'),source:el.querySelector('.lyrics-source')}));
  let key='',song=null,record=null,controller=null,seq=0,last=-2,job=null,attemptAfter=0;
- function display(text){for(const {content,status,source} of views){content.replaceChildren();status.textContent=text;status.hidden=false;source.hidden=true}last=-2}
+ const shareButton=full?.querySelector('[data-lyrics-share]');
+ const sharing=shareDialog&&shareButton?createLyricShare({dialog:shareDialog,button:shareButton,getSnapshot:()=>{
+  if(!full.open||!song||!record)return null;
+  const lines=shareableLines(record),t=shareTrack(song),raw=full.style.getPropertyValue('--lyrics-a').match(/\d+/g),color=raw?.length===3?raw.map(Number):null;
+  const active=record.lines?.length?shareableLines({lines:record.lines.slice(0,Math.max(0,activeLine(record.lines,player.position)))}).length:0;
+  return {...t,lines,color,active};
+ }}):null;
+ full?.addEventListener('close',()=>{if(!full.open)sharing?.close()});
+ function display(text){sharing?.available(false);for(const {content,status,source} of views){content.replaceChildren();status.textContent=text;status.hidden=false;source.hidden=true}last=-2}
  function install(row){
-  record=row;last=-2;
+  record=row;last=-2;sharing?.available(shareableLines(row).length>0);
   for(const {content,status,source} of views){
    content.replaceChildren();status.hidden=true;source.hidden=!row.sourceId;
    if(row.sourceId)source.href='https://lrclib.net/';
