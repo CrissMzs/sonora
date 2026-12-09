@@ -129,12 +129,12 @@
    stable measuring reference; the header remains visible throughout the extras. */
 #now-playing{--compact-lift:0px;--collapse-distance:0px;overflow-anchor:none}
 #now-playing .now-fixed-anchor{position:sticky;top:0;height:0;z-index:8;pointer-events:none}
-#now-playing .now-fixed-header{position:absolute;inset:0 0 auto;box-sizing:border-box;visibility:hidden;pointer-events:none;padding:calc(env(safe-area-inset-top,0px) + 4px) 27px 13px;background:var(--bg)}
+#now-playing .now-fixed-header{position:absolute;inset:0 0 auto;box-sizing:border-box;width:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-items:center;justify-content:stretch;gap:0;letter-spacing:normal;font-weight:400;visibility:hidden;pointer-events:none;padding:calc(env(safe-area-inset-top,0px) + 4px) 27px 13px;background:var(--bg)}
 #now-playing.now-compact .now-fixed-header{visibility:visible;pointer-events:auto}
 #now-playing.now-compact .now-primary>.now-header,#now-playing.now-compact .now-primary>.sheet-handle,#now-playing.now-compact .now-primary>.now-art-space,#now-playing.now-compact .now-primary>.now-meta{visibility:hidden;pointer-events:none}
-#now-playing .now-fixed-handle{display:grid;place-items:center;width:100%;height:20px;padding:0;margin:0 0 9px;background:transparent}
+#now-playing .now-fixed-handle{display:grid;place-items:center;justify-self:stretch;width:100%;min-width:0;height:20px;padding:0;margin:0 0 9px;background:transparent}
 #now-playing .now-fixed-handle span{display:block;width:53px;height:4.5px;border-radius:99px;background:var(--muted);opacity:.35}
-#now-playing .now-fixed-row{display:flex;align-items:center;gap:12px;min-width:0}
+#now-playing .now-fixed-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-width:0}
 #now-playing .now-fixed-art{width:clamp(49px,15vw,68px);aspect-ratio:1;flex:none;display:grid;place-items:center;background:var(--art-bg);border-radius:12px;overflow:hidden}
 #now-playing .now-fixed-art img{width:100%;height:100%;object-fit:cover}
 #now-playing .now-fixed-art>svg{width:26px;height:26px;color:var(--accent)}
