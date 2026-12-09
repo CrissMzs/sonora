@@ -80,16 +80,26 @@
 #now-playing .now-art-space.has-palette #full-art.art-playing{box-shadow:-10px 0 29px color-mix(in srgb,var(--art-glow-a) 56%,transparent),10px 0 29px color-mix(in srgb,var(--art-glow-b) 56%,transparent),0 10px 32px color-mix(in srgb,var(--art-glow-a) 40%,transparent)}
 @media(prefers-reduced-motion:reduce){#now-playing #full-art{transition:none;transform:none}}
 
-/* Lyrics: local cover palette only, below Up Next (main player layout unchanged). */
-#now-playing .lyrics-panel{position:relative;isolation:isolate;overflow:hidden;width:100%;min-height:176px;height:clamp(176px,46vw,235px);border-radius:22px;margin-top:14px;padding:12px 10px 22px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(145deg,color-mix(in srgb,var(--lyrics-a,#78697d) 77%,#32283a),color-mix(in srgb,var(--lyrics-b,#b186a6) 75%,#352f44));box-shadow:inset 0 0 0 1px #ffffff16}
+
+/* Compact lyrics card — cover palette, cinematic waves, virtualized line window. */
+#now-playing .lyrics-panel{position:relative;isolation:isolate;overflow:hidden;width:100%;aspect-ratio:1.38;min-height:240px;max-height:325px;border-radius:22px;margin-top:14px;padding:0;color:#fff;cursor:pointer;--wave-light:color-mix(in srgb,var(--lyrics-b,var(--lyrics-a,#b186a6)) 57%,#fff 43%);--wave-line:color-mix(in srgb,var(--wave-light) 75%,#fff);background:radial-gradient(ellipse at 85% 52%,color-mix(in srgb,var(--lyrics-b,#b186a6) 45%,transparent),transparent 72%),radial-gradient(ellipse at 10% 90%,color-mix(in srgb,var(--lyrics-a,#78697d) 70%,#1a151b),transparent 75%),linear-gradient(145deg,color-mix(in srgb,var(--lyrics-a,#78697d) 54%,#211a21),color-mix(in srgb,var(--lyrics-b,#b186a6) 50%,#261e27));box-shadow:inset 0 1px 1px #ffffff1c}
 #now-playing .lyrics-panel[hidden],#now-playing .lyrics-status[hidden],#now-playing .lyrics-source[hidden]{display:none}
-#now-playing .lyrics-lines{position:relative;overflow-y:auto;overflow-x:hidden;width:100%;max-height:100%;height:100%;scrollbar-width:none;overscroll-behavior:contain;padding:64px 0;mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent)}
+.lyric-card-badge{position:absolute;z-index:2;top:12px;left:14px;display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:999px;background:#ffffff24;color:#fff;font-size:12px;font-weight:700;line-height:1}
+.lyric-card-badge svg{width:16px;height:16px}
+#now-playing .lyrics-lines{position:absolute;z-index:2;top:47px;bottom:50px;left:16px;right:16px;overflow:visible;mask-image:linear-gradient(transparent,#000 15%,#000 82%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 15%,#000 82%,transparent)}
 #now-playing .lyrics-lines:empty{display:none}
-#now-playing .lyrics-lines p{margin:3px 0;padding:7px 9px;font-size:14px;line-height:1.35;text-align:center;white-space:pre-wrap;color:#ffffff80;font-weight:500;transition:color .25s,background .25s,font-weight .25s;border-radius:18px;overflow-wrap:anywhere}
-#now-playing .lyrics-lines p.near{color:#ffffffb3}
-#now-playing .lyrics-lines p.current{font-weight:760;color:white;background:#ffffff30}
-#now-playing .lyrics-lines p.lyrics-plain{color:#fff;font-weight:500;padding:0 8px;line-height:1.7}
-#now-playing .lyrics-status{position:absolute;left:14px;right:14px;top:50%;transform:translateY(-50%);color:#fff;text-align:center;font-size:14px}
-#now-playing .lyrics-lines:not(:empty)~.lyrics-status{top:6px;transform:none;font-size:10px;color:#ffffffb5}
-#now-playing .lyrics-source{position:absolute;bottom:5px;right:12px;font-size:9px;color:#ffffffb3;text-decoration:none}
+#now-playing .lyrics-lines p{position:absolute;left:18px;top:0;margin:0;padding:0;font-size:clamp(25px,7vw,36px);line-height:1.19;letter-spacing:-.45px;text-align:left;white-space:pre-wrap;font-weight:550;color:#fff;opacity:.44;overflow-wrap:anywhere;transform-origin:left top;transform:translateY(var(--line-y,0px)) scale(var(--line-scale,1));transition:transform .42s cubic-bezier(.2,.78,.22,1),opacity .36s ease,color .3s ease}
+#now-playing .lyrics-lines p.near{opacity:.82}
+#now-playing .lyrics-lines p.far{opacity:.37}
+#now-playing .lyrics-lines p.outside{opacity:0;pointer-events:none}
+#now-playing .lyrics-lines p.current{font-weight:810;opacity:1;color:white}
+#now-playing .lyrics-lines p.current::before{content:'';position:absolute;left:-18px;top:1px;bottom:1px;width:6px;border-radius:8px;background:linear-gradient(var(--wave-line),var(--wave-light));box-shadow:0 0 11px color-mix(in srgb,var(--wave-light) 65%,transparent)}
+#now-playing .lyrics-lines.lyrics-instant p{transition:none}
+#now-playing .plain-lyrics .lyrics-lines{overflow:hidden;mask-image:linear-gradient(#000 80%,transparent);-webkit-mask-image:linear-gradient(#000 80%,transparent);top:62px}
+#now-playing .lyrics-lines p.lyrics-plain{position:static;padding-left:18px;transform:none;color:white;opacity:.85;font-size:16px;font-weight:550;line-height:1.6}
+#now-playing .lyrics-status{position:absolute;z-index:3;left:20px;right:20px;top:49%;transform:translateY(-50%);color:#fff;text-align:center;font-size:13px;pointer-events:none}
+#now-playing .plain-lyrics .lyrics-status{top:44px;transform:none;text-align:left;left:34px;font-size:10px;opacity:.75}
+#now-playing .lyrics-source{position:absolute;z-index:3;bottom:7px;right:12px;font-size:8px;color:#ffffffa6;text-decoration:none}
+#now-playing .lyric-waves{position:absolute;z-index:1;pointer-events:none;left:0;bottom:0;width:100%;height:29%;overflow:visible;stroke:none;fill:none}
+#now-playing .lyric-waves [data-wave-stroke]{stroke:var(--wave-line);filter:drop-shadow(0 0 4px var(--wave-light));stroke-width:1.25}
 @media(prefers-reduced-motion:reduce){#now-playing .lyrics-lines p{transition:none}}

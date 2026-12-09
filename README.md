@@ -385,3 +385,6 @@ El reproductor usa un solo elemento Audio con preload=none. Las canciones siguie
 
 ### Controles de reproducción (streamVersion 3)
 La consulta upcoming() solo devuelve metadatos de la cola. Media Session usa un único elemento de audio y actualiza su posición al buscar, pausar y reproducir. El Worker sirve rangos explícitos con 206 y Content-Range; la interfaz del sistema depende del navegador. No se precarga la siguiente canción.
+
+### Tarjeta de letras del reproductor
+Tarjeta compacta con paleta de portada, cinco renglones visuales y ondas suaves basadas en el analizador del audio actual. Solo se montan letras y se dibujan ondas cuando su vista está visible; se respeta la preferencia de movimiento reducido. No se añade precarga ni un segundo audio. Si Web Audio no está disponible, las ondas son estáticas.

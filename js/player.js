@@ -59,6 +59,21 @@ export class Player extends EventTarget{
    this.resumeEQ();
   }catch{}
  }
+ // Prime Web Audio only from a user gesture; do not attach the media source until
+ // the lyrics card needs a live spectrum. If unavailable, keep native playback.
+ prepareVisualAudio(){
+  try{
+   if(!this.track||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+   const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+   if(!this.context)this.context=new C({latencyHint:'playback'});
+   this.resumeEQ();
+  }catch{}
+ }
+ visualAnalyser(){
+  if(this.audio.paused||this.audio.ended||!this.audio.getAttribute('src')||this.context?.state!=='running')return null;
+  if(!this.graphs.has(this.audio))this.graph(this.audio);
+  return this.graphs.has(this.audio)?this.eqBus?.analyser||null:null;
+ }
  graph(audio){
   if(!this.context||this.context.state==='closed')return null;
   if(this.graphs.has(audio))return this.graphs.get(audio);
