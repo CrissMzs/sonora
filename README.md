@@ -21,7 +21,7 @@
 
 ### Novedades de 2.0.2
 
-- Aleatorio: Anterior recupera la entrada realmente reproducida y la reinserta en el recorrido correcto al volver a avanzar. Se conserva el historial local al recargar; incluye las transiciones por precarga/crossfade y distingue repeticiones de una misma canción. Las sesiones anteriores a esta versión no contienen historial inverso recuperable.
+- Aleatorio: Anterior recupera la entrada realmente reproducida y la reinserta en el recorrido correcto al volver a avanzar. Se conserva el historial local al recargar; distingue repeticiones de una misma canción. Las sesiones anteriores a esta versión no contienen historial inverso recuperable.
 - Artistas: Más escuchadas, Álbumes y También aparece en. La propiedad se determina por el artista del álbum; si falta ese dato se usa el primer artista de la pista. Las estadísticas siguen siendo personales, no cifras públicas.
 - Biblioteca → Música → Descargar toda la música: preferencia local persistente que descarga las canciones faltantes, incluidas nuevas importaciones, en la calidad preferida. Alimenta hasta seis trabajos activos/pendientes en el gestor de dos descargas simultáneas. Respeta pausa, conexión y Wi-Fi cuando el navegador puede detectarlo. Desactivar cancela solo trabajos automáticos pendientes/en curso y conserva archivos ya guardados; las cancelaciones o eliminaciones explícitas se omiten durante la sesión. Si un trabajo falla definitivamente, el alimentador se pausa; reintenta la descarga fallida desde el centro de descargas. iOS puede suspender la app cerrada; se reanudan las faltantes al abrirla con conexión. El listado de canciones descargadas también está virtualizado.
 - Pruebas simuladas de historial inverso, repetición, persistencia, clasificación de álbumes y alimentación acotada superadas. Pendiente validación física en Safari. No requiere cambios de Worker, R2 ni Supabase.
@@ -39,7 +39,7 @@ Cada instalación utiliza sus propias cuentas y servicios. No necesitas acceder 
 - Biblioteca de canciones, álbumes, artistas, favoritos y playlists.
 - Importación múltiple de MP3, M4A y WAV, edición de etiquetas, revisión de colaboradores y numeración de pistas.
 - Reproducción en streaming y descargas offline a 48, 96 o 128 kbps.
-- Cola editable con repeticiones, aleatorio, repetición, precarga y crossfade.
+- Cola editable con repeticiones, aleatorio, repetición y reproducción normal con un solo elemento de audio.
 - Letras sincronizadas, vista de letras a pantalla completa y fotografías de artistas cuando las fuentes externas están disponibles.
 - Ecualizador paramétrico de diez bandas, presets y espectro de audio.
 - Temas claro, oscuro, pastel y dinámico a partir de la portada.
@@ -302,7 +302,7 @@ Las playlists, favoritos y estadísticas se sincronizan al iniciar sesión y al 
 | Descarga detenida | Mantener la PWA abierta, revisar conexión y espacio disponible |
 | Letras u orden de álbum no disponibles | Servicio externo ocupado, límite de solicitudes o metadatos sin coincidencia |
 
-iOS/Safari puede suspender procesos en segundo plano, limitar Web Audio y Media Session o eliminar almacenamiento web. La reproducción continua con pantalla bloqueada, crossfade, descargas en segundo plano y persistencia indefinida no están garantizados. El nombre exacto de la salida Bluetooth no es accesible de forma fiable; puede indicarse manualmente en Audio y descargas.
+iOS/Safari puede suspender procesos en segundo plano, limitar Web Audio y Media Session o eliminar almacenamiento web. La reproducción continua con pantalla bloqueada, descargas en segundo plano y persistencia indefinida no están garantizados. El nombre exacto de la salida Bluetooth no es accesible de forma fiable; puede indicarse manualmente en Audio y descargas.
 
 ## 9. Desarrollo local
 
@@ -369,3 +369,6 @@ La sincronización manual prioriza la API pública de Deezer, con búsqueda por 
 
 ### Registrar colaboradores desde SONORA
 En Supabase: Settings → API Keys → Secret keys, crea una clave de servidor (sb_secret_...). En Cloudflare Worker → Settings → Variables and Secrets, agrega como Secret SUPABASE_SECRET_KEY. También se admite la clave legacy mediante SUPABASE_SERVICE_ROLE_KEY, pero no se recomienda para nuevas configuraciones. Nunca pongas estas claves en el frontend o GitHub. Despliega el Worker; /health debe indicar userManagementVersion: 1 y userManagementReady: true. Conserva OWNER_USER_ID, SUPABASE_KEY y las demás variables originales. En Perfil → Administración → Usuarios colaboradores puedes crear cuentas, suspender/reactivar acceso y cambiar contraseñas. Cada cuenta se crea mediante Supabase Auth con app_metadata.sonora_access=active; únicamente el propietario puede gestionar cuentas. Las cuentas existentes en CONTRIBUTOR_USER_IDS se siguen admitiendo, salvo si fueron suspendidas desde SONORA. La suspensión impide nuevas operaciones en el Worker, pero las URLs firmadas previamente expiran en un máximo de una hora y los archivos ya descargados no pueden revocarse remotamente. Todas las subidas de colaboradores siguen requiriendo aprobación.
+
+### Reproducción normal (streamVersion 2)
+El reproductor usa un solo elemento Audio con preload=none. Las canciones siguientes solo se solicitan al terminar la actual o al cambiar de pista. El ecualizador sigue siendo opcional. El Worker autoriza el audio publicado para propietario y colaboradores activos, comprueba la visibilidad al firmar y servir, y puede resolver referencias antiguas al archivo optimizado de la misma canción. La app renueva una sesión rechazada una vez y muestra los códigos de autorización. Despliega el Worker y actualiza la PWA antes de probar Android.

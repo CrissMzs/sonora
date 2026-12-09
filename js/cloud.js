@@ -23,9 +23,9 @@ export async function signIn(email,password){
  return save(next);
 }
 let refreshTask=null;
-export async function token(){
+export async function token(rejectedAccess=null){
  if(!session)throw Error('Inicia sesión primero');
- if(!session.expires_at||session.expires_at<Date.now()/1000+60){
+ if(!session.expires_at||session.expires_at<Date.now()/1000+60||(rejectedAccess&&session.access_token===rejectedAccess)){
   const original=session;
   if(!refreshTask||refreshTask.original!==original){
    const task={original,promise:null};
@@ -40,7 +40,39 @@ export async function signOut(){try{if(session&&navigator.onLine)await fetch(bas
 async function rest(method,query,body){const r=await fetch(base()+'/rest/v1/sonora_library'+query,{method,headers:{apikey:config.supabaseKey,Authorization:'Bearer '+await token(),'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:body?JSON.stringify(body):undefined});if(!r.ok)throw Error('Sincronización: HTTP '+r.status);return method==='GET'?r.json():null}
 export async function push(library){await rest('POST','?on_conflict=user_id',{user_id:account().id,data:library,updated_at:new Date().toISOString()})}
 export async function pull(){const rows=await rest('GET','?select=data&user_id=eq.'+encodeURIComponent(account().id));return rows[0]?.data||null}
-export async function audioURL(source){if(!source)throw Error('Archivo no disponible');if(!source.startsWith('r2:'))return new URL(source,document.baseURI).href;if(!config.workerUrl)throw Error('Configura el Worker de R2');const url=new URL(config.workerUrl.replace(/\/$/,'')+'/sign');url.searchParams.set('key',source.slice(3));const r=await fetch(url,{headers:{Authorization:'Bearer '+await token()}});if(!r.ok)throw Error('No se pudo autorizar el audio');return (await r.json()).url}
+export async function audioURL(source){
+ if(!source)throw Error('Archivo no disponible');
+ if(!source.startsWith('r2:'))return new URL(source,document.baseURI).href;
+ if(!config.workerUrl)throw Error('Configura el Worker de R2');
+ const uid=account()?.id;if(!uid)throw Error('Inicia sesión para reproducir música.');
+ const url=workerEndpoint('/sign');url.searchParams.set('key',source.slice(3));
+ const request=access=>fetch(url,{headers:{Authorization:'Bearer '+access},cache:'no-store',signal:AbortSignal.timeout(15000)});
+ let access=await token(),r=await request(access);
+ if(r.status===401){
+  try{access=await token(access)}catch{throw Error('Tu sesión caducó. Cierra sesión e inicia nuevamente.')}
+  if(account()?.id!==uid)throw Error('La sesión cambió.');
+  r=await request(access);
+ }
+ if(account()?.id!==uid)throw Error('La sesión cambió.');
+ if(!r.ok){
+  const status=r.status;
+  let reason='';try{reason=await r.text()}catch{}
+  if(status===403){
+   // Older Workers only authorize the original owner; distinguish deployment from access failures.
+   let version=null;try{const h=await fetch(workerEndpoint('/health'),{cache:'no-store',signal:AbortSignal.timeout(6000)});if(h.ok)version=(await h.json()).streamVersion||0}catch{}
+   if(version!==null&&version<2)throw Error('Worker de audio desactualizado. El administrador debe desplegar la versión nueva.');
+   if(reason==='audio:not-visible')throw Error('Esta canción todavía no está publicada.');
+   throw Error('No tienes acceso al audio (HTTP 403). Comprueba que tu cuenta esté activa.');
+  }
+  if(status===401)throw Error('Tu sesión no es válida. Inicia sesión nuevamente.');
+  if(status===404)throw Error('Audio no encontrado en R2. Actualiza el catálogo.');
+  throw Error('No se pudo autorizar el audio (HTTP '+status+').');
+ }
+ const data=await r.json(),signed=new URL(data.url),endpoint=new URL(config.workerUrl);
+ if(signed.origin!==endpoint.origin||signed.pathname!=='/audio'||!signed.searchParams.has('sig'))throw Error('Respuesta de audio inválida.');
+ return signed.href;
+}
+
 
 function workerEndpoint(path){if(!config.workerUrl)throw Error('Configura el Worker de R2');return new URL(config.workerUrl.replace(/\/$/,'')+path)}
 async function workerFailure(r){let detail='';try{detail=(await r.text()).slice(0,180)}catch{};return Error('Cloudflare: HTTP '+r.status+(detail?' · '+detail:''))}

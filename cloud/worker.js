@@ -46,7 +46,7 @@ async function authAdmin(env,path,method='GET',body){
 async function member(req,env){
  const auth=req.headers.get('Authorization');if(!auth?.startsWith('Bearer '))return {status:401};
  const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1/user',{headers:{apikey:env.SUPABASE_KEY,Authorization:auth}});
- if(!r.ok)return {status:401};const user=await r.json();
+ if(!r.ok)return {status:r.status===429||r.status>=500?503:401};const user=await r.json();
  if(!validId(user.id))return {status:403};
  const admin=user.id===env.OWNER_USER_ID;
  return admin||contributor(user,env)?{status:200,id:user.id,admin}:{status:403};
@@ -95,7 +95,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,userManagementVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:2,userManagementVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/cover'&&['GET','PUT'].includes(req.method)){
  stage='cover authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
@@ -676,10 +676,25 @@ if(u.pathname==='/upload'&&req.method==='PUT'){
 }
 if(!['GET','HEAD'].includes(req.method))return reply('Method not allowed',405);const key=u.searchParams.get('key')||'';if(!key.startsWith('music/')||key.includes('..')||key.length>500)return reply('Invalid object',400);
 if(u.pathname==='/sign'){
- const a=await member(req,env);if(a.status!==200)return reply('Unauthorized',a.status);
- if(publicAudio(key)){const o=await env.MUSIC.head(key),t=o&&trackFrom(o);if(!t?.visible)return reply('Not found',404)}
- else if(!sharedCover(key)&&!legacyCover(key))return reply('Forbidden',403);
+ stage='audio authorization';const a=await member(req,env);if(a.status!==200)return reply(a.status===401?'audio:session':a.status===403?'audio:forbidden':'audio:auth-unavailable',a.status);
+ if(publicAudio(key)){
+  let selected=key,o=await env.MUSIC.head(key);
+  if(!o){
+   // An optimized legacy track may have moved from m4a/wav to mp3 while a device kept its old catalog.
+   const id=key.slice('music/uploads/'.length).split('.')[0];
+   for(const ext of ['mp3','m4a','wav']){
+    const candidate='music/uploads/'+id+'.'+ext;if(candidate===key)continue;
+    const alternate=await env.MUSIC.head(candidate),t=alternate&&trackFrom(alternate);
+    if(t?.id===id&&t.visible===true){o=alternate;selected=candidate;break}
+   }
+  }
+  if(!o)return reply('audio:not-found',404);
+  const t=trackFrom(o);if(!t)return reply('audio:invalid-metadata',404);
+  if(t.visible!==true)return reply('audio:not-visible',403);
+  return json({url:await signed(selected)});
+ }
+ if(!sharedCover(key)&&!legacyCover(key))return reply('audio:forbidden',403);
  return json({url:await signed(key)});
 }
 if(u.pathname!=='/audio')return reply('Not found',404);if(!publicAudio(key)&&!sharedCover(key)&&!legacyCover(key))return reply('Forbidden',403);const expires=Number(u.searchParams.get('expires')),sig=u.searchParams.get('sig')||'';if(!Number.isSafeInteger(expires)||expires<Math.floor(Date.now()/1000)||expires>Math.floor(Date.now()/1000)+3600||!safeEqual(sig,await signature(env.SIGNING_SECRET,key,expires)))return reply('Expired or invalid URL',403);
-let object;try{object=req.method==='HEAD'?await env.MUSIC.head(key):await env.MUSIC.get(key,{range:req.headers})}catch(e){if(String(e).includes('10039'))return reply('Range not satisfiable',416);throw e}if(!object)return reply('Not found',404);const h=new Headers(cors);object.writeHttpMetadata(h);h.set('Cache-Control','private, no-store');h.set('Content-Type',object.httpMetadata?.contentType||'audio/mp4');h.set('Accept-Ranges','bytes');h.set('ETag',object.httpEtag);let status=200;h.set('Content-Length',String(object.size));if(req.method!=='HEAD'&&req.headers.has('Range')&&object.range){const range=object.range;const start=range.offset??Math.max(0,object.size-(range.suffix||object.size));const length=range.length??(object.size-start);h.set('Content-Range',`bytes ${start}-${start+length-1}/${object.size}`);h.set('Content-Length',String(length));status=206}return new Response(req.method==='HEAD'?null:object.body,{status,headers:h})}catch(e){console.error('Sonora request failed',stage,e?.name||'Error');return reply('Internal error at '+stage,500)}}};
+let object;try{object=req.method==='HEAD'?await env.MUSIC.head(key):await env.MUSIC.get(key,{range:req.headers})}catch(e){if(String(e).includes('10039')){const info=await env.MUSIC.head(key);return new Response(null,{status:416,headers:{...cors,'Accept-Ranges':'bytes','Content-Range':'bytes */'+(info?.size??0)}})}throw e}if(!object)return reply('Not found',404);if(publicAudio(key)&&trackFrom(object)?.visible!==true){if(object.body)await object.body.cancel().catch(()=>{});return reply('Not found',404)}const h=new Headers(cors);object.writeHttpMetadata(h);h.set('Cache-Control','private, no-store');h.set('Content-Type',object.httpMetadata?.contentType||'audio/mp4');h.set('Accept-Ranges','bytes');h.set('ETag',object.httpEtag);let status=200;h.set('Content-Length',String(object.size));if(req.method!=='HEAD'&&req.headers.has('Range')&&object.range){const range=object.range;const start=range.offset??Math.max(0,object.size-(range.suffix||object.size));const length=range.length??Math.max(0,object.size-start);h.set('Content-Range',`bytes ${start}-${start+length-1}/${object.size}`);h.set('Content-Length',String(length));status=206}return new Response(req.method==='HEAD'?null:object.body,{status,headers:h})}catch(e){console.error('Sonora request failed',stage,e?.name||'Error');return reply('Internal error at '+stage,500)}}};

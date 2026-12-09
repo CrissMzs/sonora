@@ -319,7 +319,7 @@ input[type=range],input[type=checkbox],input[type=file]{-webkit-user-select:none
 #view:focus,.main:focus{outline:none}
 .download-center{display:grid;gap:12px}
 .download-center-header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
-.download-center-header h2,.playback-settings h2{font-size:22px;font-weight:780;letter-spacing:-.6px}
+.download-center-header h2{font-size:22px;font-weight:780;letter-spacing:-.6px}
 .download-center-header p{color:var(--muted);font-size:13px;margin-top:5px}
 .download-center-header .icon-btn{color:var(--accent);background:var(--accent-soft);border-radius:12px;width:36px;height:36px}
 .download-empty{display:grid;justify-items:center;text-align:center;gap:7px;padding:25px 10px;color:var(--muted)}
@@ -342,12 +342,6 @@ input[type=range],input[type=checkbox],input[type=file]{-webkit-user-select:none
 .download-global .secondary{font-size:12px;padding:8px 12px}
 .download-center-total{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:12px;font-size:13px;color:var(--muted)}
 .download-center-total strong{color:var(--text);font-size:17px;font-variant-numeric:tabular-nums}
-.playback-settings h2{margin-bottom:10px}
-.crossfade-setting{padding-bottom:16px;border-bottom:1px solid var(--line)}
-.crossfade-setting .setting-row{border:0}
-#crossfade-value{color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
-.crossfade-setting input[type=range]{width:100%;accent-color:var(--accent);height:32px;margin:7px 0}
-.crossfade-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
 @media(prefers-reduced-motion:reduce){.download-job-bar i{transition:none}}
 
 /* SONORA 1.12 — multi-track selection */
