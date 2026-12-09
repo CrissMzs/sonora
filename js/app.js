@@ -3,8 +3,10 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];con
 function playlistArt(p,fallback=track(p?.tracks?.[0])){
  return validPlaylistCover(p?.cover)?'<img src="'+esc(p.cover)+'" alt="" loading="lazy" decoding="async">':art(fallback);
 }
-function spotifyAttribution(p){const source=spotifyCoverSource(p?.spotifyCover);return source?'<a class="playlist-spotify-origin" href="https://open.spotify.com/playlist/'+esc(source.id)+'" target="_blank" rel="noopener noreferrer" aria-label="Importado desde Spotify" title="Importado desde Spotify">'+icon('spotify-mono')+'<span class="playlist-spotify-tooltip" aria-hidden="true">Importado desde Spotify</span></a>':''}
+function spotifyAttribution(p){const source=spotifyCoverSource(p?.spotifyCover);return source?'<a class="playlist-spotify-origin" href="https://open.spotify.com/playlist/'+esc(source.id)+'" target="_blank" rel="noopener noreferrer" aria-label="Importado desde Spotify">'+icon('spotify-mono')+'<span class="playlist-spotify-tooltip" aria-hidden="true">Importado desde Spotify</span></a>':''}
 
+// A touch reveals the attribution first; a second touch follows the source link.
+document.addEventListener('click',e=>{const origin=e.target.closest?.('.playlist-spotify-origin');for(const open of document.querySelectorAll('.playlist-spotify-origin[data-tooltip-open]'))if(open!==origin)open.removeAttribute('data-tooltip-open');if(!origin||!(e.pointerType==='touch'||matchMedia('(hover: none)').matches)||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;if(!origin.hasAttribute('data-tooltip-open')){e.preventDefault();origin.setAttribute('data-tooltip-open','')}else origin.removeAttribute('data-tooltip-open')},true);
 async function permanentSpotifyCover(url){
  return saveSpotifyCoverImage(url,{proxy:cloud.account()?url=>cloud.spotifyArtwork(url,AbortSignal.timeout(18000)):null});
 }
