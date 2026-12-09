@@ -72,7 +72,18 @@ export class Player extends EventTarget{
  visualAnalyser(){
   if(this.audio.paused||this.audio.ended||!this.audio.getAttribute('src')||this.context?.state!=='running')return null;
   if(!this.graphs.has(this.audio))this.graph(this.audio);
-  return this.graphs.has(this.audio)?this.eqBus?.analyser||null:null;
+  if(!this.graphs.has(this.audio)||!this.eqBus)return null;
+  // Dedicated analysis tap with short smoothing; the existing EQ analyser and
+  // audible signal path are untouched. AnalyserNode needs no output connection.
+  try{
+   if(!this.lyricAnalyser){const node=this.context.createAnalyser();node.fftSize=2048;node.smoothingTimeConstant=.12;node.minDecibels=-95;node.maxDecibels=-15;this.eqBus.master.connect(node);this.lyricAnalyser=node}
+   return this.lyricAnalyser;
+  }catch{return null}
+ }
+ releaseVisualAnalyser(node){
+  if(!node||node!==this.lyricAnalyser)return;
+  try{this.eqBus?.master.disconnect(node)}catch{}
+  this.lyricAnalyser=null;
  }
  graph(audio){
   if(!this.context||this.context.state==='closed')return null;

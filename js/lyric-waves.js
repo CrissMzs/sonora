@@ -32,34 +32,66 @@ export function waveShape(phase,energy=0,layer=0){
  const line=curve(upper,begin,end,true);
  return {line,fill:line+' '+curve(lower,end,begin,false)+' Z'};
 }
+// Adaptive onset detection: positive changes in the kick and percussion bands,
+// not a fixed BPM or an animation driven solely by overall loudness.
+export function createRhythmDetector(){
+ let prevLow=0,prevPerc=0,baseline=0,elapsed=0,sinceHit=1000,pulse=0,ready=false;
+ return {update(low,perc,dt=32){
+  low=clamp(Number.isFinite(low)?low:0);perc=clamp(Number.isFinite(perc)?perc:0);
+  dt=clamp(Number.isFinite(dt)?dt:32,1,100);elapsed+=dt;sinceHit+=dt;
+  const flux=ready?.72*Math.max(0,low-prevLow)+.28*Math.max(0,perc-prevPerc):0;
+  const threshold=Math.max(.045,baseline*2.3+.025);
+  const hit=ready&&elapsed>=100&&sinceHit>=150&&flux>threshold&&Math.max(low,perc)>.12;
+  baseline+=(flux-baseline)*(1-Math.exp(-dt/650));
+  pulse*=Math.exp(-dt/230);
+  if(hit){pulse=Math.max(pulse,clamp(.30+flux*2.6,.30,1));sinceHit=0}
+  prevLow=low;prevPerc=perc;ready=true;
+  return {hit,pulse};
+ }};
+}
 export function createLyricWaves(panel,player){
  const svg=panel.querySelector('.lyric-waves'),front=svg.querySelector('[data-wave-front]'),back=svg.querySelector('[data-wave-back]'),stroke=svg.querySelector('[data-wave-stroke]');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- let visible=false,frame=0,at=0,phase=0,low=0,mid=0,bins=null,source=null,still=true;
- function draw(){const a=waveShape(phase,low,0),b=waveShape(phase*.8+.4,mid,1);front.setAttribute('d',a.fill);back.setAttribute('d',b.fill);stroke.setAttribute('d',a.line)}
+ let visible=false,frame=0,at=0,phase=0,low=0,mid=0,pulse=0,bins=null,source=null,still=true,detector=createRhythmDetector(),trackKey='';
+ function draw(){
+  const a=waveShape(phase,clamp(low*.46+pulse*.72),0),b=waveShape(phase*.8+.4,clamp(mid*.48+pulse*.48),1);
+  front.setAttribute('d',a.fill);back.setAttribute('d',b.fill);stroke.setAttribute('d',a.line);
+  stroke.setAttribute('opacity',String(.76+.24*pulse));front.setAttribute('opacity',String(.80+.20*pulse));
+ }
+ function reset(){
+  low=mid=pulse=0;detector=createRhythmDetector();trackKey='';bins=null;
+  if(source)player.releaseVisualAnalyser?.(source);source=null;
+ }
  function stop(){if(frame)cancelAnimationFrame(frame);frame=0;at=0}
  function live(){return visible&&!document.hidden&&!reduced.matches&&!!player.track&&!player.audio.paused&&!player.audio.ended}
  function step(now){
-  frame=0;if(!live()){low=mid=0;if(visible&&!still)draw();still=true;return}
-  if(!at||now-at>=32){
+  frame=0;if(!live()){stop();reset();if(visible&&!still)draw();still=true;return}
+  if(!at||now-at>=30){
    const dt=at?Math.min(80,now-at):32;at=now;
    const a=player.visualAnalyser?.();
-   if(a){if(source!==a){source=a;bins=new Float32Array(a.frequencyBinCount)}
-    a.getFloatFrequencyData(bins);const rate=player.context?.sampleRate||48000,fft=a.fftSize;
-    const l=bandEnergy(bins,rate,fft,45,280),m=bandEnergy(bins,rate,fft,280,2400);
-    low+=(l-low)*(l>low?.17:.09);mid+=(m-mid)*.12;
-    // Slow drifting phase, gently influenced by the actual low-frequency energy.
-    phase+=dt*(.00044+.00055*low);
-       still=false;draw();
-   }else if(!still){low=mid=0;draw();still=true}
+   if(a){
+    const key=String(player.generation??'')+'|'+String(player.track?.id??'');
+    if(source!==a||trackKey!==key){source=a;bins=new Float32Array(a.frequencyBinCount);trackKey=key;detector=createRhythmDetector();low=mid=pulse=0}
+    a.getFloatFrequencyData(bins);
+    const rate=player.context?.sampleRate||48000,fft=a.fftSize;
+    const kick=bandEnergy(bins,rate,fft,40,155),bass=bandEnergy(bins,rate,fft,45,280),percussion=bandEnergy(bins,rate,fft,1600,6200),m=bandEnergy(bins,rate,fft,280,2400);
+    const rhythm=detector.update(kick,percussion,dt);
+    low+=(bass-low)*(1-Math.exp(-dt/180));mid+=(m-mid)*(1-Math.exp(-dt/220));
+    pulse+=(rhythm.pulse-pulse)*(1-Math.exp(-dt/(rhythm.pulse>pulse?35:120)));
+    // Beats accelerate the ribbon and produce a brief luminous swell.
+    // Sustained notes only contribute a gentle drift, not repeated artificial beats.
+    const energy=Math.max(low,mid,pulse);
+    phase=(phase+dt*(.00022*energy+.0032*pulse))%(Math.PI*200);
+    still=false;draw();
+   }else if(!still||source){reset();draw();still=true}
   }
   frame=requestAnimationFrame(step)
  }
  function refresh(){
   if(!visible){stop();return}
   if(live()){if(!frame)frame=requestAnimationFrame(step)}
-  else{stop();low=mid=0;if(!still)draw();still=true}
+  else{stop();reset();if(!still)draw();still=true}
  }
  reduced.addEventListener?.('change',refresh);
- return {setVisible(value){if(visible===value)return;visible=value;if(value){draw();still=true;refresh()}else{stop();low=mid=0;source=null;bins=null;still=true}},refresh};
+ return {setVisible(value){if(visible===value)return;visible=value;if(value){draw();still=true;refresh()}else{stop();reset();still=true}},refresh};
 }
