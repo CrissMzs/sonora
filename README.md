@@ -1,4 +1,9 @@
-# SONORA 2.1.3.1
+# SONORA 2.1.4
+
+### Novedades de 2.1.4
+- Botón X en Buscar: limpia la consulta inmediatamente, conserva el filtro seleccionado y devuelve el foco al campo.
+- Resumen mensual fuera del modo demo: solo aparece durante los últimos siete días del mes calendario; el resto del mes vuelve Escuchando ahora.
+- Historias animadas, paletas mensuales, música de fondo con inicio aleatorio, descarga local de letras y ondas reactivas al audio completo.
 
 ### Novedades de 2.1.3.1
 - Se elimina el texto adicional de la vista previa de las tarjetas de letras.
@@ -395,7 +400,7 @@ Cabecera con portada, título, artista y compartir; letras con jerarquía de tam
 ### Letras descargadas
 La tarjeta de letras aparece antes de A continuación. Su botón de descarga abre una confirmación; la palomita permite eliminar la copia. Las descargas se guardan localmente en IndexedDB por ID de canción, con marcas de tiempo cuando existen. Se consultan antes que LRCLIB, incluso sin conexión. Los resultados en línea son temporales y la antigua caché automática no cuenta como descarga. No se cambia el audio descargado ni R2.
 
-### Resumen mensual (demo)
-Cinco historias con artistas ordenados por tiempo escuchado y canciones por reproducciones registradas (desempate por tiempo). Usa el mes calendario y los datos reales de la cuenta; no inventa posiciones. WRAPPED_DEMO=true mantiene la tarjeta siempre disponible; false la limita a los últimos siete días del mes. El audio usa el reproductor existente, restaura la cola/posición al cerrar y no cuenta las escuchas del resumen. Mantener pulsado congela las animaciones y el progreso, no el audio.
+### Resumen mensual
+Cinco historias con artistas ordenados por tiempo escuchado y canciones por reproducciones registradas (desempate por tiempo). Usa el mes calendario y los datos reales de la cuenta; no inventa posiciones. WRAPPED_DEMO=false limita la tarjeta a los últimos siete días del mes; true permite probarla cualquier día. El audio usa el reproductor existente, restaura la cola/posición al cerrar y no cuenta las escuchas del resumen. Mantener pulsado congela las animaciones y el progreso, no el audio.
 
 El resumen utiliza doce paletas por mes, coherentes entre la portada y las cinco historias. Cada apertura comienza la canción del mes en una posición aleatoria estrictamente anterior a la mitad de su duración, evitando repetir la última posición de esa canción durante la sesión. El gesto de mantener pulsado sigue funcionando sin texto de ayuda.

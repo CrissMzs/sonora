@@ -1,5 +1,5 @@
 import {canonicalNames,canonicalArtists,nameKey} from './music-metadata.js';
-export const WRAPPED_DEMO=true;
+export const WRAPPED_DEMO=false;
 export const STORY_DURATIONS=[10000,11500,10000,11500,15000];
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const positive=v=>Number.isFinite(Number(v))?Math.max(0,Number(v)):0;
