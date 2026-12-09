@@ -107,7 +107,7 @@ export function createImporter({inspect,getCatalog,refreshCatalog,onTrack,onBatc
   const todo=rows.filter(editable).sort(compare);if(!todo.length)return;
   if(todo.some(r=>!r.title.trim())){notify('Todos los archivos necesitan un título.');return}
   reviewing=true;
-  try{if(!await reviewArtists(todo,{uid:owner,catalog:getCatalog(),esc}))return}finally{reviewing=false}
+  try{if(!await reviewArtists(todo,{uid:owner,catalog:getCatalog(),esc,batchChoice:true}))return}finally{reviewing=false}
   const all=[...rows.filter(r=>r.status==='completed'),...todo];
   for(const r of todo){const peers=[...all,...getCatalog()].filter(x=>x!==r&&normalize(x.album)===normalize(r.album)&&x.album);if(!r.albumArtist&&peers.length){const names=[...new Set(peers.map(x=>x.albumArtist).filter(Boolean))];if(names.length===1&&(r.artists.some(n=>nameKey(n)===nameKey(names[0]))||peers.some(x=>r.hash&&x.hash===r.hash&&x.albumArtist===names[0])))r.albumArtist=names[0]}r.single=!peers.length}
   fillAlbumArtists(todo);const labels=canonicalNames([...getCatalog(),...todo]);for(const r of todo)Object.assign(r,canonicalFields(r,labels));

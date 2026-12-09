@@ -50,7 +50,12 @@ export function fillAlbumArtists(rows){
  // track numbers in multi-track albums remain unknown rather than invented.
  for(const t of rows)if(!t.trackNumber&&(albumName(t)==='Sencillos'||t.single===true))t.trackNumber=1;
 }
-export function reviewArtists(rows,{uid,catalog=[],esc}){
+// Same limits as the manual collaboration editor. Never invent missing names.
+export function automaticCollaboration(raw){
+ const names=uniqueNames(suggested(raw));
+ return names.length>=2&&names.length<=12&&names.every(n=>n.length<=120)?names:null;
+}
+export function reviewArtists(rows,{uid,catalog=[],esc,batchChoice=false}){
  const key='sonora.artist-decisions.v1.'+uid;
  let remembered={};try{remembered=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
  const known=new Map();for(const t of catalog)if(Array.isArray(t.artists)&&t.artists.length){const k=trim(t.artist);if(!known.has(k))known.set(k,t.artists);else if(JSON.stringify(known.get(k))!==JSON.stringify(t.artists))known.set(k,null)}
@@ -62,7 +67,7 @@ export function reviewArtists(rows,{uid,catalog=[],esc}){
  const finish=()=>{for(const row of rows)if(!Array.isArray(row.artists)||!row.artists.length)row.artists=decisions.get(trim(row.artist)||'Desconocido')||[trim(row.artist)||'Desconocido'];return true};
  if(!pending.size)return Promise.resolve(finish());
  return new Promise(resolve=>{
-  const items=[...pending],d=document.createElement('dialog');d.className='artist-review';d.setAttribute('aria-label','Confirmar artistas');document.body.append(d);let i=0,settled=false;
+  let items=[...pending];const d=document.createElement('dialog');d.className='artist-review';d.setAttribute('aria-label','Confirmar artistas');document.body.append(d);let i=0,settled=false;
   const end=ok=>{if(settled)return;settled=true;d.close();d.remove();if(ok){try{localStorage.setItem(key,JSON.stringify(remembered))}catch{}finish()}resolve(ok)};
   function show(){
    const [raw,affected]=items[i];
@@ -73,6 +78,16 @@ export function reviewArtists(rows,{uid,catalog=[],esc}){
    d.querySelector('#review-cancel').onclick=()=>end(false);
    d.querySelector('#review-confirm').onclick=()=>{const a=ft.checked?uniqueNames(names.value.split(',')):[raw];if(!a.length||(ft.checked&&a.length<2)||a.length>12||a.some(n=>n.length>120)){hint.textContent='Introduce entre 2 y 12 artistas válidos.';return}decisions.set(raw,a);Object.defineProperty(remembered,raw,{value:a,enumerable:true,writable:true,configurable:true});if(++i===items.length)end(true);else show()};
   }
-  d.addEventListener('cancel',e=>{e.preventDefault();end(false)});show();d.showModal();
+  function showBatchChoice(){
+   d.innerHTML='<div class="dialog-header"><h2>Confirmar artistas</h2></div><div class="dialog-body"><p>Todas las canciones se considerarán colaboraciones.</p><div class="dialog-actions"><button type="button" class="secondary" id="review-manual">Configurar manualmente</button><button type="button" class="primary" id="review-accept">Aceptar</button></div></div>';
+   d.querySelector('#review-manual').onclick=show;
+   d.querySelector('#review-accept').onclick=()=>{
+    const unresolved=[];
+    for(const item of items){const raw=item[0],names=automaticCollaboration(raw);if(names)decisions.set(raw,names);else unresolved.push(item)}
+    if(!unresolved.length){end(true);return}
+    items=unresolved;i=0;show();
+   };
+  }
+  d.addEventListener('cancel',e=>{e.preventDefault();end(false)});if(batchChoice)showBatchChoice();else show();d.showModal();
  });
 }
