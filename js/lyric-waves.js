@@ -5,12 +5,32 @@ export function bandEnergy(bins,rate,fft,lo,hi){
  let sum=0,n=0;for(let i=first;i<=last;i++){const v=bins[i];if(Number.isFinite(v)){sum+=clamp((v+82)/58)**2;n++}}
  return n?Math.sqrt(sum/n):0;
 }
+// A ribbon is bounded by two nearby, smooth curves, never by the SVG floor.
 export function waveShape(phase,energy=0,layer=0){
- const width=400,base=layer?57:49,amplitude=(layer?7:10)+clamp(energy)*13,pts=[];
- for(let i=0;i<=20;i++){const x=i*width/20,t=x/width;const y=base+Math.sin(t*Math.PI*3.3+phase+layer*1.7)*amplitude+Math.sin(t*Math.PI*5.2-phase*.55+layer)*amplitude*.28;pts.push([x,y])}
- let line='M'+pts[0].map(v=>v.toFixed(1)).join(' ');
- for(let i=1;i<pts.length;i++){const [x,y]=pts[i],prev=pts[i-1],mid=(prev[0]+x)/2;line+=' C'+mid.toFixed(1)+' '+prev[1].toFixed(1)+' '+mid.toFixed(1)+' '+y.toFixed(1)+' '+x.toFixed(1)+' '+y.toFixed(1)}
- return {line,fill:line+' L400 100 L0 100 Z'};
+ phase=Number.isFinite(phase)?phase:0;
+ const e=clamp(Number.isFinite(energy)?energy:0),base=layer?53:49,amplitude=(layer?8:12)+e*10;
+ const begin=-12,end=412,steps=20;
+ const upper=x=>{
+  const t=x/400;
+  return base+Math.sin(t*Math.PI*3.15+phase+layer*1.6)*amplitude+
+   Math.sin(t*Math.PI*4.2-phase*.42+layer*.9)*amplitude*.13;
+ };
+ const depth=x=>{
+  const t=x/400,swell=.5+.5*Math.sin(t*Math.PI*3.0-phase*.6+layer*2.1);
+  return 1.2+(layer?7.5:9.5)*swell+e*3.8*swell;
+ };
+ const lower=x=>upper(x)+depth(x);
+ const fmt=n=>n.toFixed(2),slope=(fn,x)=>(fn(x+.05)-fn(x-.05))/.1;
+ function curve(fn,from,to,move){
+  let d=(move?'M':'L')+fmt(from)+' '+fmt(fn(from));
+  for(let i=0;i<steps;i++){
+   const a=from+(to-from)*i/steps,b=from+(to-from)*(i+1)/steps,dx=(b-a)/3;
+   d+=' C'+fmt(a+dx)+' '+fmt(fn(a)+dx*slope(fn,a))+' '+fmt(b-dx)+' '+fmt(fn(b)-dx*slope(fn,b))+' '+fmt(b)+' '+fmt(fn(b));
+  }
+  return d;
+ }
+ const line=curve(upper,begin,end,true);
+ return {line,fill:line+' '+curve(lower,end,begin,false)+' Z'};
 }
 export function createLyricWaves(panel,player){
  const svg=panel.querySelector('.lyric-waves'),front=svg.querySelector('[data-wave-front]'),back=svg.querySelector('[data-wave-back]'),stroke=svg.querySelector('[data-wave-stroke]');

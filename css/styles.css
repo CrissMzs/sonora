@@ -738,3 +738,9 @@ body:not(.home-route) .sidebar .brand{display:none}
 @media(max-width:360px){#lyrics-full{--lyric-edge:18px}#lyrics-full .lyrics-full-header{grid-template-columns:40px 43px minmax(0,1fr) 40px;gap:9px}#lyrics-full .lyrics-full-header .icon-btn{width:40px;height:40px}}
 @media(max-height:620px){#lyrics-full{padding-top:calc(env(safe-area-inset-top,0px) + 12px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 12px)}#lyrics-full .lyrics-full-header{padding-bottom:12px}#lyrics-full .lyrics-full-wave-space{height:45px}#lyrics-full .lyrics-full-controls .play-btn{width:48px;height:48px}#lyrics-share{padding-top:calc(env(safe-area-inset-top,0px) + 12px)}}
 @media(prefers-reduced-motion:reduce){#lyrics-full .lyrics-lines p,#lyrics-full .lyrics-full-marker,#lyrics-full[open],#lyrics-share[open]{transition:none;animation:none}}
+
+/* The full-screen waves float above the footer without a hard horizontal edge. */
+#lyrics-full .lyrics-full-wave-space{isolation:isolate}
+#lyrics-full .lyric-waves{overflow:visible}
+#lyrics-full .lyric-waves [data-wave-front]{filter:drop-shadow(0 0 10px color-mix(in srgb,var(--wave-light) 48%,transparent))}
+#lyrics-full .lyric-waves [data-wave-stroke]{stroke-width:1.15;filter:drop-shadow(0 0 3px var(--wave-light)) drop-shadow(0 0 9px color-mix(in srgb,var(--wave-light) 65%,transparent))}
