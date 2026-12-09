@@ -14,7 +14,14 @@ try{
 const save=v=>{session=v;if(v)localStorage.setItem(sessionKey(),JSON.stringify(v));else{localStorage.removeItem(sessionKey());localStorage.removeItem('sonora.session')}return v};
 export const account=()=>session?.user;
 async function auth(path,body){if(!enabled())throw Error('Configura Credenciales primero');const r=await fetch(base()+'/auth/v1/'+path,{method:'POST',headers:{apikey:config.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.msg||j.message||j.error_description||'Error de acceso');return j}
-export async function signIn(email,password){return save(await auth('token?grant_type=password',{email,password}))}
+export async function signIn(email,password){
+ const next=await auth('token?grant_type=password',{email,password});
+ // Confirm SONORA membership before installing a new local session.
+ const response=await fetch(workerEndpoint('/me'),{headers:{Authorization:'Bearer '+next.access_token},cache:'no-store'});
+ if(!response.ok)throw Error(response.status===403?'Esta cuenta no tiene acceso a SONORA.':'No se pudo verificar el acceso a SONORA.');
+ const me=await response.json();if(me.id!==next.user?.id)throw Error('Respuesta de autorización inválida');
+ return save(next);
+}
 let refreshTask=null;
 export async function token(){
  if(!session)throw Error('Inicia sesión primero');
@@ -221,5 +228,16 @@ export async function reviewSubmission(uid,id,decision){
 export async function migrateVisibility(cursor){
  const u=workerEndpoint('/migrate-visibility');if(cursor)u.searchParams.set('cursor',cursor);
  const r=await fetch(u,{method:'PUT',headers:{Authorization:'Bearer '+await token()},signal:AbortSignal.timeout(120000)});
+ if(!r.ok)throw await workerFailure(r);return r.json();
+}
+
+export async function listManagedUsers(page=1){
+ const u=workerEndpoint('/users');u.searchParams.set('page',String(page));
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},cache:'no-store',signal:AbortSignal.timeout(20000)});
+ if(!r.ok)throw await workerFailure(r);const result=await r.json();
+ if(!Array.isArray(result.users))throw Error('Respuesta de usuarios inválida');return result;
+}
+export async function changeManagedUser(data,create=false){
+ const r=await fetch(workerEndpoint('/users'),{method:create?'POST':'PUT',headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(20000)});
  if(!r.ok)throw await workerFailure(r);return r.json();
 }

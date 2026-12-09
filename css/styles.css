@@ -646,3 +646,5 @@ body:not(.home-route) .sidebar .brand{display:none}
 .approval-copy small{font-size:11px;overflow-wrap:anywhere;color:var(--muted)}
 .approval-row-actions,.approval-actions{display:flex;gap:8px;flex-wrap:wrap}
 .approval-row-actions button,.approval-actions button{flex:1}
+
+.user-admin-form{display:grid;gap:12px;padding:12px;border:1px solid var(--line);border-radius:15px;margin-bottom:14px}.user-admin-form label{display:grid;gap:5px}.user-admin-actions{display:flex;gap:8px;flex-wrap:wrap}.user-admin-actions button{flex:1}#sonora-users-more{margin-top:12px;width:100%;justify-content:center}
