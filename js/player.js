@@ -113,15 +113,19 @@ export class Player extends EventTarget{
   if(!track)return;
   this.unlockProcessing();const gen=++this.generation;this.loading=true;this.wantPlay=autoplay;this.pendingPosition=Math.max(0,Number(position)||0);this.track=track;
   if(queue){this.queue=queue.map(t=>this.entry(t));this.shufflePlan=null;this.shuffleHistory=[];this.index=this.queue.findIndex(t=>t.id===track.id)}else{this.index=this.queue.findIndex(t=>t.queueId===(track.queueId||this.currentEntryId)&&t.id===track.id);if(this.index<0)this.index=this.queue.findIndex(t=>t.id===track.id)}if(this.index<0){this.queue.push(this.entry(track));this.index=this.queue.length-1}if(!queue&&!backward)this.rememberShuffle(this.queue[this.index].queueId);this.currentEntryId=this.queue[this.index].queueId;this.track=this.queue[this.index];if(this.shufflePlan)this.shufflePlan=this.shufflePlan.filter(id=>id!==this.currentEntryId);
-  this.sourceQuality='Preparando audio…';this.release();this.media(track);this.syncMediaState();if(record)this.emit('track',track);this.emit('update');
+  this.sourceQuality='Preparando audio…';
   try{
-   const local=await getAudio(track.id);if(gen!==this.generation)return;let src;
+   const localRead=getAudio(track.id);
+   this.release();this.media(track);this.syncMediaState();if(record)this.emit('track',track);this.emit('update');
+   const local=await localRead;if(gen!==this.generation)return;let src;
    if(local){this.url=URL.createObjectURL(local.blob);src=this.url;this.sourceQuality=(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado'}
    else{if(this.offline||!navigator.onLine)throw Error('Esta canción no está descargada');const variants=track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('Audio no disponible');src=await audioURL(variants[q]);if(gen!==this.generation)return;this.sourceQuality=(q==='original'?'Original':q+' kbps')+' · Streaming'}
-   if(gen!==this.generation)return;this.audio.crossOrigin='anonymous';this.audio.src=src;if(local?.track)this.media(local.track);
+   if(gen!==this.generation)return;this.audio.crossOrigin='anonymous';this.audio.src=src;
    // Setting currentTime before metadata is supported on many browsers; loadedmetadata retries it on Safari.
    this.applyPosition();this.loading=false;
-   if(this.wantPlay)await this.playSource(gen);else this.syncMediaState();
+   const playback=this.wantPlay?this.playSource(gen):null;
+   if(local?.track)this.media(local.track);
+   if(playback)await playback;else this.syncMediaState();
    if(gen===this.generation)this.emit('update');
   }catch(e){if(gen===this.generation){this.loading=false;this.wantPlay=false;this.sourceQuality='En pausa';this.emit('update');this.emit('problem',e.message)}}
  }
