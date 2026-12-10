@@ -175,7 +175,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  }
  function paintPlayer(animateChange=true){const t=player.track,k=(t?.id||'')+'|'+(t?.title||'')+'|'+(t?.artist||'');
    if(titleKey!==k||artKey===null){titleKey=k;q('#car-title').textContent=t?.title||'Tu música te espera';q('#car-artist').textContent=t?artist(t):'Nøise'}
-   const src=cover(t),id=t?.id||'';if(artKey!==src||artTrack!==id){artKey=src;artTrack=id;spinCover(artButton,id,()=>patchMarkup(artButton,art(t)),animateChange&&active&&!playerScreen.hidden)}artButton.toggleAttribute('data-eq-active',!!t&&!!player.eq?.enabled);
+   const src=cover(t),id=t?.id||'';if(artKey!==src||artTrack!==id){artKey=src;artTrack=id;spinCover(artButton,id,()=>patchMarkup(artButton,art(t)),animateChange&&active&&!playerScreen.hidden,player.coverDirection)}artButton.toggleAttribute('data-eq-active',!!t&&!!player.eq?.enabled);
    const playing=!!t&&!player.audio.paused&&!player.audio.ended;root.classList.toggle('car-playing',playing);root.classList.toggle('car-paused',!!t&&player.audio.paused&&!player.wantPlay);artButton.setAttribute('aria-label',(playing?'Pausar':'Reanudar')+'. Desliza a izquierda para siguiente, derecha para anterior, arriba para menú, abajo para minimizar');artButton.setAttribute('aria-pressed',String(playing));
  }
  function update(){syncOrientation();if(!active)return;paintClock();if(view==='player'||motion)paintPlayer();else if(view==='detail'){const k=player.track?.id||'';if(highlightKey!==k){highlightKey=k;highlight()}}}
