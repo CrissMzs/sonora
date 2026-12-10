@@ -5,7 +5,7 @@ export const nameKey=v=>trim(v).normalize('NFD').replace(/\p{M}/gu,'').toLocaleL
 const rawNames=t=>Array.isArray(t?.artists)&&t.artists.length?t.artists:[trim(t?.artist)||'Desconocido'];
 const accentScore=s=>(s.normalize('NFD').match(/\p{M}/gu)||[]).length;
 export function preferredName(a,b){
- a=trim(a);b=trim(b);if(!a)return b;if(!b)return a;
+ a=trim(a);b=trim(b);if(!a||a===b)return b;if(!b)return a;
  const diff=accentScore(b)-accentScore(a);if(diff)return diff>0?b:a;
  const quality=s=>s===s.toLocaleUpperCase('es')||s===s.toLocaleLowerCase('es')?0:1;
  if(quality(a)!==quality(b))return quality(b)>quality(a)?b:a;

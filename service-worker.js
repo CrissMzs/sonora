@@ -23,7 +23,7 @@ function sharedImage(r,u){
   fresh=true;
   // The signed Worker endpoint supports CORS; use a readable response so
   // failed/expired images can never be stored as opaque successful images.
-  return fetch(persistent?new Request(r.url,{mode:'cors',credentials:'omit',signal:r.signal}):r)
+  return fetch(persistent?new Request(r.url,{mode:'cors',credentials:'omit',signal:AbortSignal.timeout(15000)}):r)
  })();
  const done=response.then(async v=>{
   if(fresh&&persistent&&v.ok&&expiry>Date.now()&&/^image\//i.test(v.headers.get('content-type')||'')){try{cache??=await caches.open(COVERS);await cache.put(r.url,v.clone());if(++coverWrites%16===1)await pruneCovers(cache)}catch{}}
@@ -36,7 +36,7 @@ self.addEventListener('fetch',e=>{
  if(r.method!=='GET'||r.headers.has('range'))return;
  if(u.origin!==self.location.origin){
   if(/^(?:[a-z0-9-]+\.)*(?:scdn\.co|spotifycdn\.com)$/i.test(u.hostname))return;
-  if(r.destination==='image'){const entry=sharedImage(r,u);e.respondWith(entry.response.then(v=>v.clone()));e.waitUntil(entry.done)}
+  if(r.destination==='image'){if(r.headers.has('authorization')||r.credentials==='include'&&!signedCoverExpiry(u)){e.respondWith(fetch(r));return}const entry=sharedImage(r,u);e.respondWith(entry.response.then(v=>v.clone()));e.waitUntil(entry.done)}
   return
  }
  if(r.destination==='audio'||/\.(m4a|mp3|ogg|opus|wav|flac|aac)$/i.test(u.pathname)||!u.href.startsWith(self.registration.scope))return;
