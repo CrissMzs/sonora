@@ -65,6 +65,7 @@ export function reviewArtists(rows,{uid,catalog=[],esc,batchChoice=false,batchPo
   if(!pending.has(raw))pending.set(raw,[]);pending.get(raw).push(row);
  }
  const finish=()=>{for(const row of rows)if(!Array.isArray(row.artists)||!row.artists.length)row.artists=decisions.get(trim(row.artist)||'Desconocido')||[trim(row.artist)||'Desconocido'];return true};
+ if(batchPolicy?.mode==='store-auto'){for(const [raw] of pending)decisions.set(raw,automaticCollaboration(raw)||[raw]);return Promise.resolve(finish())}
  if(batchPolicy?.mode==='accept'){for(const [raw] of pending){const names=automaticCollaboration(raw);if(names){decisions.set(raw,names);pending.delete(raw)}}}
  if(!pending.size)return Promise.resolve(finish());
  return new Promise(resolve=>{
