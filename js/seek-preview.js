@@ -59,3 +59,37 @@ export function bindSeekControls(root,controller){
  root.defaultView?.addEventListener('pagehide',()=>controller.cancel());
  root.defaultView?.addEventListener('blur',()=>controller.cancel());
 }
+
+// Silence only the old audio during an actual seek. Never pause, reload or fetch
+// a source. Restore the original mute state on completion, source change or failure.
+export function createTimelineCommit({player,onCommit=()=>{},schedule=(fn,ms)=>setTimeout(fn,ms),unschedule=clearTimeout}){
+ let cleanup=null;
+ return seconds=>{
+  const audio=player.audio;
+  cleanup?.();
+  const duration=player.duration;
+  if(!player.track||!Number.isFinite(seconds)||!Number.isFinite(duration)||duration<=0)return;
+  const target=Math.max(0,Math.min(seconds,duration));
+  const source=audio.getAttribute('src'),generation=player.generation;
+  if(source&&!audio.paused&&!audio.ended&&!audio.muted&&audio.readyState>=1&&Math.abs(audio.currentTime-target)>.04){
+   const prior=audio.muted;let timer=null;
+   const finish=()=>{
+    if(cleanup!==finish)return;
+    cleanup=null;
+    for(const event of ['seeked','timeupdate'])audio.removeEventListener(event,ready);
+    for(const event of ['emptied','loadstart','abort','error','pause','ended'])audio.removeEventListener(event,finish);
+    if(timer!==null)unschedule(timer);
+    audio.muted=prior;
+   };
+   const ready=()=>{
+    if(player.generation!==generation||audio.getAttribute('src')!==source){finish();return}
+    if(!audio.seeking&&Math.abs(audio.currentTime-target)<.75)finish();
+   };
+   cleanup=finish;
+   for(const event of ['seeked','timeupdate'])audio.addEventListener(event,ready);
+   for(const event of ['emptied','loadstart','abort','error','pause','ended'])audio.addEventListener(event,finish);
+   try{audio.muted=true;timer=schedule(finish,1800)}catch{finish()}
+  }
+  try{player.seek(target);onCommit()}catch(error){cleanup?.();throw error}
+ };
+}
