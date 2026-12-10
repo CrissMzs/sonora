@@ -51,6 +51,32 @@ export function earlyLikeMatches(entries,candidates,requestedIds,seen=new Set())
  for(const group of byTrack.values())if(group.length===1){const [id,es]=group[0];result.set(id,es)}return result;
 }
 export function storeStageCounts(states){const total=states.size;let obtained=0,compressed=0,uploaded=0,complete=0,skipped=0,failed=0;for(const s of states.values()){if(s.obtained)obtained++;if(s.compressed)compressed++;if(s.uploaded)uploaded++;if(s.complete)complete++;if(s.skipped)skipped++;if(s.failed)failed++}return {total,obtained,compressed,uploaded,complete,skipped,failed}}
+// Bounded per-stage telemetry. Network rate is measured from byte deltas;
+// encoding rate is measured in seconds of source audio per wall-clock second.
+export function createStoreTelemetry(clock=()=>performance.now()){
+ const stages=new Map(['obtained','compressed','uploaded'].map(k=>[k,{files:new Map(),buckets:new Map(),started:null}]));
+ function update(key,id,patch){
+  const stage=stages.get(key);if(!stage)return;
+  const now=clock(),old=stage.files.get(id)||{},next={...old,...patch};
+  if(patch.active&&!old.active){next.started=now;next.amount=Number(patch.amount)||0}
+  const delta=Math.max(0,(Number(next.amount)||0)-(patch.active&&!old.active?0:Number(old.amount)||0));
+  if(delta){const bucket=Math.floor(now/1000);stage.buckets.set(bucket,(stage.buckets.get(bucket)||0)+delta)}
+  if(stage.started===null&&next.active)stage.started=now;
+  for(const b of stage.buckets.keys())if(b<Math.floor(now/1000)-5)stage.buckets.delete(b);
+  stage.files.set(id,next);
+ }
+ function snapshot(key){
+  const stage=stages.get(key);if(!stage)return null;
+  const now=clock(),files=[...stage.files.values()],active=files.filter(x=>x.active);
+  let recent=0;for(const [b,n] of stage.buckets)if(b>=Math.floor(now/1000)-4)recent+=n;
+  const elapsed=stage.started===null?0:Math.max(0,(now-stage.started)/1000);
+  return {active,files,elapsed,rate:elapsed>0&&active.length?recent/Math.max(1,Math.min(5,elapsed)):0,amount:files.reduce((n,x)=>n+(Number(x.amount)||0),0),total:files.reduce((n,x)=>n+(Number(x.total)||0),0),output:files.reduce((n,x)=>n+(Number(x.output)||0),0),input:files.reduce((n,x)=>n+(Number(x.input)||0),0)};
+ }
+ function stop(id){for(const key of stages.keys()){const row=stages.get(key).files.get(id);if(row?.active)update(key,id,{active:false})}}
+ function stopAll(){for(const [key,s] of stages)for(const [id,row] of s.files)if(row.active)update(key,id,{active:false})}
+ function reset(){for(const s of stages.values()){s.files.clear();s.buckets.clear();s.started=null}}
+ return {update,snapshot,stop,stopAll,reset};
+}
 export function storeRingProgress(value,total){
  const max=Math.max(0,Number(total)||0),n=Math.max(0,Math.min(max,Number(value)||0)),ratio=max?n/max:0;
  return {value:n,total:max,percent:Math.round(ratio*100),offset:2*Math.PI*20*(1-ratio),label:max?n+' de '+max+' ('+Math.round(ratio*100)+'%)':'0 de 0 (0%)'}
@@ -128,9 +154,10 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
  drawerToggle.onclick=()=>settleSearch(!searchOpen);drawerClose.onclick=()=>settleSearch(false);drawer.setAttribute('inert','');drawer.setAttribute('aria-hidden','true');
  const live=()=>!closed&&account()===uid;
  const duplicates=new Map(),importedIds=new Map(),stageRows=new Map();let catalogSnapshot=null,titleIndex=new Map(),catalogById=new Map(),stageOwner=null,uploadInProgress=false;
+ const telemetry=createStoreTelemetry();
  const dashboardKey='noise.store.last-progress.v1.'+encodeURIComponent(uid);let lastDashboard=null;
  try{const saved=JSON.parse(localStorage.getItem(dashboardKey)||'null');if(saved&&['total','obtained','compressed','uploaded','complete','skipped','failed'].every(k=>Number.isSafeInteger(saved[k])&&saved[k]>=0&&saved[k]<=saved.total)&&saved.total>0)lastDashboard=saved}catch{}
- function resetDashboard(){lastDashboard=null;try{localStorage.removeItem(dashboardKey)}catch{}stageRows.clear();stageOwner=null}
+ function resetDashboard(){telemetry.reset();closeStageTooltip();lastDashboard=null;try{localStorage.removeItem(dashboardKey)}catch{}stageRows.clear();stageOwner=null}
  function rememberDashboard(){const counts=storeStageCounts(stageRows);if(!counts.total)return;lastDashboard=counts;try{localStorage.setItem(dashboardKey,JSON.stringify(counts))}catch{}}
  function checkDuplicate(m){const info=audioInfo(m);if(!info)return false;const id=Number(m.id);if(submitted.has(id)){duplicates.delete(id);return true}const catalog=getCatalog();if(catalogSnapshot!==catalog){catalogSnapshot=catalog;titleIndex=new Map();catalogById=new Map(catalog.map(t=>[t.id,t]));for(const t of catalog){const key=nameKey(t.title);if(!titleIndex.has(key))titleIndex.set(key,[]);titleIndex.get(key).push(t)}}const match=existingStoreTrack(info,titleIndex.get(nameKey(info.title))||[]);if(match){duplicates.set(id,match.id);return true}duplicates.delete(id);return false}
  const alreadyThere=id=>submitted.has(id)||duplicates.has(id);
@@ -140,7 +167,7 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
  function clearPreview(){clearTimeout(previewTimer);previewTimer=0;previewId=null;host.querySelectorAll('audio').forEach(a=>{a.pause();a.removeAttribute('src');a.load()});preview.replaceChildren();host.querySelectorAll('[data-tg-inline-preview]').forEach(el=>el.replaceChildren());for(const u of urls)URL.revokeObjectURL(u);urls=[];previewId=null}
  function clearDetails(){for(const d of details.values())if(d.coverUrl)URL.revokeObjectURL(d.coverUrl);details.clear()}
  function dropDetails(id){const d=details.get(id);if(d?.coverUrl)URL.revokeObjectURL(d.coverUrl);details.delete(id)}
- function clearView(){stageRows.clear();stageOwner=null;status.textContent='';importedIds.clear();paintStages();clearTimeout(uploadRetryTimer);uploadRetryTimer=0;clearPreview();clearDetails();rows.clear();submitted.clear();duplicates.clear();titleIndex.clear();catalogSnapshot=null;expanded.clear();sections.clear();suggestions=[];suggestionOffset='';suggestionQuery='';page=0;requested=false;lastActivity=0;job=null;likesPending=null;stopPoll();paintQuery();closeCombo();paintSuggestions()}
+ function clearView(){telemetry.reset();closeStageTooltip();stageRows.clear();stageOwner=null;status.textContent='';importedIds.clear();paintStages();clearTimeout(uploadRetryTimer);uploadRetryTimer=0;clearPreview();clearDetails();rows.clear();submitted.clear();duplicates.clear();titleIndex.clear();catalogSnapshot=null;expanded.clear();sections.clear();suggestions=[];suggestionOffset='';suggestionQuery='';page=0;requested=false;lastActivity=0;job=null;likesPending=null;stopPoll();paintQuery();closeCombo();paintSuggestions()}
  function rememberAudio(m,file,tags={}){const id=Number(m.id),old=details.get(id)||{};const next={...old,downloaded:true,analyzed:true,size:file.size,title:tags.title||old.title||'',artist:tags.artist||old.artist||'',album:tags.album||old.album||'',date:tags.year||tags.date||old.date||''};if(tags.cover instanceof Blob){if(old.coverUrl)URL.revokeObjectURL(old.coverUrl);next.coverUrl=URL.createObjectURL(tags.cover)}details.set(id,next);return next}
  function refreshControls(){if(!live())return;for(const el of host.querySelectorAll('[data-tg-upload],[data-tg-all],[data-tg-refresh],[data-tg-query] button,[data-tg-link-form] button,[data-tg-disconnect]'))el.disabled=busy||!peer;const n=[...rows.values()].filter(m=>eligibleUpload(audioInfo(m))&&!alreadyThere(Number(m.id))).length;for(const el of host.querySelectorAll('[data-tg-upload],[data-tg-all]'))el.disabled=busy||!n;q('[data-tg-all]').textContent='Subir audios'+(n?' ('+n+')':'');linkForm.querySelector('button').disabled=busy||!peer||requested||likesActive;for(const el of host.querySelectorAll('[data-tg-query] button,[data-tg-upload],[data-tg-all],[data-tg-disconnect]'))if(likesActive)el.disabled=true;const resend=q('[data-tg-resend]');resend.disabled=busy||!peer||!requested||!job?.linkError||!job?.link}
  function setBusy(value){busy=value;refreshControls();if(!value)progress.hidden=true;paintStages()}
@@ -204,6 +231,64 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
  function catalogTrack(m){const id=Number(m.id),known=importedIds.get(id)||duplicates.get(id),catalog=getCatalog();if(catalogSnapshot!==catalog)checkDuplicate(m);const actual=importedIds.get(id)||duplicates.get(id)||known;return actual?catalogById.get(actual)||catalog.find(t=>t.id===actual):null}
  function artOf(info,d,t){const el=make('span',undefined,'tg-art'),src=t?coverForTrack(t)||d?.coverUrl:d?.coverUrl;if(src){const img=make('img');img.src=src;img.alt='';img.loading='lazy';img.decoding='async';img.onerror=()=>el.replaceChildren(glyph('music'));el.append(img)}else el.append(glyph('music'));return el}
  const stageTiles=[['complete','Total','download'],['obtained','Audio obtenido','music'],['compressed','Compresión','library'],['uploaded','Subida','cloud']];
+ let stageTooltip=null,stageAnchor=null,tooltipKey='',tooltipTimer=0;
+ const mb=n=>(n/1000000).toFixed(2)+' MB',speed=n=>(n*8/1000000).toFixed(2)+' Mbps';
+ const elapsedText=n=>Math.floor(n/60)+'m '+Math.floor(n%60)+'s';
+ function closeStageTooltip(){
+  clearInterval(tooltipTimer);tooltipTimer=0;
+  stageAnchor?.setAttribute('aria-expanded','false');stageTooltip?.remove();stageTooltip=null;stageAnchor=null;tooltipKey='';
+ }
+ function positionStageTooltip(){
+  if(!stageTooltip||!stageAnchor?.isConnected)return;
+  const wrap=q('[data-tg-dashboard]'),w=wrap.getBoundingClientRect(),a=stageAnchor.getBoundingClientRect(),h=stageTooltip.offsetHeight;
+  const available=(window.visualViewport?.height||window.innerHeight);
+  const above=a.top-h-8;
+  const y=a.bottom+h+8<available-90||above<8?a.bottom+6:above;
+  stageTooltip.style.top=(Math.max(8,Math.min(y,available-h-8))-w.top)+'px';
+ }
+ function paintStageTooltip(){
+  if(!stageTooltip||!stageAnchor?.isConnected){closeStageTooltip();return}
+  const key=tooltipKey,counts=storeStageCounts(stageRows),s=counts.total?counts:lastDashboard||counts;
+  const snap=telemetry.snapshot(key),progress=storeRingProgress(s[key]||0,s.total);
+  const title=stageTiles.find(x=>x[0]===key)?.[1]||'Progreso';
+  const metrics=[['Completadas',progress.label],['Pendientes',String(Math.max(0,s.total-(s[key]||0)-(key==='complete'?0:s.skipped))) ]];
+  if(key==='complete'){
+   metrics.push(['Audios obtenidos',String(s.obtained)],['Comprimidos',String(s.compressed)],['Subidos',String(s.uploaded)],['Omitidos',String(s.skipped)],['Fallidos',String(s.failed)]);
+  }else{
+   metrics.push(['Procesos activos',snap.active.length+' / 5']);
+   if(key==='compressed'){
+    metrics.push(['Velocidad de proceso',snap.active.length?snap.rate.toFixed(1)+'× tiempo real':'—'],['Formato','MP3 · 128 kbps']);
+    if(snap.output>0){metrics.push(['Tamaño generado',mb(snap.output)]);if(snap.input>0)metrics.push(['Reducción',(100*(1-snap.output/snap.input)).toFixed(1)+'%'])}
+   }else{
+    metrics.push(['Velocidad de transferencia',snap.active.length?speed(snap.rate):'—'],['Transferidos',snap.amount||snap.total?mb(snap.amount):'—']);
+    if(snap.total)metrics.push(['Tamaño conocido',mb(snap.total)]);
+   }
+   if(snap.elapsed)metrics.push(['Tiempo transcurrido',elapsedText(snap.elapsed)]);
+  }
+  const partial=snap?.active||[];
+  const status=partial.length?'En proceso':s.total?(progress.value===s.total?'Completado':uploadInProgress?'En espera':'Sin actividad'):'Sin descargas';
+  stageTooltip.querySelector('.tg-tech-title').textContent=title;
+  stageTooltip.querySelector('.tg-tech-state').textContent=status;
+  const grid=stageTooltip.querySelector('.tg-tech-grid');grid.replaceChildren(...metrics.flatMap(([label,value])=>[make('span',label),make('strong',value)]));
+  const rows=stageTooltip.querySelector('.tg-tech-active');rows.replaceChildren();
+  for(const item of partial.slice(0,5)){
+   const row=make('div',undefined,'tg-tech-file'),name=make('span',item.title||'Audio'),percent=Number.isFinite(item.percent)?Math.round(item.percent)+'%':'…';
+   row.append(name,make('strong',percent));const meter=make('progress');meter.max=100;if(Number.isFinite(item.percent))meter.value=item.percent;row.append(meter);rows.append(row);
+  }
+  rows.hidden=!partial.length;positionStageTooltip();
+ }
+ function openStageTooltip(tile,key){
+  if(stageAnchor===tile){closeStageTooltip();return}
+  closeStageTooltip();stageAnchor=tile;tooltipKey=key;tile.setAttribute('aria-expanded','true');
+  const panel=make('section',undefined,'tg-tech-tooltip'),head=make('div',undefined,'tg-tech-head'),titles=make('div'),close=button('','tg-tech-close');
+  panel.id='tg-stage-technical';panel.setAttribute('role','region');panel.setAttribute('aria-label','Detalles técnicos de '+stageTiles.find(x=>x[0]===key)[1]);close.setAttribute('aria-label','Cerrar detalles');close.append(glyph('close'));close.onclick=closeStageTooltip;
+  titles.append(make('strong','','tg-tech-title'),make('small','','tg-tech-state'));head.append(titles,close);panel.append(head,make('div',undefined,'tg-tech-grid'),make('div',undefined,'tg-tech-active'));
+  q('[data-tg-dashboard]').append(panel);stageTooltip=panel;paintStageTooltip();tooltipTimer=setInterval(paintStageTooltip,750);
+ }
+ const tooltipOutside=e=>{if(stageTooltip&&!stageTooltip.contains(e.target)&&!stageAnchor?.contains(e.target))closeStageTooltip()};
+ const tooltipEscape=e=>{if(e.key==='Escape'&&stageTooltip){const anchor=stageAnchor;closeStageTooltip();anchor?.focus()}};
+ document.addEventListener('pointerdown',tooltipOutside);document.addEventListener('keydown',tooltipEscape);
+
  function paintStages(){
   clearTimeout(stagePaintTimer);stagePaintTimer=0;if(!live())return;const box=q('[data-tg-stages]'),wrap=q('[data-tg-dashboard]');if(!box||!wrap)return;
   const active=!!(requested||likesActive||directAutoTask||uploadInProgress||uploadRetryTimer);
@@ -211,7 +296,7 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
   wrap.dataset.empty=String(!s.total);wrap.dataset.uploading=String(uploadInProgress);
   const idle=q('[data-tg-idle]');idle.hidden=active;idle.textContent=s.total?(s.complete===s.total?'Última descarga completada':'Última descarga · '+s.complete+' de '+s.total+' completados'):'Sin descargas activas';
   if(!box.firstChild)for(const [key,title,ico] of stageTiles){
-   const tile=make('div',undefined,'tg-stat-tile'),ring=make('div',undefined,'tg-stat-ring'),inner=make('span',undefined,'tg-stat-icon'),copy=make('div',undefined,'tg-stat-copy'),value=make('small',undefined,'tg-stat-value');tile.dataset.stage=key;ring.setAttribute('role','progressbar');ring.setAttribute('aria-label',title);ring.setAttribute('aria-valuemin','0');
+   const tile=button('','tg-stat-tile'),ring=make('div',undefined,'tg-stat-ring'),inner=make('span',undefined,'tg-stat-icon'),copy=make('div',undefined,'tg-stat-copy'),value=make('small',undefined,'tg-stat-value');tile.dataset.stage=key;tile.setAttribute('aria-expanded','false');tile.setAttribute('aria-controls','tg-stage-technical');tile.onclick=()=>openStageTooltip(tile,key);ring.setAttribute('role','progressbar');ring.setAttribute('aria-label',title);ring.setAttribute('aria-valuemin','0');
    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 48 48');svg.setAttribute('class','tg-ring-svg');svg.setAttribute('aria-hidden','true');
    for(const cls of ['tg-ring-track','tg-ring-fill']){const circle=document.createElementNS(ns,'circle');circle.setAttribute('class',cls);circle.setAttribute('cx','24');circle.setAttribute('cy','24');circle.setAttribute('r','20');circle.setAttribute('fill','none');circle.setAttribute('stroke-width','5');if(cls==='tg-ring-fill'){circle.setAttribute('stroke-dasharray',String(2*Math.PI*20));circle.style.strokeDashoffset=String(2*Math.PI*20);circle.setAttribute('transform','rotate(-90 24 24)')}svg.append(circle)}
    inner.append(glyph(ico));ring.append(svg,inner);copy.append(make('strong',title),value);tile.append(ring,copy);box.append(tile);
@@ -313,13 +398,13 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
    const results=await runStoreDownloadPool(chunk,async m=>{
     const id=Number(m.id);
     if(checkDuplicate(m)){received++;successful++;setStage(id,{complete:true,skipped:true});onConfirmed(id);paintProgress();return null}
-    active.set(id,0);paintProgress();
+    active.set(id,0);telemetry.update('obtained',id,{active:true,title:audioInfo(m)?.title||audioInfo(m)?.file,amount:0,total:audioInfo(m)?.size||0,percent:0});paintProgress();
     try{
-     const file=await fileFrom(m,(n,total)=>{if(total>0&&active.has(id)){active.set(id,Math.max(0,Math.min(1,n/total)));paintProgress()}});
+     const file=await fileFrom(m,(n,total)=>{if(total>0&&active.has(id)){active.set(id,Math.max(0,Math.min(1,n/total)));telemetry.update('obtained',id,{amount:n,total,percent:100*active.get(id)});paintProgress()}});
      if(!live())return null;
-     details.set(id,{...(details.get(id)||{}),downloaded:true,size:file.size});setStage(id,{obtained:true});return {file,id};
+     details.set(id,{...(details.get(id)||{}),downloaded:true,size:file.size});telemetry.update('obtained',id,{active:false,amount:file.size,total:file.size,percent:100});setStage(id,{obtained:true});return {file,id};
     }catch(e){errors++;setStage(id,{failed:true});return null}
-    finally{active.delete(id);received++;paintProgress(true)}
+    finally{telemetry.update('obtained',id,{active:false});active.delete(id);received++;paintProgress(true)}
    },()=>live()&&!shouldStop());
    return {files:results.map(x=>x.file),ids:results.map(x=>x.id)};
   };
@@ -338,6 +423,15 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
     },{managed:true,show:false,batchPolicy,onStage:(order,stage)=>{
      const id=part.ids[order];if(!live()||id==null)return;const prev=details.get(id)||{};
      if(stage.id)importedIds.set(id,stage.id);
+     const title=stage.title||prev.title||'Audio',p=Math.max(0,Math.min(100,Number(stage.progress)||0));
+     if(stage.status==='encoding')telemetry.update('compressed',id,{active:true,title,percent:p,amount:p/100*(stage.duration||0),total:stage.duration||0});
+     else if(stage.status==='decoding')telemetry.update('compressed',id,{active:true,title,percent:0,amount:0,total:stage.duration||0});
+     else if(stage.status==='pending'&&p===100||['cover','uploading','completed'].includes(stage.status)){
+      telemetry.update('compressed',id,{active:false,title,percent:100,amount:stage.duration||0,total:stage.duration||0,...(stage.outputBytes>0?{input:stage.inputBytes||0,output:stage.outputBytes}:{})});
+     }
+     if(stage.status==='uploading')telemetry.update('uploaded',id,{active:true,title,percent:stage.transferTotal?100*stage.transferBytes/stage.transferTotal:p,...(Number.isFinite(stage.transferBytes)?{amount:stage.transferBytes}:{}),...(stage.transferTotal>0?{total:stage.transferTotal}:{})});
+     if(stage.status==='completed'){telemetry.update('uploaded',id,{active:false,title,percent:100,...(stage.transferTotal>0?{amount:stage.transferTotal,total:stage.transferTotal}:{})})}
+     if(['error','invalid','duplicate'].includes(stage.status))telemetry.stop(id);
      if(stage.status==='completed'||stage.status==='duplicate'||stage.status==='ready'){details.set(id,{...prev,title:stage.title||prev.title,artist:stage.artist||prev.artist,album:stage.album||prev.album,...(stage.status==='completed'?{quality:stage.quality}:{})})}
      if(['cover','uploading','completed'].includes(stage.status)||(stage.status==='pending'&&stage.progress===100))setStage(id,{compressed:true});
      if(stage.status==='completed')setStage(id,{uploaded:true,complete:true,failed:false});
@@ -350,7 +444,7 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
    if(live())note((interrupted?'Importación interrumpida':'Audios procesados')+' · '+successful+' de '+todo.length+' importados o existentes'+(errors?' · '+errors+' fallidos':'')+'.');
    return !interrupted;
   }catch(e){if(e?.code==='STORE_CATALOG_RETRY')throw e;note(errorText(e));return false}
-  finally{if(next)try{await next}catch{}uploadInProgress=false;if(live()){rememberDashboard();setBusy(false);paint()}}
+  finally{if(next)try{await next}catch{}uploadInProgress=false;telemetry.stopAll();if(live()){rememberDashboard();setBusy(false);paint()}}
  }
  function notifyDirectCompletion(current){if(!live()||job!==current||likesActive||likesPending||!current||current.stopped||requested||!queryOutcome(current.expected,current.results,current.finished,collectionJob(current.kind)).done)return;const audios=autoCandidates(current),uploaded=audios.filter(m=>submitted.has(Number(m.id))).length;if(uploaded&&audios.every(m=>alreadyThere(Number(m.id))))noticeOnce(current,'notifyStoreBatch','Nøise · Tanda subida',uploaded+' canciones subidas. La tanda de Tienda terminó.')}
  function autoCandidates(current){return [...current.results].filter(([,type])=>type==='audio').map(([id])=>rows.get(id)).filter(Boolean)}
@@ -467,5 +561,5 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
  }
  const spotifyStore=mountSpotifyStore({host,account:spotifyAccount,scope:uid,getCatalog,refreshCatalog,playCatalogTrack,live,canRun:()=>!!peer&&!busy&&(!requested||likesPending?.job===job)&&canImport(),setActive:active=>{likesActive=active;if(active){likesImportPolicy={};likesImporterOpened=false}refreshControls();paint()},importLikedBatch,onBatchComplete:(batch,summary)=>{const current=likesPending?.id===batch.id?likesPending.job:job;if(current&&current.after===batch.boundary)noticeOnce(current,'notifyStoreBatch','Nøise · Tanda subida',summary);else onNotice('notifyStoreBatch','Nøise · Tanda subida',summary)},onSkipBatch:batch=>{if(likesPending?.id===batch.id&&likesPending.job===job){requested=false;if(job&&!job.finished){job.stopped=true;job.paused=false}stopPoll();likesPending=null;paintQuery();refreshControls()}},onSelectTrack:t=>{if(likesActive||busy||requested)return;linkInput.value='https://open.spotify.com/track/'+t.id;spotifyStore.selectTab('downloads');if(!main.hidden){settleSearch(true);drawerToggle.scrollIntoView({block:'start',behavior:'smooth'});linkInput.focus({preventScroll:true})}else note('Conecta Telegram para enviar este enlace.')}});
  paintStages();refreshControls();if(record)void connect(record);else{login.hidden=false;connection.textContent='Sin conexión';global.textContent='Inicia sesión una vez para conservar tu conexión.'}
- const dispose=()=>{closed=true;clearTimeout(stagePaintTimer);clearTimeout(listPaintTimer);clearTimeout(uploadRetryTimer);uploadRetryTimer=0;spotifyStore.dispose();stopPoll();clearTimeout(searchTimer);document.removeEventListener('visibilitychange',onVisible);pending?.reject(Error('Vista cerrada'));pending=null;clearView();host.removeEventListener('pointerdown',outside);const old=client;client=null;peer=null;if(old)void old.disconnect().catch(()=>{})};dispose.suspend=()=>{clearPreview();settleSearch(false)};dispose.resume=()=>{if(live()){paint();spotifyStore.resume()}};dispose.searchAvailable=()=>!main.hidden;dispose.searchShown=()=>searchOpen;dispose.revealSearch=()=>settleSearch(true);dispose.previewSearch=previewSearch;dispose.cancelSearchPull=()=>{if(!searchOpen)settleSearch(false)};dispose.spotifyAuth=token=>spotifyStore.accept(token);dispose.busy=()=>!!(busy||requested||likesActive||directAutoTask);return dispose;
+ const dispose=()=>{closed=true;closeStageTooltip();document.removeEventListener('pointerdown',tooltipOutside);document.removeEventListener('keydown',tooltipEscape);clearTimeout(stagePaintTimer);clearTimeout(listPaintTimer);clearTimeout(uploadRetryTimer);uploadRetryTimer=0;spotifyStore.dispose();stopPoll();clearTimeout(searchTimer);document.removeEventListener('visibilitychange',onVisible);pending?.reject(Error('Vista cerrada'));pending=null;clearView();host.removeEventListener('pointerdown',outside);const old=client;client=null;peer=null;if(old)void old.disconnect().catch(()=>{})};dispose.suspend=()=>{closeStageTooltip();clearPreview();settleSearch(false)};dispose.resume=()=>{if(live()){paint();spotifyStore.resume()}};dispose.searchAvailable=()=>!main.hidden;dispose.searchShown=()=>searchOpen;dispose.revealSearch=()=>settleSearch(true);dispose.previewSearch=previewSearch;dispose.cancelSearchPull=()=>{if(!searchOpen)settleSearch(false)};dispose.spotifyAuth=token=>spotifyStore.accept(token);dispose.busy=()=>!!(busy||requested||likesActive||directAutoTask);return dispose;
 }

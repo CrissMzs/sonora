@@ -1,4 +1,8 @@
-# Nøise 3.3.4
+# Nøise 3.3.5
+
+### Novedades de 3.3.5
+- Tooltips técnicos por mosaico con transferencias reales en Mbps, velocidad de compresión relativa y progreso individual.
+- Actualización cada 750 ms únicamente mientras el tooltip está abierto; adaptación al tema activo.
 
 ### Novedades de 3.3.4
 - Reutilización de búferes PCM, menos eventos de progreso y repintados de Tienda.

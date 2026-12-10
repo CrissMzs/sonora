@@ -79,7 +79,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   const active=body.querySelector('#import-active-count');if(active)active.textContent=activeStages();
   const total=body.querySelector('#import-total-text');if(total)total.textContent=complete()+' de '+rows.length+' procesadas';const meter=body.querySelector('#import-total-progress');if(meter)meter.value=complete();
  }
- function reportExternal(r){if(!externalManaged||!externalStage)return;const signature=JSON.stringify([r.status,r.status==='pending'?r.progress:0,r.resultId,r.title,r.artist,r.album]);if(externalReports.get(r.order)===signature)return;externalReports.set(r.order,signature);try{externalStage(r.order,{status:r.status,progress:r.progress,id:r.resultId||null,title:r.title,artist:r.artist,album:r.album,duration:r.duration,quality:CLOUD_QUALITY})}catch(e){console.warn('External import feedback',e)}}
+ function reportExternal(r){if(!externalManaged||!externalStage)return;const signature=JSON.stringify([r.status,['pending','encoding','uploading'].includes(r.status)?r.progress:0,r.transferBytes,r.transferTotal,r.outputBytes,r.resultId,r.title,r.artist,r.album]);if(externalReports.get(r.order)===signature)return;externalReports.set(r.order,signature);try{externalStage(r.order,{status:r.status,progress:r.progress,id:r.resultId||null,title:r.title,artist:r.artist,album:r.album,duration:r.duration,quality:CLOUD_QUALITY,inputBytes:r.size,outputBytes:r.outputBytes,transferBytes:r.transferBytes,transferTotal:r.transferTotal})}catch(e){console.warn('External import feedback',e)}}
  function update(r){reportExternal(r);dirtyRows.set(r.id,r);if(!paintTimer)paintTimer=setTimeout(flushUpdates,120)}
  function scheduleReadPaint(){if(!readPaintTimer)readPaintTimer=setTimeout(()=>{readPaintTimer=0;render()},180)}
  function release(r){if(r.preview)URL.revokeObjectURL(r.preview);r.preview=null;r.cover=null;r.file=null}
@@ -160,14 +160,14 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
     decoded:r=>{r.status='decoded';r.detail='Decodificada · esperando compresión';r.progress=0;update(r)},
     encode:async(r,pcm,report)=>{
      check();r.status='encoding';r.detail='Comprimiendo a '+CLOUD_QUALITY+' kbps…';r.progress=0;update(r);
-     return encodeAudio(pcm,CLOUD_QUALITY,report);
+     const blob=await encodeAudio(pcm,CLOUD_QUALITY,report);r.outputBytes=blob.size;return blob;
     },
     progress:(r,p,msg)=>{r.progress=p;r.detail=msg+' '+p+'%';update(r)},
     upload:async(r,compressed)=>{
      check();r.status='cover';r.detail='Comprobando portada compartida…';r.progress=0;update(r);
      const coverKey=await resolveCover(r);check();
      r.status='uploading';r.detail='Subiendo a R2…';r.progress=0;update(r);
-     const track=await cloud.uploadAudio(compressed,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),artists:JSON.stringify(r.artists),albumArtist:r.albumArtist,trackNumber:r.trackNumber,discNumber:r.discNumber,...(coverKey?{coverKey}:{})},p=>{r.progress=p??0;r.detail=p===100?'Confirmando en R2…':p===null?'Subiendo…':'Subiendo '+p+'%';update(r)});
+     const track=await cloud.uploadAudio(compressed,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),artists:JSON.stringify(r.artists),albumArtist:r.albumArtist,trackNumber:r.trackNumber,discNumber:r.discNumber,...(coverKey?{coverKey}:{})},(p,transfer)=>{r.transferBytes=transfer?.loaded;r.transferTotal=transfer?.total;r.progress=p??0;r.detail=p===100?'Confirmando en R2…':p===null?'Subiendo…':'Subiendo '+p+'%';update(r)});
      if(cloud.account()?.id!==owner)throw Error('La cuenta cambió');
      if(coverKey&&track.coverKey&&coverKey!==track.coverKey)legacyRefs.set(coverKey,track.coverKey);
      if(r.hash&&track.coverKey)coverRefs.set(r.hash,track.coverKey);
