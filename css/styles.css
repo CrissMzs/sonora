@@ -946,6 +946,3 @@ body:not(.home-route) .sidebar .brand{display:none}
  .shell>.bottom-nav button svg{width:21px;height:21px}
  dialog:not(#monthly-wrapped):not(#lyrics-full):not(#lyrics-share):not(#queue-sheet):not(#playlist-reorder){max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));max-width:calc(100vw - 28px - env(safe-area-inset-left) - env(safe-area-inset-right))}
 }
-
-/* Range dragging is a local preview; do not let page panning cancel the gesture. */
-input.seek[type="range"]{touch-action:none;user-select:none;-webkit-user-select:none}
