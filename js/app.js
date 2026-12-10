@@ -515,11 +515,11 @@ function updateSearchClear(){const button=$('.main-search-box .search-clear');if
 function clearMainSearch(){const input=$('#search-input');if(!input)return;query='';input.value='';searchLimit=40;clearTimeout(searchTimer);updateSearchClear();refreshSearch();input.focus({preventScroll:true})}
 function refreshSearch(){clearTimeout(searchTimer);searchTimer=0;const el=$('#search-results');if(!el||route!=='search')return;el.innerHTML=searchResults();selection.refresh()}
 function searchResults(){
- const q=nameKey(query),ts=matchingTracks(),localOnly=offlineSearch();
- if(catalogLoading&&!localOnly&&!ts.length)return ghostRows();
+ const q=nameKey(query),ts=filter==='playlists'?[]:matchingTracks(),localOnly=offlineSearch();
+ if(filter!=='playlists'&&catalogLoading&&!localOnly&&!ts.length)return ghostRows();
  const limited=ts.slice(0,searchLimit),more=ts.length>searchLimit?'<button class="secondary search-more" data-action="search-more">Mostrar más · '+ts.length+' resultados</button>':'';
 
- const ps=state.playlists.filter(p=>nameKey(p.name).includes(q)&&(!localOnly||p.tracks.some(id=>has(id))));
+ const ps=filter==='all'||filter==='playlists'?state.playlists.filter(p=>nameKey(p.name).includes(q)&&(!localOnly||p.tracks.some(id=>has(id)))):[];
  if(!q&&filter==='all'){
   const rec=tracks(state.recent).filter(t=>!localOnly||has(t.id)).slice(0,5);
   return (rec.length?section('Escuchado recientemente',list(rec,'recent'),'recent'):'')+section('Explorar biblioteca',`<div class="explore-grid">${[['songs','music','Canciones',ts.length],['albums','disc','Álbumes',groupCount('album',ts)],['artists','user','Artistas',groupCount('artist',ts)],['playlists','queue','Playlists',ps.length]].map(([r,i,n,count])=>`<button class="explore-tile" data-nav="${r}">${icon(i)}<strong>${n}</strong><small>${count}</small></button>`).join('')}</div>`)+(ts.length?section('Todas las canciones',list(limited,'search')+more):'');
