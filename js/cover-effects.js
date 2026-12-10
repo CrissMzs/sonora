@@ -41,7 +41,7 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
   const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay';overlay.setAttribute('aria-hidden','true');overlay.append(old,fresh);host.append(overlay);host.classList.add('cover-spinning');
   const f={host,overlay,pending,animation:null};flight=f;
   try{
-   const options={duration:920,easing:'linear',fill:'both'};
+   const options={duration:460,easing:'linear',fill:'both'};
    // One two-sided card: old front, new back. The edge crosses the viewer
    // at 90 degrees (half the duration); the new face is revealed naturally.
    const sign=direction==='back'?1:-1;
