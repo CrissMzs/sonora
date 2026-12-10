@@ -22,18 +22,19 @@ export function recapStartPosition(duration,previous=null,random=Math.random){
 export const showMonthlyWrapped=(now=new Date(),demo=WRAPPED_DEMO)=>demo||monthWindow(now).lastWeek;
 export function monthlySummary(rows,now=new Date()){
  const month=monthWindow(now),selected=(rows||[]).filter(r=>typeof r.day==='string'&&r.day.startsWith(month.key+'-')&&r.day<=month.through&&positive(r.seconds)>0);
- const labels=canonicalNames(selected),artists=new Map(),songs=new Map();let seconds=0,plays=0;
+ const labels=canonicalNames(selected),artists=new Map(),songs=new Map(),songDays=new Map();let seconds=0,plays=0;
  for(const r of selected){
   const time=positive(r.seconds),count=Math.floor(positive(r.plays)),names=canonicalArtists(r,labels);seconds+=time;plays+=count;
   const song=songs.get(r.id)||{id:r.id,name:r.title||'Sin título',artist:names.join(', '),seconds:0,plays:0};
-  song.seconds+=time;song.plays+=count;songs.set(r.id,song);
+  song.seconds+=time;song.plays+=count;songs.set(r.id,song);if(!songDays.has(r.id))songDays.set(r.id,new Set());songDays.get(r.id).add(r.day);
   for(const name of names){const key=nameKey(name),item=artists.get(key)||{name,seconds:0,plays:0,trackId:r.id,trackSeconds:0};
    item.seconds+=time;item.plays+=count;if(time>item.trackSeconds){item.trackId=r.id;item.trackSeconds=time}artists.set(key,item)}
  }
  const records=listeningRecords(selected,month.through);const summary={...month,seconds,plays,artistCount:artists.size,songCount:songs.size,records,
   artists:[...artists.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays||a.name.localeCompare(b.name)).slice(0,5),
   songs:[...songs.values()].sort((a,b)=>b.plays-a.plays||b.seconds-a.seconds||String(a.id).localeCompare(String(b.id))) .slice(0,5)};
- return {...summary,personality:musicalPersonality(summary,records)};
+ const obsession=[...songs.values()].map(s=>({...s,days:songDays.get(s.id).size})).sort((a,b)=>b.days-a.days||b.plays-a.plays||b.seconds-a.seconds)[0]||null;
+ return {...summary,obsession,personality:musicalPersonality(summary,records)};
 }
 export function storyGesture(dx,dy,elapsed,x,width){
  if(dy>85&&dy>Math.abs(dx)*1.25)return 'close';
@@ -60,7 +61,7 @@ export function storyMarkup(s,index,{artistImage=()=>'',songImage=()=>''}={}){
  if(index===5)return metric('Tu personalidad musical','<span>✦</span>',s.personality?.name||'Por descubrir',s.personality?.detail||'Escucha más música.');
  if(index===6)return metric('Tu racha musical del mes','<span>🔥</span>',number(records.longest||0)+' días','Días consecutivos con música durante '+s.label+'.');
  if(index===7)return metric('En bucle','<span>↻</span>',loop?number(loop.count)+' veces':'Por descubrir',loop?'Reproducciones consecutivas de la misma canción.':'Las repeticiones consecutivas se registran desde esta actualización.',loop?'<div class="recap-insight-track">'+image(songImage(loop))+'<strong>'+esc(loop.name)+'</strong></div>':'');
- if(index===8){const share=s.seconds?Math.round(song.seconds/s.seconds*100):0;return metric('Obsesión del mes',image(songImage(song),'recap-insight-cover'),song.name,number(song.plays)+' reproducciones · '+share+'% de tu tiempo musical.')}
+ if(index===8){const obsession=s.obsession||song;return metric('Obsesión del mes',image(songImage(obsession),'recap-insight-cover'),obsession.name,'La escuchaste en '+number(obsession.days||1)+' días distintos · '+number(obsession.plays)+' reproducciones.');}
  const compact=(rows,songs)=>'<ol>'+rows.map(r=>'<li><span>'+esc(r.name)+'</span>'+(songs?'<small>'+esc(r.artist)+'</small>':'')+'</li>').join('')+'</ol>';
  return '<div class="recap-summary recap-enter"><div class="recap-summary-head"><span>Nøise / RESUMEN</span><b>'+s.year+'</b></div><h2>'+month+'</h2><div class="recap-summary-covers">'+image(portrait(artist),'')+image(songImage(song),'')+'</div><div class="recap-summary-lists"><div><h3>Artistas</h3>'+compact(s.artists,false)+'</div><div><h3>Canciones</h3>'+compact(s.songs,true)+'</div></div><div class="recap-summary-total"><strong>'+minutes(s.seconds)+'</strong><span>minutos de música</span></div></div>';
 }
