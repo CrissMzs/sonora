@@ -1,6 +1,8 @@
 import {SPOTIFY_CLIENT_ID,authorizeSpotify,spotifyStoreAuthorization,clearSpotifyAuthorization} from './spotify-import.js';
 import {nameKey,artistNames} from './music-metadata.js';
 const PAGE=10,API='https://api.spotify.com/v1';
+export const LIKE_BATCH_SIZES=Object.freeze([10,25,50,100,250,500,999]);
+const MAX_LIKE_BATCH=LIKE_BATCH_SIZES.at(-1);
 const idOK=id=>/^[A-Za-z0-9]{22}$/.test(String(id||''));
 const text=v=>String(v||'').trim();
 const names=t=>Array.isArray(t?.artists)?t.artists.map(a=>typeof a==='string'?a:a?.name).filter(Boolean):[];
@@ -53,9 +55,14 @@ export async function createLikePlaylist(token,request=fetch,signal){
  if(!idOK(p?.id))throw Error('Spotify no devolvió un ID de playlist válido.');return p.id
 }
 export async function fillLikePlaylist(id,tracks,token,request=fetch,signal){
- if(!idOK(id)||!tracks.length||tracks.length>50||tracks.some(t=>!idOK(t.id)))throw Error('Tanda de playlist inválida.');
- // Replace, not append: retrying after a lost response cannot add duplicates.
- return playlistWrite('/playlists/'+id+'/items',token,'PUT',{uris:[...new Set(tracks.map(t=>'spotify:track:'+t.id))]},request,signal)
+ if(!idOK(id)||!Array.isArray(tracks)||!tracks.length||tracks.some(t=>!idOK(t.id)))throw Error('Tanda de playlist inválida.');
+ const uris=[...new Set(tracks.map(t=>'spotify:track:'+t.id))];if(uris.length>MAX_LIKE_BATCH)throw Error('Tanda de playlist inválida.');
+ const path='/playlists/'+id+'/items';
+ // Every attempt starts by replacing the playlist, then appends bounded
+ // pages. A failed/ambiguous POST is never retried in isolation.
+ let result=await playlistWrite(path,token,'PUT',{uris:uris.slice(0,100)},request,signal);
+ for(let i=100;i<uris.length;i+=100){if(signal?.aborted)throw Error('Creación de playlist interrumpida.');result=await playlistWrite(path,token,'POST',{uris:uris.slice(i,i+100)},request,signal)}
+ return result
 }
 // Confirm actual playlist contents, not just the write's snapshot ID.
 export function playlistContains(page,ids){
@@ -64,14 +71,22 @@ export function playlistContains(page,ids){
  return actual.size===expected.size
 }
 export async function waitLikePlaylist(id,ids,token,{request=fetch,signal,shouldStop=()=>false,wait=ms=>new Promise(r=>setTimeout(r,ms)),onStatus=()=>{}}={}){
- if(!idOK(id)||!Array.isArray(ids)||!ids.length||ids.length>50||ids.some(x=>!idOK(x)))throw Error('Playlist temporal inválida.');
- let consecutive=0;
+ if(!idOK(id)||!Array.isArray(ids)||!ids.length||new Set(ids).size>MAX_LIKE_BATCH||ids.some(x=>!idOK(x)))throw Error('Playlist temporal inválida.');
+ const expected=[...new Set(ids)];let consecutive=0;
  for(let i=0;i<8;i++){
   if(signal?.aborted||shouldStop())return false;
-  const page=await spotifyGet('/playlists/'+id+'/items?limit=50&offset=0',token,request,signal);
+  const path='/playlists/'+id+'/items?limit=50&offset=';
+  const page=await spotifyGet(path+0,token,request,signal);
   if(signal?.aborted||shouldStop())return false;
-  consecutive=playlistContains(page,ids)?consecutive+1:0;
-  onStatus('Verificando playlist en Spotify · '+(Number(page.total)||0)+' / '+new Set(ids).size+' canciones.');
+  const items=Array.isArray(page.items)?[...page.items]:[];let consistent=page.total===expected.length&&items.length>0;
+  while(consistent&&items.length<expected.length){
+   const next=await spotifyGet(path+items.length,token,request,signal);
+   if(signal?.aborted||shouldStop())return false;
+   if(next.total!==expected.length||!Array.isArray(next.items)||!next.items.length||items.length+next.items.length>expected.length){consistent=false;break}
+   items.push(...next.items);
+  }
+  consecutive=consistent&&playlistContains({total:page.total,items},expected)?consecutive+1:0;
+  onStatus('Verificando playlist en Spotify · '+Math.min(items.length,expected.length)+' / '+expected.length+' canciones.');
   if(consecutive>=2)return true;
   if(i<7)await wait(i<2?1500:3000);
  }
@@ -86,7 +101,7 @@ export function planLikeBatch(items,offset,catalog){
 }
 // Batch size is a quota of new tracks, not a fixed span of Likes.
 export async function collectLikeBatch({offset=0,target=10,catalog=[],readPage,shouldStop=()=>false,onProgress=()=>{}}){
- const limit=Math.max(1,Math.min(50,Math.floor(Number(target)||10)));
+ const limit=Math.max(1,Math.min(MAX_LIKE_BATCH,Math.floor(Number(target)||10)));
  let cursor=Math.max(0,Math.floor(Number(offset)||0)),total=cursor,needed=0;const entries=[],titles=new Map(),seen=new Set();
  for(const item of catalog){if(item?.id==null||!item.title)continue;const k=spotifyTitleKey(item.title);if(!titles.has(k))titles.set(k,[]);titles.get(k).push(item)}
  do{
@@ -178,7 +193,7 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
   row.append(copy);if(entry)row.append(el('span','#'+(entry.index+1),'noise-like-position'));return row
  }
  function renderBatchDetail(){
-  if(!modal||!rangeBox)return;
+  if(!modal?.open||!rangeBox)return;
   const actual=!!pendingBatch,rows=actual?pendingBatch.entries:previewRows,view=likeBatchDetail(rows,checkpoint.offset);
   rangeBox.replaceChildren();batchList.replaceChildren();
   recheckButton.hidden=!actual;recheckButton.disabled=running||rechecking||!token||!rows.some(e=>e.track&&(!e.outcome||e.outcome==='missing'));recheckButton.textContent=rechecking?'Buscando en biblioteca…':'Volver a buscar';
@@ -314,7 +329,7 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
  function resetDiscovery(){top=[];topOffset=0;topTotal=0;topLoading=false;topLoaded=false;topState='';recommendations=[];newReleases=[];recPage=0;releasePage=0;recExpanded=false;releaseExpanded=false;featuredIndex=0;artistFilter='';discoveryArtists=[];discoverySeen=[];discoveryReady=false;discoveryLoading=false;discoverState=''}
 
  async function accept(value){if(!alive()||!value||running||rechecking)return;if(token===value&&profile)return;controller?.abort();controller=new AbortController();const rev=++revision;token=value;profile=null;connecting=true;controls();try{
-  const [p,page]=await Promise.all([spotifyGet('/me',token,fetch,controller.signal),savedTracksPage(token,0,1,fetch,controller.signal)]);if(!alive()||rev!==revision)return;const id=p.account_id||p.id;if(!id)throw Error('Spotify no devolvió el identificador de cuenta');profile=p;total=page.total;key=storageKey(scope,id);invalidatePreview();checkpoint=load(key,total);try{pendingBatch=JSON.parse(localStorage.getItem(key+'.batch')||'null');if(!Array.isArray(pendingBatch?.entries)||pendingBatch.id&&!idOK(pendingBatch.id))pendingBatch=null}catch{pendingBatch=null}if(slider)slider.value=String(checkpoint.offset);if(sizeSelect){try{const saved=localStorage.getItem(key+'.size');sizeSelect.value=['10','25','50'].includes(saved)?saved:'10'}catch{}}anchorWarning=false;
+  const [p,page]=await Promise.all([spotifyGet('/me',token,fetch,controller.signal),savedTracksPage(token,0,1,fetch,controller.signal)]);if(!alive()||rev!==revision)return;const id=p.account_id||p.id;if(!id)throw Error('Spotify no devolvió el identificador de cuenta');profile=p;total=page.total;key=storageKey(scope,id);invalidatePreview();checkpoint=load(key,total);try{pendingBatch=JSON.parse(localStorage.getItem(key+'.batch')||'null');if(!Array.isArray(pendingBatch?.entries)||pendingBatch.id&&!idOK(pendingBatch.id))pendingBatch=null}catch{pendingBatch=null}if(slider)slider.value=String(checkpoint.offset);if(sizeSelect){try{const saved=localStorage.getItem(key+'.size');sizeSelect.value=LIKE_BATCH_SIZES.map(String).includes(saved)?saved:'10'}catch{}}anchorWarning=false;
   if(checkpoint.offset>0&&checkpoint.anchor){const prior=await savedTracksPage(token,checkpoint.offset-1,1,fetch,controller.signal);if(!alive()||rev!==revision)return;anchorWarning=likeAnchor(prior.items[0])!==checkpoint.anchor}
   libraryLoaded=false;resetDiscovery();activity.textContent='';void loadDiscovery(rev);if(activeTab==='library')void loadLibrary(0);if(activeTab==='trends')void loadTop(0);
  }catch(e){if(alive()&&rev===revision){token=null;profile=null;status(e.message)}}finally{if(alive()&&rev===revision){connecting=false;controls();renderContent()}}}
@@ -323,7 +338,7 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
  function updateModal(){if(!modal)return;slider.max=String(total);slider.disabled=running||!!pendingBatch;sizeSelect.disabled=running||!!pendingBatch;rangeLabel.textContent=(Number(slider.value)>=total?'Todos los Likes procesados':'Continuar desde Like '+(Number(slider.value)+1))+' · '+total.toLocaleString('es-MX')+' total';modalProgress.max=Math.max(1,total);modalProgress.value=checkpoint.offset;start.disabled=running||rechecking||!token||!profile||(!pendingBatch&&Number(slider.value)>=total);start.textContent=pendingBatch?'Continuar tanda':'Continuar';retryButton.hidden=running||!pendingBatch?.id||!pendingBatch.boundary;retryButton.disabled=rechecking;removeButton.hidden=running||!pendingBatch;removeButton.disabled=rechecking;playlistLink.hidden=!pendingBatch?.id;if(pendingBatch?.id)playlistLink.href='https://open.spotify.com/playlist/'+pendingBatch.id;else playlistLink.removeAttribute('href');pauseButton.hidden=!running;pauseButton.disabled=paused;pauseButton.textContent=paused?'Pausa solicitada':'Pausar';modal.querySelector('[data-likes-count]').textContent='Acumulado · '+checkpoint.imported+' importadas · '+checkpoint.duplicates+' existentes · '+checkpoint.missing+' no encontradas u omitidas';requestModalPreview();renderBatchDetail();}
  function openLikes(){if(!token||!profile||!alive())return;if(modal?.open)return;if(modal){modal.showModal();updateModal();return}
   modal=el('dialog',undefined,'noise-likes-dialog');modal.setAttribute('aria-label','Importar Likes de Spotify');const h=el('div',undefined,'dialog-header');h.append(el('h2','Tus Likes de Spotify'));const close=button('Cerrar');close.onclick=()=>{modal.close()};h.append(close);const body=el('div',undefined,'dialog-body');rangeLabel=el('strong');slider=el('input');slider.type='range';slider.min='0';slider.step='1';slider.max=String(total);slider.value=String(checkpoint.offset);slider.setAttribute('aria-label','Posición inicial de los Likes');slider.oninput=updateModal;
-  sizeSelect=el('select',undefined,'field');sizeSelect.onchange=()=>{try{if(key)localStorage.setItem(key+'.size',sizeSelect.value)}catch{}updateModal()};for(const [n,label] of [[10,'10 canciones nuevas'],[25,'25 canciones nuevas'],[50,'50 canciones nuevas']]){const o=el('option',label);o.value=String(n);sizeSelect.append(o)}try{const saved=localStorage.getItem(key+'.size');if(['10','25','50'].includes(saved))sizeSelect.value=saved}catch{}const label=el('label','Canciones nuevas por tanda');label.append(sizeSelect);rangeBox=el('div',undefined,'noise-like-range');batchDetails=el('details',undefined,'noise-like-details');batchSummary=el('summary','Canciones de la selección');batchList=el('div',undefined,'noise-like-list');recheckButton=button('Volver a buscar');recheckButton.classList.add('noise-like-recheck');recheckButton.onclick=()=>void recheckBatch();skipButton=button('Saltar errores');skipButton.classList.add('noise-like-recheck');skipButton.onclick=()=>void skipBatch();batchDetails.append(batchSummary,recheckButton,skipButton,batchList);batchMeter=el('progress',undefined,'noise-like-batch-meter');batchMeter.setAttribute('aria-label','Progreso de la tanda');modalProgress=el('progress');modalProgress.setAttribute('aria-label','Progreso acumulado de Likes');const count=el('p',undefined,'sub');count.dataset.likesCount='';modalStatus=el('p',anchorWarning?'Tu lista cambió desde la última sesión. Elige de nuevo la posición inicial.':'Solo importa audios que tienes autorización para descargar.','sub');modalStatus.setAttribute('role','status');start=button('Continuar','primary');pauseButton=button('Pausar');pauseButton.onclick=pause;start.onclick=()=>void run();retryButton=button('Reintentar pendientes');retryButton.onclick=()=>void retryBatch();removeButton=button('Retirar tanda');removeButton.onclick=()=>void discardBatch();playlistLink=el('a','Abrir playlist temporal','secondary');playlistLink.target='_blank';playlistLink.rel='noopener noreferrer';const actions=el('div',undefined,'dialog-actions');actions.append(pauseButton,start,retryButton,removeButton,playlistLink);body.append(rangeLabel,slider,label,rangeBox,batchDetails,batchMeter,modalProgress,count,modalStatus,actions);modal.append(h,body);document.body.append(modal);modal.showModal();updateModal();
+  sizeSelect=el('select',undefined,'field');sizeSelect.onchange=()=>{try{if(key)localStorage.setItem(key+'.size',sizeSelect.value)}catch{}updateModal()};for(const n of LIKE_BATCH_SIZES){const o=el('option',n+' canciones nuevas');o.value=String(n);sizeSelect.append(o)}try{const saved=localStorage.getItem(key+'.size');if(LIKE_BATCH_SIZES.map(String).includes(saved))sizeSelect.value=saved}catch{}const label=el('label','Canciones nuevas por tanda');label.append(sizeSelect);rangeBox=el('div',undefined,'noise-like-range');batchDetails=el('details',undefined,'noise-like-details');batchSummary=el('summary','Canciones de la selección');batchList=el('div',undefined,'noise-like-list');recheckButton=button('Volver a buscar');recheckButton.classList.add('noise-like-recheck');recheckButton.onclick=()=>void recheckBatch();skipButton=button('Saltar errores');skipButton.classList.add('noise-like-recheck');skipButton.onclick=()=>void skipBatch();batchDetails.append(batchSummary,recheckButton,skipButton,batchList);batchMeter=el('progress',undefined,'noise-like-batch-meter');batchMeter.setAttribute('aria-label','Progreso de la tanda');modalProgress=el('progress');modalProgress.setAttribute('aria-label','Progreso acumulado de Likes');const count=el('p',undefined,'sub');count.dataset.likesCount='';modalStatus=el('p',anchorWarning?'Tu lista cambió desde la última sesión. Elige de nuevo la posición inicial.':'Solo importa audios que tienes autorización para descargar.','sub');modalStatus.setAttribute('role','status');start=button('Continuar','primary');pauseButton=button('Pausar');pauseButton.onclick=pause;start.onclick=()=>void run();retryButton=button('Reintentar pendientes');retryButton.onclick=()=>void retryBatch();removeButton=button('Retirar tanda');removeButton.onclick=()=>void discardBatch();playlistLink=el('a','Abrir playlist temporal','secondary');playlistLink.target='_blank';playlistLink.rel='noopener noreferrer';const actions=el('div',undefined,'dialog-actions');actions.append(pauseButton,start,retryButton,removeButton,playlistLink);body.append(rangeLabel,slider,label,rangeBox,batchDetails,batchMeter,modalProgress,count,modalStatus,actions);modal.append(h,body);document.body.append(modal);modal.showModal();updateModal();
  }
  function pause(){if(!running)return;paused=true;status('Pausa solicitada. No se enviarán más canciones; una subida activa puede terminar.');controls();updateModal()}
  persistentPause.onclick=pause;
