@@ -26,63 +26,108 @@ export function createCoverEffects(sheet,onPalette=()=>{}){
  };
 }
 
-export const DEFAULT_COVER_DURATION=360;
+export const DEFAULT_COVER_DURATION=820;
+export const MIN_COVER_DURATION=480;
+export const MAX_COVER_DURATION=2000;
 export function normalizeCoverDuration(value){
  if(value==null||typeof value==='boolean'||String(value).trim()==='')return DEFAULT_COVER_DURATION;
- const n=Number(value);return Number.isFinite(n)?Math.max(0,Math.min(1000,Math.round(n/20)*20)):DEFAULT_COVER_DURATION;
+ const n=Number(value);
+ // Migrate the old default, but preserve all other valid custom durations.
+ if(!Number.isFinite(n)||n===360)return DEFAULT_COVER_DURATION;
+ return Math.max(MIN_COVER_DURATION,Math.min(MAX_COVER_DURATION,Math.round(n/20)*20))
 }
 export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion:reduce)').matches,duration=()=>DEFAULT_COVER_DURATION}={}){
  let current=null,flight=null;
- function finish(){if(!flight)return;const f=flight;flight=null;f.animation?.cancel();for(const effect of f.effects)effect.cancel();f.overlay.remove();f.host.append(...f.pending);f.host.classList.remove('cover-spinning')}
- function face(host,cls){
+ function finish(){
+  if(!flight)return;const f=flight;flight=null;
+  clearTimeout(f.timer);for(const effect of f.effects)effect.cancel();
+  // Move the actual decoded incoming artwork, rather than swapping a clone
+  // for another image at the last frame.
+  const nodes=[...f.fresh.content.childNodes];f.overlay.remove();f.host.append(...nodes);
+  f.host.classList.remove('cover-spinning');
+  if(f.afterPatch)f.afterPatch()
+ }
+ function face(host,cls,nodes){
   const el=host.ownerDocument.createElement('span');el.className='cover-spin-face '+cls;
   const content=host.ownerDocument.createElement('span');content.className='cover-spin-content';
-  for(const node of host.childNodes)if(node.nodeType===1&&!node.classList.contains('cover-spin-overlay')){const clone=node.cloneNode(true);if(clone.localName==='img')clone.loading='eager';content.append(clone)}
+  for(const node of nodes){if(node.nodeType===1&&node.localName==='img')node.loading='eager';content.append(node)}
   const pulse=host.ownerDocument.createElement('span');pulse.className='cover-spin-pulse';el.append(content,pulse);
   return {el,content,pulse}
  }
- const spin=(host,id,patch,visible=true,direction='forward')=>{
-  const previous=current;current=id;finish();const ms=normalizeCoverDuration(duration());
-  if(!previous||!id||previous===id||!visible||!direction||!ms||reduced()||!host.animate||!host.clientWidth){patch();return}
-  const old=face(host,'cover-spin-old');patch();
-  const fresh=face(host,'cover-spin-new cover-spin-back');
-  // Keep the final artwork detached until the turn ends. A visibility rule
-  // alone can be overridden by descendants or Safari's 3D compositing.
-  const pending=[...host.childNodes];for(const node of pending)node.remove();
-  const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay';overlay.setAttribute('aria-hidden','true');overlay.append(old.el,fresh.el);host.append(overlay);host.classList.add('cover-spinning');
-  const f={host,overlay,pending,animation:null,effects:[]};flight=f;
+ function preparePulse(f){
+  const img=f.fresh.content.querySelector?.('img');
+  if(!img?.naturalWidth)return;
   try{
-   // Reference recording: brief compression/dimming, one horizontal turn,
-   // then a bright, soft-focus arrival which slowly resolves to sharp art.
-   // All phase offsets are fractions of the user-selected total duration.
+   const c=f.host.ownerDocument.createElement('canvas');c.width=c.height=12;
+   const ctx=c.getContext('2d',{willReadFrequently:true});if(!ctx)return;
+   ctx.drawImage(img,0,0,12,12);
+   const pixels=ctx.getImageData(0,0,12,12).data;let sum=[0,0,0],weight=0;
+   for(let i=0;i<pixels.length;i+=4){
+    const r=pixels[i],g=pixels[i+1],b=pixels[i+2],max=Math.max(r,g,b),min=Math.min(r,g,b);
+    if(pixels[i+3]<180||max<24||min>240)continue;
+    const w=.25+(max-min)/255;sum[0]+=r*w;sum[1]+=g*w;sum[2]+=b*w;weight+=w
+   }
+   if(weight)f.fresh.pulse.style.setProperty('--cover-pulse-color','rgb('+sum.map(v=>Math.round(v/weight*.64+255*.36)).join(',')+')')
+  }catch{/* Cross-origin artwork: CSS accent fallback, no network request. */}
+ }
+ function start(f,ms,direction){
+  if(flight!==f||f.started)return;f.started=true;clearTimeout(f.timer);preparePulse(f);
+  try{
    const options={duration:ms,easing:'linear',fill:'both'};
-   const sign=direction==='back'?1:-1;
-   const motion=(offset,angle,scale,easing='linear')=>({offset,transform:'perspective(900px) rotateY('+sign*angle+'deg) scale('+scale+')',easing});
-   const soft='cubic-bezier(.22,.65,.35,1)',turn='cubic-bezier(.42,0,.78,.66)',landing='cubic-bezier(.20,.20,.50,1)';
-   const blur=Math.max(1,Math.min(18,host.clientWidth*.065)),px=n=>Math.round(n*100)/100+'px';
+   const sign=direction==='back'?1:-1,mid=.42;
+   const soft='cubic-bezier(.24,.68,.32,1)',turn='cubic-bezier(.42,0,.78,.66)',landing='cubic-bezier(.20,.20,.50,1)';
+   const frame=(offset,angle,scale,opacity,easing='linear')=>({offset,transform:'perspective(900px) rotateY('+sign*angle+'deg) scale('+scale+')',opacity,easing});
+   // Each surface is its own 2D composited layer with a perspective transform.
+   // Never ask Safari to render a filtered backface through preserve-3d.
+   // Visibility is explicitly switched while both faces are edge-on.
+   const out=f.old.el.animate([
+    frame(0,0,1,1,soft),frame(.16,0,.86,1,turn),
+    frame(mid-.001,89.8,.90,1,'steps(1,end)'),frame(mid,90,.90,0),
+    frame(1,90,.90,0)
+   ],options);f.effects.push(out);
+   const incoming=f.fresh.el.animate([
+    frame(0,-90,.90,0),frame(mid-.001,-90,.90,0,'steps(1,end)'),
+    frame(mid,-90,.90,1,landing),frame(.68,0,1.018,1,soft),
+    frame(.84,0,1,1),frame(1,0,1,1)
+   ],options);f.effects.push(incoming);
+   const blur=Math.max(.6,Math.min(10,f.host.clientWidth*.032)),px=n=>Math.round(n*100)/100+'px';
    const image=(offset,b,brightness,scale=1,easing='linear')=>({offset,filter:'blur('+px(b)+') brightness('+brightness+')',transform:'scale('+scale+')',easing});
-   f.animation=overlay.animate([
-    motion(0,0,1,soft),motion(.18,0,.82,turn),motion(.34,90,.88,landing),
-    motion(.53,180,1.025,soft),motion(.70,180,1),motion(1,180,1)
-   ],options);
-   // Apply filters only inside each clipped face, never to the preserve-3d
-   // container (which would flatten its two-sided geometry in WebKit).
-   f.effects.push(old.content.animate([
-    image(0,0,1,1,soft),image(.15,0,.67,1),image(.27,blur*.38,.73,1.04),
-    image(.34,blur*.50,.8,1.05),image(1,blur*.50,.8,1.05)
+   f.effects.push(f.old.content.animate([
+    image(0,0,1,1,soft),image(.16,0,.82,1),image(mid,blur*.40,.88,1.035),image(1,blur*.40,.88,1.035)
    ],options));
-   f.effects.push(fresh.content.animate([
-    image(0,blur,1.02,1.08),image(.34,blur,1.02,1.08),image(.48,blur,1.10,1.08,soft),
-    image(.72,blur*.46,1.03,1.04,landing),image(.94,0,1),image(1,0,1)
+   f.effects.push(f.fresh.content.animate([
+    image(0,blur,1.04,1.055),image(mid,blur,1.04,1.055,soft),
+    image(.62,blur*.42,1.06,1.03,landing),image(.88,0,1),image(1,0,1)
    ],options));
-   // The incoming artwork supplies its own chromatic bloom; a brief white
-   // lift reproduces the brighter pulse even with very dark album covers.
-   f.effects.push(fresh.pulse.animate([
-    {offset:0,opacity:0},{offset:.34,opacity:0},{offset:.43,opacity:.30,easing:soft},
-    {offset:.73,opacity:0},{offset:1,opacity:0}
+   f.effects.push(f.fresh.pulse.animate([
+    {offset:0,opacity:0},{offset:mid,opacity:0},{offset:.54,opacity:.22,easing:soft},
+    {offset:.84,opacity:0},{offset:1,opacity:0}
    ],options));
-   f.animation.onfinish=()=>{if(flight===f)finish()};f.animation.oncancel=()=>{if(flight===f)finish()};
+   incoming.onfinish=()=>{if(flight===f)finish()};incoming.oncancel=()=>{if(flight===f)finish()};
   }catch{finish()}
+ }
+ const spin=(host,id,patch,visible=true,direction='forward')=>{
+  const previous=current;
+  if(flight&&previous===id&&visible){
+   // A metadata refresh for the same song must not tear down a running flip.
+   flight.afterPatch=patch;return
+  }
+  current=id;finish();
+  const ms=normalizeCoverDuration(duration());
+  if(!previous||!id||previous===id||!visible||!direction||reduced()||!host.animate||!host.clientWidth){patch();return}
+  // Preserve the outgoing node before patching, so patchMarkup cannot reuse
+  // the old image element and leave its decoded texture on the incoming face.
+  const old=face(host,'cover-spin-old',[...host.childNodes]);patch();
+  const fresh=face(host,'cover-spin-new',[...host.childNodes]);
+  const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay';overlay.setAttribute('aria-hidden','true');overlay.append(old.el,fresh.el);host.append(overlay);host.classList.add('cover-spinning');
+  const f={host,overlay,old,fresh,effects:[],timer:null,started:false,afterPatch:null};flight=f;
+  const img=fresh.content.querySelector?.('img');
+  // Decode the real incoming image before turning when possible. Keep the
+  // outgoing face visible during this brief bounded readiness wait.
+  if(img&&(!img.complete||!img.naturalWidth)&&typeof img.decode==='function'){
+   f.timer=setTimeout(()=>start(f,ms,direction),250);
+   Promise.resolve().then(()=>img.decode()).catch(()=>{}).then(()=>start(f,ms,direction))
+  }else start(f,ms,direction)
  };
  spin.cancel=finish;return spin;
 }
