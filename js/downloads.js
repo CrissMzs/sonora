@@ -10,13 +10,13 @@ export class Downloads extends EventTarget{
  bytes(){return [...this.items.values()].reduce((n,x)=>n+x.size,0)}
  get wifiSupported(){return typeof navigator.connection?.type==='string'&&navigator.connection.type!=='unknown'}
  allowed(){return navigator.onLine&&!this.offline&&!this.paused&&(!this.wifiOnly||(this.wifiSupported&&navigator.connection.type==='wifi'))}
- add(track,quality,onProgress=()=>{},replaceExisting=false){
+ add(track,quality,onProgress=()=>{},replaceExisting=false,hold=false){
   quality=String(quality);if(!QUALITIES.includes(quality))quality='128';
   if(this.clearing)return Promise.reject(Error('Se están eliminando las descargas'));
   if(this.has(track.id)&&(!replaceExisting||this.items.get(track.id)?.quality===quality))return Promise.resolve();
   if(this.active.has(track.id))return this.active.get(track.id);
   let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});
-  this.jobs.set(track.id,{track,quality,onProgress,replaceExisting,resolve,reject,state:'queued',percent:0,label:'En espera',attempt:0,retryAt:0,hold:false,controller:null});
+  this.jobs.set(track.id,{track,quality,onProgress,replaceExisting,resolve,reject,state:hold?'paused':'queued',percent:0,label:hold?'En pausa':'En espera',attempt:0,retryAt:0,hold:!!hold,controller:null});
   this.active.set(track.id,promise);this.changed();this.pump();return promise;
  }
  setPaused(value){this.paused=!!value;this.connectionChanged()}
