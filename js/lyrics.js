@@ -189,8 +189,10 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
    const distance=Math.abs(j-center),active=j===i,scale=active?1:distance<=1?.70:.63;
    p.className=active?'current':distance<=1?'near':distance===2?'far':'outside';paintBacking(p,active?player.position:-1);if(active)paintIndependentBacking(v,p,player.position,i,instant);
    p.style.setProperty('--line-scale',String(scale));p.style.width='calc('+(100/scale)+'% - '+(18/scale)+'px)';
-   rows.push({j,p,height:p.offsetHeight*scale,scale});
+   rows.push({j,p,scale});
   }
+  // Measure only after the independent lane has been moved to its new row.
+  for(const row of rows)row.height=row.p.offsetHeight*row.scale;
   const selected=rows.findIndex(r=>r.j===center);if(selected<0)return;
   const gap=8,anchor=v.content.clientHeight*.51;let top=anchor-rows[selected].height/2;
   for(let j=selected-1;j>=0;j--)top-=rows[j].height+gap;
@@ -242,7 +244,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   for(const [j,p] of v.nodes){
    if(wanted.includes(j))continue;
    if(animated&&old.has(j)&&p.textContent){
-    const {rect,opacity}=old.get(j),ghost=p.cloneNode(true);ghost.classList.add('car-lyric-exit');ghost.setAttribute('aria-hidden','true');ghost.style.gridRow='auto';
+    const {rect,opacity}=old.get(j),ghost=p.cloneNode(true);ghost.querySelector('.lyric-independent-lane')?.remove();ghost.classList.add('car-lyric-exit');ghost.setAttribute('aria-hidden','true');ghost.style.gridRow='auto';
     Object.assign(ghost.style,{position:'absolute',left:(rect.left-bounds.left)+'px',top:(rect.top-bounds.top)+'px',width:rect.width+'px',height:rect.height+'px',boxSizing:'border-box'});
     v.content.append(ghost);v.carExits.push(ghost);
     run(ghost,[{opacity,transform:'translateY(0)'},{opacity:0,transform:'translateY('+(-sign*Math.min(28,rect.height))+'px)'}],200).onfinish=()=>ghost.remove();
@@ -317,7 +319,8 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
    item.row.classList.toggle('backing-instant',instant||reduced.matches||was===null);
    // Keep this independent of the parent row scale. Only measure when the
    // destination changes, the lane changes parent, or the view is resized.
-   if(was!==entry.right||changed||instant){
+   if(was!==entry.right||changed||instant||item.width!==item.row.clientWidth){
+    item.width=item.row.clientWidth;
     const space=Math.max(0,item.row.clientWidth-item.ink.offsetWidth),x=entry.right?space:v===carView?space/2:0;
     item.ink.style.setProperty('--backing-x',x+'px');
    }
