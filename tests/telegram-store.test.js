@@ -89,3 +89,16 @@ test('recheck advances confirmed gaps and preserves existing import classificati
  assert.equal(result.found,2);assert.deepEqual(result.entries.map(e=>e.outcome),['duplicate','duplicate','imported',null]);assert.equal(result.checkpoint.offset,3);assert.equal(result.checkpoint.missing,0);assert.equal(result.checkpoint.duplicates,2);assert.equal(result.checkpoint.imported,1);
  const again=recheckLikeBatch(result.entries,result.checkpoint,[]);assert.equal(again.found,0);assert.deepEqual(again.checkpoint,result.checkpoint);
 });
+
+import {spotifyTitleKey} from '../js/spotify-store.js';
+test('remaster labels do not block a match or advance for a different recording',()=>{
+ const liked={name:'Bye Bye',artists:['Vilma Palma e Vampiros']};
+ const local={id:'local',title:'Bye Bye (Remasterización 2022)',artist:'Vilma Palma e Vampiros',album:'La Pachanga'};
+ assert.equal(spotifyExisting(liked,[local]),local);
+ for(const title of ['Bye Bye (Remastered 2022)','Bye Bye - 2022 Remaster','Bye Bye [Remasterizado 2022]','Bye Bye – Remasterización 2022','Bye Bye (Remaster)'])assert.equal(spotifyTitleKey(title),'bye bye');
+ for(const title of ['Bye Bye (Live)','Bye Bye (Remix)','Bye Bye (Acoustic)','Bye Bye (Demo)','Bye Bye (Remastered Live 2022)','Bye Bye (Live) - 2022 Remaster','Bye Bye (2022)','Bye Bye (Radio Edit)'])assert.equal(spotifyIdentityMatch(liked,{...local,title}),false,title);
+ assert.equal(spotifyIdentityMatch(liked,{...local,artist:'Otro artista'}),false);
+ const rows=[{index:11,anchor:'bye',track:liked,outcome:null},{index:12,anchor:'next',track:{name:'Next',artists:['X']},outcome:'imported'}];
+ const r=recheckLikeBatch(rows,{...likeCheckpoint(null,4404),offset:11},[local]);
+ assert.equal(r.found,1);assert.equal(r.entries[0].outcome,'duplicate');assert.equal(r.checkpoint.offset,13);assert.equal(r.checkpoint.duplicates,1);assert.equal(r.checkpoint.imported,1);
+});

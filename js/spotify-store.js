@@ -4,9 +4,21 @@ const PAGE=10,API='https://api.spotify.com/v1';
 const idOK=id=>/^[A-Za-z0-9]{22}$/.test(String(id||''));
 const text=v=>String(v||'').trim();
 const names=t=>Array.isArray(t?.artists)?t.artists.map(a=>typeof a==='string'?a:a?.name).filter(Boolean):[];
-// Match title + artist, never album, to avoid re-downloading the same track from another release.
+// Ignore only an explicit trailing remaster edition label. Keep live, remix,
+// acoustic, demo and other recording/version labels part of the identity.
+const remasterLabel=/^(?:(?:19|20)\d{2}\s+)?(?:digital\s+)?(?:remaster(?:ed|ing|izacion|izado|izada|isation|ise|isee)?)(?:\s+(?:19|20)\d{2})?$/;
+export function spotifyTitleKey(value){
+ let title=nameKey(value);
+ for(;;){
+  const suffix=title.match(/\s*(?:\(([^()]*)\)|\[([^\[\]]*)\]|\s+[-–—]\s+(.+))$/);
+  if(!suffix||!remasterLabel.test((suffix[1]??suffix[2]??suffix[3]).trim()))break;
+  const base=title.slice(0,suffix.index).trim();if(!base)break;title=base;
+ }
+ return title
+}
+// Match title + artist, never album. Remasters of the same recording are equivalent.
 export function spotifyIdentityMatch(track,item){
- if(!track?.name||!names(track)[0]||!item?.title||nameKey(track.name)!==nameKey(item.title))return false;
+ if(!track?.name||!names(track)[0]||!item?.title||spotifyTitleKey(track.name)!==spotifyTitleKey(item.title))return false;
  const wanted=names(track),first=nameKey(wanted[0]),actual=new Set([item.artist||'',...artistNames(item)].map(nameKey).filter(Boolean));
  if(actual.has(first))return true;
  return wanted.length>1&&[', ',' & ',' / ','; ',' feat. ',' ft. '].some(separator=>actual.has(nameKey(wanted.join(separator))));
