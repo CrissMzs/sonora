@@ -989,7 +989,7 @@ body:not(.home-route) .sidebar .brand{display:none}
 .cover-spin-face{position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;overflow:hidden;background:var(--art-bg,var(--accent-soft));backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .cover-spin-face img{width:100%;height:100%;object-fit:cover}
 .cover-spin-face>svg{width:32%;height:32%}
-.cover-spin-back{transform:rotateY(180deg)}.cover-spin-new{visibility:hidden}
+.cover-spin-back{transform:rotateY(180deg);-webkit-transform:rotateY(180deg)}
 #mini-art.cover-spinning,#car-mode #car-art.cover-spinning{overflow:visible;background:none!important;box-shadow:none}
 /* No stationary artwork or badge behind the rotating faces. */
 #car-mode #car-art.cover-spinning::after{visibility:hidden}
