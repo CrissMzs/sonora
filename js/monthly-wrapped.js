@@ -1,6 +1,7 @@
 import {canonicalNames,canonicalArtists,nameKey} from './music-metadata.js';
+import {listeningRecords,musicalPersonality} from './listening-insights.js';
 export const WRAPPED_DEMO=false;
-export const STORY_DURATIONS=[10000,11500,10000,11500,15000];
+export const STORY_DURATIONS=[10000,11500,10000,11500,10000,10000,10000,10000,10000,15000];
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const positive=v=>Number.isFinite(Number(v))?Math.max(0,Number(v)):0;
 export function monthWindow(now=new Date()){
@@ -29,9 +30,10 @@ export function monthlySummary(rows,now=new Date()){
   for(const name of names){const key=nameKey(name),item=artists.get(key)||{name,seconds:0,plays:0,trackId:r.id,trackSeconds:0};
    item.seconds+=time;item.plays+=count;if(time>item.trackSeconds){item.trackId=r.id;item.trackSeconds=time}artists.set(key,item)}
  }
- return {...month,seconds,plays,artistCount:artists.size,songCount:songs.size,
+ const records=listeningRecords(selected,month.through);const summary={...month,seconds,plays,artistCount:artists.size,songCount:songs.size,records,
   artists:[...artists.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays||a.name.localeCompare(b.name)).slice(0,5),
-  songs:[...songs.values()].sort((a,b)=>b.plays-a.plays||b.seconds-a.seconds||String(a.id).localeCompare(String(b.id))).slice(0,5)};
+  songs:[...songs.values()].sort((a,b)=>b.plays-a.plays||b.seconds-a.seconds||String(a.id).localeCompare(String(b.id))) .slice(0,5)};
+ return {...summary,personality:musicalPersonality(summary,records)};
 }
 export function storyGesture(dx,dy,elapsed,x,width){
  if(dy>85&&dy>Math.abs(dx)*1.25)return 'close';
@@ -52,6 +54,13 @@ export function storyMarkup(s,index,{artistImage=()=>'',songImage=()=>''}={}){
  if(index===1)return '<div class="recap-rank-page"><p class="recap-kicker recap-enter">'+month+' · tus favoritos</p><h2 class="recap-title recap-enter">Tus artistas<br>más escuchados.</h2>'+rank(s.artists,true)+'</div>';
  if(index===2)return '<div class="recap-reveal"><p class="recap-kicker recap-enter">Tu canción del mes</p><div class="recap-record"><div class="recap-disc"></div>'+image(songImage(song),'recap-song-cover')+'</div><h2 class="recap-hero-name recap-enter">'+esc(song.name)+'</h2><p class="recap-subtitle recap-enter">'+esc(song.artist)+'</p><div class="recap-song-metrics recap-enter"><div><strong>'+number(song.plays)+'</strong><span>reproducciones</span></div><div><strong>'+minutes(song.seconds)+'</strong><span>minutos escuchados</span></div></div></div>';
  if(index===3)return '<div class="recap-rank-page"><p class="recap-kicker recap-enter">Las que no dejaste de escuchar</p><h2 class="recap-title recap-enter">Tus 5<br>canciones.</h2>'+rank(s.songs,false)+'</div>';
+ const metric=(kicker,hero,value,description,extra='')=>'<div class="recap-reveal recap-insight recap-enter"><p class="recap-kicker">'+esc(kicker)+'</p><div class="recap-insight-symbol">'+hero+'</div><div class="recap-metric"><strong>'+esc(value)+'</strong></div><p class="recap-subtitle">'+esc(description)+'</p>'+extra+'</div>';
+ const records=s.records||{},loop=records.loop;
+ if(index===4){const d=records.bestDay;return metric('Tu día más musical','<span>♫</span>',d?new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'long'}).format(new Date(d.day+'T12:00:00')):'Sin datos',d?minutes(d.seconds)+' minutos escuchados':'Aún no hay un día destacado',records.topDay?'<div class="recap-insight-track">'+image(songImage(records.topDay))+'<strong>'+esc(records.topDay.name)+'</strong></div>':'')}
+ if(index===5)return metric('Tu personalidad musical','<span>✦</span>',s.personality?.name||'Por descubrir',s.personality?.detail||'Escucha más música.');
+ if(index===6)return metric('Tu racha musical del mes','<span>🔥</span>',number(records.longest||0)+' días','Días consecutivos con música durante '+s.label+'.');
+ if(index===7)return metric('En bucle','<span>↻</span>',loop?number(loop.count)+' veces':'Por descubrir',loop?'Reproducciones consecutivas de la misma canción.':'Las repeticiones consecutivas se registran desde esta actualización.',loop?'<div class="recap-insight-track">'+image(songImage(loop))+'<strong>'+esc(loop.name)+'</strong></div>':'');
+ if(index===8){const share=s.seconds?Math.round(song.seconds/s.seconds*100):0;return metric('Obsesión del mes',image(songImage(song),'recap-insight-cover'),song.name,number(song.plays)+' reproducciones · '+share+'% de tu tiempo musical.')}
  const compact=(rows,songs)=>'<ol>'+rows.map(r=>'<li><span>'+esc(r.name)+'</span>'+(songs?'<small>'+esc(r.artist)+'</small>':'')+'</li>').join('')+'</ol>';
  return '<div class="recap-summary recap-enter"><div class="recap-summary-head"><span>Nøise / RESUMEN</span><b>'+s.year+'</b></div><h2>'+month+'</h2><div class="recap-summary-covers">'+image(portrait(artist),'')+image(songImage(song),'')+'</div><div class="recap-summary-lists"><div><h3>Artistas</h3>'+compact(s.artists,false)+'</div><div><h3>Canciones</h3>'+compact(s.songs,true)+'</div></div><div class="recap-summary-total"><strong>'+minutes(s.seconds)+'</strong><span>minutos de música</span></div></div>';
 }
@@ -69,7 +78,7 @@ export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFin
  function tick(now){
   frame=0;if(!data||!dialog.open||ending)return;
   const dt=previous?Math.min(120,now-previous):0;previous=now;
-  if(!held&&!document.hidden){elapsed+=dt;if(elapsed>=STORY_DURATIONS[index]){if(index<4)move(1);else elapsed=STORY_DURATIONS[index]}paintProgress()}
+  if(!held&&!document.hidden){elapsed+=dt;if(elapsed>=STORY_DURATIONS[index]){if(index<STORY_DURATIONS.length-1)move(1);else elapsed=STORY_DURATIONS[index]}paintProgress()}
   frame=requestAnimationFrame(tick);
  }
  function release(){pointer=null;held=false;previous=0;dialog.style.removeProperty('--recap-drag');setFrozen()}
