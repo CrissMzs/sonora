@@ -4,7 +4,7 @@ export function createSeekPreview({identity,duration,commit,paint,schedule=fn=>s
  const value=el=>Math.max(0,Math.min(1,(Number(el.value)||0)/1000));
  const valid=s=>s&&s.key===identity()&&duration()>0;
  function clear(){if(timer!==null){unschedule(timer);timer=null}active=null}
- function cancel(){if(!active)return;last={el:active.el,key:active.key,ratio:null};clear();paint()}
+ function cancel(){if(!active)return;last={el:active.el,key:identity(),ratio:null};clear();paint()}
  function begin(el,kind,id){
   if(!identity()||!duration()||el.disabled)return;
   if(active&&active.el===el&&active.kind===kind&&active.id===id)return;
@@ -17,7 +17,7 @@ export function createSeekPreview({identity,duration,commit,paint,schedule=fn=>s
  }
  function finish(el){
   if(!active||active.el!==el)return;
-  const s=active,ratio=value(el);clear();
+  const s=active,ratio=s.ratio;clear();
   if(valid(s)&&s.changed){last={el,key:s.key,ratio};commit(ratio*duration());paint()}else paint();
  }
  function release(kind,id){
