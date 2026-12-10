@@ -1854,10 +1854,11 @@ function readDuration(file){
   });
 }
 
-async function inspectImport(file){
+async function inspectImport(file,{durationHint=0,store=false}={}){
  const ext=file.name.split('.').pop().toLowerCase();
  if(!['mp3','m4a','wav'].includes(ext)||!file.size||file.size>maxAudioBytes)throw Error('Selecciona un MP3, M4A o WAV de hasta 25 MiB');
- const [duration,basic,rich]=await Promise.all([readDuration(file),(ext==='mp3'?readMP3Tags(file):ext==='m4a'?readM4ATags(file):Promise.resolve({})).catch(()=>({})),extractTags(file).catch(()=>({}))]);
+ const hint=Number(durationHint);const durationTask=store&&Number.isFinite(hint)&&hint>0&&hint<=1200?Promise.resolve(hint):readDuration(file);
+ const [duration,basic,rich]=await Promise.all([durationTask,(ext==='mp3'?readMP3Tags(file):ext==='m4a'?readM4ATags(file):Promise.resolve({})).catch(()=>({})),extractTags(file).catch(()=>({}))]);
  if(duration>1200)throw Error('El audio debe durar como máximo 20 minutos');
  const tags={...basic,...rich},stem=file.name.replace(/\.[^.]+$/,''),parts=stem.split(' - ');
  return {duration,title:(tags.title||(parts.length>1?parts.slice(1).join(' - '):stem)).slice(0,120),artist:(tags.artist||(parts.length>1?parts[0]:'')).slice(0,120),album:(tags.album||'').slice(0,120),albumArtist:tags.albumArtist||'',trackNumber:numberTag(tags.trackNumber||tags.track),discNumber:numberTag(tags.discNumber||tags.disc)||1,cover:tags.cover||null};

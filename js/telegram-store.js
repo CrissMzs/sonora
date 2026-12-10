@@ -258,6 +258,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
    metrics.push(['Procesos activos',snap.active.length+' / 5']);
    if(key==='uploaded')metrics.push(['Comprimidos esperando',String(Math.max(0,[...stageRows.values()].filter(x=>x.compressed&&!x.uploaded&&!x.skipped&&!x.failed).length-snap.active.length))]);
    if(key==='compressed'){
+    metrics.push(['Leyendo metadatos',String([...stageRows.values()].filter(x=>x.preparing==='metadata').length)],['Esperando decodificación',String([...stageRows.values()].filter(x=>x.preparing==='decode-wait').length)]);
     metrics.push(['Velocidad de proceso',snap.active.length?snap.rate.toFixed(1)+'× tiempo real':'—'],['Formato','MP3 · 128 kbps']);
     if(snap.output>0){metrics.push(['Tamaño generado',mb(snap.output)]);if(snap.input>0)metrics.push(['Reducción',(100*(1-snap.output/snap.input)).toFixed(1)+'%'])}
    }else{
@@ -346,7 +347,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   card.append(section(id,'file','Archivo '+(imported||d.downloaded?'descargado':'recibido'),info.extension.toUpperCase()+' · '+size,'download',file,false));
   const result=make('div',undefined,'tg-result-body'),resultRow=make('div',undefined,'tg-result-row'),resultCopy=make('div',undefined,'tg-copy'),actions=make('div',undefined,'tg-row-actions'),play=button('Escuchar'),up=button(duplicates.has(id)?'Ya existe':imported?'Importado':'Subir','primary');
   resultCopy.append(make('strong',title),make('small',artist+' · '+size,'sub'));play.disabled=matched?false:busy||likesActive||info.size>MAX||imported;up.disabled=busy||likesActive||imported||!eligibleUpload(info);play.onclick=()=>matched?playCatalogTrack?.(matched.id):void listen(m);up.onclick=()=>void upload([m]).catch(e=>note(errorText(e)));actions.append(play,up);resultRow.append(artOf(info,d,matched),resultCopy,actions);const inline=make('div');inline.dataset.tgInlinePreview=String(id);result.append(resultRow,inline);
-  if(!eligibleUpload(info))result.append(make('p','Formato o tamaño no compatible con el importador.','sub'));
+  if(d.error)result.append(make('p',d.error,'sub'));if(!eligibleUpload(info))result.append(make('p','Formato o tamaño no compatible con el importador.','sub'));
   card.append(section(id,'result','Resultado',imported?'Audio incorporado a tu biblioteca.':'Audio disponible para revisar e importar.','check',result,true));return card
  }
  function paint(){
@@ -385,9 +386,9 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   if(busy||likesActive||!peer)return;if(checkDuplicate(m)){paint();note('Esta canción ya está en tu biblioteca. Reprodúcela desde allí.');return}setBusy(true);paint();clearPreview();progress.hidden=false;progress.removeAttribute('value');note('Descargando vista previa…');
   try{const file=await fileFrom(m,(n,t)=>{if(t>0){progress.max=t;progress.value=n}});const tags=await extractTags(file).catch(()=>({}));if(!live())return;rememberAudio(m,file,tags);const url=URL.createObjectURL(file);urls.push(url);previewId=Number(m.id);expanded.add(previewId);sections.set(previewId+':result',true);paint();const card=make('div',undefined,'tg-preview');const audio=make('audio');audio.controls=true;audio.src=url;audio.preload='metadata';const save=make('a','Guardar archivo','secondary');save.href=url;save.download=file.name;const close=button('Cerrar vista previa');close.onclick=()=>{clearPreview();paint()};audio.addEventListener('ended',()=>{clearPreview();paint()},{once:true});previewTimer=setTimeout(()=>{if(audio.paused){clearPreview();paint()}},60000);audio.addEventListener('pause',()=>{if(!live()||previewId!==Number(m.id)||!audio.isConnected)return;clearTimeout(previewTimer);previewTimer=setTimeout(()=>{if(audio.paused&&previewId===Number(m.id)){clearPreview();paint()}},60000)});audio.addEventListener('play',()=>{clearTimeout(previewTimer)});card.append(audio,save,close);const target=host.querySelector('[data-tg-inline-preview="'+previewId+'"]')||preview;target.append(card);note('Audio listo para escuchar.')}catch(e){note(errorText(e))}finally{setBusy(false);paint()}
  }
- async function upload(messages,{fromLikes=false,shouldStop=()=>false,onConfirmed=()=>{}}={}){
+ async function upload(messages,{fromLikes=false,retry=false,shouldStop=()=>false,onConfirmed=()=>{}}={}){
   if(busy||!peer||!live()||likesActive&&!fromLikes||!canImport())return false;
-  for(const m of messages)checkDuplicate(m);
+  if(!retry)for(const m of messages)checkDuplicate(m);
   const todo=messages.filter(m=>eligibleUpload(audioInfo(m))&&!alreadyThere(Number(m.id)));
   if(!todo.length)return true;
   const scope=job||null;if(stageOwner!==scope||!scope){resetDashboard();stageOwner=scope}
@@ -395,18 +396,18 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   paintStages();clearPreview();uploadInProgress=true;setBusy(true);paint();note('');
   let received=0,lastProgressPaint=0;const active=new Map(),completed=new Set(),failed=new Set();
   const paintProgress=(force=false)=>{if(!live())return;const now=performance.now();if(!force&&now-lastProgressPaint<100)return;lastProgressPaint=now;progress.hidden=false;progress.max=todo.length;progress.value=Math.min(todo.length,received+[...active.values()].reduce((sum,n)=>sum+n,0))};
-  function confirm(order){
+  function confirm(order,{duplicate=false,id:trackId}={}){
    const id=Number(todo[order]?.id);if(!Number.isSafeInteger(id)||completed.has(id)||!live())return;
-   completed.add(id);submitted.add(id);duplicates.delete(id);setStage(id,{complete:true,failed:false});onConfirmed(id);scheduleListPaint();
+   completed.add(id);if(duplicate){if(trackId)duplicates.set(id,trackId);}else{submitted.add(id);duplicates.delete(id)}setStage(id,{complete:true,skipped:duplicate,failed:false});onConfirmed(id,duplicate?'duplicate':'imported');scheduleListPaint();
   }
   try{
-   const ok=await importStoreStream(todo.map((m,order)=>({m,order})),{
+   const ok=await importStoreStream(todo.map((m,order)=>({m,order,durationHint:audioInfo(m)?.duration||0})),{
     shouldStop:()=>!live()||shouldStop(),
     sizeOf:({m})=>audioInfo(m)?.size||0,
     estimateOutput:({m})=>Math.max(1024*1024,(audioInfo(m)?.duration||240)*16000+65536),
     download:async({m,order})=>{
      const id=Number(m.id);
-     if(checkDuplicate(m)){received++;setStage(id,{complete:true,skipped:true});confirm(order);paintProgress(true);return null}
+     if(!retry&&checkDuplicate(m)){received++;setStage(id,{complete:true,skipped:true});confirm(order,{duplicate:true,id:duplicates.get(id)});paintProgress(true);return null}
      active.set(id,0);telemetry.update('obtained',id,{active:true,title:audioInfo(m)?.title||audioInfo(m)?.file,amount:0,total:audioInfo(m)?.size||0,percent:0});paintProgress();
      try{
       const file=await fileFrom(m,(n,total)=>{if(total>0&&active.has(id)){active.set(id,Math.max(0,Math.min(1,n/total)));telemetry.update('obtained',id,{amount:n,total,percent:100*active.get(id)});paintProgress()}});
@@ -418,7 +419,10 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
     onStage:(order,stage)=>{
      const id=Number(todo[order]?.id);if(!live()||!Number.isSafeInteger(id))return;const prev=details.get(id)||{};
      if(stage.id)importedIds.set(id,stage.id);
-     const title=stage.title||prev.title||'Audio',p=Math.max(0,Math.min(100,Number(stage.progress)||0));
+     const title=stage.title||prev.title||audioInfo(todo[order])?.title||'Audio';
+     if(stage.status==='metadata'||stage.status==='decode-wait')setStage(id,{preparing:stage.status});else if(['decoding','encoding','pending','cover','uploading','completed','duplicate','error','invalid'].includes(stage.status))setStage(id,{preparing:null});
+     if(stage.status==='metadata'||stage.status==='decode-wait'||stage.status==='decoding'||stage.status==='encoding'||stage.status==='error')details.set(id,{...prev,stage:stage.status,error:stage.error||'',title:stage.title||prev.title});
+     const p=Math.max(0,Math.min(100,Number(stage.progress)||0));
      if(stage.status==='encoding')telemetry.update('compressed',id,{active:true,title,percent:p,amount:p/100*(stage.duration||0),total:stage.duration||0});
      else if(stage.status==='decoding')telemetry.update('compressed',id,{active:true,title,percent:0,amount:0,total:stage.duration||0});
      else if(stage.status==='pending'&&p===100||['cover','uploading','completed'].includes(stage.status)){
@@ -431,10 +435,10 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
      if(['cover','uploading','completed'].includes(stage.status)||(stage.status==='pending'&&stage.progress===100))setStage(id,{compressed:true});
      if(stage.status==='completed')setStage(id,{uploaded:true,complete:true,failed:false});
      if(stage.status==='duplicate')setStage(id,{complete:true,skipped:true,failed:false});
-     if(['error','invalid'].includes(stage.status)){failed.add(id);setStage(id,{failed:true})}
+     if(['error','invalid'].includes(stage.status)){failed.add(id);setStage(id,{failed:true,error:stage.error||'Error de procesamiento'});scheduleListPaint()}
     }
    });
-   if(live())note((ok?'Audios procesados':'Importación interrumpida')+' · '+completed.size+' de '+todo.length+' importados o existentes'+(failed.size?' · '+failed.size+' fallidos':'')+'.');
+   if(live()){const first=[...failed].map(id=>stageRows.get(id)?.error).find(Boolean);note((ok?'Audios procesados':'Importación interrumpida')+' · '+completed.size+' de '+todo.length+' confirmados'+(failed.size?' · '+failed.size+' fallidos':'')+(first?' · '+first:'')+'.')}
    return ok;
   }catch(e){if(e?.code==='STORE_CATALOG_RETRY')throw e;note(errorText(e));return false}
   finally{uploadInProgress=false;telemetry.stopAll();if(live()){rememberDashboard();setBusy(false);paint()}}
@@ -459,7 +463,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   try{await task}finally{if(directAutoTask===task)directAutoTask=null;notifyDirectCompletion(current);paintStages()}
  }
  // Only early-upload an audio when it maps unambiguously to one requested recording.
- const allUploads=()=>{clearTimeout(uploadRetryTimer);uploadRetryTimer=0;void upload([...rows.values()].sort((a,b)=>Number(a.id)-Number(b.id))).catch(e=>note(errorText(e)+' · Pulsa Subir audios para reintentar.'))};
+ const allUploads=()=>{clearTimeout(uploadRetryTimer);uploadRetryTimer=0;void upload([...rows.values()].filter(m=>!alreadyThere(Number(m.id))).sort((a,b)=>Number(a.id)-Number(b.id)),{retry:true}).catch(e=>note(errorText(e)+' · Pulsa Subir audios para reintentar.'))};
  q('[data-tg-all]').onclick=allUploads;
  async function submitLink(link,{fromLikes=false}={}){
   if(busy||!peer||!live()||requested||likesActive&&!fromLikes)return;if(!fromLikes&&spotifyStore.hasPending()){note('Termina o retira la tanda de Likes antes de enviar otro enlace.');return}spotifyStore.selectTab('downloads');if(!fromLikes)likesPending=null;clearPreview();clearDetails();setBusy(true);paint();try{note('Enviando '+({track:'canción',playlist:'playlist',album:'álbum'}[link.kind])+'…');const sent=await client.sendMessage(peer,{message:link.url});if(!live())return;linkInput.value='';const boundary=Number(sent.id);if(!Number.isSafeInteger(boundary)||boundary<=0)throw Error('Telegram no devolvió el ID de consulta.');cursor=Math.max(cursor,boundary);beginJob(link.kind,boundary,link);note('Enlace enviado al bot. '+(link.kind==='track'?'Esperando audio…':'Esperando las respuestas de la colección…'));void refresh()}catch(e){note(errorText(e))}finally{setBusy(false);paint()}
@@ -519,7 +523,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
    const candidates=[...matched.keys()].map(id=>rows.get(id)).filter(m=>eligibleUpload(audioInfo(m)));
    if(candidates.length&&canImport()){
     const chunk=candidates.slice(0,60);for(const m of chunk)seen.add(Number(m.id));
-    try{await upload(chunk,{fromLikes:true,shouldStop,onConfirmed:id=>{for(const e of matched.get(id)||[])if(!e.outcome)e.outcome='imported';persist()}});current.catalogFailures=0}
+    try{await upload(chunk,{fromLikes:true,shouldStop,onConfirmed:(id,outcome)=>{for(const e of matched.get(id)||[])if(!e.outcome)e.outcome=outcome;persist()}});current.catalogFailures=0}
     catch(e){if(e?.code!=='STORE_CATALOG_RETRY')throw e;for(const m of chunk)if(!alreadyThere(Number(m.id)))seen.delete(Number(m.id));const delay=catalogRetryDelay(current),until=Date.now()+delay;note('Catálogo no disponible. La tanda se conserva; reintento en '+Math.ceil(delay/1000)+' s.');while(live()&&requested&&job===current&&!shouldStop()&&Date.now()<until)await wait(Math.min(750,Math.max(0,until-Date.now())))}
    }else await wait(750);
   }
@@ -546,7 +550,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
    if(checkDuplicate(m)||alreadyThere(Number(m.id)))e.outcome='duplicate';else if(eligibleUpload(audioInfo(m))&&!downloadIds.has(Number(m.id))){downloadIds.add(Number(m.id));downloads.push(m)}
   }
   persist();
-  if(downloads.length&&!shouldStop())await upload(downloads,{fromLikes:true,shouldStop,onConfirmed:id=>{for(const [e,m] of matched)if(Number(m.id)===id&&!e.outcome)e.outcome='imported';persist()}});
+  if(downloads.length&&!shouldStop())await upload(downloads,{fromLikes:true,shouldStop,onConfirmed:(id,outcome)=>{for(const [e,m] of matched)if(Number(m.id)===id&&!e.outcome)e.outcome=outcome;persist()}});
   if(!live())return;
   for(const [e,m] of matched)if(!e.outcome&&alreadyThere(Number(m.id)))e.outcome=duplicates.has(Number(m.id))?'duplicate':'imported';
   persist();

@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {createImportMatchIndex} from '../js/import-dedup.js';
+test('store matching index reuses catalog and registers successful uploads',()=>{const row={id:'a',title:'Tema',artist:'Artista',duration:180,album:'Disco'};const index=createImportMatchIndex([row]);assert.equal(index.find({...row,id:'b'}),'a');assert.equal(index.find({...row,id:'c',duration:200}),null);index.add({...row,id:'c',duration:200});assert.equal(index.find({...row,id:'d',duration:200}),'c');});

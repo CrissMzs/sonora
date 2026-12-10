@@ -1,10 +1,10 @@
 // Single source of truth for the app shell and update notices.
 // Update for every release according to AGENTS.md.
 globalThis.NOISE_RELEASE=Object.freeze({
- version:'3.3.6',
+ version:'3.3.7',
  changes:Object.freeze([
-  'Tienda: descarga, compresión y subida con colas independientes.',
-  'Los audios se comprimen al llegar y esperan su turno de subida a R2.',
-  'Cola de espera acotada por memoria; importación manual sin cambios.'
+  'Subir audios reintenta directamente los archivos pendientes de Telegram.',
+  'Comprobación indexada del catálogo antes de subir.',
+  'Preparación de audio optimizada y errores de compresión visibles.'
  ])
 });

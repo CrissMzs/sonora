@@ -1,4 +1,9 @@
-# Nøise 3.3.6
+# Nøise 3.3.7
+
+### Novedades de 3.3.7
+- Subir audios reintenta los pendientes sin volver a consultar Spotify.
+- Comprobación indexada de duplicados al subir, duración de Telegram y decodificación controlada.
+- Errores y preparación visibles en Tienda.
 
 ### Novedades de 3.3.6
 - Tienda: etapas independientes con cinco trabajadores por etapa, cola de audios comprimidos y límites de memoria.

@@ -11,6 +11,19 @@ function compatible(a,b){
  const da=Number(a.duration),db=Number(b.duration),aa=album(a),ab=album(b);
  return da>0&&db>0&&Math.abs(da-db)<=2&&(!aa||!ab||aa===ab);
 }
+// Reusable index for the streaming store, preserving conservative matching.
+export function createImportMatchIndex(rows=[]){
+ const index=new Map(),ids=new Map();
+ function add(t){ids.set(t.id,t);const k=key(t);if(k){if(!index.has(k))index.set(k,[]);index.get(k).push(t)}}
+ for(const t of rows)add(t);
+ function find(row){
+  if(ids.has(row.id))return row.id;
+  const matches=(index.get(key(row))||[]).filter(t=>compatible(row,t));
+  matches.sort((a,b)=>Number(album(row)===album(b))-Number(album(row)===album(a))||Math.abs(row.duration-a.duration)-Math.abs(row.duration-b.duration));
+  return matches[0]?.id||null;
+ }
+ return {add,find};
+}
 // Plans the whole batch before compression. A duplicate of a new file depends
 // on the successful upload of that file, not merely its presence in the selection.
 export function planImport(rows,catalog){
