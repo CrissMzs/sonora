@@ -25,7 +25,7 @@ export class Downloads extends EventTarget{
  pauseJob(id){const j=this.jobs.get(id);if(!j||j.state==='failed')return;j.hold=!j.hold;if(j.hold){if(j.controller)j.interrupted=true;j.controller?.abort();if(!j.controller){j.state='paused';j.label='En pausa'}}else if(!j.controller){j.state='queued';j.label='En espera'}this.progressChanged();this.pump()}
  cancelJob(id){const j=this.jobs.get(id);if(!j)return;j.cancelled=true;j.controller?.abort();if(!j.controller)this.finish(j,Error('Descarga cancelada'),true);this.progressChanged();this.pump()}
  retryJob(id){const j=this.jobs.get(id);if(j?.state==='failed'){this.jobs.delete(id);this.add(j.track,j.quality,()=>{},j.replaceExisting).catch(()=>{})}}
- finish(j,error,remove=false){const id=j.track.id;this.active.delete(id);if(!error||remove)this.jobs.delete(id);else{j.state='failed';j.label=error.message;j.percent=0}if(error)j.reject(error);else j.resolve();this.changed()}
+ finish(j,error,remove=false){const id=j.track.id;this.active.delete(id);if(!error||remove)this.jobs.delete(id);else{j.state='failed';j.label=error.message;j.percent=0}if(error)j.reject(error);else j.resolve();this.dispatchEvent(new CustomEvent('settled',{detail:{id,ok:!error,cancelled:!!remove}}));this.changed()}
  pump(){
   clearTimeout(this.timer);if(!this.allowed()||this.clearing)return;
   let wait=Infinity;
