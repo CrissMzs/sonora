@@ -1,0 +1,102 @@
+const TOPIC='realtime:noise-social-v1';
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const validId=v=>typeof v==='string'&&UUID.test(v);
+export function liveActivity(r,now=Date.now()){return !!r&&validId(r.user_id)&&validId(r.listen_id)&&typeof r.track_id==='string'&&['playing','paused'].includes(r.status)&&Date.parse(r.expires_at)>now}
+export function newerActivity(old,next){return !old||Date.parse(next.updated_at)>=Date.parse(old.updated_at)}
+export function playbackStatus(p,canShare){const t=p.track;if(!t||!canShare(t)||p.audio.ended||p.loading)return null;return {track:t.id,entry:p.currentEntryId||t.id,playing:!p.audio.paused&&!!p.wantPlay,remaining:Math.max(0,Math.ceil((p.duration||t.duration||0)-(p.position||0)))}}
+export function activityPayload(now,old,{makeId,force=false}){
+ if(!now||!now.playing){if(!old||old.status==='stopped')return null;const same=now&&now.track===old.track&&now.entry===old.entry;if(same&&old.status==='paused')return null;return {...old,status:same?'paused':'stopped',remaining:0}}
+ const same=old&&old.status!=='stopped'&&now.track===old.track&&now.entry===old.entry;
+ if(same&&old.status==='playing'&&!force)return null;
+ return {track:now.track,entry:now.entry,listen:same?old.listen:makeId(),status:'playing',remaining:now.remaining};
+}
+export function createSocial({config,account,token,allowed,sharing,playback,onChange,onNotice}){
+ const activities=new Map(),notifications=new Map(),liked=new Set(),seen=new Set();
+ let uid=null,ws=null,epoch=0,phase='idle',retry=0,blocked=false,reconnect=0,beat=0,joinTimer=0,expireTimer=0,serial=0,joinRef=null,beatRef=null,access=null,controller=null,published=null,desired=null,publishTimer=0,publishing=false,forcePublish=false;
+ const emit=()=>onChange?.(),permitted=()=>!!account()?.id&&allowed(),current=g=>g===epoch&&uid===account()?.id&&permitted();
+ function state(next){if(phase!==next){phase=next;emit()}}
+ function clearTransport(){
+  ++epoch;clearTimeout(reconnect);clearInterval(beat);clearTimeout(joinTimer);clearTimeout(publishTimer);clearTimeout(expireTimer);reconnect=beat=joinTimer=publishTimer=expireTimer=0;
+  controller?.abort();controller=null;const old=ws;ws=null;try{old?.close()}catch{}
+  joinRef=beatRef=access=null;desired=null;publishing=false;forcePublish=false;
+ }
+ function stop({forget=false}={}){
+  clearTransport();blocked=false;retry=0;activities.clear();liked.clear();published=null;
+  if(forget){notifications.clear();seen.clear();uid=null}
+  state('idle');emit()
+ }
+ async function rpc(name,body,g=epoch){
+  if(!current(g))throw Error('Sin conexión');
+  const signal=controller?.signal;let jwt=await token();if(!current(g))throw Error('Sin conexión');
+  const request=jwt=>fetch(config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/noise_social_'+name,{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:JSON.stringify(body||{}),signal});
+  let r=await request(jwt);if(r.status===401&&current(g)){jwt=await token(jwt);if(!current(g))throw Error('Sin conexión');r=await request(jwt)}
+  if(!r.ok){const e=Error(r.status===403?'Activa Nøise Social para esta cuenta.':r.status===404?'Falta instalar la migración social.':name==='like'&&r.status===400?'La actividad ya cambió.':'No se pudo conectar con Nøise Social.');e.status=r.status;throw e}
+  if(!current(g))throw Error('La sesión cambió');const raw=await r.text();return raw?JSON.parse(raw):null
+ }
+ function expiration(){clearTimeout(expireTimer);expireTimer=0;const now=Date.now();let end=Infinity;for(const r of activities.values())if(liveActivity(r,now))end=Math.min(end,Date.parse(r.expires_at));if(Number.isFinite(end))expireTimer=setTimeout(()=>{emit();expiration()},Math.max(30,end-now+20))}
+ function mergeActivity(r){if(!r||!validId(r.user_id)||r.user_id===uid||!validId(r.listen_id)||!Number.isFinite(Date.parse(r.updated_at)))return;if(newerActivity(activities.get(r.user_id),r)){activities.set(r.user_id,r);expiration();emit()}}
+ function mergeNotice(r,announce=true){
+  if(!r||!validId(r.id)||r.recipient_id!==uid)return;
+  if(notifications.get(r.id)?.read_at&&!r.read_at)return;notifications.set(r.id,r);
+  if(!r.read_at&&!seen.has(r.id)){seen.add(r.id);if(announce)onNotice?.(r)}
+  if(notifications.size>100){const sorted=[...notifications.values()].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));notifications.clear();for(const n of sorted.slice(0,100))notifications.set(n.id,n)}
+  if(seen.size>500)for(const id of seen){if(!notifications.has(id))seen.delete(id);if(seen.size<=500)break}
+  emit()
+ }
+ function send(event,payload={},topic=TOPIC,ref=String(++serial)){if(ws?.readyState!==1)return;ws.send(JSON.stringify({topic,event,payload,ref,join_ref:topic==='phoenix'?null:joinRef}))}
+ function unavailable(){clearTransport();blocked=true;activities.clear();state('setup');emit()}
+ function reconnectLater(g){if(!current(g)||blocked)return;clearTransport();activities.clear();state('connecting');emit();reconnect=setTimeout(()=>{reconnect=0;void connect()},Math.min(60000,1500*2**Math.min(retry++,6)))}
+ async function snapshot(g){
+  try{const data=await rpc('snapshot',{},g);if(!current(g))return;
+   for(const r of data?.activity||[])mergeActivity(r);
+   const pending=(data?.notifications||[]).filter(r=>!r.read_at&&!seen.has(r.id));for(const r of data?.notifications||[])mergeNotice(r,false);
+   liked.clear();for(const id of data?.liked||[])if(validId(id))liked.add(id);
+   if(pending.length)onNotice?.(pending[0],pending.length);
+   retry=0;state('live');observe(true);emit()
+  }catch(e){if(current(g)){if([400,403,404].includes(e.status))unavailable();else reconnectLater(g)}}
+ }
+ async function connect(){
+  if(!permitted()||blocked||ws||controller)return;
+  uid=account().id;const g=++epoch;controller=new AbortController();state('connecting');
+  try{
+   access=await token();if(!current(g))return;
+   const url=new URL(config.supabaseUrl.replace(/\/$/,'')+'/realtime/v1/websocket');url.protocol='wss:';url.searchParams.set('apikey',config.supabaseKey);url.searchParams.set('vsn','1.0.0');
+   const socket=new WebSocket(url.href);ws=socket;let joined=false,subscribed=false,reading=false;
+   const ready=()=>{if(joined&&subscribed&&!reading&&current(g)){reading=true;clearTimeout(joinTimer);void snapshot(g)}};
+   joinTimer=setTimeout(()=>reconnectLater(g),15000);
+   socket.onopen=()=>{if(!current(g)||ws!==socket)return;joinRef=String(++serial);send('phx_join',{config:{private:true,broadcast:{ack:false,self:false},presence:{enabled:false},postgres_changes:[{event:'*',schema:'public',table:'noise_social_activity'},{event:'*',schema:'public',table:'noise_social_notifications',filter:'recipient_id=eq.'+uid}]},access_token:access},TOPIC,joinRef);
+    beat=setInterval(async()=>{if(!current(g)||ws!==socket)return;if(beatRef){reconnectLater(g);return}beatRef=String(++serial);send('heartbeat',{},'phoenix',beatRef);
+     try{const next=await token();if(current(g)&&ws===socket&&next!==access){access=next;send('access_token',{access_token:next})}}catch{if(current(g))reconnectLater(g)}},25000)
+   };
+   socket.onmessage=e=>{if(!current(g)||ws!==socket)return;let m;try{m=JSON.parse(e.data)}catch{return}
+    if(m.topic==='phoenix'&&m.event==='phx_reply'&&m.ref===beatRef){beatRef=null;return}if(m.topic!==TOPIC)return;
+    if(m.event==='phx_reply'&&m.ref===joinRef){if(m.payload?.status!=='ok'){unavailable();return}joined=true;ready()}
+    else if(m.event==='system'&&m.payload?.extension==='postgres_changes'){if(m.payload.status==='ok'){subscribed=true;ready()}else if(/missing|not exist|publication|unable to subscribe/i.test(m.payload.message||''))unavailable()}
+    else if(m.event==='postgres_changes'){const d=m.payload?.data;if(!d||d.schema!=='public'||!['INSERT','UPDATE'].includes(d.type))return;if(d.table==='noise_social_activity')mergeActivity(d.record);else if(d.table==='noise_social_notifications')mergeNotice(d.record)}
+    else if(['phx_error','phx_close'].includes(m.event))reconnectLater(g)
+   };
+   socket.onerror=socket.onclose=()=>{if(current(g)&&ws===socket)reconnectLater(g)}
+  }catch{if(current(g))reconnectLater(g)}
+ }
+ function sync(){const next=account()?.id||null;if(uid!==next){stop({forget:true});uid=next}if(!permitted()){if(ws||controller||reconnect||phase!=='idle')stop();return}if(!ws&&!controller&&!reconnect&&!blocked)void connect()}
+ function observe(force=false){
+  if(!permitted()||phase!=='live')return;
+  desired=sharing()?playback():null;forcePublish=forcePublish||force;
+  const changed=activityPayload(desired,published,{makeId:()=>null,force:forcePublish});
+  if(!changed&&!publishing){forcePublish=false;return}
+  if(!publishTimer&&!publishing)publishTimer=setTimeout(()=>{publishTimer=0;void flush()},220)
+ }
+ async function flush(){
+  if(publishing||phase!=='live'||!permitted())return;
+  const g=epoch,next=activityPayload(desired,published,{makeId:()=>crypto.randomUUID(),force:forcePublish});forcePublish=false;if(!next)return;
+  publishing=true;
+  try{await rpc('publish',{p_track:next.track,p_listen:next.listen,p_status:next.status,p_remaining:next.remaining},g);if(current(g))published=next}
+  catch(e){if(current(g)){if([400,403,404].includes(e.status))unavailable();else reconnectLater(g)}}
+  finally{if(current(g)){publishing=false;observe()}}
+ }
+ async function like(row){if(phase!=='live'||!permitted()||!liveActivity(row)||liked.has(row.listen_id))return false;const g=epoch;liked.add(row.listen_id);emit();try{await rpc('like',{p_recipient:row.user_id,p_listen:row.listen_id},g);return current(g)}catch(e){if(current(g)){liked.delete(row.listen_id);emit()}throw e}}
+ async function read(ids){if(phase!=='live'||!permitted()||!ids.length)return;const g=epoch;await rpc('read',{p_ids:ids.slice(0,100)},g);if(!current(g))return;for(const id of ids){const n=notifications.get(id);if(n&&!n.read_at)notifications.set(id,{...n,read_at:new Date().toISOString()})}emit()}
+ function retryNow(){if(!permitted())return;stop();sync()}
+ function info(){const now=Date.now();return {phase,activity:phase==='live'?[...activities.values()].filter(r=>liveActivity(r,now)).sort((a,b)=>Number(b.status==='playing')-Number(a.status==='playing')||Date.parse(b.updated_at)-Date.parse(a.updated_at)):[],notifications:[...notifications.values()].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)),liked:new Set(liked)}}
+ return {sync,stop,observe,like,read,retry:retryNow,info}
+}
