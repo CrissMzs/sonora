@@ -134,7 +134,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
  function visible(v){
   if(document.hidden||!song)return false;
   if(v===expanded)return !!full.open&&!shareDialog?.open&&!downloadDialog?.open;
-  if(v===carView)return !!sheet?.classList.contains('car-active')&&!sheet.hidden&&carRoot.dataset.view==='player'&&!document.querySelector('dialog[open]');
+  if(v===carView)return !!sheet?.classList.contains('car-active')&&!sheet.hidden&&(carRoot.dataset.view==='player'||carRoot.dataset.carMotion==='true')&&!document.querySelector('dialog[open]');
   if(sheet?.classList.contains('car-active'))return false;
   return !document.querySelector('dialog[open]')&&intersects&&!sheet?.hidden&&!panel.hidden;
  }
