@@ -143,3 +143,19 @@ test('store notices require admin and exact playlist confirmation content',()=>{
 
 import {storeRingProgress} from '../js/telegram-store.js';
 test('download mosaic stays safe at zero and maps real counts to smooth SVG offsets',()=>{const empty=storeRingProgress(0,0),half=storeRingProgress(25,50),full=storeRingProgress(50,50);assert.equal(empty.percent,0);assert.equal(empty.label,'0 de 0 (0%)');assert.equal(half.percent,50);assert.ok(Math.abs(half.offset-empty.offset/2)<1e-9);assert.equal(full.offset,0);assert.equal(storeRingProgress(60,50).value,50);assert.equal(storeRingProgress(-1,50).percent,0);assert.equal(storeRingProgress(30,48).percent,63)});
+
+import {LIKE_BATCH_SIZES} from '../js/spotify-store.js';
+import {oldStoreHistoryIds} from '../js/telegram-store.js';
+test('large playlists use a replacement followed by bounded appends and verify every page',async()=>{
+ const id='1234567890123456789012',tracks=Array.from({length:999},(_,i)=>({id:String(i).padStart(22,'0')}));let stored=[],writes=[],reads=0;
+ const request=async(url,o)=>{if(o.method==='PUT'||o.method==='POST'){const uris=JSON.parse(o.body).uris;writes.push([o.method,uris.length]);if(o.method==='PUT')stored=[];stored.push(...uris);return new Response(JSON.stringify({snapshot_id:'s'}))}
+ const offset=Number(url.match(/offset=(\d+)/)[1]);reads++;return new Response(JSON.stringify({total:stored.length,items:stored.slice(offset,offset+50).map(uri=>({item:{id:uri.split(':').at(-1)}}))}))};
+ assert.deepEqual(LIKE_BATCH_SIZES,[10,25,50,100,250,500,999]);await fillLikePlaylist(id,tracks,'t',request);assert.equal(stored.length,999);assert.equal(writes.length,10);assert.deepEqual(writes[0],['PUT',100]);assert.deepEqual(writes.at(-1),['POST',99]);await fillLikePlaylist(id,tracks,'t',request);assert.equal(stored.length,999);
+ assert.equal(await waitLikePlaylist(id,tracks.map(t=>t.id),'t',{request,wait:async()=>{}}),true);assert.equal(reads,40);
+});
+test('999-song quota skips existing catalog matches and retains all current bot messages',async()=>{
+ const items=Array.from({length:1100},(_,i)=>({track:{id:String(i).padStart(22,'0'),type:'track',name:'Song '+i,artists:[{name:'Artist'}]}}));
+ const catalog=items.slice(0,100).map((x,i)=>({id:'local'+i,title:x.track.name,artist:'Artist'}));
+ const result=await collectLikeBatch({target:999,catalog,readPage:async(offset,size)=>({total:items.length,items:items.slice(offset,offset+size)})});assert.equal(result.needed,999);assert.equal(result.entries.length,1099);
+ const rows=new Map(Array.from({length:1200},(_,i)=>[i+1,{}]));const removed=oldStoreHistoryIds(rows,100);assert.equal(removed.length,100);assert.ok(removed.every(id=>id<=100));
+});
