@@ -110,12 +110,15 @@ export function groupOverlappingVocals(lines){
  for(const raw of ordered){
   const {_order,...line}=raw;const end=endOf(line),voice={...line,...(end>line.time?{end}: {})};
   if(marked(voice)){secondary.push({...voice,role:'background'});continue}
+  if(voice.role==='parallel'&&end>voice.time){secondary.push(voice);continue}
   // A same-onset voice is a parallel part unless the source explicitly says otherwise.
   const last=out.at(-1);
   if(last&&last.text&&voice.text&&Math.abs(last.time-voice.time)<EPS&&end>voice.time&&endOf(last)>last.time){
+   if(last.text===voice.text&&endOf(last)===end&&last.role===voice.role&&JSON.stringify(last.vocalist||null)===JSON.stringify(voice.vocalist||null))continue;
    if(voice.role==='lead'&&last.role!=='lead'){out.pop();secondary.push({...last,role:'parallel'});out.push(splitInline(voice))}
    else secondary.push({...voice,role:'parallel'});
-  }else out.push(splitInline(voice));
+  }else if(last&&last.text&&voice.text&&!voice.role&&end>voice.time&&voice.time>last.time&&end<=endOf(last)&&voice.text!==last.text){secondary.push({...voice,role:'parallel'})}
+  else out.push(splitInline(voice));
  }
  // Attach background voices to every primary display interval they intersect.
  // A backing that begins before any lead or without overlap remains a readable row.
@@ -126,10 +129,10 @@ export function groupOverlappingVocals(lines){
  out.sort((a,b)=>a.time-b.time||Number(a.role==='background')-Number(b.role==='background'));
  const unique=(arr,v)=>!arr.some(x=>x.time===v.time&&endOf(x)===endOf(v)&&x.text===v.text&&x.role===v.role);
  return out.map((line,i)=>{
-  const next=out[i+1]?.time??Infinity,windowEnd=Math.max(endOf(line),next===Infinity?endOf(line):next),backing=[...(line.backing||[])];
+  const next=out[i+1]?.time??Infinity,windowEnd=next===Infinity?endOf(line):next,backing=[...(line.backing||[])];
   // Other lead lines that are still sounding are displayed as parallel, never as chorus.
-  for(let j=i-1;j>=0;j--){const old=out[j];if(old.text&&old.role!=='background'&&endOf(old)>line.time){const {backing:_,...voice}=old;if(unique(backing,voice))backing.push({...voice,role:'parallel'})}}
-  for(const voice of secondary)if(voice!==line&&voice.text!==line.text&&voice.time<windowEnd&&voice.end>line.time&&unique(backing,voice))backing.push(voice);
+  for(let j=i-1;j>=0;j--){const old=out[j];if(old.text&&old.role!=='background'&&endOf(old)>line.time){const {backing:_,...voice}=old;const parallel={...voice,role:'parallel'};if(unique(backing,parallel))backing.push(parallel)}}
+  for(const voice of secondary)if(!(voice.time===line.time&&voice.text===line.text&&voice.end===line.end)&&voice.time<windowEnd&&voice.end>line.time&&unique(backing,voice))backing.push(voice);
   return {...line,...(backing.length?{backing}: {})}
  });
 }
