@@ -46,17 +46,21 @@ export function summarize(rows,period='week',now=new Date()){
  const rank=m=>[...m.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays).slice(0,10);
  return {seconds,local,plays,artists:artists.size,offline:seconds?Math.round(local/seconds*100):0,topArtists:rank(artists),topSongs:rank(songs),daily:dates.map(day=>({day,seconds:daily.get(day)||0}))};
 }
-export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigator.onLine}){
- let uid=null,j=null,timer=0,inflight=null,epoch=0,status='local',lastError='',lastSynced=0;
- function persist(){if(j&&uid)try{localStorage.setItem(storageKey(uid),JSON.stringify(j));return true}catch{status='error';lastError='No hay espacio para guardar los cambios pendientes';return false}return true}
+const statKey=r=>JSON.stringify([r.device,r.day,r.id]);
+export const LIBRARY_SYNC_INTERVAL=300000;
+export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigator.onLine,remoteSync=cloud.libraryDelta}){
+ let uid=null,j=null,timer=0,inflight=null,epoch=0,status='local',lastError='',lastSynced=0,dirty=new Set(),statIndex=new Map(),retryDelay=1000;
+ const reindex=()=>{statIndex=new Map(j?.stats.map(r=>[statKey(r),r])||[])};
+ function persist(){if(j&&uid)try{j.dirty=[...dirty];localStorage.setItem(storageKey(uid),JSON.stringify(j));return true}catch{status='error';lastError='No hay espacio para guardar los cambios pendientes';return false}return true}
  function deviceId(){let id;try{id=sessionStorage.getItem('sonora.stats.device')}catch{}if(!safeId(id)){id=crypto.randomUUID();try{sessionStorage.setItem('sonora.stats.device',id)}catch{}}return id}
  const device=deviceId();
  function init(account,seed=false){
-  clearTimeout(timer);epoch++;inflight=null;uid=account||null;lastError='';lastSynced=0;
+  clearTimeout(timer);epoch++;inflight=null;uid=account||null;lastError='';lastSynced=0;dirty=new Set();statIndex=new Map();retryDelay=1000;
   if(!uid){j=null;status='local';onChange?.();return}
   const saved=read(storageKey(uid)),initial=normalized(seed?getLibrary():blank());
   j=saved&&saved.view&&Array.isArray(saved.pending)?saved:{view:initial,pending:changes(blank(),initial).map(op=>({...op,seed:true})),stats:[]};
-  j.stats=mergeStats([],j.stats);j.pending=j.pending.map(op=>({...op,rev:op.rev||crypto.randomUUID()}));j.view=normalized(j.view);
+  j.stats=mergeStats([],j.stats);j.pending=j.pending.map(op=>({...op,rev:op.rev||crypto.randomUUID()}));j.view=normalized(j.view);reindex();
+  const upgraded=j.syncProtocol===1&&Array.isArray(j.dirty)&&Object.hasOwn(j,'version');dirty=new Set(upgraded?j.dirty.filter(k=>statIndex.has(k)):[...statIndex.keys()]);j.version=upgraded?j.version:null;j.syncProtocol=1;
   status='pending';applyLibrary(copy(j.view));persist();schedule(0);
  }
  function capture(){
@@ -68,38 +72,55 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
  }
  function record(track,seconds,local,plays,day=dayKey(),loopMax=0){
   if(!j||!uid||!track||!safeId(track.id))return;
-  let row=j.stats.find(x=>x.device===device&&x.day===day&&x.id===track.id);
-  if(!row){row={device,day,id:track.id,title:track.title,artist:track.artist,seconds:0,local:0,plays:0};j.stats.push(row)}
-  if(Array.isArray(track.artists)&&track.artists.length)row.artists=artistNames(track);row.seconds+=seconds;row.local+=local?seconds:0;row.plays+=plays;row.loopMax=Math.max(Number(row.loopMax)||0,Number(loopMax)||0);status='pending';persist();
+  const key=statKey({device,day,id:track.id});let row=statIndex.get(key);
+  if(!row){row={device,day,id:track.id,title:track.title,artist:track.artist,seconds:0,local:0,plays:0};j.stats.push(row);statIndex.set(key,row)}
+  if(Array.isArray(track.artists)&&track.artists.length)row.artists=artistNames(track);row.seconds+=seconds;row.local+=local?seconds:0;row.plays+=plays;if(loopMax>0)row.loopMax=Math.max(Number(row.loopMax)||0,Number(loopMax)||0);dirty.add(key);status='pending';persist();
  }
- function annotate(tracks){if(!j)return;const by=new Map(tracks.filter(t=>Array.isArray(t.artists)&&t.artists.length).map(t=>[t.id,t]));let changed=false;for(const row of j.stats){const t=by.get(row.id);if(t&&!same(row.artists,t.artists)){row.artists=copy(t.artists);changed=true}}if(changed){persist();schedule()}}
+ function annotate(tracks){if(!j)return;const by=new Map(tracks.filter(t=>Array.isArray(t.artists)&&t.artists.length).map(t=>[t.id,t]));let changed=false;for(const row of j.stats){const t=by.get(row.id);if(t&&!same(row.artists,t.artists)){row.artists=copy(t.artists);dirty.add(statKey(row));changed=true}}if(changed){status='pending';persist()}}
  function schedule(delay=900){clearTimeout(timer);if(uid&&navigator.onLine&&canSync())timer=setTimeout(()=>flush(),delay)}
- async function flush(){
+ async function flush({force=false}={}){
   if(!uid||!j||!navigator.onLine||!canSync())return false;
   if(inflight)return inflight;
-  capture();clearTimeout(timer);const myUid=uid,myEpoch=epoch,current=()=>uid===myUid&&epoch===myEpoch;
-  status='syncing';onChange?.();
+  capture();clearTimeout(timer);
+  const myUid=uid,myEpoch=epoch,current=()=>uid===myUid&&epoch===myEpoch;
   const task=(async()=>{
    try{
-    for(let attempt=0;attempt<5;attempt++){
-     if(!current()||!canSync())return false;
-     const row=await cloud.libraryRow(myUid);if(!current()||!canSync())return false;
-     capture();const sent=copy(j.pending),stats=copy(j.stats),remote=obj(row?.data),remoteLibrary=normalized(remote);
-     const merged=apply(remoteLibrary,sent),mergedStats=mergeStats(remote.wrapped,stats);
-     const next={...remote,...merged,wrapped:mergedStats};
-     const needs=!row||sent.length>0||!same(mergeStats([],remote.wrapped),mergedStats);
-     if(!canSync())return false;
-     if(needs&&!await cloud.writeLibraryRow(myUid,row,next))continue;
+    // Do not fetch remote data on every pause, focus or route change.
+    if(!force&&!j.pending.length&&!dirty.size&&lastSynced&&Date.now()-lastSynced<LIBRARY_SYNC_INTERVAL)return true;
+    status='syncing';onChange?.();
+    for(let attempt=0;attempt<20;attempt++){
+     if(!current()||!navigator.onLine||!canSync())return false;
+     capture();const sent=copy(j.pending),version=j.version;
+     const changed=[...dirty].slice(0,250).map(k=>statIndex.get(k)).filter(Boolean);
+     const raw=copy(changed),patch=mergeStats([],raw);
+     const library=sent.length?copy(j.view):null;
+     const result=await remoteSync(myUid,version,patch,library);
      if(!current())return false;
-     capture();const ack=new Set(sent.map(op=>op.rev));j.pending=j.pending.filter(op=>!ack.has(op.rev));j.stats=mergeStats(mergedStats,j.stats);
-     j.view=apply(merged,j.pending);applyLibrary(copy(j.view));lastSynced=Date.now();status=j.pending.length||!same(j.stats,mergedStats)?'pending':'synced';lastError='';persist();onChange?.();if(status==='pending')schedule(1200);return true;
+     capture();
+     if(own(result,'snapshot')){
+      const remote=obj(result.snapshot),remoteRows=mergeStats([],remote.wrapped);
+      const remoteByKey=new Map(remoteRows.map(r=>[statKey(r),r]));
+      j.stats=mergeStats(remoteRows,j.stats);reindex();
+      // A lost HTTP response is harmless: only still-unmerged rows are sent.
+      dirty=new Set(j.stats.filter(r=>!same(remoteByKey.get(statKey(r)),r)).map(statKey));
+      j.view=apply(normalized(remote),j.pending);j.version=result.version;applyLibrary(copy(j.view));persist();continue;
+     }
+     const ack=new Set(sent.map(op=>op.rev));j.pending=j.pending.filter(op=>!ack.has(op.rev));
+     // Playback may have added more seconds while the request was in flight.
+     for(const row of raw){const key=statKey(row);if(same(statIndex.get(key),row))dirty.delete(key)}
+     j.version=result.version;lastSynced=Date.now();lastError='';retryDelay=1000;
+     status=j.pending.length||dirty.size?'pending':'synced';persist();
+     if(!dirty.size&&!j.pending.length){onChange?.();return true}
+     if(raw.length===250||sent.length&&j.pending.length)continue;
+     // Newly accumulated listening counters wait for the next regular interval.
+     if(j.pending.length)schedule(1200);onChange?.();return true;
     }
-    throw Error('Cambios simultáneos; reintentaremos la sincronización');
-   }catch(e){if(current()&&canSync()){status='error';lastError=e.message||'No se pudo sincronizar';persist();onChange?.()}return false}
+    status='pending';persist();schedule(2000);onChange?.();return true;
+   }catch(e){if(current()){status='error';lastError=e.message||'No se pudo sincronizar';persist();onChange?.();if(navigator.onLine&&canSync()){schedule(retryDelay);retryDelay=Math.min(300000,retryDelay*2)}}return false}
   })();inflight=task;try{return await task}finally{if(current()&&inflight===task)inflight=null}
  }
- function leave(){capture();persist();clearTimeout(timer);epoch++;uid=null;j=null;inflight=null;status='local';onChange?.()}
- return {init,capture,record,annotate,flush,leave,stats:()=>j?.stats||[],info:()=>({status,lastError,lastSynced,pending:j?.pending.length||0}),device};
+ function leave(){capture();persist();clearTimeout(timer);epoch++;uid=null;j=null;dirty.clear();statIndex.clear();inflight=null;status='local';onChange?.()}
+ return {init,capture,record,annotate,flush,leave,stats:()=>j?.stats||[],info:()=>({status,lastError,lastSynced,pending:(j?.pending.length||0)+dirty.size}),device};
 }
 // Measure media advancement, not time spent on the page or jumps on the seek bar.
 export function listenTracker(player,record){
