@@ -21,7 +21,33 @@ function sharedLocalCover(t){
  if(localCoverRevision!==downloads.metadataRevision){localCoverRevision=downloads.metadataRevision;sharedLocalCovers=new Map();for(const {track} of downloads.items.values())if(track?.coverKey&&/^(data:image\/|blob:)/i.test(track.cover||''))sharedLocalCovers.set(track.coverKey,track.cover)}
  return sharedLocalCovers.get(t.coverKey)||''
 }
-const coverOf=t=>{if(!t)return '';const item=downloads.items.get(t.id)?.track,local=item?.cover||'',shared=sharedLocalCover(t);if(offlineSearch())return [shared,local,t.cover].find(src=>typeof src==='string'&&/^(data:image\/|blob:)/i.test(src))||'';return shared||(local.startsWith('data:image/')&&(!t.coverKey||item?.coverKey===t.coverKey)?local:coverRefs.get(t,(cloud.account()?.id||'local')+'|'+config.workerUrl)||local||'')};
+let renewedCoverScope='',renewedCovers=new Map(),coverRenewals=new Map();
+const coverScope=()=> (cloud.account()?.id||'local')+'|'+config.workerUrl;
+function freshCoverTrack(t){return t&&t.id===player.track?.id?track(t.id)||t:t}
+function coverReferenceScope(){const scope=coverScope();if(renewedCoverScope!==scope){renewedCoverScope=scope;renewedCovers.clear();coverRenewals.clear()}return scope}
+function coverOf(t){
+ if(!t)return '';t=freshCoverTrack(t);
+ const item=downloads.items.get(t.id)?.track,local=item?.cover||'',shared=sharedLocalCover(t),isLocal=src=>typeof src==='string'&&/^(data:image\/|blob:)/i.test(src),sameLocal=!t.coverKey||item?.coverKey===t.coverKey;
+ if(offlineSearch())return [shared,sameLocal?local:'',t.cover,local].find(isLocal)||'';
+ const scope=coverReferenceScope(),fresh=renewedCovers.get(t.coverKey);if(shared)return shared;if(sameLocal&&isLocal(local))return local;
+ if(fresh&&fresh.expires>Date.now()+5000)return fresh.src;
+ return coverRefs.get(t,scope)||(sameLocal?local:'')||'';
+}
+function coverPaletteKey(t,src){
+ t=freshCoverTrack(t);const item=t&&downloads.items.get(t.id)?.track;
+ // Only immutable content-addressed covers share an identity across songs.
+ // When offline falls back to an older local cover, use its actual identity.
+ const key=src===item?.cover&&item?.coverKey!==t?.coverKey?item?.coverKey:t?.coverKey;
+ return /^music\/covers\/shared\/[a-f0-9]{64}\.jpg$/.test(key||'')?key:src;
+}
+async function renewPaletteCover(t,failed){
+ t=freshCoverTrack(t);const key=t?.coverKey,scope=coverReferenceScope();
+ if(offlineSearch()||!cloud.account()||!/^(music\/covers\/shared\/[a-f0-9]{64}|music\/covers\/[a-f0-9-]{36})\.jpg$/.test(key||'')||/^(data:|blob:)/i.test(failed))return '';
+ const current=coverOf(t);if(current&&current!==failed)return current;
+ if(coverRenewals.has(key))return coverRenewals.get(key);
+ const task=(async()=>{const src=await cloud.audioURL('r2:'+key);if(coverScope()!==scope)return '';const expires=Number(new URL(src).searchParams.get('expires'))*1000;if(!Number.isFinite(expires)||expires<=Date.now())return '';renewedCovers.set(key,{src,expires});while(renewedCovers.size>64)renewedCovers.delete(renewedCovers.keys().next().value);return src})();
+ coverRenewals.set(key,task);try{return await task}finally{if(coverRenewals.get(key)===task)coverRenewals.delete(key)}
+}
 const art=t=>{const src=coverOf(t);return src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`:icon('music')};
 function playlistArt(p,fallback=track(p?.tracks?.[0])){
  return validPlaylistCover(p?.cover)?'<img src="'+esc(p.cover)+'" alt="" loading="lazy" decoding="async">':art(fallback);
@@ -978,7 +1004,7 @@ function updatePlayer(){
   if(!visible)spin.cancel();
   if(el.dataset.id!==key){el.dataset.id=key;spin(el,t?.id||'',()=>patchMarkup(el,art(t)),visible,player.coverDirection)}
  }
- const playing=!a.paused||(player.loading&&player.wantPlay);coverEffects(coverOf(t),!!t&&!a.paused&&!a.ended);
+ const playing=!a.paused||(player.loading&&player.wantPlay);const paletteSrc=coverOf(t);coverEffects(paletteSrc,!!t&&!a.paused&&!a.ended,{key:coverPaletteKey(t,paletteSrc),account:coverScope(),refresh:t?failed=>renewPaletteCover(t,failed):null});
  for(const b of $$('[data-action="toggle"]')){const k=playing?'pause':'play';if(b.dataset.renderedIcon!==k){b.dataset.renderedIcon=k;b.innerHTML=icon(k)}b.setAttribute('aria-label',playing?'Pausar':'Reproducir')}
  paintTimeline();
  carMode.update();updateUpcoming();queueSheet.render();lyrics.update(t,!$('#now-playing').hidden||$('#lyrics-full').open);
