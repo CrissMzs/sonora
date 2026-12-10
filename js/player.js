@@ -148,8 +148,15 @@ export class Player extends EventTarget{
    this.emit('beforeaudiochange');this.fadePending=null;const tail={audio:old,url:this.url,timer:null};this.fadeTail=tail;
    this.rememberShuffle(next.queueId);this.audio=item.audio;this.url=item.url;this.track=next;this.index=index;this.currentEntryId=next.queueId;this.pendingPosition=null;this.sourceQuality=item.quality;this.loading=false;this.generation++;this.fadeFailed='';if(this.shufflePlan)this.shufflePlan=this.shufflePlan.filter(id=>id!==this.currentEntryId);
    this.bindAudio(this.audio);this.emit('audiochange');this.media(item.metadata);this.syncMediaState();
-   og.fade.gain.cancelScheduledValues(at);ng.fade.gain.cancelScheduledValues(at);og.fade.gain.setValueAtTime(1,at);ng.fade.gain.setValueAtTime(0,at);og.fade.gain.linearRampToValueAtTime(0,at+seconds);ng.fade.gain.linearRampToValueAtTime(1,at+seconds);
-   tail.timer=setTimeout(()=>{if(this.fadeTail===tail){this.fadeTail=null;this.clearFadeAudio(tail)}},seconds*1000+100);
+   og.fade.gain.cancelScheduledValues(at);ng.fade.gain.cancelScheduledValues(at);
+   if(old.paused||this.context.state!=='running'){
+    // Some mobile browsers only permit one playing media element. Do not
+    // introduce silence by fading in when the old audio was stopped by Safari.
+    ng.fade.gain.setValueAtTime(1,at);this.fadeTail=null;this.clearFadeAudio(tail);
+   }else{
+    og.fade.gain.setValueAtTime(1,at);ng.fade.gain.setValueAtTime(0,at);og.fade.gain.linearRampToValueAtTime(0,at+seconds);ng.fade.gain.linearRampToValueAtTime(1,at+seconds);
+    tail.timer=setTimeout(()=>{if(this.fadeTail===tail){this.fadeTail=null;this.clearFadeAudio(tail)}},seconds*1000+100);
+   }
    this.emit('track',next);this.emit('update');
   }catch{if(this.fadePending===item){this.fadeFailed=item.key;this.fadePending=null;this.clearFadeAudio(item)}}
  }
