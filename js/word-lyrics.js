@@ -2,6 +2,14 @@ import {load,JSON_SCHEMA} from '../vendor/js-yaml.mjs';
 const maxLines=4000,maxWords=30000,maxText=65000;
 const time=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=7200000?v/1000:null;
 const clean=s=>typeof s==='string'?s.replace(/\r/g,''):'';
+// Optional role extensions, not mandatory fields in Lyricsfile 1.0.
+const roleOf=v=>{const r=String(v||'').toLowerCase().trim();return /^(background|backing|bg|x-bg|ad[-_ ]?lib)$/.test(r)?'background':/^(lead|main|primary)$/.test(r)?'lead':/^(duet|parallel|secondary)$/.test(r)?'parallel':/^(chorus|refrain)$/.test(r)?'chorus':null};
+function roles(raw,line){const role=roleOf(raw?.role);if(role)line.role=role;const v=raw?.vocalist;if(typeof v==='string'&&v.length<=100)line.vocalist=v;else if(Array.isArray(v))line.vocalist=v.filter(x=>typeof x==='string'&&x.length<=100).slice(0,8);if(!role&&raw?.isBackground===true)line.role='background';return line}
+export const LYRIC_PROVIDERS=[{id:'lrclib',label:'LRCLIB'},{id:'karalyr',label:'Karalyr'}];
+export const lyricProvider=v=>LYRIC_PROVIDERS.some(p=>p.id===v)?v:'auto';
+export function providerPlan(wordSync,preference){const selected=wordSync?lyricProvider(preference):'lrclib';return {selected,standard:selected!=='karalyr',karaoke:!!wordSync&&selected!=='lrclib'}}
+export const lyricCacheKey=(key,wordSync,preference)=>key+'|'+!!wordSync+'|'+providerPlan(wordSync,preference).selected;
+
 export const hasWords=lines=>Array.isArray(lines)&&lines.some(l=>l.words?.length);
 export function progressAt(word,position){
  if(position<word.start)return 0;
@@ -16,14 +24,14 @@ export function normalizeWordLines(input){
  for(const l of input){
   const start=time(l?.start_ms),end=time(l?.end_ms),text=clean(l?.text);
   if(start===null||typeof l?.text!=='string'||text.length>2000||(chars+=text.length)>maxText)return [];
-  const line={time:start,text};if(end!==null&&end>=start)line.end=end;
+  const line=roles(l,{time:start,text});if(end!==null&&end>=start)line.end=end;
   if(Array.isArray(l.words)&&l.words.length&&l.words.length<=200){
    const raw=l.words,parts=[];let valid=true,last=start-.25;
    for(let i=0;i<raw.length;i++){
     const w=raw[i],s=time(w?.start_ms),explicit=time(w?.end_ms),next=time(raw[i+1]?.start_ms),t=clean(w?.text);
     if(++words>maxWords||s===null||typeof w?.text!=='string'||!t||t.length>500||s<last||(line.end!==undefined&&s>line.end+.25)){valid=false;break}
     const e=explicit??next??line.end??s;if(e<s||e>7200){valid=false;break}
-    parts.push({text:t,start:s,end:e});last=s;
+    parts.push(roles(w,{text:t,start:s,end:e}));last=s;
    }
    if(valid&&parts.map(w=>w.text).join('')===text)line.words=parts;
   }
@@ -37,7 +45,7 @@ export function parseLyricsfile(raw){
   // This format needs no tags, anchors, aliases or deeply nested structures.
   if(/(?:^|[\s\[{,:])(?:[&*][\w-]+|!![\w:.-]+)(?=$|[\s\]},])/m.test(raw)||raw.split('\n').some(l=>/^ {48,}\S/.test(l)))return [];
   const doc=load(raw,{schema:JSON_SCHEMA,json:false});
-  if(doc?.version!=='1.0')return [];
+  if(!['1.0','1.1'].includes(doc?.version))return [];
   return normalizeWordLines(doc.lines);
  }catch{return []}
 }
@@ -58,35 +66,71 @@ export function parseEnhancedLRC(raw){
    const w={text:t,start_ms:Math.max(0,Math.round((s+offset)*1000))};if(e!==null)w.end_ms=Math.max(0,Math.round((e+offset)*1000));words.push(w);
   }
   const text=body.replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>/g,'');
-  const row={text,start_ms:Math.max(0,Math.round((base+offset)*1000))};if(valid&&words.length)row.words=words;lines.push(row);
+  const row={text,start_ms:Math.max(0,Math.round((base+offset)*1000))};if(valid&&words.length){row.words=words;const last=words.at(-1);if(Number.isFinite(last.end_ms))row.end_ms=last.end_ms}lines.push(row);
  }
  return normalizeWordLines(lines);
 }
 export function richLines(row){
  const native=parseLyricsfile(row?.lyricsfile);if(hasWords(native))return native;
+ // Karalyr's extra payload may contain structured millisecond lines; accept only validated shape.
+ const structured=normalizeWordLines(row?.karalyr?.payload?.lines);if(hasWords(structured))return structured;
  const enhanced=parseEnhancedLRC(row?.syncedLyrics);return hasWords(enhanced)?enhanced:[];
 }
-export function copyLine(line){return {time:line.time,text:line.text,...(Number.isFinite(line.end)?{end:line.end}:{}),...(line.words?.length?{words:line.words.map(w=>({text:w.text,start:w.start,end:w.end}))}:{})}}
+export function copyLine(line){return {time:line.time,text:line.text,...(line.role?{role:line.role}:{}),...(line.vocalist?{vocalist:line.vocalist}:{}),...(Number.isFinite(line.end)?{end:line.end}:{}),...(line.words?.length?{words:line.words.map(w=>({text:w.text,start:w.start,end:w.end,...(w.role?{role:w.role}:{}),...(w.vocalist?{vocalist:w.vocalist}:{})}))}:{})}}
 export async function wordRequest(url,parent,timeout=3500){
  if(parent.aborted)return null;
  const c=new AbortController(),abort=()=>c.abort();parent.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,timeout);
  try{const r=await fetch(url,{signal:c.signal,credentials:'omit',headers:{Accept:'application/json'}});if(!r.ok)return null;const body=await r.text();if(body.length>900000)return null;return JSON.parse(body)}catch{return null}finally{clearTimeout(timer);parent.removeEventListener('abort',abort)}
 }
 
-// Lyricsfile has no lead/backing role. Only independently timed, fully nested
-// vocal lines qualify for the secondary display. Preserve all other lines.
+// A chorus/refrain is a song section, not a backing voice. Unknown overlapping
+// vocals remain parallel, not silently relabeled as background.
+const EPS=.001;
+const endOf=l=>Number.isFinite(l.end)&&l.end>l.time?l.end:Math.max(l.time,...(l.words||[]).map(w=>Number.isFinite(w.end)?w.end:l.time));
+const marked=l=>l.role==='background'||(!l.role&&/^\s*\([^()]+\)\s*$/u.test(l.text)&&endOf(l)>l.time);
+function splitInline(line){
+ if(!line.words?.length||marked(line))return line;
+ const main=[],backing=[];let group=[],paren=false;
+ function flush(){if(!group.length)return;const text=group.map(w=>w.text).join(''),time=group[0].start,end=Math.max(...group.map(w=>w.end));if(end>time)backing.push({text,time,end,words:group,role:'background'});else main.push(...group);group=[]}
+ for(const word of line.words){
+  const t=word.text.trim(),opens=t.startsWith('('),closes=t.endsWith(')');
+  if(word.role==='background'){flush();group.push(word);flush();continue}
+  if(opens&&!paren){flush();paren=true}
+  if(paren){group.push(word);if(closes){paren=false;flush()}}
+  else main.push(word)
+ }
+ if(paren)main.push(...group);else flush();
+ if(!main.length||!backing.length)return line;
+ return {...line,words:main,backing};
+}
 export function groupOverlappingVocals(lines){
  if(!Array.isArray(lines))return [];
- const timed=x=>!!(x?.text?.trim()&&Number.isFinite(x.time)&&Number.isFinite(x.end)&&x.end>x.time&&x.words?.length&&x.words.every(w=>Number.isFinite(w.start)&&Number.isFinite(w.end)&&w.end>=w.start));
- const ordered=lines.map((line,index)=>({line,index})).sort((a,b)=>a.line.time-b.line.time||(timed(a.line)&&timed(b.line)?b.line.end-a.line.end:0)||a.index-b.index);
- const out=[];
- for(const {line} of ordered){
+ const ordered=lines.map((line,index)=>({...copyLine(line),_order:index})).sort((a,b)=>a.time-b.time||a._order-b._order);
+ const out=[],secondary=[];
+ for(const raw of ordered){
+  const {_order,...line}=raw;const end=endOf(line),voice={...line,...(end>line.time?{end}: {})};
+  if(marked(voice)){secondary.push({...voice,role:'background'});continue}
+  // A same-onset voice is a parallel part unless the source explicitly says otherwise.
   const last=out.at(-1);
-  if(timed(last)&&timed(line)&&line.time>=last.time&&line.end<=last.end&&line.text!==last.text&&(line.time>last.time||line.end<last.end)&&!(last.backing||[]).some(x=>x.text===line.text&&x.time===line.time&&x.end===line.end)){
-   if(!last.backing)last.backing=[];
-   last.backing.push(line);
-  }else out.push({...line});
+  if(last&&last.text&&voice.text&&Math.abs(last.time-voice.time)<EPS&&end>voice.time&&endOf(last)>last.time){
+   if(voice.role==='lead'&&last.role!=='lead'){out.pop();secondary.push({...last,role:'parallel'});out.push(splitInline(voice))}
+   else secondary.push({...voice,role:'parallel'});
+  }else out.push(splitInline(voice));
  }
- return out;
+ // Attach background voices to every primary display interval they intersect.
+ // A backing that begins before any lead or without overlap remains a readable row.
+ for(const voice of secondary){
+  const anchors=out.filter(l=>l.text&&l.role!=='background'&&l.time<voice.end&&endOf(l)>voice.time);
+  if(!anchors.length||voice.time<anchors[0].time-EPS)out.push({...voice});
+ }
+ out.sort((a,b)=>a.time-b.time||Number(a.role==='background')-Number(b.role==='background'));
+ const unique=(arr,v)=>!arr.some(x=>x.time===v.time&&endOf(x)===endOf(v)&&x.text===v.text&&x.role===v.role);
+ return out.map((line,i)=>{
+  const next=out[i+1]?.time??Infinity,windowEnd=Math.max(endOf(line),next===Infinity?endOf(line):next),backing=[...(line.backing||[])];
+  // Other lead lines that are still sounding are displayed as parallel, never as chorus.
+  for(let j=i-1;j>=0;j--){const old=out[j];if(old.text&&old.role!=='background'&&endOf(old)>line.time){const {backing:_,...voice}=old;if(unique(backing,voice))backing.push({...voice,role:'parallel'})}}
+  for(const voice of secondary)if(voice!==line&&voice.text!==line.text&&voice.time<windowEnd&&voice.end>line.time&&unique(backing,voice))backing.push(voice);
+  return {...line,...(backing.length?{backing}: {})}
+ });
 }
-export function vocalVisible(line,position){return Number.isFinite(position)&&position>=line.time&&position<line.end}
+export function vocalVisible(line,position){return Number.isFinite(position)&&position>=line.time&&position<endOf(line)}
