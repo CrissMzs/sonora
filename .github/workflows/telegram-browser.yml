@@ -9,6 +9,10 @@ on:
       - 'js/telegram-store.js'
       - 'js/audio-processing.js'
       - 'tests/telegram-store.test.js'
+      - 'js/import-queue.js'
+      - 'js/import-pipeline.js'
+      - 'js/music-metadata.js'
+      - 'tests/import-pipeline.test.js'
       - 'package.json'
 permissions:
   contents: write
@@ -26,6 +30,8 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund --package-lock=false
       - run: npm run test:telegram
+      - run: npm run test:import
+      - run: node --test tests/import-collaborations.test.js tests/import-large-batch.test.js
       - run: npm run check
       - run: npm run build:telegram
       - run: node --check vendor/telegram-browser.mjs
