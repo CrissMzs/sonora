@@ -1,5 +1,10 @@
 # SONORA 2.2.1
 
+### Monitor de Supabase (shell v114)
+- Perfil → Almacenamiento → Resumen: tamaño real de PostgreSQL, referencia del plan Free de 500 MB, conexiones actuales, usuarios, bibliotecas y desglose de tablas e índices con filas estimadas. Actualización al abrir y manual, con caché de 60 segundos; no hay polling en segundo plano.
+- Ejecuta `cloud/noise-db-usage.sql` después de las migraciones sociales; requiere al propietario inscrito en `noise_social_legacy`. La RPC solo devuelve agregados y usa el JWT de usuario. Las demás cuotas Free se muestran como referencias, no como consumo facturado. No requiere actualizar Cloudflare.
+
+
 ### Nøise Friends (shell v113)
 - Ejecuta `cloud/noise-friends.sql` en el SQL Editor de Supabase **después** de la migración `cloud/noise-social.sql` existente. No reinstales esta última después de la nueva, porque restablece las políticas sociales anteriores.
 - Perfil permite editar nombre y foto, copiar un código `SNR-F-XXXX-XXXX-XXXX-XXXX`, agregar amistades mutuas, eliminar amistades y renovar el código. La actividad solo es visible para amigos; los demás miembros aparecen únicamente por nombre en el directorio. Las fotos se comprimen a JPEG y se guardan en Supabase, no en R2; no requiere actualizar el Worker de Cloudflare ni crear bindings. Comparte el código únicamente con personas a las que quieras autorizar como amigas.
