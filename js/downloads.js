@@ -1,9 +1,9 @@
-import {getAudio,putAudio,removeAudio,allAudio,clearAudio} from './database.js';
+import {getAudio,putAudio,removeAudio,allAudioMetadata,clearAudio} from './database.js';
 import {audioURL} from './cloud.js';
 import {compressAudio,blobDataURL,QUALITIES} from './audio-processing.js';
 export class Downloads extends EventTarget{
  constructor(){super();this.items=new Map();this.active=new Map();this.jobs=new Map();this.clearing=false;this.paused=false;this.offline=false;this.wifiOnly=false;this.running=0;this.limit=2;this.timer=0}
- async init(){this.items=new Map((await allAudio()).map(x=>[x.id,{id:x.id,size:x.size,quality:x.quality,track:x.track}]));this.changed()}
+ async init(){this.items=new Map((await allAudioMetadata()).map(x=>[x.id,{id:x.id,size:x.size,quality:x.quality,track:x.track}]));this.changed()}
  changed(){this.dispatchEvent(new Event('change'))}
  progressChanged(){this.dispatchEvent(new Event('progress'))}
  has(id){return this.items.has(id)}
@@ -76,7 +76,7 @@ export class Downloads extends EventTarget{
   const updated={...stored.track};for(const k of fields)if(track[k]!==undefined)updated[k]=track[k];
   let coverError=null;
   if(coverChanged){
-   try{let blob=coverBlob;if(!blob){const r=await fetch(track.cover,{cache:'no-store'});if(!r.ok)throw Error('Portada no disponible');blob=await r.blob()}if(!blob.type.startsWith('image/')||!blob.size||blob.size>256*1024)throw Error('Portada no válida');updated.cover=await blobDataURL(blob);updated.coverKey=track.coverKey}catch(e){coverError=e; /* Keep old key so the next catalog sync retries. */ }
+   try{let blob=coverBlob;if(!blob){const r=await fetch(track.cover,{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('Portada no disponible');blob=await r.blob()}if(!blob.type.startsWith('image/')||!blob.size||blob.size>256*1024)throw Error('Portada no válida');updated.cover=await blobDataURL(blob);updated.coverKey=track.coverKey}catch(e){coverError=e; /* Keep old key so the next catalog sync retries. */ }
   }
   await putAudio({...stored,track:updated});this.items.set(track.id,{id:stored.id,size:stored.size,quality:stored.quality,track:updated});this.changed();if(coverError)throw coverError;
  }
