@@ -7,6 +7,9 @@ on:
       - '.github/workflows/telegram-browser.yml'
       - 'tools/telegram-browser-entry.js'
       - 'js/telegram-store.js'
+      - 'js/spotify-store.js'
+      - 'js/spotify-import.js'
+      - 'tests/spotify-import.test.js'
       - 'js/audio-processing.js'
       - 'tests/telegram-store.test.js'
       - 'js/import-queue.js'
@@ -30,6 +33,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund --package-lock=false
       - run: npm run test:telegram
+      - run: npm run test:spotify-import
       - run: npm run test:import
       - run: node --test tests/import-collaborations.test.js tests/import-large-batch.test.js
       - run: npm run check
