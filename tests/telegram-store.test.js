@@ -140,3 +140,6 @@ test('store notices require admin and exact playlist confirmation content',()=>{
  assert.equal(playlistConfirmation(msg,link),true);assert.equal(playlistConfirmation(msg.replace('50','0'),link),false);assert.equal(playlistConfirmation('Track 1 of 50\nDownloading...',link),false);assert.equal(playlistConfirmation(msg,{kind:'playlist',id:'0000000000000000000000'}),false);
  for(const key of ['notifyStoreResend','notifyStoreConfirm','notifyStoreBatch']){assert.equal(notificationEnabled({},key,false),false);assert.equal(notificationEnabled({},key,true),true);assert.equal(notificationEnabled({[key]:false},key,true),false)}
 });
+
+import {storeRingProgress} from '../js/telegram-store.js';
+test('download mosaic stays safe at zero and maps real counts to smooth SVG offsets',()=>{const empty=storeRingProgress(0,0),half=storeRingProgress(25,50),full=storeRingProgress(50,50);assert.equal(empty.percent,0);assert.equal(empty.label,'0 de 0 (0%)');assert.equal(half.percent,50);assert.ok(Math.abs(half.offset-empty.offset/2)<1e-9);assert.equal(full.offset,0);assert.equal(storeRingProgress(60,50).value,50);assert.equal(storeRingProgress(-1,50).percent,0);assert.equal(storeRingProgress(30,48).percent,63)});
