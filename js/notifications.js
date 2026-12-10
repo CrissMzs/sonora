@@ -1,0 +1,40 @@
+// Local event notifications; these are not server Web Push subscriptions.
+export const NOTIFICATION_KEYS=['notifyLikes','notifyDownloads','notifyUploads','notifyArtistPhotos','notifyApprovals','notifySystem'];
+export function notificationEnabled(settings,key,owner=false){return NOTIFICATION_KEYS.includes(key)&&(!['notifyUploads','notifyApprovals'].includes(key)||owner)&&settings[key]!==false}
+export function createNotifications({settings,owner,nav,doc,toast,chime,scope=()=>'',permission=()=>typeof Notification==='undefined'?'unsupported':Notification.permission,requestPermission=()=>Notification.requestPermission()}){
+ const tags={notifyLikes:'noise-friend-likes',notifyDownloads:'noise-download-complete',notifyUploads:'noise-upload-complete',notifyArtistPhotos:'noise-artist-photos',notifyApprovals:'noise-approvals'};
+ const allowed=key=>notificationEnabled(settings(),key,owner());
+ async function system(key,title,body,route,force=false){
+  const start=scope();if(!force&&(!allowed(key)||!allowed('notifySystem'))||permission()!=='granted')return false;
+  try{const r=await nav.serviceWorker?.getRegistration();if(!r?.showNotification||scope()!==start||!force&&(!allowed(key)||!allowed('notifySystem')))return false;await r.showNotification(title,{body,tag:tags[key]||'noise-notification-test',icon:'./assets/icons/icon-192.png',requireInteraction:true,renotify:false,data:{noiseRoute:route}});return true}catch{return false}
+ }
+ function send(key,title,body,route){
+  if(!allowed(key))return false;
+  if(doc.visibilityState==='visible'){toast(body);void chime.play()}
+  void system(key,title,body,route);
+  return true
+ }
+ async function test(){
+  let p=permission();if(p==='unsupported')return 'Notificaciones no compatibles con este navegador.';
+  if(p==='default')try{p=await requestPermission()}catch{}
+  if(p!=='granted')return 'Permiso no concedido. Revisa los ajustes del dispositivo.';
+  return await system('test','Nøise · Notificación de prueba','Las notificaciones del dispositivo están disponibles.','notifications',true)?'Notificación de prueba enviada.':'No se pudo mostrar la notificación. Instala o actualiza Nøise.'
+ }
+ async function clear(key){
+  try{const r=await nav.serviceWorker?.getRegistration();if(!r?.getNotifications)return;const wanted=key==='notifySystem'?Object.values(tags):[tags[key]];for(const tag of wanted.filter(Boolean))for(const notice of await r.getNotifications({tag}))notice.close()}catch{}
+ }
+ return {send,test,clear,permission,allowed};
+}
+// A batch is the entire active download queue, including brief auto-feed gaps.
+// Errors/cancellations never masquerade as successful completion.
+export function createDownloadCompletion({downloads,pending=()=>false,complete,delay=750,schedule=setTimeout,cancel=clearTimeout}){
+ let done=0,failed=false,timer=null;
+ function reset(){if(timer!==null)cancel(timer);timer=null;done=0;failed=false}
+ function changed(){
+  if(timer!==null){cancel(timer);timer=null}
+  if(downloads.active.size||pending()||(!done&&!failed))return;
+  timer=schedule(()=>{timer=null;if(downloads.active.size||pending())return;const count=done,ok=!failed;done=0;failed=false;if(ok&&count)complete(count)},delay)
+ }
+ function settled(detail){if(detail?.ok)done++;else failed=true;changed()}
+ return {changed,settled,reset}
+}
