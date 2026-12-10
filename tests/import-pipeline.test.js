@@ -46,3 +46,9 @@ test('disconnect does not launch new encoder or abandon active uploads',async()=
 });
 
 test('managed mobile pipeline can compress three tracks concurrently',async()=>{const gate=deferred();let active=0,peak=0;const task=runImportPipeline([1,2,3,4],{lowMemory:true,encodeConcurrency:3,decode:async i=>i,encode:async(i,p)=>{active++;peak=Math.max(peak,active);await gate.promise;active--;return p},upload:async()=>{},failed:(i,e)=>{throw e}});await spin(()=>peak===3);gate.resolve();await task;assert.equal(peak,3)});
+
+test('store can compress and upload five tracks concurrently, including on mobile',async()=>{
+ const encodeGate=deferred(),uploadGate=deferred();let enc=0,up=0,peakEnc=0,peakUp=0;const done=[],errors=[];
+ const task=runImportPipeline(Array.from({length:12},(_,i)=>i),{lowMemory:true,encodeConcurrency:5,decode:async i=>i,encode:async(i,p)=>{enc++;peakEnc=Math.max(peakEnc,enc);await encodeGate.promise;enc--;return p},upload:async i=>{up++;peakUp=Math.max(peakUp,up);await uploadGate.promise;up--;done.push(i)},failed:(i,e)=>errors.push(e)});
+ await spin(()=>enc===5);encodeGate.resolve();await spin(()=>up===5);uploadGate.resolve();await task;assert.equal(peakEnc,5);assert.equal(peakUp,5);assert.equal(done.length,12);assert.deepEqual(errors,[]);
+});

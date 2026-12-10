@@ -1,4 +1,8 @@
-# Nøise 3.1.5
+# Nøise 3.1.6
+
+### Novedades de 3.1.6
+- Hasta cinco descargas, compresiones y subidas simultáneas en Tienda.
+- Progreso de descarga agregado y lotes limitados por memoria.
 
 ### Novedades de 3.1.5
 - El progreso final se conserva hasta la siguiente descarga.

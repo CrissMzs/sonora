@@ -1,5 +1,5 @@
 import {shouldRingUpload} from './completion-chime.js';
-import * as cloud from './cloud.js';import {runImportPipeline,UPLOAD_CONCURRENCY,readMetadataPool,runImportBlocks,IMPORT_BLOCK_SIZE,importPage} from './import-pipeline.js';import {planImport,playlistImportResult} from './import-dedup.js';
+import * as cloud from './cloud.js';import {runImportPipeline,UPLOAD_CONCURRENCY,STORE_IMPORT_CONCURRENCY,readMetadataPool,runImportBlocks,IMPORT_BLOCK_SIZE,importPage} from './import-pipeline.js';import {planImport,playlistImportResult} from './import-dedup.js';
 import {decodeAudio,encodeAudio,CLOUD_QUALITY} from './audio-processing.js';import {reviewArtists,fillAlbumArtists,albumSort,albumArtist,numberTag,nameKey,canonicalNames,canonicalFields} from './music-metadata.js';
 
 const accept='.mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav';
@@ -18,7 +18,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
  const label=r=>({ready:'Lista para subir',pending:'En espera',decoding:'Decodificando',decoded:'Lista para comprimir',encoding:'Comprimiendo',cover:'Preparando portada',uploading:'Subiendo',completed:'Completado',duplicate:'Ya estaba en tu biblioteca',checking:'Buscando duplicados',invalid:'No compatible',error:'Error · reintentar'})[r.status]||'Preparando';
  const complete=()=>rows.filter(r=>r.status==='completed'||r.status==='duplicate').length;
  const activeUploads=()=>rows.filter(r=>r.status==='uploading').length;
- const activeStages=()=>rows.filter(r=>r.status==='decoding').length+' decodificando · '+rows.filter(r=>r.status==='encoding').length+' comprimiendo · '+activeUploads()+' de '+(lowMemory?2:UPLOAD_CONCURRENCY)+' subiendo';
+ const activeStages=()=>rows.filter(r=>r.status==='decoding').length+' decodificando · '+rows.filter(r=>r.status==='encoding').length+' comprimiendo · '+activeUploads()+' de '+(externalManaged?STORE_IMPORT_CONCURRENCY:lowMemory?2:UPLOAD_CONCURRENCY)+' subiendo';
  function refreshTop(){
   const active=running||reading,failed=rows.some(r=>r.status==='error'||r.status==='invalid');
   top.classList.toggle('import-busy',active);top.classList.toggle('import-attention',!active&&failed);
@@ -59,7 +59,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   let html='<p class="import-description">3 lecturas simultáneas de metadatos · bloques de '+IMPORT_BLOCK_SIZE+' canciones · MP3 de 128 kbps.</p>';
   if(!running&&!reading&&!reviewing&&(!rows.length||!rows.some(r=>['completed','duplicate'].includes(r.status))))html+='<label class="import-file-label">Archivos de audio<input class="field" type="file" id="import-files" accept="'+accept+'" multiple></label><small class="import-info">MP3, M4A o WAV · hasta 25 MiB y 20 minutos por canción</small>';
   if(reading)html+='<p role="status">Leyendo metadatos… '+readCount+' / '+selectedCount+'</p><progress max="'+selectedCount+'" value="'+readCount+'"></progress>';
-  if(running&&blockTotal)html+='<p class="import-block-status" role="status">Bloque '+blockNumber+' de '+blockTotal+' · '+(externalManaged?(lowMemory?2:3)+' compresiones / '+(lowMemory?2:3)+' subidas':lowMemory?'1 compresión / 2 subidas':'2 compresiones / 3 subidas')+'</p>';
+  if(running&&blockTotal)html+='<p class="import-block-status" role="status">Bloque '+blockNumber+' de '+blockTotal+' · '+(externalManaged?STORE_IMPORT_CONCURRENCY+' compresiones / '+STORE_IMPORT_CONCURRENCY+' subidas':lowMemory?'1 compresión / 2 subidas':'2 compresiones / 3 subidas')+'</p>';
   if(rows.length===1)html+=rowMarkup(rows[0],true);
   else if(rows.length>1){const view=importPage([...rows].sort(reading?(a,b)=>a.order-b.order:compare),page);page=view.index;const pager='<div class="import-pagination"><button type="button" class="secondary" data-import-command="prev-page"'+(!page?' disabled':'')+'>'+icon('arrow')+' Anterior</button><label><span class="sub">Página</span><select class="field" data-import-page aria-label="Página de importación">'+Array.from({length:view.total},(_,i)=>'<option value="'+i+'"'+(i===page?' selected':'')+'>'+(i+1)+' / '+view.total+'</option>').join('')+'</select></label><button type="button" class="secondary" data-import-command="next-page"'+(page+1>=view.total?' disabled':'')+'>Siguiente '+icon('chevron')+'</button></div>';html+=(view.total>1?pager:'')+'<div class="import-list">'+grouped(view.items).map(group=>'<section class="import-album"><h3>'+esc(group[0].album||'Sencillos')+'</h3><p>'+esc(albumArtist(group[0]))+' · '+group.length+' canciones</p>'+group.map(r=>rowMarkup(r,false)).join('')+'</section>').join('')+'</div>'+(view.total>1?'<p class="sub import-page-range">'+(page*25+1)+'–'+Math.min(rows.length,(page+1)*25)+' de '+rows.length+' archivos</p>':'');}
   if(running)html+='<p id="import-active-count" class="import-info" role="status">'+esc(activeStages())+'</p>';
@@ -79,7 +79,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   const active=body.querySelector('#import-active-count');if(active)active.textContent=activeStages();
   const total=body.querySelector('#import-total-text');if(total)total.textContent=complete()+' de '+rows.length+' procesadas';const meter=body.querySelector('#import-total-progress');if(meter)meter.value=complete();
  }
- function reportExternal(r){if(externalManaged&&externalStage)try{externalStage(r.order,{status:r.status,id:r.resultId||null,title:r.title,artist:r.artist,album:r.album,duration:r.duration,quality:CLOUD_QUALITY})}catch(e){console.warn('External import feedback',e)}}
+ function reportExternal(r){if(externalManaged&&externalStage)try{externalStage(r.order,{status:r.status,progress:r.progress,id:r.resultId||null,title:r.title,artist:r.artist,album:r.album,duration:r.duration,quality:CLOUD_QUALITY})}catch(e){console.warn('External import feedback',e)}}
  function update(r){reportExternal(r);dirtyRows.set(r.id,r);if(!paintTimer)paintTimer=setTimeout(flushUpdates,120)}
  function scheduleReadPaint(){if(!readPaintTimer)readPaintTimer=setTimeout(()=>{readPaintTimer=0;render()},180)}
  function release(r){if(r.preview)URL.revokeObjectURL(r.preview);r.preview=null;r.cover=null;r.file=null}
@@ -149,7 +149,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
    await runImportBlocks(unique,async(block,info)=>{
     blockNumber=info.number;blockTotal=info.total;render();
     await runImportPipeline(block,{
-    canContinue:connected,lowMemory,encodeConcurrency:externalManaged?(lowMemory?2:3):undefined,
+    canContinue:connected,lowMemory,encodeConcurrency:externalManaged?STORE_IMPORT_CONCURRENCY:undefined,
     failed:fail,
     decode:async r=>{
      check();r.status='decoding';r.detail='Decodificando audio…';r.progress=0;update(r);

@@ -127,10 +127,10 @@ test('batch skips catalog matches until it finds the requested number of new tra
  const tail=await collectLikeBatch({offset:95,target:50,catalog,readPage});assert.equal(tail.entries.length,5);assert.equal(tail.needed,5);
 });
 
-import {storeUploadChunks} from '../js/telegram-store.js';
+import {storeUploadChunks,runStoreDownloadPool,STORE_DOWNLOAD_CONCURRENCY} from '../js/telegram-store.js';
 test('store pipeline caps the number of prefetched audio files',()=>{
- const items=Array.from({length:9},(_,i)=>({id:i,media:{document:{size:1024,mimeType:'audio/mpeg',attributes:[{fileName:'song.mp3'}]}}}));
- assert.deepEqual(storeUploadChunks(items).map(c=>c.length),[4,4,1]);
+ const items=Array.from({length:21},(_,i)=>({id:i,media:{document:{size:1024,mimeType:'audio/mpeg',attributes:[{fileName:'song.mp3'}]}}}));
+ assert.deepEqual(storeUploadChunks(items).map(c=>c.length),[10,10,1]);
 });
 
 import {playlistConfirmation} from '../js/telegram-store.js';
@@ -158,4 +158,10 @@ test('999-song quota skips existing catalog matches and retains all current bot 
  const catalog=items.slice(0,100).map((x,i)=>({id:'local'+i,title:x.track.name,artist:'Artist'}));
  const result=await collectLikeBatch({target:999,catalog,readPage:async(offset,size)=>({total:items.length,items:items.slice(offset,offset+size)})});assert.equal(result.needed,999);assert.equal(result.entries.length,1099);
  const rows=new Map(Array.from({length:1200},(_,i)=>[i+1,{}]));const removed=oldStoreHistoryIds(rows,100);assert.equal(removed.length,100);assert.ok(removed.every(id=>id<=100));
+});
+
+test('downloads five files concurrently and preserves result order',async()=>{
+ let release;const gate=new Promise(r=>{release=r});let active=0,peak=0;
+ const task=runStoreDownloadPool(Array.from({length:12},(_,i)=>i),async i=>{active++;peak=Math.max(peak,active);await gate;active--;return {i}});
+ assert.equal(active,STORE_DOWNLOAD_CONCURRENCY);release();assert.deepEqual((await task).map(x=>x.i),Array.from({length:12},(_,i)=>i));assert.equal(peak,5);
 });

@@ -55,7 +55,13 @@ export function storeRingProgress(value,total){
  const max=Math.max(0,Number(total)||0),n=Math.max(0,Math.min(max,Number(value)||0)),ratio=max?n/max:0;
  return {value:n,total:max,percent:Math.round(ratio*100),offset:2*Math.PI*20*(1-ratio),label:max?n+' de '+max+' ('+Math.round(ratio*100)+'%)':'0 de 0 (0%)'}
 }
-export function storeUploadChunks(items,maxBytes=32*1024*1024,maxItems=4){const chunks=[];for(const group of splitUploadBatches(items,maxBytes))for(let i=0;i<group.length;i+=maxItems)chunks.push(group.slice(i,i+maxItems));return chunks}
+export const STORE_DOWNLOAD_CONCURRENCY=5;
+export async function runStoreDownloadPool(items,work,canContinue=()=>true){
+ let cursor=0;const results=new Array(items.length);
+ async function worker(){while(canContinue()){const i=cursor++;if(i>=items.length)return;results[i]=await work(items[i],i)}}
+ await Promise.all(Array.from({length:Math.min(STORE_DOWNLOAD_CONCURRENCY,items.length)},worker));return results.filter(Boolean);
+}
+export function storeUploadChunks(items,maxBytes=32*1024*1024,maxItems=10){const chunks=[];for(const group of splitUploadBatches(items,maxBytes))for(let i=0;i<group.length;i+=maxItems)chunks.push(group.slice(i,i+maxItems));return chunks}
 export function collectionExpected(text){const m=String(text||'').match(/(?:^|\n)[^\p{L}\p{N}\n]*total\s+(?:tracks|songs)\s*:\s*(\d{1,6})\b/iu);return m?Number(m[1]):null}
 export function missingTrack(text){return /\b(?:no\s+(?:suitable\s+|available\s+|matching\s+)?alternatives?\b|(?:could\s+not|couldn't|cannot|can't|unable\s+to|failed\s+to)\s+(?:find|locate|match)\s+(?:an?\s+)?(?:alternative|(?:this\s+|the\s+)?(?:track|song))\b|(?:alternative|track|song)\s+(?:was\s+|is\s+)?not\s+found\b|no\s+(?:matching\s+)?(?:track|song)\s+found\b)/iu.test(String(text||''))}
 export function playlistConfirmation(text,link){const raw=String(text||'');const count=collectionExpected(raw);if(!link||link.kind!=='playlist'||!(count>0)||!/(?:^|\n)[^\p{L}\p{N}\n]*Playlist\s*:/iu.test(raw)||!/(?:^|\n)[^\p{L}\p{N}\n]*Date\s*:/iu.test(raw))return false;return (raw.match(/https:\/\/open\.spotify\.com\/playlist\/[A-Za-z0-9]{22}\b/g)||[]).some(url=>spotifyStoreLink(url)?.id===link.id)}
@@ -295,18 +301,20 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
   const batchPolicy={mode:'store-auto'};clearPreview();uploadInProgress=true;setBusy(true);paint();note('Descargando y subiendo en paralelo…');
   let received=0,successful=0,errors=0,interrupted=false,next=null;
   const download=async chunk=>{
-   const files=[],ids=[];
-   for(const m of chunk){
-    if(!live()||shouldStop())break;const id=Number(m.id);
-    if(checkDuplicate(m)){received++;successful++;setStage(id,{complete:true,skipped:true});onConfirmed(id);continue}
+   const active=new Map();
+   const paintProgress=()=>{if(!live())return;progress.hidden=false;progress.max=todo.length;progress.value=Math.min(todo.length,received+[...active.values()].reduce((sum,n)=>sum+n,0))};
+   const results=await runStoreDownloadPool(chunk,async m=>{
+    const id=Number(m.id);
+    if(checkDuplicate(m)){received++;successful++;setStage(id,{complete:true,skipped:true});onConfirmed(id);paintProgress();return null}
+    active.set(id,0);paintProgress();
     try{
-     progress.hidden=false;progress.max=todo.length;progress.value=received;
-     const file=await fileFrom(m,(n,total)=>{if(total>0)progress.value=received+Math.min(1,n/total)});
-     if(!live())break;details.set(id,{...(details.get(id)||{}),downloaded:true,size:file.size});setStage(id,{obtained:true});files.push(file);ids.push(id);
-    }catch(e){errors++;setStage(id,{failed:true})}
-    received++;progress.value=received;
-   }
-   return {files,ids};
+     const file=await fileFrom(m,(n,total)=>{if(total>0&&active.has(id)){active.set(id,Math.max(0,Math.min(1,n/total)));paintProgress()}});
+     if(!live())return null;
+     details.set(id,{...(details.get(id)||{}),downloaded:true,size:file.size});setStage(id,{obtained:true});return {file,id};
+    }catch(e){errors++;setStage(id,{failed:true});return null}
+    finally{active.delete(id);received++;paintProgress()}
+   },()=>live()&&!shouldStop());
+   return {files:results.map(x=>x.file),ids:results.map(x=>x.id)};
   };
   try{
    next=download(chunks[0]);
@@ -324,7 +332,7 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
      const id=part.ids[order];if(!live()||id==null)return;const prev=details.get(id)||{};
      if(stage.id)importedIds.set(id,stage.id);
      if(stage.status==='completed'||stage.status==='duplicate'||stage.status==='ready'){details.set(id,{...prev,title:stage.title||prev.title,artist:stage.artist||prev.artist,album:stage.album||prev.album,...(stage.status==='completed'?{quality:stage.quality}:{})})}
-     if(['cover','uploading','completed'].includes(stage.status))setStage(id,{compressed:true});
+     if(['cover','uploading','completed'].includes(stage.status)||(stage.status==='pending'&&stage.progress===100))setStage(id,{compressed:true});
      if(stage.status==='completed')setStage(id,{uploaded:true,complete:true,failed:false});
      if(stage.status==='duplicate')setStage(id,{complete:true,skipped:true,failed:false});
      if(['error','invalid'].includes(stage.status))setStage(id,{failed:true});
