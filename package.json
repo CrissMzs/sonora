@@ -15,6 +15,12 @@
     "test:playlist-reorder": "node --test tests/playlist-reorder.test.js",
     "test:storage": "node --test tests/storage-usage.test.js",
     "test:spotify-import": "node --test tests/spotify-import.test.js",
-    "test:playlist-cover": "node --test tests/playlist-cover.test.js"
+    "test:playlist-cover": "node --test tests/playlist-cover.test.js",
+    "build:telegram": "esbuild tools/telegram-browser-entry.js --bundle --platform=browser --format=esm --target=es2022 --minify --outfile=vendor/telegram-browser.mjs",
+    "test:telegram": "node --test tests/telegram-store.test.js"
+  },
+  "devDependencies": {
+    "teleproto": "1.236.0",
+    "esbuild": "0.27.0"
   }
 }
