@@ -28,17 +28,20 @@ export function createCoverEffects(sheet,onPalette=()=>{}){
 
 export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion:reduce)').matches}={}){
  let current=null,flight=null;
- function finish(){if(!flight)return;const f=flight;flight=null;f.animation?.cancel();for(const animation of f.faces||[])animation.cancel();f.overlay.remove();f.host.classList.remove('cover-spinning')}
+ function finish(){if(!flight)return;const f=flight;flight=null;f.animation?.cancel();for(const animation of f.faces||[])animation.cancel();f.overlay.remove();f.host.append(...f.pending);f.host.classList.remove('cover-spinning')}
  function face(host,cls){const el=host.ownerDocument.createElement('span');el.className='cover-spin-face '+cls;for(const node of host.childNodes)if(node.nodeType===1&&!node.classList.contains('cover-spin-overlay')){const clone=node.cloneNode(true);if(clone.localName==='img')clone.loading='eager';el.append(clone)}return el}
  const spin=(host,id,patch,visible=true,direction='forward')=>{
   const previous=current;current=id;finish();
   if(!previous||!id||previous===id||!visible||!direction||reduced()||!host.animate||!host.clientWidth){patch();return}
   const old=face(host,'cover-spin-old'),oldBack=face(host,'cover-spin-old cover-spin-back');patch();
   const fresh=face(host,'cover-spin-new'),freshBack=face(host,'cover-spin-new cover-spin-back');
+  // Keep the final artwork detached until the turn ends. A visibility rule
+  // alone can be overridden by descendants or Safari's 3D compositing.
+  const pending=[...host.childNodes];for(const node of pending)node.remove();
   const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay';overlay.setAttribute('aria-hidden','true');overlay.append(old,oldBack,fresh,freshBack);host.append(overlay);host.classList.add('cover-spinning');
-  const f={host,overlay,animation:null,faces:[]};flight=f;
+  const f={host,overlay,pending,animation:null,faces:[]};flight=f;
   try{
-   const options={duration:460,easing:'linear',fill:'both'};
+   const options={duration:920,easing:'linear',fill:'both'};
    // Horizontal depth rotation around the vertical Y axis. Each cover has
    // two readable faces, so neither half of the turn shows mirrored artwork.
    const sign=direction==='back'?1:-1;
