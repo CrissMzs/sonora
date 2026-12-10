@@ -1,4 +1,12 @@
-# Nøise 3.0.1
+# Nøise 3.1.0
+
+### Novedades de 3.1.0
+- Avisos de actualización con reinicio y changelog.
+- Tienda con importación automática y reanudación de tandas.
+- Wrapped ampliado, rachas y recomendaciones de amigos.
+- Sincronización optimizada, menús y correcciones de portadas.
+
+Reglas obligatorias de versionado: [AGENTS.md](AGENTS.md). La versión visible y el changelog se definen en `js/release.js`.
 
 ### Novedades de 3.0.1 (shell v144)
 - Tienda, Spotify y Telegram en un carrusel superior con navegación táctil e indicadores. Alertas de Likes y desconexión de Telegram con los diálogos propios de Nøise. Paginación de tendencias personales y búsqueda incremental de recomendaciones/lanzamientos, además de biblioteca y descargas. Los resultados disponibles dependen de Spotify. Sin cambios de Worker ni Supabase.
