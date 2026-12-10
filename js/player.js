@@ -170,37 +170,42 @@ export class Player extends EventTarget{
   else{this.queue=[...this.queue.slice(0,this.index+1),...upcoming]}
   this.emit('update');return true;
  }
+ isPlayable(t){return !!t&&(!this.canPlayTrack||this.canPlayTrack(t))}
  nextIndex(ended=false,advance=false){
   if(!this.queue.length)return -1;
-  if(ended&&this.repeat===2&&this.index>=0)return this.index;
+  if(ended&&this.repeat===2&&this.index>=0&&this.isPlayable(this.queue[this.index]))return this.index;
   if(this.shuffle&&this.queue.length>1){
-   let plan=this.plan();
-   if(!plan.length&&(!ended||this.repeat===1)){
-    if(advance)this.shufflePlan=plan=this.shuffledIds();
-    else if(this.repeat===1)this.shufflePlan=plan=this.shuffledIds();
+   const indices=new Map(this.queue.map((t,i)=>[t.queueId,i]));
+   const find=plan=>{for(const id of plan){const i=indices.get(id);if(this.isPlayable(this.queue[i]))return i}return -1};
+   let i=find(this.plan());
+   if(i<0&&(!ended||this.repeat===1)){
+    if(advance||this.repeat===1){this.shufflePlan=this.shuffledIds();i=find(this.shufflePlan)}
    }
-   return plan.length?this.queue.findIndex(t=>t.queueId===plan[0]):-1;
+   if(i<0&&this.repeat===1&&this.isPlayable(this.queue[this.index]))return this.index;
+   return i;
   }
-  const i=this.index+1;return i<this.queue.length?i:ended&&!this.repeat?-1:0;
+  const n=this.queue.length;
+  for(let step=1;step<=n;step++){const i=this.index+step;if(i>=n&&ended&&!this.repeat)break;const j=(i+n)%n;if(this.isPlayable(this.queue[j]))return j}
+  return -1;
  }
  // Queue metadata only: never resolves a URL or creates another audio element.
  upcoming(){if(!this.track)return null;const i=this.nextIndex(true);return i>=0?this.queue[i]||null:null}
  next(ended=false){
   const i=this.nextIndex(ended,true);
   if(i<0){this.wantPlay=false;this.syncMediaState();this.emit('update');return}
-  if(ended&&this.repeat===2){this.seek(0);return this.resume()}
+  if(ended&&this.repeat===2&&i===this.index){this.seek(0);return this.resume()}
   return this.load(this.queue[i]);
  }
  prev(){
   if(this.shuffle){
    const byId=new Map(this.queue.map(t=>[t.queueId,t])),history=[...this.shuffleHistory];let previous;
-   while(history.length&&!previous){const id=history.pop();if(id!==this.currentEntryId)previous=byId.get(id)}
+   while(history.length&&!previous){const id=history.pop();if(id!==this.currentEntryId&&this.isPlayable(byId.get(id)))previous=byId.get(id)}
    this.shuffleHistory=history;
    if(previous){const current=this.currentEntryId;this.shufflePlan=[current,...this.plan().filter(id=>id!==current&&id!==previous.queueId)].filter(Boolean);return this.load(previous,null,true,0,true,true)}
    this.seek(0);return;
   }
-  if(this.position>3){this.seek(0);return}if(this.queue.length)return this.load(this.queue[(this.index-1+this.queue.length)%this.queue.length])
+  if(this.position>3&&this.isPlayable(this.track)){this.seek(0);return}for(let step=1;step<=this.queue.length;step++){const i=(this.index-step+this.queue.length*2)%this.queue.length;if(this.isPlayable(this.queue[i]))return this.load(this.queue[i])}
  }
  enqueue(t){if(!t)return;const entry=this.entry(t);if(!this.track){this.restore(t,[entry],0,null,null,entry.queueId);return}this.reindex();const plan=this.shuffle?[...this.plan()]:null;this.queue.splice(this.index+1,0,entry);if(plan)this.shufflePlan=[entry.queueId,...plan];this.emit('update')}
- media(t){if(!navigator.mediaSession)return;try{if(!t)navigator.mediaSession.metadata=null;else if(window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:t.cover?[{src:new URL(t.cover,document.baseURI).href}]:[]})}catch{}if(t)this.bindMediaActions();this.syncMediaPosition(true)}
+ media(t){if(!navigator.mediaSession)return;try{if(!t)navigator.mediaSession.metadata=null;else if(window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:t.cover&&(!(this.offline||!navigator.onLine)||/^(data:image\/|blob:)/i.test(t.cover))?[{src:new URL(t.cover,document.baseURI).href}]:[]})}catch{}if(t)this.bindMediaActions();this.syncMediaPosition(true)}
 }

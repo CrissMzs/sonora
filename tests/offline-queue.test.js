@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {Player} from '../js/player.js';
+const mock=(available,repeat=0,shuffle=false)=>{const p=Object.create(Player.prototype);p.queue=['a','b','c','d'].map(id=>({id,queueId:id}));p.index=0;p.track=p.queue[0];p.currentEntryId='a';p.repeat=repeat;p.shuffle=shuffle;p.shufflePlan=['b','c','d'];p.canPlayTrack=t=>available.includes(t.id);return p};
+test('offline advance skips undownloaded files without rewriting the queue',()=>{const p=mock(['a','d']);assert.equal(p.nextIndex(true),3);assert.equal(p.queue.length,4);p.index=3;assert.equal(p.nextIndex(true),-1);assert.equal(p.nextIndex(false),0)});
+test('offline shuffle chooses a local entry and repeat respects availability',()=>{const p=mock(['a','c'],0,true);assert.equal(p.nextIndex(true),2);p.repeat=2;assert.equal(p.nextIndex(true),0);p.canPlayTrack=t=>t.id==='c';assert.equal(p.nextIndex(true),2)});

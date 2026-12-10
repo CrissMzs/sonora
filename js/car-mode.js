@@ -40,7 +40,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
   if(!next)return;const from=source?.getBoundingClientRect();disposeList();entry=next;rows=entry.rows();search='';q('#car-search').value='';q('#car-search').hidden=true;
   q('#car-detail-art').innerHTML=entry.art();q('#car-detail-title').textContent=entry.label;q('#car-detail-count').textContent=rows.length+' '+(rows.length===1?'canción':'canciones');
   q('#car-play-all').disabled=q('#car-shuffle-all').disabled=!rows.length;
-  show('detail');paintList(true);highlightKey=player.track?.id||'';
+  show('detail');paintList(true);highlightKey=player.track?.id||'';if(!source){const at=rows.findIndex(t=>t.id===highlightKey);if(at>2){q('#car-list-scroll').scrollTop=Math.max(0,(at-1)*64);list?.sync()}}
   if(from){const el=q('#car-detail-art'),to=el.getBoundingClientRect(),x=from.left+from.width/2-to.left-to.width/2,y=from.top+from.height/2-to.top-to.height/2,s=from.width/Math.max(1,to.width);
    anim?.cancel();anim=animate(el,[{transform:'perspective(1000px) translate3d('+x+'px,'+y+'px,0) scale('+s+') rotateX(0deg)'},{transform:'perspective(1000px) translate3d('+x*.45+'px,'+y*.45+'px,0) scale('+((s+1)/2)+') rotateX(82deg)',offset:.48},{transform:'perspective(1000px) translate3d(0,0,0) scale(1) rotateX(0deg)'}],{duration:460,easing:'cubic-bezier(.25,.75,.2,1)'});
    animate(q('.car-detail-right'),[{opacity:0,transform:'translateX(10px)'},{opacity:1,transform:'translateX(0)'}],{duration:260,delay:150,fill:'backwards'});

@@ -46,7 +46,7 @@ export function summarize(rows,period='week',now=new Date()){
  const rank=m=>[...m.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays).slice(0,10);
  return {seconds,local,plays,artists:artists.size,offline:seconds?Math.round(local/seconds*100):0,topArtists:rank(artists),topSongs:rank(songs),daily:dates.map(day=>({day,seconds:daily.get(day)||0}))};
 }
-export function createSync({getLibrary,applyLibrary,onChange}){
+export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigator.onLine}){
  let uid=null,j=null,timer=0,inflight=null,epoch=0,status='local',lastError='',lastSynced=0;
  function persist(){if(j&&uid)try{localStorage.setItem(storageKey(uid),JSON.stringify(j));return true}catch{status='error';lastError='No hay espacio para guardar los cambios pendientes';return false}return true}
  function deviceId(){let id;try{id=sessionStorage.getItem('sonora.stats.device')}catch{}if(!safeId(id)){id=crypto.randomUUID();try{sessionStorage.setItem('sonora.stats.device',id)}catch{}}return id}
@@ -73,27 +73,29 @@ export function createSync({getLibrary,applyLibrary,onChange}){
   if(Array.isArray(track.artists)&&track.artists.length)row.artists=artistNames(track);row.seconds+=seconds;row.local+=local?seconds:0;row.plays+=plays;status='pending';persist();
  }
  function annotate(tracks){if(!j)return;const by=new Map(tracks.filter(t=>Array.isArray(t.artists)&&t.artists.length).map(t=>[t.id,t]));let changed=false;for(const row of j.stats){const t=by.get(row.id);if(t&&!same(row.artists,t.artists)){row.artists=copy(t.artists);changed=true}}if(changed){persist();schedule()}}
- function schedule(delay=900){clearTimeout(timer);if(uid&&navigator.onLine)timer=setTimeout(()=>flush(),delay)}
+ function schedule(delay=900){clearTimeout(timer);if(uid&&navigator.onLine&&canSync())timer=setTimeout(()=>flush(),delay)}
  async function flush(){
-  if(!uid||!j||!navigator.onLine)return false;
+  if(!uid||!j||!navigator.onLine||!canSync())return false;
   if(inflight)return inflight;
   capture();clearTimeout(timer);const myUid=uid,myEpoch=epoch,current=()=>uid===myUid&&epoch===myEpoch;
   status='syncing';onChange?.();
   const task=(async()=>{
    try{
     for(let attempt=0;attempt<5;attempt++){
-     const row=await cloud.libraryRow(myUid);if(!current())return false;
+     if(!current()||!canSync())return false;
+     const row=await cloud.libraryRow(myUid);if(!current()||!canSync())return false;
      capture();const sent=copy(j.pending),stats=copy(j.stats),remote=obj(row?.data),remoteLibrary=normalized(remote);
      const merged=apply(remoteLibrary,sent),mergedStats=mergeStats(remote.wrapped,stats);
      const next={...remote,...merged,wrapped:mergedStats};
      const needs=!row||sent.length>0||!same(mergeStats([],remote.wrapped),mergedStats);
+     if(!canSync())return false;
      if(needs&&!await cloud.writeLibraryRow(myUid,row,next))continue;
      if(!current())return false;
      capture();const ack=new Set(sent.map(op=>op.rev));j.pending=j.pending.filter(op=>!ack.has(op.rev));j.stats=mergeStats(mergedStats,j.stats);
      j.view=apply(merged,j.pending);applyLibrary(copy(j.view));lastSynced=Date.now();status=j.pending.length||!same(j.stats,mergedStats)?'pending':'synced';lastError='';persist();onChange?.();if(status==='pending')schedule(1200);return true;
     }
     throw Error('Cambios simultáneos; reintentaremos la sincronización');
-   }catch(e){if(current()){status='error';lastError=e.message||'No se pudo sincronizar';persist();onChange?.()}return false}
+   }catch(e){if(current()&&canSync()){status='error';lastError=e.message||'No se pudo sincronizar';persist();onChange?.()}return false}
   })();inflight=task;try{return await task}finally{if(current()&&inflight===task)inflight=null}
  }
  function leave(){capture();persist();clearTimeout(timer);epoch++;uid=null;j=null;inflight=null;status='local';onChange?.()}
