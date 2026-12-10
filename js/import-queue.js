@@ -11,7 +11,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
  const modal=document.getElementById('import-dialog'),body=modal.querySelector('.import-content'),top=document.querySelector('.upload-button');
  let externalDone=null,externalDiscard=false,externalManaged=false,externalArtistPolicy=null,externalStage=null;
  let rows=[],reading=false,running=false,reviewing=false,owner=null,message='',expanded=new Set(),generation=0,selectedCount=0,readCount=0,groupDirty=false,topActive=null,offered=false,page=0,large=false,lowMemory=false,blockNumber=0,blockTotal=0,paintTimer=0,readPaintTimer=0;
- const dirtyRows=new Map();
+ const dirtyRows=new Map(),externalReports=new Map();
  const mobileMemory=()=>/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
  const coverRefs=new Map(),legacyRefs=new Map(),coverTasks=new Map();
  const editable=r=>['ready','error'].includes(r.status)&&!!r.file;
@@ -29,8 +29,8 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
  function visible(){return modal.open}
  function close(){if(visible())modal.close();if(!reading&&!running)dirtyRows.clear()}
  function reset(){
-  externalDone=null;externalDiscard=false;externalManaged=false;externalArtistPolicy=null;externalStage=null;generation++;clearTimeout(paintTimer);clearTimeout(readPaintTimer);paintTimer=readPaintTimer=0;dirtyRows.clear();for(const r of rows)if(r.preview)URL.revokeObjectURL(r.preview);
-  rows=[];offered=false;page=0;large=false;lowMemory=false;blockNumber=blockTotal=0;expanded.clear();coverRefs.clear();legacyRefs.clear();coverTasks.clear();message='';owner=null;groupDirty=false;selectedCount=0;readCount=0;refreshTop();
+  externalDone=null;externalDiscard=false;externalManaged=false;externalArtistPolicy=null;externalStage=null;generation++;clearTimeout(paintTimer);clearTimeout(readPaintTimer);paintTimer=readPaintTimer=0;dirtyRows.clear();externalReports.clear();for(const r of rows)if(r.preview)URL.revokeObjectURL(r.preview);
+  rows=[];offered=false;page=0;large=false;lowMemory=false;blockNumber=blockTotal=0;expanded.clear();coverRefs.clear();legacyRefs.clear();coverTasks.clear();coverCatalog=null;coverIndex.clear();message='';owner=null;groupDirty=false;selectedCount=0;readCount=0;refreshTop();
  }
  function open(){
   if(!running&&!reading&&!rows.length&&!canStart())return;
@@ -79,7 +79,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   const active=body.querySelector('#import-active-count');if(active)active.textContent=activeStages();
   const total=body.querySelector('#import-total-text');if(total)total.textContent=complete()+' de '+rows.length+' procesadas';const meter=body.querySelector('#import-total-progress');if(meter)meter.value=complete();
  }
- function reportExternal(r){if(externalManaged&&externalStage)try{externalStage(r.order,{status:r.status,progress:r.progress,id:r.resultId||null,title:r.title,artist:r.artist,album:r.album,duration:r.duration,quality:CLOUD_QUALITY})}catch(e){console.warn('External import feedback',e)}}
+ function reportExternal(r){if(!externalManaged||!externalStage)return;const signature=JSON.stringify([r.status,r.status==='pending'?r.progress:0,r.resultId,r.title,r.artist,r.album]);if(externalReports.get(r.order)===signature)return;externalReports.set(r.order,signature);try{externalStage(r.order,{status:r.status,progress:r.progress,id:r.resultId||null,title:r.title,artist:r.artist,album:r.album,duration:r.duration,quality:CLOUD_QUALITY})}catch(e){console.warn('External import feedback',e)}}
  function update(r){reportExternal(r);dirtyRows.set(r.id,r);if(!paintTimer)paintTimer=setTimeout(flushUpdates,120)}
  function scheduleReadPaint(){if(!readPaintTimer)readPaintTimer=setTimeout(()=>{readPaintTimer=0;render()},180)}
  function release(r){if(r.preview)URL.revokeObjectURL(r.preview);r.preview=null;r.cover=null;r.file=null}
@@ -90,13 +90,15 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   try{
    await readMetadataPool(files,async(file,i)=>{
     const r={id:crypto.randomUUID(),order:i,file,fileName:file.name,size:file.size,title:file.name.replace(/\.[^.]+$/,''),artist:'',album:'',status:'ready',progress:0};
-    try{Object.assign(r,await inspect(file));if(r.cover){r.hash=await hashBlob(r.cover);if(!large)r.preview=URL.createObjectURL(r.cover);else r.cover=null}}catch(e){r.status='invalid';r.detail=e.message||'Archivo no compatible';release(r)}
+    try{Object.assign(r,await inspect(file));if(r.cover){r.hash=await hashBlob(r.cover);if(!large&&!managed)r.preview=URL.createObjectURL(r.cover);else if(large)r.cover=null}}catch(e){r.status='invalid';r.detail=e.message||'Archivo no compatible';release(r)}
     if(!connected()){release(r);return}
     rows.push(r);reportExternal(r);readCount++;scheduleReadPaint();
    },{canContinue:connected});
   }finally{if(gen===generation){clearTimeout(readPaintTimer);readPaintTimer=0;reading=false;rows.sort((a,b)=>a.order-b.order);message=rows.some(r=>r.status==='invalid')?'Los archivos no compatibles no se subirán.':'';if(!connected())message='La cuenta cambió. Selecciona los archivos nuevamente.';render()}}
   return connected();
  }
+ let coverCatalog=null,coverIndex=new Map();
+ function catalogCoverIndex(){const catalog=getCatalog();if(catalog!==coverCatalog){coverCatalog=catalog;coverIndex=new Map();for(const x of catalog){if(!x.coverKey)continue;const k=albumKey(x);if(!k)continue;if(!coverIndex.has(k))coverIndex.set(k,[]);coverIndex.get(k).push(x.coverKey)}}return coverIndex}
  async function resolveCover(r){
   if(r.hash){
    if(coverRefs.has(r.hash))return coverRefs.get(r.hash);
@@ -111,7 +113,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   // Never substitute another cover when the selected files contain different images.
   if(hashes.size===1){const other=siblings.find(x=>x.cover||x.file||x.coverSource||coverRefs.has(x.hash));if(other)return resolveCover(other)}
   if(hashes.size>1)return '';
-  const candidates=[...new Set(getCatalog().filter(x=>albumKey(x)===key&&x.coverKey).map(x=>legacyRefs.get(x.coverKey)||x.coverKey))];
+  const candidates=[...new Set((catalogCoverIndex().get(key)||[]).map(k=>legacyRefs.get(k)||k))];
   return candidates.length===1?candidates[0]:'';
  }
  async function start(){

@@ -1,4 +1,10 @@
-# Nøise 3.3.3
+# Nøise 3.3.4
+
+### Novedades de 3.3.4
+- Reutilización de búferes PCM, menos eventos de progreso y repintados de Tienda.
+- Escrituras agrupadas del catálogo local y descubrimiento de artistas diferido.
+- Comparación indexada de respuestas de playlists y portadas.
+- Comprobación de salud del Worker con caché corta; se prioriza la importación.
 
 ### Novedades de 3.3.3
 - La animación de apertura usa el modo y color de fondo guardados antes de cargar los estilos, incluyendo negro puro en OLED.

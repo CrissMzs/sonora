@@ -151,10 +151,13 @@ export async function writeLibraryRow(uid,row,data){
  if(r.status===409)return false;if(!r.ok)throw Error('Supabase · HTTP '+r.status);return (await r.json()).length===1;
 }
 
+let importHealth={url:'',until:0};
 export async function checkImportWorker(){
- const r=await fetch(workerEndpoint('/health'),{cache:'no-store'});
+ const url=workerEndpoint('/health').href;if(importHealth.url===url&&Date.now()<importHealth.until)return;
+ const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error('Worker no disponible: HTTP '+r.status);
  const health=await r.json();if(!['sonora-upload-v6','sonora-upload-v7','sonora-upload-v8','sonora-upload-v9','sonora-upload-v10'].includes(health.version)||!health.ready||health.approvalVersion!==1)throw Error('Actualiza el Worker de Cloudflare a la versión de aprobaciones 1 para importar música.');
+ importHealth={url,until:Date.now()+60000};
 }
 export async function ensureCover(blob){
  const bytes=await blob.arrayBuffer(),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');

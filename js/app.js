@@ -115,7 +115,7 @@ const playlistReorder=createPlaylistReorder({dialog:$('#playlist-reorder'),getPl
  const p=playlist(id);if(!p||account!==(cloud.account()?.id||'local')||!sameOrder(p.tracks,original))throw Error('La playlist cambió. Vuelve a abrirla.');
  p.tracks=[...order];await save();render();notify('Orden de playlist actualizado');
 }});
-function photoIdle(){return startupNetworkReady&&initialized&&navigator.onLine&&!player.offline&&!maintenance&&!deleting&&!importer.busy()&&!!cloud.account()}
+function photoIdle(){return startupNetworkReady&&initialized&&navigator.onLine&&!player.offline&&!maintenance&&!deleting&&!importer.busy()&&!telegramStoreDispose?.busy?.()&&!!cloud.account()}
 const artistPhotos=createArtistPhotos({canRun:photoIdle,onStatus:updateArtistPhotoStatus,onChange:(key,row)=>{
  // Patch only artwork nodes: never re-render an active download, input or dialog.
  for(const node of $$('[data-artist-photo]'))if(node.dataset.artistPhoto===key)patchMarkup(node,artistImageMarkup(row,node.dataset.fallbackCover));
@@ -220,7 +220,7 @@ async function saveArtistPicker(){
 }
 $('#artist-picker').addEventListener('cancel',e=>{if(artistPicker?.saving)e.preventDefault();else clearArtistPicker()});
 $('#artist-picker').addEventListener('close',()=>{if(!$('#artist-picker').open)clearArtistPicker()});
-const autoDownloads=createAutoDownloads({downloads,getTracks:()=>catalog,getQuality:()=>state.settings.download,enabled:()=>state.settings.autoDownloadAll===true,canRun:()=>startupNetworkReady&&initialized&&playbackReady&&!catalogLoading&&!maintenance&&!deleting&&!uploadBusy&&!downloads.clearing&&!importer.busy(),onChange:()=>{const el=$('#music-auto-status');if(el&&state.settings.autoDownloadAll)el.textContent=autoDownloadStatus()}});
+const autoDownloads=createAutoDownloads({downloads,getTracks:()=>catalog,getQuality:()=>state.settings.download,enabled:()=>state.settings.autoDownloadAll===true,canRun:()=>startupNetworkReady&&initialized&&playbackReady&&!catalogLoading&&!maintenance&&!deleting&&!uploadBusy&&!downloads.clearing&&!importer.busy()&&!telegramStoreDispose?.busy?.(),onChange:()=>{const el=$('#music-auto-status');if(el&&state.settings.autoDownloadAll)el.textContent=autoDownloadStatus()}});
 
 let wrappedPeriod='week',lastPeriodicSync=0,lastApprovalRefresh=0;
 const librarySync=createSync({
@@ -1734,12 +1734,22 @@ async function hydrateCatalogCache(key){
  if(!key||catalogMemory.has(key))return;
  try{const rows=await getCatalogCache(key);if(!catalogMemory.has(key)&&Array.isArray(rows))catalogMemory.set(key,rows.filter(validTrack))}catch{}
 }
-function writeCatalogCache(key,rows){
- catalogMemory.set(key,rows);
+const catalogWriteTimers=new Map();
+function flushCatalogCache(key){
+ clearTimeout(catalogWriteTimers.get(key));catalogWriteTimers.delete(key);
+ const rows=catalogMemory.get(key);if(!rows)return;
+
  // IndexedDB avoids the 5 MB localStorage ceiling for large libraries.
  // Preserve the old localStorage copy as a migration fallback until the write succeeds.
  void putCatalogCache(key,rows).then(()=>{try{localStorage.removeItem(key)}catch{}}).catch(()=>{try{if(catalogMemory.get(key)===rows)localStorage.setItem(key,JSON.stringify(rows))}catch{}})
 }
+function writeCatalogCache(key,rows,{defer=false}={}){
+ catalogMemory.set(key,rows);
+ if(!defer){flushCatalogCache(key);return}
+ if(!catalogWriteTimers.has(key))catalogWriteTimers.set(key,setTimeout(()=>flushCatalogCache(key),15000));
+}
+function flushPendingCatalogCaches(){for(const key of [...catalogWriteTimers.keys()])flushCatalogCache(key)}
+window.addEventListener('pagehide',flushPendingCatalogCaches);
 function uniqueTracks(rows){return [...new Map(rows.filter(t=>t?.visible!==false&&validTrack(t)).map(t=>[t.id,t])).values()]}
 function importCatalogScope(){return JSON.stringify([cloud.account()?.id||'',config.supabaseUrl,config.workerUrl])}
 function loadCatalog({join=false}={}){
@@ -1889,9 +1899,11 @@ function showImportedPlaylist(){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){social.sync();showImportedPlaylist()}});window.addEventListener('pageshow',()=>social.sync());
 const importedTracks=new Map();let importApprovalPending=false,importTracksOwner=null;
+let importArtistRefreshTimer=0;
+function refreshImportedArtists(){if(importArtistRefreshTimer)return;importArtistRefreshTimer=setTimeout(()=>{importArtistRefreshTimer=0;discoverArtists()},15000)}
 function flushImportedTracks(uid,paint=true){
  if(uid!==cloud.account()?.id||importTracksOwner!==uid){importedTracks.clear();importApprovalPending=false;return}
- if(importedTracks.size){const added=[...importedTracks.values()].reverse(),ids=new Set(importedTracks.keys());importedTracks.clear();++catalogRequest;const key=remoteCacheKey(uid);writeCatalogCache(key,uniqueTracks([...added,...readCatalogCache(key).filter(t=>!ids.has(t.id))]));catalog=[...added,...catalog.filter(t=>!ids.has(t.id))];catalogLoading=false;if(paint){discoverArtists();if(route==='search')refreshSearch();else render()}}
+ if(importedTracks.size){const added=[...importedTracks.values()].reverse(),ids=new Set(importedTracks.keys());importedTracks.clear();++catalogRequest;const key=remoteCacheKey(uid);writeCatalogCache(key,uniqueTracks([...added,...readCatalogCache(key).filter(t=>!ids.has(t.id))]),{defer:paint});catalog=[...added,...catalog.filter(t=>!ids.has(t.id))];catalogLoading=false;if(paint){refreshImportedArtists();if(route==='search')refreshSearch();else render()}}
  if(importApprovalPending&&paint){importApprovalPending=false;void refreshApprovals()}
  if(paint)autoDownloads.schedule();
 }
