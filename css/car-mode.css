@@ -26,7 +26,7 @@
 #car-mode .car-title-copy p{font-size:clamp(13px,3.1dvh,24px);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
 #car-mode .car-title-waves{position:absolute;z-index:-1;inset:0;width:100%;height:100%;color:var(--accent);opacity:.75;pointer-events:none}
 #car-mode .car-lyrics{background:var(--soft);border-radius:var(--car-round);position:relative;display:grid;place-items:center;min-height:0;overflow:hidden;padding:4px 8px}
- #car-mode .car-lyrics .lyrics-lines{position:static;display:grid;width:100%;height:100%;grid-template-rows:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr);align-items:center;gap:2px;overflow:hidden;mask-image:none;-webkit-mask-image:none}
+ #car-mode .car-lyrics .lyrics-lines{position:relative;display:grid;width:100%;height:100%;grid-template-rows:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr);align-items:center;gap:2px;overflow:hidden;mask-image:none;-webkit-mask-image:none}
 #car-mode .car-lyrics .lyrics-lines p{position:static;transform:none;margin:0;padding:3px 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:clamp(11px,3.3dvh,26px);line-height:1.15;text-align:center;color:var(--muted);font-weight:500;opacity:.8}
 #car-mode .car-lyrics .lyrics-lines p.current{font-size:clamp(17px,5.6dvh,38px);line-height:1.12;font-weight:850;color:var(--accent);background:var(--accent-soft);border-radius:18px;opacity:1;padding:5px 10px;overflow-wrap:anywhere}
 #car-mode .car-lyrics .lyrics-lines p.current:before{display:none}
@@ -40,10 +40,14 @@
 #car-mode .car-timeline>div{display:flex;justify-content:space-between;font-size:clamp(10px,2.6dvh,18px);color:var(--muted)}
 #car-mode .car-timeline .seek{width:100%;touch-action:pan-x}
 #car-mode .car-controls{display:flex;justify-content:space-between;align-items:center;gap:3px}
-#car-mode .car-play-button{width:clamp(46px,12dvh,90px);height:clamp(46px,12dvh,90px);border-radius:50%}
-#car-mode .car-play-button svg{width:46%;height:46%}
-#car-mode .car-edge{flex:none;display:grid;place-items:center;width:100%;height:21px;padding:0;touch-action:none;margin-top:-5px}
-#car-mode .car-edge i,#car-mode .car-grip{display:block;width:50px;height:4px;background:var(--muted);opacity:.38;border-radius:999px}
+#car-mode .car-play-button{width:clamp(54px,14dvh,100px);height:clamp(54px,14dvh,100px);border-radius:50%}
+#car-mode .car-play-button svg{width:52%;height:52%}
+#car-mode .car-controls [data-action=prev],#car-mode .car-controls [data-action=next]{width:clamp(46px,9dvh,75px);min-width:0;height:clamp(46px,9dvh,75px)}
+#car-mode .car-controls [data-action=prev] svg,#car-mode .car-controls [data-action=next] svg{width:clamp(26px,4.8dvh,40px);height:clamp(26px,4.8dvh,40px)}
+#car-mode .car-edge-bottom{position:absolute;inset:auto 0 0;height:calc(env(safe-area-inset-bottom,0px) + 8px);min-height:0;width:100%;padding:0;border:0;background:transparent;touch-action:none;z-index:2}
+#car-mode .car-edge-bottom:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#car-mode .car-art-wrap{touch-action:none}
+#car-mode .car-grip{display:block;width:50px;height:4px;background:var(--muted);opacity:.38;border-radius:999px}
 #car-mode .car-browser-header{position:relative;display:flex;align-items:center;justify-content:center;min-height:var(--car-btn);flex:none;touch-action:none}
 #car-mode .car-browser-header>.car-icon{position:absolute;left:0}
 #car-mode .car-browser-title{display:flex;gap:9px;align-items:center;justify-content:center;position:relative;padding-top:12px}
@@ -106,7 +110,7 @@
 }
 
 /* Slightly wider bottom swipe target and a stable mobile list window. */
-#car-mode .car-edge-bottom{min-height:24px}#car-mode .car-list-scroll .virtual-track-list{display:block;gap:0}#car-mode .car-list-scroll .virtual-rows{display:block}#car-mode .car-list-scroll .virtual-spacer{display:block;width:1px;pointer-events:none}
+#car-mode .car-list-scroll .virtual-track-list{display:block;gap:0}#car-mode .car-list-scroll .virtual-rows{display:block}#car-mode .car-list-scroll .virtual-spacer{display:block;width:1px;pointer-events:none}
 @media(orientation:landscape) and (any-pointer:coarse){body .bottom-nav{display:flex!important;position:fixed;left:max(0px,calc((100vw - 480px)/2));right:max(0px,calc((100vw - 480px)/2));width:auto;bottom:0}body .player .player-extra{display:none}body .player .mini-track{min-width:0}}
 
 /* Direct manipulation: no CSS easing while a finger controls the sheet or coverflow. */
@@ -114,13 +118,18 @@
 #car-mode[data-car-motion] .car-screen:not([hidden]){will-change:transform}
 #car-mode .car-flight-art{position:absolute;z-index:6;display:grid;place-items:center;overflow:hidden;border-radius:var(--car-round);background:var(--accent-soft);pointer-events:none;transform-origin:center;will-change:transform}
 #car-mode .car-flight-art>svg{width:32%;height:32%;color:var(--accent)}
-#car-mode .car-edge-bottom{min-height:30px;touch-action:none}
 #car-mode .car-browser-header,#car-mode .car-detail-header,#car-mode .car-detail-top,#car-mode .car-rail,#car-mode .car-cover-slot{touch-action:none}
 /* Correct the inherited desktop timeline arrangement. */
 #car-mode .car-timeline{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
 #car-mode .car-timeline>div{width:100%;display:flex;justify-content:space-between}
-@media(max-height:360px){#car-mode .car-lyrics .lyrics-lines p.current{font-size:clamp(15px,5.1dvh,24px)}#car-mode .car-edge-bottom{min-height:24px}}
+@media(max-height:360px){#car-mode .car-lyrics .lyrics-lines p.current{font-size:clamp(15px,5.1dvh,24px)}}
 
 /* Let the center lyric use most of its row without clipping longer lines. */
 #car-mode .car-lyrics .lyrics-lines p.current{max-height:100%;align-self:center;box-sizing:border-box}
 #car-mode .car-timeline>div{font-variant-numeric:tabular-nums;gap:12px}
+
+/* Only the horizontal lyric rows animate; the transport stays still. */
+#car-mode .car-lyrics .lyrics-lines p{transform-origin:center;transition:color .22s ease,background-color .22s ease}
+#car-mode .car-lyrics .lyrics-lines .car-lyric-exit{position:absolute;pointer-events:none;z-index:1;margin:0}
+@media(max-width:680px){#car-mode .car-controls{gap:2px}#car-mode .car-controls>.car-icon{min-width:0;flex:0 1 auto}#car-mode .car-controls>.car-play-button{min-width:0;flex:0 0 auto}}
+@media(prefers-reduced-motion:reduce){#car-mode .car-lyrics .lyrics-lines p{transition:none}}

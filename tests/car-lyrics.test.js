@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {carLyricWindow} from '../js/lyrics.js';
+test('three lyric slots retain shared lines while advancing and reverse seeking',()=>{assert.deepEqual(carLyricWindow(-1,10),[-1,0,1]);assert.deepEqual(carLyricWindow(0,10),[-1,0,1]);assert.deepEqual(carLyricWindow(4,10),[3,4,5]);assert.deepEqual(carLyricWindow(5,10),[4,5,6]);assert.deepEqual(carLyricWindow(9,10),[8,9,10]);assert.deepEqual(carLyricWindow(0,1),[-1,0,1])});
