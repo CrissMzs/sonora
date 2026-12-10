@@ -1024,3 +1024,8 @@ body:not(.home-route) .sidebar .brand{display:none}
 
 /* Native square checkboxes: accent color, no fake switch or pseudo-elements. */
 .social-share input.accent-check,.notification-setting input.accent-check{appearance:auto!important;-webkit-appearance:checkbox!important;accent-color:var(--accent);width:21px;height:21px;min-width:21px;flex:0 0 21px;margin:0;padding:0;cursor:pointer}.social-share input.accent-check::before,.social-share input.accent-check::after,.notification-setting input.accent-check::before,.notification-setting input.accent-check::after{content:none!important}
+
+/* Motion-reference cover flip: blur and color pulse stay inside the rotating face. */
+.cover-spin-content{position:absolute;inset:0;display:grid;place-items:center;transform-origin:center;pointer-events:none}
+.cover-spin-content>svg{width:32%;height:32%;color:var(--accent)}
+.cover-spin-pulse{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
