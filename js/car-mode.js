@@ -1,3 +1,4 @@
+import {patchMarkup} from './dom-patch.js';
 import {mountVirtualList} from './virtual-list.js';
 export const wrapIndex=(i,n)=>n>0?((i%n)+n)%n:0;
 export function carouselSlots(n,i){const count=Math.min(7,Math.max(0,n)),before=Math.floor((count-1)/2);return Array.from({length:count},(_,j)=>({offset:j-before,index:wrapIndex(i+j-before,n)}))}
@@ -51,16 +52,17 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  function resetMotion(){if(!motion)return;const m=motion;motion=null;m.animation?.cancel();m.screen.style.transform='';m.screen.style.zIndex='';delete root.dataset.carMotion;playerScreen.inert=view!=='player';if(view==='player')m.screen.hidden=true;else playerScreen.hidden=true}
  function resetInteractions(){gesture=null;shake?.cancel();shake=null;stopRail();clearReturn();resetMotion()}
 
- function refreshEntries(){const old=entries[index]?.key;entries=collections();const found=entries.findIndex(e=>e.key===old);index=found>=0?found:wrapIndex(index,entries.length);railPosition=index;clearRail()}
+ function refreshEntries(){const old=entries[index]?.key,next=collections(),same=entries.length===next.length&&entries.every((e,i)=>e.key===next[i].key);entries=next;const found=entries.findIndex(e=>e.key===old);index=found>=0?found:wrapIndex(index,entries.length);if(!same){stopRail();railPosition=index}railCenter=null;if(!entries.length)clearRail()}
  function measureRail(){railSpacing=Math.max(1,Math.min(innerWidth*.173,innerHeight*.31))}
- function paintRail(position=railPosition){
+ function paintRail(position=railPosition,refreshArt=false){
   if(!entries.length)return;railPosition=position;
   const center=Math.round(position),next=wrapIndex(center,entries.length),changed=railCenter!==next;index=next;
   const slots=railVisualSlots(entries.length,position),wanted=new Set(slots.map(s=>s.slot));
   for(const [i,node] of railNodes)if(!wanted.has(i)){node.remove();railNodes.delete(i)}
   for(const {slot,index:i,distance:d} of slots){
    let node=railNodes.get(slot);
-   if(!node){const e=entries[i],markup=e.art();node=document.createElement('button');node.type='button';node.className='car-cover-slot';node.dataset.carSelect=String(i);node.setAttribute('aria-label',e.label);node.innerHTML='<span class="car-cover-image">'+markup+'</span><span class="car-reflection" aria-hidden="true">'+markup+'</span>';rail.append(node);railNodes.set(slot,node)}
+   const e=entries[i];if(!node){node=document.createElement('button');node.type='button';node.className='car-cover-slot';rail.append(node);railNodes.set(slot,node)}
+   if(refreshArt||node.dataset.entryKey!==e.key){const markup=e.art();node.dataset.entryKey=e.key;node.dataset.carSelect=String(i);node.setAttribute('aria-label',e.label);patchMarkup(node,'<span class="car-cover-image">'+markup+'</span><span class="car-reflection" aria-hidden="true">'+markup+'</span>')}
    const dist=Math.abs(d);node.style.setProperty('--slot',String(d));node.style.setProperty('--distance',String(dist));node.style.zIndex=String(100-Math.round(dist*10));
    const selected=entries.length===1||slot===center;node.tabIndex=selected?0:-1;node.classList.toggle('selected',selected);if(selected)node.setAttribute('aria-current','true');else node.removeAttribute('aria-current');
   }
@@ -73,7 +75,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
   function tick(now){const p=clamp((now-start)/duration,0,1),eased=1-Math.pow(1-p,3);paintRail(from+distance*eased);if(p<1)railFrame=requestAnimationFrame(tick);else{railFrame=0;paintRail(target)}}
   railFrame=requestAnimationFrame(tick);
  }
- function carousel(keep=null,selectedKey=null){refreshEntries();if(selectedKey){const found=entries.findIndex(e=>e.key===selectedKey);if(found>=0)index=railPosition=found}show('carousel',keep);measureRail();paintRail()}
+ function carousel(keep=null,selectedKey=null){refreshEntries();if(selectedKey){const found=entries.findIndex(e=>e.key===selectedKey);if(found>=0)index=railPosition=found}show('carousel',keep);measureRail();paintRail(railPosition,true)}
  function step(delta){if(entries.length<2)return;settleRail(Math.round(railPosition)+delta)}
  function highlight(){const id=player.track?.id||'';for(const row of q('#car-list').querySelectorAll('[data-car-track]'))row.classList.toggle('current',row.dataset.carTrack===id)}
  function rowMarkup(t){return '<div class="car-song-row" data-car-track="'+esc(t.id)+'"><button type="button" class="car-song-main" data-car-play="'+esc(t.id)+'"><span class="car-song-art">'+art(t)+'</span><span class="car-song-copy"><strong>'+esc(t.title)+'</strong><small>'+esc(artist(t))+'</small></span><span class="car-equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="car-song-duration">'+esc(fmt(t.duration))+'</span></button><button type="button" class="car-icon car-song-more" data-car-more="'+esc(t.id)+'" aria-label="Opciones de '+esc(t.title)+'">'+icon('more')+'</button></div>'}
@@ -88,7 +90,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
   const result=globalSearch(globalQuery),sameRows=globalRows.length===result.rows.length&&globalRows.every((t,i)=>t===result.rows[i]);globalEntries=result.entries;globalRows=result.rows;
   const host=q('#car-global-groups'),scroll=q('#car-global-scroll'),old=host.scrollLeft;
   const cards=globalEntries.map((e,i)=>'<button type="button" class="car-global-card" data-car-group="'+i+'"><span class="car-global-art">'+e.art()+'</span><strong>'+esc(e.label)+'</strong><small>'+esc(e.type)+'</small></button>').join('');
-  if(host._markup!==cards){host._markup=cards;host.innerHTML=cards;host.scrollLeft=reset?0:old}host.hidden=!globalEntries.length;
+  if(host._markup!==cards){host._markup=cards;patchMarkup(host,cards);host.scrollLeft=reset?0:old}host.hidden=!globalEntries.length;
   if(reset)scroll.scrollTop=0;
   if(!globalRows.length){globalList?.dispose();globalList=null;q('#car-global-list').innerHTML='<p class="car-empty">'+(normalize(globalQuery)?'Sin canciones coincidentes':'Dicta o escribe lo que quieres escuchar')+'</p>';return}
   if(globalList){if(!sameRows||reset)globalList.setTracks(globalRows)}else globalList=mountVirtualList({host:q('#car-global-list'),scroller:scroll,tracks:globalRows,row:rowMarkup,rowHeight:64});
@@ -109,7 +111,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  function detail(next,source=null,keep=null){
   stopRail();
   if(!next)return;const from=source?.getBoundingClientRect();disposeList();entry=next;rows=entry.rows();search='';q('#car-search').value='';q('#car-search').hidden=true;
-  q('#car-detail-art').innerHTML=entry.art();q('#car-detail-title').textContent=entry.label;q('#car-detail-count').textContent=rows.length+' '+(rows.length===1?'canción':'canciones');
+  patchMarkup(q('#car-detail-art'),entry.art());q('#car-detail-title').textContent=entry.label;q('#car-detail-count').textContent=rows.length+' '+(rows.length===1?'canción':'canciones');
   q('#car-play-all').disabled=q('#car-shuffle-all').disabled=!rows.length;
   show('detail',keep);paintList(true);highlightKey=player.track?.id||'';if(!source){const at=rows.findIndex(t=>t.id===highlightKey);if(at>2){q('#car-list-scroll').scrollTop=Math.max(0,(at-1)*64);list?.sync()}}
   if(from){const el=q('#car-detail-art'),to=el.getBoundingClientRect(),x=from.left+from.width/2-to.left-to.width/2,y=from.top+from.height/2-to.top-to.height/2,s=from.width/Math.max(1,to.width);
@@ -171,15 +173,15 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  }
  function paintPlayer(){const t=player.track,k=(t?.id||'')+'|'+(t?.title||'')+'|'+(t?.artist||'');
    if(titleKey!==k||artKey===null){titleKey=k;q('#car-title').textContent=t?.title||'Tu música te espera';q('#car-artist').textContent=t?artist(t):'Nøise'}
-   const src=cover(t);if(artKey!==src){artKey=src;q('#car-art').innerHTML=art(t)}
+   const src=cover(t);if(artKey!==src){artKey=src;patchMarkup(q('#car-art'),art(t))}
    const playing=!!t&&!player.audio.paused&&!player.audio.ended;root.classList.toggle('car-playing',playing);root.classList.toggle('car-paused',!!t&&player.audio.paused&&!player.wantPlay);artButton.setAttribute('aria-label',(playing?'Pausar':'Reanudar')+'. Desliza a izquierda para siguiente, derecha para anterior, arriba para menú');artButton.setAttribute('aria-pressed',String(playing));
  }
  function update(){syncOrientation();if(!active)return;paintClock();if(view==='player'||motion)paintPlayer();else if(view==='detail'){const k=player.track?.id||'';if(highlightKey!==k){highlightKey=k;highlight()}}}
  function refresh(){
   update();if(!active||gesture||railFrame||motion||returnFlight)return;
   if(view==='global'){paintGlobal();return}
-  if(view==='carousel'){refreshEntries();paintRail()}
-  if(view==='detail'&&entry){rows=entry.rows();q('#car-detail-count').textContent=rows.length+' '+(rows.length===1?'canción':'canciones');q('#car-play-all').disabled=q('#car-shuffle-all').disabled=!rows.length;paintList()}
+  if(view==='carousel'){refreshEntries();paintRail(railPosition,true)}
+  if(view==='detail'&&entry){patchMarkup(q('#car-detail-art'),entry.art());rows=entry.rows();q('#car-detail-count').textContent=rows.length+' '+(rows.length===1?'canción':'canciones');q('#car-play-all').disabled=q('#car-shuffle-all').disabled=!rows.length;paintList()}
  }
  root.addEventListener('click',e=>{if(performance.now()<suppress){e.preventDefault();e.stopImmediatePropagation()}},true);
  root.addEventListener('click',e=>{
