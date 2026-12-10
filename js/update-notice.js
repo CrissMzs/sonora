@@ -6,22 +6,28 @@ export function compareVersions(a,b){
  for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i]?1:-1;return 0
 }
 export function validRelease(value){return !!value&&typeof value.version==='string'&&/^\d+\.\d+\.\d+$/.test(value.version)&&Array.isArray(value.changes)&&value.changes.length<=4&&value.changes.every(x=>typeof x==='string'&&x.length<=160)}
-const SEEN='noise.release.seen.v1';
+const SEEN='noise.release.seen.v1',LAST_CHECK='noise.release.last-check.v1',LAST_NOTICE='noise.release.last-notice.v1';
+export const UPDATE_INTERVAL=2*60*60*1000;
+export function updateDue(last,now=Date.now()){return !Number.isFinite(last)||last<=0||now<last||now-last>=UPDATE_INTERVAL}
+function readTime(key){try{return Number(localStorage.getItem(key))||0}catch{return 0}}
+function writeTime(key,now){try{localStorage.setItem(key,String(now))}catch{}}
+
 export function createUpdateNotice({release,dialog,canCheck,canRestart,beforeRestart}){
  if(!dialog||!validRelease(release)||!('serviceWorker'in navigator))return {start(){}};
  const sw=navigator.serviceWorker,title=dialog.querySelector('[data-update-title]'),label=dialog.querySelector('[data-update-version]'),list=dialog.querySelector('[data-update-changes]'),description=dialog.querySelector('[data-update-description]'),later=dialog.querySelector('[data-update-later]'),restart=dialog.querySelector('[data-update-restart]'),status=dialog.querySelector('[data-update-status]');
- let reg=null,started=false,checking=null,lastCheck=0,pending=null,deferred=false,activating=false,timer=0,installedSeen=false;
+ let reg=null,started=false,checking=null,lastCheck=readTime(LAST_CHECK),lastNotice=readTime(LAST_NOTICE),pending=null,activating=false,timer=0,installedSeen=false;
  const seen=()=>{try{return localStorage.getItem(SEEN)}catch{return null}};
  const mark=v=>{installedSeen=true;try{localStorage.setItem(SEEN,v)}catch{}};
  function workerInfo(worker){return new Promise(resolve=>{if(!worker){resolve(null);return}const ch=new MessageChannel();let done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timeout);ch.port1.close();resolve(validRelease(value)?value:null)};const timeout=setTimeout(()=>finish(null),2500);ch.port1.onmessage=e=>finish(e.data?.release);try{worker.postMessage({type:'noise-release-info'},[ch.port2])}catch{finish(null)}})}
  function paint(){
-  if(!pending||deferred||activating||document.visibilityState!=='visible')return;
+  if(!pending||activating||dialog.open||document.visibilityState!=='visible')return;
+  if(!updateDue(Math.max(lastNotice,readTime(LAST_NOTICE))))return;
   if(document.querySelector('dialog[open]:not(#update-dialog)')){clearTimeout(timer);timer=setTimeout(paint,2000);return}
   const {info,mode}=pending;title.textContent=mode==='installed'?'Nøise actualizado':'Actualización disponible';label.textContent='Versión '+info.version;
   description.textContent=mode==='installed'?'Esta versión ya está instalada. Estas son las novedades.':'Reinicia la aplicación para aplicar las mejoras. Tu biblioteca y tus descargas se conservan.';
   list.replaceChildren(...info.changes.map(change=>{const li=document.createElement('li');li.textContent=change;return li}));
   status.textContent='';restart.textContent=mode==='installed'?'Continuar':'Reiniciar ahora';later.hidden=mode==='installed';restart.disabled=false;later.disabled=false;
-  if(!dialog.open)dialog.showModal()
+  dialog.showModal();lastNotice=Date.now();writeTime(LAST_NOTICE,lastNotice)
  }
  async function discover(){
   if(!reg)return;
@@ -34,19 +40,19 @@ export function createUpdateNotice({release,dialog,canCheck,canRestart,beforeRes
   }
  }
  function watch(worker){if(!worker)return;worker.addEventListener('statechange',()=>{if(worker.state==='installed'||worker.state==='activated')void discover()})}
- async function check({force=false}={}){
+ async function check(){
   if(!canCheck()||document.visibilityState!=='visible')return;
   if(checking)return checking;
-  if(!force&&Date.now()-lastCheck<30000){await discover();return}
-  lastCheck=Date.now();
+  const due=updateDue(Math.max(lastCheck,readTime(LAST_CHECK)));
+  if(!due&&reg){paint();return}
   checking=(async()=>{try{
-   if(!reg){reg=await sw.register('service-worker.js',{updateViaCache:'none'});reg.addEventListener('updatefound',()=>watch(reg.installing));watch(reg.installing)}
+   if(!reg){reg=await sw.getRegistration();if(!reg){lastCheck=Date.now();writeTime(LAST_CHECK,lastCheck);reg=await sw.register('service-worker.js',{updateViaCache:'none'})}reg.addEventListener('updatefound',()=>watch(reg.installing));watch(reg.installing)}
    await discover();
-   await reg.update();await discover()
+   if(updateDue(Math.max(lastCheck,readTime(LAST_CHECK)))){lastCheck=Date.now();writeTime(LAST_CHECK,lastCheck);await reg.update();await discover()}
   }catch{/* Cached app remains usable offline. */}})();
   try{await checking}finally{checking=null}
  }
- function postpone(){if(!pending)return;if(pending.mode==='installed'){mark(release.version);pending=null}else deferred=true;dialog.close()}
+ function postpone(){if(!pending)return;if(pending.mode==='installed'){mark(release.version);pending=null}else{lastNotice=Date.now();writeTime(LAST_NOTICE,lastNotice)}dialog.close()}
  later.onclick=postpone;
  dialog.addEventListener('cancel',e=>{e.preventDefault();if(!activating)postpone()});
  restart.onclick=async()=>{
@@ -68,7 +74,7 @@ export function createUpdateNotice({release,dialog,canCheck,canRestart,beforeRes
    mark(active.version);location.reload()
   }catch(e){activating=false;restart.disabled=later.disabled=false;status.textContent=e.message||'No se pudo reiniciar. Intenta otra vez.'}
  };
- function opened(){if(document.visibilityState!=='visible')return;deferred=false;paint();void check()}
+ function opened(){if(document.visibilityState!=='visible')return;paint();void check()}
  function start({existing=false}={}){
   if(started)return;started=true;
   // New installations do not require a redundant restart. Users coming from
@@ -77,7 +83,7 @@ export function createUpdateNotice({release,dialog,canCheck,canRestart,beforeRes
   if(seen()!==release.version&&!installedSeen){pending={info:release,mode:'installed',worker:null};paint()}
   document.addEventListener('visibilitychange',opened);window.addEventListener('pageshow',opened);window.addEventListener('online',opened);
   sw.addEventListener('controllerchange',()=>{if(!activating)void discover()});
-  void check({force:true})
+  void check();setInterval(()=>{if(document.visibilityState==='visible'){paint();void check()}},60000)
  }
  return {start,check};
 }
