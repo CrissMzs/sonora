@@ -34,7 +34,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
  }
  function open(){
   if(!running&&!reading&&!rows.length&&!canStart())return;
-  if(!modal.open)modal.showModal();render();
+  if(externalManaged&&(running||reading||reviewing))return;if(!modal.open)modal.showModal();render();
  }
  function inputFields(r,disabled){
   return ['title','artist','album','albumArtist','trackNumber','discNumber'].map((k,i)=>'<label>'+['Título','Artista','Álbum','Artista del álbum','Número de pista','Disco'][i]+'<input class="field" data-import-field="'+k+'" data-row="'+esc(r.id)+'" '+(i>=4?'type="number" min="1" max="999" inputmode="numeric"':'maxlength="120"')+' value="'+esc(r[k]||'')+'"'+(disabled?' disabled':'')+(k==='title'?' required':'')+' placeholder="'+['Título','Desconocido','Sencillos','Artista principal','Sin número','1'][i]+'"></label>').join('');
@@ -136,7 +136,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
    const fail=(r,e)=>{r.status='error';r.detail=e?.message||'No se pudo subir';update(r)};
    const neededCoverAlbums=new Set(todo.filter(r=>!r.hash).map(albumKey).filter(Boolean));
    const markDuplicate=(r,id)=>{
-    r.status='duplicate';r.detail='Omitida · ya en tu biblioteca';r.resultId=id;r.progress=100;if(r.hash&&!coverRefs.has(r.hash)&&r.file&&neededCoverAlbums.has(albumKey(r)))r.coverSource=r.file;release(r);resolved.set(r.id,id);update(r);
+    r.status='duplicate';r.detail='Omitida · ya en tu biblioteca';r.resultId=id;r.progress=100;if(r.hash&&!coverRefs.has(r.hash)&&r.file&&neededCoverAlbums.has(albumKey(r)))r.coverSource=r.file;release(r);resolved.set(r.id,id);update(r);if(externalManaged&&externalDone){try{externalDone([r.order])}catch(e){console.warn('External import status',e)}}
    };
    // Resolve known duplicates immediately; intra-batch duplicates wait for the upload result.
    const unique=[];
@@ -148,7 +148,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
    await runImportBlocks(unique,async(block,info)=>{
     blockNumber=info.number;blockTotal=info.total;render();
     await runImportPipeline(block,{
-    canContinue:connected,lowMemory,encodeConcurrency:externalManaged?3:undefined,
+    canContinue:connected,lowMemory,encodeConcurrency:externalManaged?(lowMemory?2:3):undefined,
     failed:fail,
     decode:async r=>{
      check();r.status='decoding';r.detail='Decodificando audio…';r.progress=0;update(r);
@@ -169,7 +169,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
      if(coverKey&&track.coverKey&&coverKey!==track.coverKey)legacyRefs.set(coverKey,track.coverKey);
      if(r.hash&&track.coverKey)coverRefs.set(r.hash,track.coverKey);
      r.status='completed';r.pendingApproval=track.visible===false;r.resultId=track.id;resolved.set(r.id,track.id);r.detail=r.pendingApproval?'Enviada · pendiente de aprobación':'Completado';r.progress=100;release(r);
-     update(r);try{onTrack(track,owner)}catch(e){console.warn('Catalog refresh',e)}
+     update(r);try{onTrack(track,owner)}catch(e){console.warn('Catalog refresh',e)}if(externalManaged&&externalDone){try{externalDone([r.order])}catch(e){console.warn('External import status',e)}}
     },
     prepared:r=>{r.status='pending';r.detail='Audio preparado · esperando espacio de subida';r.progress=100;update(r)}
    });
@@ -181,7 +181,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
    }
    const result=playlistImportResult(rows);message=result.uploaded+' subidas'+(rows.some(r=>r.pendingApproval)?' · '+rows.filter(r=>r.pendingApproval).length+' pendientes de aprobación':'')+' · '+result.duplicates+' duplicadas omitidas'+(result.invalid?' · '+result.invalid+' incompatibles':'')+(rows.some(r=>r.status==='error')?' · Hay errores pendientes de reintentar.':'');if(rows.some(r=>r.status==='error'))notify(message);
   }catch(e){message=e.message;notify(message)}
-  finally{try{await onBlock(owner)}catch(e){console.warn('Catalog refresh',e)}for(const r of todo)if(['checking','pending','decoding','decoded','encoding','cover','uploading'].includes(r.status)){r.status='error';r.detail='Pendiente · reintentar'}running=false;if(cloud.account()?.id===owner&&externalDone){try{externalDone(rows.filter(r=>r.status==='completed'||r.status==='duplicate').map(r=>r.order))}catch(e){console.warn('External import status',e)}}if(cloud.account()?.id===owner&&shouldRingUpload(todo)){try{onUploadComplete(todo.filter(r=>r.status==='completed').length)}catch(e){console.warn('Completion sound',e)}}if(!rows.some(r=>r.status==='error'))for(const r of rows)r.coverSource=null;clearTimeout(paintTimer);paintTimer=0;dirtyRows.clear();render();if(!externalManaged&&!offered&&rows.length>1&&!rows.some(r=>r.status==='error'||r.pendingApproval)&&cloud.account()?.id===owner){const result=playlistImportResult(rows);if(result.ids.length){offered=true;close();try{onBatch({...result,owner})}catch(e){console.warn('Playlist import',e)}}}if(externalDiscard||(externalDone&&!visible()&&!externalManaged)){reset();render()}}
+  finally{try{await onBlock(owner)}catch(e){console.warn('Catalog refresh',e)}for(const r of todo)if(['checking','pending','decoding','decoded','encoding','cover','uploading'].includes(r.status)){r.status='error';r.detail='Pendiente · reintentar'}running=false;if(cloud.account()?.id===owner&&externalDone){try{externalDone(rows.filter(r=>r.status==='completed'||r.status==='duplicate').map(r=>r.order))}catch(e){console.warn('External import status',e)}}if(!externalManaged&&cloud.account()?.id===owner&&shouldRingUpload(todo)){try{onUploadComplete(todo.filter(r=>r.status==='completed').length)}catch(e){console.warn('Completion sound',e)}}if(!rows.some(r=>r.status==='error'))for(const r of rows)r.coverSource=null;clearTimeout(paintTimer);paintTimer=0;dirtyRows.clear();render();if(!externalManaged&&!offered&&rows.length>1&&!rows.some(r=>r.status==='error'||r.pendingApproval)&&cloud.account()?.id===owner){const result=playlistImportResult(rows);if(result.ids.length){offered=true;close();try{onBatch({...result,owner})}catch(e){console.warn('Playlist import',e)}}}if(externalDiscard||(externalDone&&!visible()&&!externalManaged)){reset();render()}}
   return true;
  }
  modal.addEventListener('close',()=>{if(externalDone&&!externalManaged&&!visible()&&!reading&&!running&&!reviewing)reset()});
