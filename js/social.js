@@ -12,12 +12,12 @@ export function activityPayload(now,old,{makeId,force=false}){
 }
 export function createSocial({config,account,token,allowed,sharing,playback,onChange,onNotice}){
  const activities=new Map(),notifications=new Map(),liked=new Set(),seen=new Set();
- let profile=null,code='',people=new Map(),friendsReady=false,directoryTimer=0,directoryBusy=false,directoryAgain=false;
+ let profile=null,code='',people=new Map(),friendsReady=false,directoryTimer=0,directoryBusy=false,directoryAgain=false,directoryRevision=0,friendBusy=false;
  let uid=null,ws=null,epoch=0,phase='idle',retry=0,blocked=false,reconnect=0,beat=0,joinTimer=0,expireTimer=0,serial=0,joinRef=null,beatRef=null,access=null,controller=null,published=null,desired=null,publishTimer=0,publishing=false,forcePublish=false;
  const emit=()=>onChange?.(),permitted=()=>!!account()?.id&&allowed(),current=g=>g===epoch&&uid===account()?.id&&permitted();
  function state(next){if(phase!==next){phase=next;emit()}}
  function clearTransport(){
-  ++epoch;clearTimeout(reconnect);clearInterval(beat);clearTimeout(joinTimer);clearTimeout(publishTimer);clearTimeout(expireTimer);clearTimeout(directoryTimer);directoryTimer=0;directoryBusy=directoryAgain=false;reconnect=beat=joinTimer=publishTimer=expireTimer=0;
+  ++epoch;clearTimeout(reconnect);clearInterval(beat);clearTimeout(joinTimer);clearTimeout(publishTimer);clearTimeout(expireTimer);clearTimeout(directoryTimer);directoryTimer=0;directoryBusy=directoryAgain=friendBusy=false;directoryRevision++;reconnect=beat=joinTimer=publishTimer=expireTimer=0;
   controller?.abort();controller=null;const old=ws;ws=null;try{old?.close()}catch{}
   joinRef=beatRef=access=null;desired=null;publishing=false;forcePublish=false;
  }
@@ -48,9 +48,31 @@ export function createSocial({config,account,token,allowed,sharing,playback,onCh
   emit()
  }
  function setDirectory(data){if(!data||data.profile?.user_id!==uid||!Array.isArray(data.people))throw Error('Falta instalar la migración de amistades.');profile=data.profile;code=typeof data.code==='string'?data.code:'';people=new Map(data.people.filter(p=>validId(p.user_id)&&p.user_id!==uid).map(p=>[p.user_id,p]));friendsReady=true;for(const id of activities.keys())if(!people.get(id)?.is_friend)activities.delete(id);expiration();emit()}
- function refreshDirectory(){if(phase!=='live'||!permitted())return;if(directoryBusy){directoryAgain=true;return}if(directoryTimer)return;directoryTimer=setTimeout(async()=>{directoryTimer=0;const g=epoch;directoryBusy=true;try{const data=await rpc('snapshot',{},g);if(!current(g))return;if(data?.friendsVersion!==1)throw Error('Falta instalar la migración de amistades.');setDirectory(data.directory);for(const r of data.activity||[])mergeActivity(r)}catch{}finally{if(current(g)){directoryBusy=false;if(directoryAgain){directoryAgain=false;refreshDirectory()}}}},150)}
- async function friendAction(name,body){if(phase!=='live'||!friendsReady||!permitted())throw Error('Conecta Nøise Social e instala la migración de amistades.');const g=epoch,result=await rpc(name,body,g);if(!current(g))throw Error('La sesión cambió');setDirectory(result);refreshDirectory();return result}
- async function rotateCode(){if(phase!=='live'||!friendsReady||!permitted())throw Error('Conecta Nøise Social primero.');const g=epoch,result=await rpc('my_code',{p_rotate:true},g);if(!current(g))throw Error('La sesión cambió');code=String(result||'');emit();return code}
+ function refreshDirectory(invalidate=false){
+  if(invalidate)directoryRevision++;
+  if(!permitted())return;
+  if(phase!=='live'){if(phase==='connecting')directoryAgain=true;return}
+  if(directoryBusy||friendBusy){directoryAgain=true;return}
+  if(directoryTimer)return;
+  directoryTimer=setTimeout(async()=>{
+   directoryTimer=0;const g=epoch,revision=directoryRevision;directoryBusy=true;
+   try{
+    const data=await rpc('snapshot',{},g);if(!current(g))return;
+    if(data?.friendsVersion!==1){unavailable();return}
+    if(revision!==directoryRevision||friendBusy){directoryAgain=true;return}
+    setDirectory(data.directory);for(const r of data.activity||[])mergeActivity(r);
+   }catch{}finally{if(current(g)){directoryBusy=false;if(directoryAgain){directoryAgain=false;refreshDirectory()}}}
+  },150)
+ }
+ async function friendMutation(name,body,apply){
+  if(phase!=='live'||!friendsReady||!permitted())throw Error('Conecta Nøise Social e instala la migración de amistades.');
+  if(friendBusy)throw Error('Hay otra operación de amistad en curso.');
+  const g=epoch;friendBusy=true;directoryRevision++;
+  try{const result=await rpc(name,body,g);if(!current(g))throw Error('La sesión cambió');directoryRevision++;apply(result);return result}
+  finally{if(current(g)){friendBusy=false;refreshDirectory(true)}}
+ }
+ const friendAction=(name,body)=>friendMutation(name,body,setDirectory);
+ const rotateCode=()=>friendMutation('my_code',{p_rotate:true},result=>{code=String(result||'');emit()});
  function send(event,payload={},topic=TOPIC,ref=String(++serial)){if(ws?.readyState!==1)return;ws.send(JSON.stringify({topic,event,payload,ref,join_ref:topic==='phoenix'?null:joinRef}))}
  function unavailable(){clearTransport();blocked=true;activities.clear();state('setup');emit()}
  function reconnectLater(g){if(!current(g)||blocked)return;clearTransport();activities.clear();state('connecting');emit();reconnect=setTimeout(()=>{reconnect=0;void connect()},Math.min(60000,1500*2**Math.min(retry++,6)))}
@@ -61,7 +83,7 @@ export function createSocial({config,account,token,allowed,sharing,playback,onCh
    const pending=(data?.notifications||[]).filter(r=>!r.read_at&&!seen.has(r.id));for(const r of data?.notifications||[])mergeNotice(r,false);
    liked.clear();for(const id of data?.liked||[])if(validId(id))liked.add(id);
    if(pending.length)onNotice?.(pending[0],pending.length);
-   retry=0;state('live');observe(true);emit()
+   retry=0;state('live');if(directoryAgain){directoryAgain=false;refreshDirectory()}observe(true);emit()
   }catch(e){if(current(g)){if([400,403,404].includes(e.status))unavailable();else reconnectLater(g)}}
  }
  async function connect(){
@@ -81,7 +103,7 @@ export function createSocial({config,account,token,allowed,sharing,playback,onCh
     if(m.topic==='phoenix'&&m.event==='phx_reply'&&m.ref===beatRef){beatRef=null;return}if(m.topic!==TOPIC)return;
     if(m.event==='phx_reply'&&m.ref===joinRef){if(m.payload?.status!=='ok'){unavailable();return}joined=true;ready()}
     else if(m.event==='system'&&m.payload?.extension==='postgres_changes'){if(m.payload.status==='ok'){subscribed=true;ready()}else if(/missing|not exist|publication|unable to subscribe/i.test(m.payload.message||''))unavailable()}
-    else if(m.event==='postgres_changes'){const d=m.payload?.data;if(!d||d.schema!=='public'||!['INSERT','UPDATE'].includes(d.type))return;if(d.table==='noise_social_activity')mergeActivity(d.record);else if(d.table==='noise_social_notifications')mergeNotice(d.record);else if(d.table==='noise_social_friendships'){if(d.record?.active===false){const other=d.record.user_a===uid?d.record.user_b:d.record.user_a;activities.delete(other);const person=people.get(other);if(person)people.set(other,{...person,is_friend:false,avatar:null});emit()}refreshDirectory()}else if(d.table==='noise_social_profiles')refreshDirectory()}
+    else if(m.event==='postgres_changes'){const d=m.payload?.data;if(!d||d.schema!=='public'||!['INSERT','UPDATE'].includes(d.type))return;if(d.table==='noise_social_activity')mergeActivity(d.record);else if(d.table==='noise_social_notifications')mergeNotice(d.record);else if(d.table==='noise_social_friendships'){if(d.record?.active===false){const other=d.record.user_a===uid?d.record.user_b:d.record.user_a;activities.delete(other);const person=people.get(other);if(person)people.set(other,{...person,is_friend:false,avatar:null});emit()}refreshDirectory(true)}else if(d.table==='noise_social_profiles')refreshDirectory(true)}
     else if(['phx_error','phx_close'].includes(m.event))reconnectLater(g)
    };
    socket.onerror=socket.onclose=()=>{if(current(g)&&ws===socket)reconnectLater(g)}
