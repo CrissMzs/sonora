@@ -984,12 +984,12 @@ body:not(.home-route) .sidebar .brand{display:none}
 /* The host keeps its layout and pause scaling; only the overlay rotates. */
 #mini-art,#car-art{position:relative}
 .cover-spinning> :not(.cover-spin-overlay){visibility:hidden!important}
-.cover-spin-overlay{position:absolute;inset:0;display:block;pointer-events:none;border-radius:inherit;z-index:2;transform-style:preserve-3d;-webkit-transform-style:preserve-3d}
-.cover-spin-face{position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;overflow:hidden;background:var(--art-bg,var(--accent-soft));backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.cover-spin-overlay{position:absolute;inset:0;display:block;pointer-events:none;border-radius:inherit;z-index:2}
+.cover-spin-face{position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;overflow:hidden;background:transparent;transform-origin:center}
 .cover-spin-face img{width:100%;height:100%;object-fit:cover}
 .cover-spin-face>svg{width:32%;height:32%}
-.cover-spin-back{transform:rotateY(180deg);-webkit-transform:rotateY(180deg)}
-#mini-art.cover-spinning,#car-mode #car-art.cover-spinning{overflow:visible;background:none!important;box-shadow:none}
+.cover-spin-new{opacity:0}
+#mini-art.cover-spinning,#car-mode #car-art.cover-spinning{overflow:visible;background:none!important;box-shadow:none!important}
 /* No stationary artwork or badge behind the rotating faces. */
 #car-mode #car-art.cover-spinning::after{visibility:hidden}
 .cover-spin-overlay{direction:ltr;transform-origin:center}
@@ -1028,4 +1028,5 @@ body:not(.home-route) .sidebar .brand{display:none}
 /* Motion-reference cover flip: blur and color pulse stay inside the rotating face. */
 .cover-spin-content{position:absolute;inset:0;display:grid;place-items:center;transform-origin:center;pointer-events:none}
 .cover-spin-content>svg{width:32%;height:32%;color:var(--accent)}
-.cover-spin-pulse{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.cover-spin-pulse{position:absolute;inset:0;background:radial-gradient(ellipse at 48% 46%,var(--cover-pulse-color,var(--accent)) 0%,transparent 85%);opacity:0;pointer-events:none}
+.cover-spin-content>img{display:block;width:100%;height:100%;object-fit:cover}
