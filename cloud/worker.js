@@ -225,19 +225,40 @@ if(u.pathname==='/album-artwork'&&req.method==='GET'){
  return new Response(new Blob(chunks,{type}),{headers:{...cors,'Content-Type':type,'Cache-Control':'no-store'}});
 }
 if(u.pathname==='/metadata'&&req.method==='PUT'){
- stage='metadata authorization';const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
+ stage='metadata authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
  const id=u.searchParams.get('id')||'';if(!validId(id))return reply('Invalid track',400);
  let fields;try{const data=await boundedBody(req);if(data.length>8192)return reply('Metadata too large',413);fields=JSON.parse(new TextDecoder().decode(data));if(!fields||typeof fields!=='object'||Array.isArray(fields))return reply('Invalid metadata',400);if(!fields.albumEdit&&!Array.isArray(fields.artists))return reply('Artists required',400)}catch{return reply('Invalid metadata',400)}
- if(!actor.admin&&(fields.albumEdit||Object.keys(fields).some(k=>!['artist','artists','albumArtist','trackNumber','discNumber'].includes(k))))return reply('Forbidden metadata fields',403);
  if(fields.albumEdit){const e=fields.albumEdit;if(!e||typeof e!=='object'||Array.isArray(e)||typeof e.fromAlbum!=='string'||typeof e.fromArtist!=='string'||(!Object.hasOwn(e,'name')&&!Object.hasOwn(e,'coverKey'))||Object.hasOwn(e,'name')&&(typeof e.name!=='string'||!e.name.trim()||e.name.length>120)||Object.hasOwn(e,'coverKey')&&(!sharedCover(e.coverKey)||!await env.MUSIC.head(e.coverKey)))return reply('Invalid album update',400)}
+ // Album assignment is explicit; old metadata callers remain compatible.
+ const normalizedAlbum=v=>String(v||'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es').replace(/\s+/g,' ');
+ let albumPatch={};
+ if(!fields.albumEdit&&Object.hasOwn(fields,'album')){
+  if(typeof fields.album!=='string'||!fields.album.trim()||fields.album.trim().length>120)return reply('Invalid album name',400);
+  albumPatch.album=fields.album.trim();
+  if(Object.hasOwn(fields,'albumSourceId')){
+   if(!validId(fields.albumSourceId)||fields.albumSourceId===id)return reply('Invalid album source',400);
+   let source=null;
+   for(const ext of Object.keys(TYPES)){const o=await env.MUSIC.head('music/uploads/'+fields.albumSourceId+'.'+ext),t=o&&trackFrom(o);if(t?.visible===true&&(!source||t.quality==='128'))source=t}
+   const sourceArtist=source&&(source.albumArtist||source.artists?.[0]||source.artist||'Desconocido');
+   if(!source||normalizedAlbum(source.album||'Sencillos')!==normalizedAlbum(fields.album)||normalizedAlbum(sourceArtist)!==normalizedAlbum(fields.albumArtist))return reply('Album changed; refresh and retry',409);
+   albumPatch={album:source.album||'Sencillos',albumArtist:sourceArtist,single:false};
+   if(sharedCover(source.coverKey)){
+    if(!await env.MUSIC.head(source.coverKey))return reply('Album cover unavailable; retry',409);
+    albumPatch.coverKey=source.coverKey;
+   }else if(source.coverKey==='music/covers/'+source.id+'.jpg'){
+    const cover=await env.MUSIC.get(source.coverKey);if(!cover||cover.size>1024*1024)return reply('Album cover unavailable; retry',409);
+    const bytes=new Uint8Array(await cover.arrayBuffer());if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return reply('Invalid album cover',409);
+    albumPatch.coverKey=await storeCover(env,bytes);
+   }
+  }
+ }else if(!fields.albumEdit&&Object.hasOwn(fields,'albumSourceId'))return reply('Album name required',400);
  // R2 does not support in-place custom metadata patches. Rewrite the identical bytes internally,
  // with the original ETag as a condition, preserving all audio and artwork references.
  let result=null;
  for(const ext of Object.keys(TYPES)){
   const key='music/uploads/'+id+'.'+ext,old=await env.MUSIC.get(key);if(!old)continue;
   const t=trackFrom(old);if(!t||t.id!==id)continue;
-  if(!actor.admin&&t.visible!==true)return reply('Track not published',403);
-  let m;try{if(fields.albumEdit){const e=fields.albumEdit,n=v=>String(v||'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es').replace(/\s+/g,' ');if(n(t.album||'Sencillos')!==n(e.fromAlbum)||n(t.albumArtist||t.artists?.[0]||t.artist||'Desconocido')!==n(e.fromArtist))return reply('Album changed; refresh and retry',409);m={metadataVersion:Math.max(1,Number(t.metadataVersion)||0),...(Object.hasOwn(e,'name')?{album:e.name.trim()}:{}),...(Object.hasOwn(e,'coverKey')?{coverKey:e.coverKey}:{})}}else m=metadata(fields,t)}catch{return reply('Invalid structured metadata',400)}
+  let m;try{if(fields.albumEdit){const e=fields.albumEdit,n=v=>String(v||'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es').replace(/\s+/g,' ');if(n(t.album||'Sencillos')!==n(e.fromAlbum)||n(t.albumArtist||t.artists?.[0]||t.artist||'Desconocido')!==n(e.fromArtist))return reply('Album changed; refresh and retry',409);m={metadataVersion:Math.max(1,Number(t.metadataVersion)||0),...(Object.hasOwn(e,'name')?{album:e.name.trim()}:{}),...(Object.hasOwn(e,'coverKey')?{coverKey:e.coverKey}:{})}}else m={...metadata(fields,t),...albumPatch}}catch{return reply('Invalid structured metadata',400)}
   if(old.size>MAX_UPLOAD)return reply('Original too large for safe metadata migration',413);
   const {sources,...stored}=t;const next={...stored,...m};
   if(new TextEncoder().encode(JSON.stringify(next)).length>1800)return reply('Track metadata too large',400);
