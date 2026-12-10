@@ -37,7 +37,7 @@ export function parseLyricsfile(raw){
   // This format needs no tags, anchors, aliases or deeply nested structures.
   if(/(?:^|[\s\[{,:])(?:[&*][\w-]+|!![\w:.-]+)(?=$|[\s\]},])/m.test(raw)||raw.split('\n').some(l=>/^ {48,}\S/.test(l)))return [];
   const doc=load(raw,{schema:JSON_SCHEMA,json:false});
-  if(String(doc?.version)!=='1.0')return [];
+  if(doc?.version!=='1.0')return [];
   return normalizeWordLines(doc.lines);
  }catch{return []}
 }
