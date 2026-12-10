@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>Noise DOM regression</title><div id="fixture"></div><pre id="result">Running</pre><script type="module">
+import {patchMarkup,patchElementMarkup} from '../js/dom-patch.js';
+const host=document.querySelector('#fixture'),out=document.querySelector('#result');
+const img='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22%3E%3Crect width=%2240%22 height=%2240%22 fill=%22red%22/%3E%3C/svg%3E';
+const cover=(src=img)=>`<img src="${src}" alt="">`;
+const row=(id,status='')=>`<div class="track" data-track-row="${id}"><div class="track-art">${cover()}</div><span>${status}</span></div>`;
+const check=(test,message)=>{if(!test)throw Error(message)};
+try{
+ patchMarkup(host,row('a')+row('b'));const a=host.firstChild,b=host.lastChild,ai=a.querySelector('img'),bi=b.querySelector('img');await Promise.all([ai.decode(),bi.decode()]);
+ const mutations=[];const observer=new MutationObserver(items=>mutations.push(...items));observer.observe(host,{subtree:true,childList:true,attributes:true,attributeFilter:['src']});
+ patchMarkup(host,row('a','Descargada')+row('b')+row('c'));await Promise.resolve();
+ check(a===host.firstChild&&ai===a.querySelector('img')&&ai.complete,'Download status must not recreate artwork');check(bi===host.children[1].querySelector('img'),'Adding tracks must preserve existing covers');check(!mutations.some(m=>m.target===ai||m.target===bi),'Unchanged images must not receive src mutations');
+ patchMarkup(host,row('b')+row('c'));check(host.firstChild===b&&b.querySelector('img')===bi,'Removing a track must not remount remaining artwork');
+ patchMarkup(host,row('c')+row('b'));check(host.lastChild===b&&b.querySelector('img')===bi,'Reordering rows must retain keyed nodes');
+ observer.disconnect();
+ patchMarkup(host,'<div id="virtual-music" class="track-list virtual-track-list"><div></div><div class="virtual-rows">'+row('a')+'</div><div></div></div>');const virtual=host.firstChild,virtualImage=virtual.querySelector('img');patchMarkup(host,'<div id="virtual-music" class="track-list"></div>',{preserveVirtual:true});check(virtual===host.firstChild&&virtualImage===virtual.querySelector('img'),'Mounted virtual window must survive view refresh');
+ patchMarkup(host,'<article data-hero="now">'+cover()+'<h2>Old</h2></article>');const hero=host.firstChild,heroImage=hero.querySelector('img');patchElementMarkup(hero,'<article data-hero="now">'+cover()+'<h2>New</h2></article>');check(hero.querySelector('img')===heroImage&&hero.querySelector('h2').textContent==='New','Hero update must retain unchanged cover');
+ patchMarkup(host,'<section class="section"><div class="section-head"><h2>Artistas</h2></div><button data-nav="artist:A">'+cover()+'</button></section>');const artistImage=host.querySelector('img');patchMarkup(host,'<section class="section"><div class="section-head"><h2>Destacado</h2></div></section><section class="section"><div class="section-head"><h2>Artistas</h2></div><button data-nav="artist:A">'+cover()+'</button></section>');check(host.querySelector('img')===artistImage,'Adding a featured section must retain artwork in existing results');
+ patchMarkup(host,'<input type="checkbox" checked><svg><use href="#i-play"/></svg>');const input=host.querySelector('input'),use=host.querySelector('use');input.checked=false;patchMarkup(host,'<input type="checkbox" checked><svg><use href="#i-pause"/></svg>');check(input.checked&&use.getAttribute('href')==='#i-pause','Controls and SVG attributes must update correctly');
+ out.textContent='PASS: 7 regression scenarios';document.body.dataset.result='pass';
+}catch(error){out.textContent='FAIL: '+error.message;document.body.dataset.result='fail';throw error}
+</script>
