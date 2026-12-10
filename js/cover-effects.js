@@ -26,13 +26,18 @@ export function createCoverEffects(sheet,onPalette=()=>{}){
  };
 }
 
-export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion:reduce)').matches}={}){
+export const DEFAULT_COVER_DURATION=360;
+export function normalizeCoverDuration(value){
+ if(value==null||typeof value==='boolean'||String(value).trim()==='')return DEFAULT_COVER_DURATION;
+ const n=Number(value);return Number.isFinite(n)?Math.max(0,Math.min(1000,Math.round(n/20)*20)):DEFAULT_COVER_DURATION;
+}
+export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion:reduce)').matches,duration=()=>DEFAULT_COVER_DURATION}={}){
  let current=null,flight=null;
  function finish(){if(!flight)return;const f=flight;flight=null;f.animation?.cancel();f.overlay.remove();f.host.append(...f.pending);f.host.classList.remove('cover-spinning')}
  function face(host,cls){const el=host.ownerDocument.createElement('span');el.className='cover-spin-face '+cls;for(const node of host.childNodes)if(node.nodeType===1&&!node.classList.contains('cover-spin-overlay')){const clone=node.cloneNode(true);if(clone.localName==='img')clone.loading='eager';el.append(clone)}return el}
  const spin=(host,id,patch,visible=true,direction='forward')=>{
-  const previous=current;current=id;finish();
-  if(!previous||!id||previous===id||!visible||!direction||reduced()||!host.animate||!host.clientWidth){patch();return}
+  const previous=current;current=id;finish();const ms=normalizeCoverDuration(duration());
+  if(!previous||!id||previous===id||!visible||!direction||!ms||reduced()||!host.animate||!host.clientWidth){patch();return}
   const old=face(host,'cover-spin-old');patch();
   const fresh=face(host,'cover-spin-new cover-spin-back');
   // Keep the final artwork detached until the turn ends. A visibility rule
@@ -41,7 +46,7 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
   const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay';overlay.setAttribute('aria-hidden','true');overlay.append(old,fresh);host.append(overlay);host.classList.add('cover-spinning');
   const f={host,overlay,pending,animation:null};flight=f;
   try{
-   const options={duration:460,easing:'linear',fill:'both'};
+   const options={duration:ms,easing:'linear',fill:'both'};
    // One two-sided card: old front, new back. The edge crosses the viewer
    // at 90 degrees (half the duration); the new face is revealed naturally.
    const sign=direction==='back'?1:-1;
