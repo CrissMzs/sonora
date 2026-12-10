@@ -32,7 +32,7 @@ export function mergeStats(a,b){
   if(!row||!safeId(row.device)||!safeId(row.id)||!/^\d{4}-\d{2}-\d{2}$/.test(row.day||''))continue;
   const key=JSON.stringify([row.device,row.day,row.id]),old=m.get(key);
   const seconds=Math.max(0,Math.min(86400,Number(row.seconds)||0)),local=Math.max(0,Math.min(seconds,Number(row.local)||0)),plays=Math.max(0,Math.min(86400,Math.floor(Number(row.plays)||0)));
-  m.set(key,{device:row.device,day:row.day,id:row.id,title:String(row.title||'Sin título').slice(0,120),artist:String(row.artist||'Desconocido').slice(0,120),...(Array.isArray(row.artists)&&row.artists.length?{artists:artistNames(row)}:old?.artists?{artists:old.artists}:{}),seconds:Math.max(old?.seconds||0,seconds),local:Math.max(old?.local||0,local),plays:Math.max(old?.plays||0,plays)});
+  m.set(key,{device:row.device,day:row.day,id:row.id,title:String(row.title||'Sin título').slice(0,120),artist:String(row.artist||'Desconocido').slice(0,120),...(Array.isArray(row.artists)&&row.artists.length?{artists:artistNames(row)}:old?.artists?{artists:old.artists}:{}),seconds:Math.max(old?.seconds||0,seconds),local:Math.max(old?.local||0,local),plays:Math.max(old?.plays||0,plays),loopMax:Math.min(86400,Math.max(0,Math.floor(Number(old?.loopMax)||0),Math.floor(Number(row.loopMax)||0)))});
  }
  return [...m.values()].sort((a,b)=>a.day.localeCompare(b.day)||a.device.localeCompare(b.device)||a.id.localeCompare(b.id));
 }
@@ -66,11 +66,11 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
   for(const op of ops)pending.set(op.kind+':'+op.id,{...op,rev:crypto.randomUUID()});
   j.pending=[...pending.values()];j.view=copy(view);status='pending';persist();schedule(900);
  }
- function record(track,seconds,local,plays,day=dayKey()){
+ function record(track,seconds,local,plays,day=dayKey(),loopMax=0){
   if(!j||!uid||!track||!safeId(track.id))return;
   let row=j.stats.find(x=>x.device===device&&x.day===day&&x.id===track.id);
   if(!row){row={device,day,id:track.id,title:track.title,artist:track.artist,seconds:0,local:0,plays:0};j.stats.push(row)}
-  if(Array.isArray(track.artists)&&track.artists.length)row.artists=artistNames(track);row.seconds+=seconds;row.local+=local?seconds:0;row.plays+=plays;status='pending';persist();
+  if(Array.isArray(track.artists)&&track.artists.length)row.artists=artistNames(track);row.seconds+=seconds;row.local+=local?seconds:0;row.plays+=plays;row.loopMax=Math.max(Number(row.loopMax)||0,Number(loopMax)||0);status='pending';persist();
  }
  function annotate(tracks){if(!j)return;const by=new Map(tracks.filter(t=>Array.isArray(t.artists)&&t.artists.length).map(t=>[t.id,t]));let changed=false;for(const row of j.stats){const t=by.get(row.id);if(t&&!same(row.artists,t.artists)){row.artists=copy(t.artists);changed=true}}if(changed){persist();schedule()}}
  function schedule(delay=900){clearTimeout(timer);if(uid&&navigator.onLine&&canSync())timer=setTimeout(()=>flush(),delay)}
@@ -103,13 +103,13 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
 }
 // Measure media advancement, not time spent on the page or jumps on the seek bar.
 export function listenTracker(player,record){
- let prev=null,session='',listened=0,counted=false,buffer=null;
+ let prev=null,session='',listened=0,counted=false,buffer=null,loopId='',loopDay='',loopCount=0;
  let audio=player.audio;
- function flush(){if(buffer){const b=buffer;buffer=null;record(b.track,b.seconds,b.local,b.plays,b.day)}}
+ function flush(){if(buffer){const b=buffer;buffer=null;record(b.track,b.seconds,b.local,b.plays,b.day,b.loopMax||0)}}
  function reset(){prev=null}
  function sample(){
   const t=player.track,now=performance.now(),position=audio.currentTime,key=t?player.generation+':'+t.id:'';
-  if(key!==session){flush();session=key;listened=0;counted=false;prev=null}
+  if(key!==session){flush();if(t?.id!==loopId){loopId=t?.id||'';loopCount=0}session=key;listened=0;counted=false;prev=null}
   if(!t||audio.paused||audio.seeking||audio.readyState<2||!Number.isFinite(position)){prev=null;return}
   const date=dayKey(),local=!!player.url;
   if(prev){
@@ -117,10 +117,10 @@ export function listenTracker(player,record){
    // Long background intervals and seeks are bounded by elapsed wall time.
    if(wall>0&&delta>0&&delta<=wall*rate+1.0&&wall<=120){
     const seconds=Math.min(delta/rate,wall+.15);listened+=seconds;
-    const play=!counted&&listened>=Math.min(30,Math.max(1,(Number(t.duration)||30)*.8))?1:0;if(play)counted=true;
+    const play=!counted&&listened>=Math.min(30,Math.max(1,(Number(t.duration)||30)*.8))?1:0;if(play){counted=true;if(loopDay!==date||loopId!==t.id){loopDay=date;loopId=t.id;loopCount=0}loopCount++}
     if(buffer&&(buffer.track.id!==t.id||buffer.day!==date||buffer.local!==local))flush();
     if(!buffer)buffer={track:t,day:date,local,seconds:0,plays:0};
-    buffer.seconds+=seconds;buffer.plays+=play;if(buffer.seconds>=5||play)flush();
+    buffer.seconds+=seconds;buffer.plays+=play;if(play)buffer.loopMax=Math.max(buffer.loopMax||0,loopCount);if(buffer.seconds>=5||play)flush();
    }
   }
   prev={now,position};
@@ -133,6 +133,6 @@ export function listenTracker(player,record){
   a.addEventListener('ended',()=>{if(a===audio){flush();reset();session='';listened=0;counted=false}});
  }
  bind(audio);player.addEventListener('beforeaudiochange',()=>{flush();reset()});player.addEventListener('audiochange',()=>{audio=player.audio;bind(audio);reset()});
- player.addEventListener('track',()=>{flush();reset();session='';listened=0;counted=false});
- return {flush,reset(){flush();prev=null;session='';listened=0;counted=false}};
+ player.addEventListener('track',()=>{flush();reset();if(player.track?.id!==loopId){loopId=player.track?.id||'';loopCount=0}session='';listened=0;counted=false});
+ return {flush,reset(){flush();prev=null;session='';listened=0;counted=false;loopId='';loopDay='';loopCount=0}};
 }
