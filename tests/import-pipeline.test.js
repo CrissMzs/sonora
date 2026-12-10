@@ -44,3 +44,5 @@ test('disconnect does not launch new encoder or abandon active uploads',async()=
  });
  await spin(()=>errors.length===1);assert.deepEqual(started,[1]);gate.resolve();await task;assert.deepEqual(done,[1]);assert.deepEqual(errors,[2]);
 });
+
+test('managed mobile pipeline can compress three tracks concurrently',async()=>{const gate=deferred();let active=0,peak=0;const task=runImportPipeline([1,2,3,4],{lowMemory:true,encodeConcurrency:3,decode:async i=>i,encode:async(i,p)=>{active++;peak=Math.max(peak,active);await gate.promise;active--;return p},upload:async()=>{},failed:(i,e)=>{throw e}});await spin(()=>peak===3);gate.resolve();await task;assert.equal(peak,3)});

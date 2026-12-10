@@ -17,8 +17,8 @@ export async function runImportBlocks(items,run,{canContinue=()=>true,onBlock=()
 }
 export function importPage(items,page,size=IMPORT_PAGE_SIZE){const total=Math.max(1,Math.ceil(items.length/size)),index=Math.max(0,Math.min(total-1,Math.floor(Number(page)||0)));return {items:items.slice(index*size,(index+1)*size),index,total}}
 const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}};
-export async function runImportPipeline(items,{decode,encode,upload,failed,decoded=()=>{},prepared=()=>{},progress=()=>{},canContinue=()=>true,lowMemory=false}){
- const uploadLimit=lowMemory?2:UPLOAD_CONCURRENCY,encodeLimit=lowMemory?1:ENCODE_CONCURRENCY,capacity=lowMemory?3:PIPELINE_CAPACITY;
+export async function runImportPipeline(items,{decode,encode,upload,failed,decoded=()=>{},prepared=()=>{},progress=()=>{},canContinue=()=>true,lowMemory=false,encodeConcurrency}){
+ const uploadLimit=lowMemory?2:UPLOAD_CONCURRENCY,encodeLimit=encodeConcurrency===3?3:lowMemory?1:ENCODE_CONCURRENCY,capacity=lowMemory?(encodeLimit===3?5:3):PIPELINE_CAPACITY;
  const jobs=new Set(),encoders=new Set(),uploads=new Set();
  let previousHalf=Promise.resolve();
  const check=()=>{if(!canContinue())throw Error('Conexión interrumpida · reintentar')};
@@ -57,14 +57,14 @@ export async function runImportPipeline(items,{decode,encode,upload,failed,decod
    // completing unless the entire bounded pipeline is full.
    while(jobs.size>=capacity)await Promise.race(jobs);
    // On memory-constrained devices, do not decode while an encoder owns PCM.
-   if(lowMemory)while(encoders.size)await Promise.race(encoders);
+   if(lowMemory)while(encoders.size>=encodeLimit)await Promise.race(encoders);
    if(!canContinue())break;
    let pcm;
    try{
     pcm=await decode(item);check();decoded(item);
     // Decode ahead immediately; launch the next encoder at the previous 50%,
     // or earlier completion/failure, subject to the two-worker memory limit.
-    await previousHalf;
+    if(encodeConcurrency!==3)await previousHalf;
     while(encoders.size>=encodeLimit)await Promise.race(encoders);
     check();
     previousHalf=launch(item,pcm);

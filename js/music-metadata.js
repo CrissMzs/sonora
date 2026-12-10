@@ -55,7 +55,7 @@ export function automaticCollaboration(raw){
  const names=uniqueNames(suggested(raw));
  return names.length>=2&&names.length<=12&&names.every(n=>n.length<=120)?names:null;
 }
-export function reviewArtists(rows,{uid,catalog=[],esc,batchChoice=false}){
+export function reviewArtists(rows,{uid,catalog=[],esc,batchChoice=false,batchPolicy=null}){
  const key='sonora.artist-decisions.v1.'+uid;
  let remembered={};try{remembered=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
  const known=new Map();for(const t of catalog)if(Array.isArray(t.artists)&&t.artists.length){const k=trim(t.artist);if(!known.has(k))known.set(k,t.artists);else if(JSON.stringify(known.get(k))!==JSON.stringify(t.artists))known.set(k,null)}
@@ -65,6 +65,7 @@ export function reviewArtists(rows,{uid,catalog=[],esc,batchChoice=false}){
   if(!pending.has(raw))pending.set(raw,[]);pending.get(raw).push(row);
  }
  const finish=()=>{for(const row of rows)if(!Array.isArray(row.artists)||!row.artists.length)row.artists=decisions.get(trim(row.artist)||'Desconocido')||[trim(row.artist)||'Desconocido'];return true};
+ if(batchPolicy?.mode==='accept'){for(const [raw] of pending){const names=automaticCollaboration(raw);if(names){decisions.set(raw,names);pending.delete(raw)}}}
  if(!pending.size)return Promise.resolve(finish());
  return new Promise(resolve=>{
   let items=[...pending];const d=document.createElement('dialog');d.className='artist-review';d.setAttribute('aria-label','Confirmar artistas');document.body.append(d);let i=0,settled=false;
@@ -80,14 +81,14 @@ export function reviewArtists(rows,{uid,catalog=[],esc,batchChoice=false}){
   }
   function showBatchChoice(){
    d.innerHTML='<div class="dialog-header"><h2>Confirmar artistas</h2></div><div class="dialog-body"><p>Todas las canciones se considerarán colaboraciones.</p><div class="dialog-actions"><button type="button" class="secondary" id="review-manual">Configurar manualmente</button><button type="button" class="primary" id="review-accept">Aceptar</button></div></div>';
-   d.querySelector('#review-manual').onclick=show;
+   d.querySelector('#review-manual').onclick=()=>{if(batchPolicy)batchPolicy.mode='manual';show()};
    d.querySelector('#review-accept').onclick=()=>{
-    const unresolved=[];
+    if(batchPolicy)batchPolicy.mode='accept';const unresolved=[];
     for(const item of items){const raw=item[0],names=automaticCollaboration(raw);if(names)decisions.set(raw,names);else unresolved.push(item)}
     if(!unresolved.length){end(true);return}
     items=unresolved;i=0;show();
    };
   }
-  d.addEventListener('cancel',e=>{e.preventDefault();end(false)});if(batchChoice)showBatchChoice();else show();d.showModal();
+  d.addEventListener('cancel',e=>{e.preventDefault();end(false)});if(batchChoice&&!batchPolicy?.mode)showBatchChoice();else show();d.showModal();
  });
 }

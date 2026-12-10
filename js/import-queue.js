@@ -9,7 +9,7 @@ const hashBlob=async blob=>[...new Uint8Array(await crypto.subtle.digest('SHA-25
 const compare=(a,b)=>String(a.album||'Sencillos').localeCompare(String(b.album||'Sencillos'),'es',{sensitivity:'base'})||String(albumArtist(a)).localeCompare(String(albumArtist(b)),'es',{sensitivity:'base'})||albumSort(a,b)||a.order-b.order;
 export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTrack,onBlock=()=>{},onBatch,onUploadStart=()=>{},onUploadComplete=()=>{},notify,icon,esc,fmt,bytes,canStart}){
  const modal=document.getElementById('import-dialog'),body=modal.querySelector('.import-content'),top=document.querySelector('.upload-button');
- let externalDone=null,externalDiscard=false,externalManaged=false;
+ let externalDone=null,externalDiscard=false,externalManaged=false,externalArtistPolicy=null;
  let rows=[],reading=false,running=false,reviewing=false,owner=null,message='',expanded=new Set(),generation=0,selectedCount=0,readCount=0,groupDirty=false,topActive=null,offered=false,page=0,large=false,lowMemory=false,blockNumber=0,blockTotal=0,paintTimer=0,readPaintTimer=0;
  const dirtyRows=new Map();
  const mobileMemory=()=>/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
@@ -29,7 +29,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
  function visible(){return modal.open}
  function close(){if(visible())modal.close();if(!reading&&!running)dirtyRows.clear()}
  function reset(){
-  externalDone=null;externalDiscard=false;externalManaged=false;generation++;clearTimeout(paintTimer);clearTimeout(readPaintTimer);paintTimer=readPaintTimer=0;dirtyRows.clear();for(const r of rows)if(r.preview)URL.revokeObjectURL(r.preview);
+  externalDone=null;externalDiscard=false;externalManaged=false;externalArtistPolicy=null;generation++;clearTimeout(paintTimer);clearTimeout(readPaintTimer);paintTimer=readPaintTimer=0;dirtyRows.clear();for(const r of rows)if(r.preview)URL.revokeObjectURL(r.preview);
   rows=[];offered=false;page=0;large=false;lowMemory=false;blockNumber=blockTotal=0;expanded.clear();coverRefs.clear();legacyRefs.clear();coverTasks.clear();message='';owner=null;groupDirty=false;selectedCount=0;readCount=0;refreshTop();
  }
  function open(){
@@ -59,7 +59,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   let html='<p class="import-description">3 lecturas simultáneas de metadatos · bloques de '+IMPORT_BLOCK_SIZE+' canciones · MP3 de 128 kbps.</p>';
   if(!running&&!reading&&!reviewing&&(!rows.length||!rows.some(r=>['completed','duplicate'].includes(r.status))))html+='<label class="import-file-label">Archivos de audio<input class="field" type="file" id="import-files" accept="'+accept+'" multiple></label><small class="import-info">MP3, M4A o WAV · hasta 25 MiB y 20 minutos por canción</small>';
   if(reading)html+='<p role="status">Leyendo metadatos… '+readCount+' / '+selectedCount+'</p><progress max="'+selectedCount+'" value="'+readCount+'"></progress>';
-  if(running&&blockTotal)html+='<p class="import-block-status" role="status">Bloque '+blockNumber+' de '+blockTotal+' · '+(lowMemory?'1 compresión / 2 subidas':'2 compresiones / 3 subidas')+'</p>';
+  if(running&&blockTotal)html+='<p class="import-block-status" role="status">Bloque '+blockNumber+' de '+blockTotal+' · '+(externalManaged?'3 compresiones / '+(lowMemory?2:3)+' subidas':lowMemory?'1 compresión / 2 subidas':'2 compresiones / 3 subidas')+'</p>';
   if(rows.length===1)html+=rowMarkup(rows[0],true);
   else if(rows.length>1){const view=importPage([...rows].sort(reading?(a,b)=>a.order-b.order:compare),page);page=view.index;const pager='<div class="import-pagination"><button type="button" class="secondary" data-import-command="prev-page"'+(!page?' disabled':'')+'>'+icon('arrow')+' Anterior</button><label><span class="sub">Página</span><select class="field" data-import-page aria-label="Página de importación">'+Array.from({length:view.total},(_,i)=>'<option value="'+i+'"'+(i===page?' selected':'')+'>'+(i+1)+' / '+view.total+'</option>').join('')+'</select></label><button type="button" class="secondary" data-import-command="next-page"'+(page+1>=view.total?' disabled':'')+'>Siguiente '+icon('chevron')+'</button></div>';html+=(view.total>1?pager:'')+'<div class="import-list">'+grouped(view.items).map(group=>'<section class="import-album"><h3>'+esc(group[0].album||'Sencillos')+'</h3><p>'+esc(albumArtist(group[0]))+' · '+group.length+' canciones</p>'+group.map(r=>rowMarkup(r,false)).join('')+'</section>').join('')+'</div>'+(view.total>1?'<p class="sub import-page-range">'+(page*25+1)+'–'+Math.min(rows.length,(page+1)*25)+' de '+rows.length+' archivos</p>':'');}
   if(running)html+='<p id="import-active-count" class="import-info" role="status">'+esc(activeStages())+'</p>';
@@ -82,8 +82,8 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
  function update(r){dirtyRows.set(r.id,r);if(!paintTimer)paintTimer=setTimeout(flushUpdates,120)}
  function scheduleReadPaint(){if(!readPaintTimer)readPaintTimer=setTimeout(()=>{readPaintTimer=0;render()},180)}
  function release(r){if(r.preview)URL.revokeObjectURL(r.preview);r.preview=null;r.cover=null;r.file=null}
- async function select(files,done=null,managed=false){
-  if(running||reading||reviewing||!files.length||!canStart())return false;reset();externalDone=done;externalManaged=managed;owner=cloud.account()?.id;const gen=generation;reading=true;selectedCount=files.length;render();
+ async function select(files,done=null,managed=false,batchPolicy=null){
+  if(running||reading||reviewing||!files.length||!canStart())return false;reset();externalDone=done;externalManaged=managed;externalArtistPolicy=batchPolicy;owner=cloud.account()?.id;const gen=generation;reading=true;selectedCount=files.length;render();
   large=files.length>IMPORT_BLOCK_SIZE;lowMemory=large||mobileMemory();
   const connected=()=>generation===gen&&cloud.account()?.id===owner;
   try{
@@ -119,7 +119,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   const todo=rows.filter(editable).sort(compare);if(!todo.length)return;
   if(todo.some(r=>!r.title.trim())){notify('Todos los archivos necesitan un título.');return}
   reviewing=true;
-  try{if(!await reviewArtists(todo,{uid:owner,catalog:getCatalog(),esc,batchChoice:true}))return}finally{reviewing=false}
+  try{if(!await reviewArtists(todo,{uid:owner,catalog:getCatalog(),esc,batchChoice:true,batchPolicy:externalArtistPolicy}))return}finally{reviewing=false}
   if(externalDiscard||cloud.account()?.id!==owner||!canStart())return;
   const all=[...rows.filter(r=>r.status==='completed'),...todo],albumIndex=new Map();
   for(const x of [...all,...getCatalog()])if(x.album){const key=normalize(x.album);if(!albumIndex.has(key))albumIndex.set(key,[]);albumIndex.get(key).push(x)}
@@ -148,7 +148,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
    await runImportBlocks(unique,async(block,info)=>{
     blockNumber=info.number;blockTotal=info.total;render();
     await runImportPipeline(block,{
-    canContinue:connected,lowMemory,
+    canContinue:connected,lowMemory,encodeConcurrency:externalManaged?3:undefined,
     failed:fail,
     decode:async r=>{
      check();r.status='decoding';r.detail='Decodificando audio…';r.progress=0;update(r);
@@ -193,11 +193,11 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
  refreshTop();
  const hasPending=()=>rows.some(r=>editable(r));
  function discardExternal(){if(!externalDone)return;if(running||reading||reviewing){externalDiscard=true;return}reset();render()}
- async function importFiles(files,done,{managed=false}={}){
+ async function importFiles(files,done,{managed=false,show=true,batchPolicy=null}={}){
   if(running||reading||reviewing||hasPending()||!files.length||!canStart())return false;
-  if(!modal.open)modal.showModal();
+  if(show&&!modal.open)modal.showModal();
   try{
-   if(!await select(files,done,managed)||externalDiscard)return false;
+   if(!await select(files,done,managed,batchPolicy)||externalDiscard)return false;
    // An all-invalid batch is accounted for without blocking later batches.
    if(managed&&!rows.some(editable)){done?.([]);return true}
    onUploadStart();const started=await start();return managed?started===true:true;
