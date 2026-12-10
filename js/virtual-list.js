@@ -1,3 +1,4 @@
+import {patchMarkup} from './dom-patch.js';
 // Fixed-height windowing. Keep the full collection as metadata, not DOM nodes.
 export function visibleWindow(count,offset,height,rowHeight=64,overscan=12){
  const n=Math.max(0,count),first=Math.max(0,Math.floor(Math.max(0,offset)/rowHeight)),last=Math.ceil((Math.max(0,offset)+Math.max(0,height))/rowHeight);
@@ -8,7 +9,7 @@ export function visibleWindow(count,offset,height,rowHeight=64,overscan=12){
 export function mountVirtualList({host,scroller,tracks,row,onPaint,rowHeight=64}){
  let frame=0,range='',disposed=false;
  host.classList.add('virtual-track-list');host.style.setProperty('--virtual-row-height',rowHeight+'px');
- host.innerHTML='<div class="virtual-spacer" aria-hidden="true"></div><div class="virtual-rows"></div><div class="virtual-spacer" aria-hidden="true"></div>';
+ if(host.children.length!==3||!host.children[1].classList.contains('virtual-rows'))host.innerHTML='<div class="virtual-spacer" aria-hidden="true"></div><div class="virtual-rows"></div><div class="virtual-spacer" aria-hidden="true"></div>';
  const [top,body,bottom]=host.children;
  function paint(force=false){
   if(disposed||!host.isConnected)return;
@@ -17,7 +18,7 @@ export function mountVirtualList({host,scroller,tracks,row,onPaint,rowHeight=64}
   const w=visibleWindow(tracks.length,offset,scroller.clientHeight,rowHeight);
   const key=w.start+':'+w.end;if(!force&&key===range)return;range=key;
   top.style.height=w.top+'px';bottom.style.height=w.bottom+'px';
-  body.innerHTML=tracks.slice(w.start,w.end).map((t,i)=>row(t,w.start+i)).join('');
+  patchMarkup(body,tracks.slice(w.start,w.end).map((t,i)=>row(t,w.start+i)).join(''));
   onPaint?.();
  }
  function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;paint()})}
