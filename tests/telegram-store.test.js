@@ -54,3 +54,6 @@ test('temporary playlist uses current Spotify routes, private visibility and ide
  assert.equal(calls[1][1].method,'PUT');assert.deepEqual(JSON.parse(calls[1][1].body).uris,['spotify:track:'+id]);
  assert.equal(calls[2][0],'https://api.spotify.com/v1/me/library?uris='+encodeURIComponent('spotify:playlist:'+id));
 });
+
+import {storePage} from '../js/spotify-store.js';
+test('store category pagination uses ten tracks and clamps pages',()=>{const rows=Array.from({length:23},(_,i)=>i);assert.deepEqual(storePage(rows,0).items,rows.slice(0,10));assert.deepEqual(storePage(rows,1).items,rows.slice(10,20));assert.deepEqual(storePage(rows,99),{page:2,pages:3,items:[20,21,22]});assert.deepEqual(storePage([],1),{page:0,pages:1,items:[]})});

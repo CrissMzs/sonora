@@ -1,4 +1,7 @@
-# SONORA 2.2.1
+# Nøise 3.0.1
+
+### Novedades de 3.0.1 (shell v144)
+- Tienda, Spotify y Telegram en un carrusel superior con navegación táctil e indicadores. Alertas de Likes y desconexión de Telegram con los diálogos propios de Nøise. Paginación de tendencias personales y búsqueda incremental de recomendaciones/lanzamientos, además de biblioteca y descargas. Los resultados disponibles dependen de Spotify. Sin cambios de Worker ni Supabase.
 
 ### Monitor de Supabase (shell v114)
 - Perfil → Almacenamiento → Resumen: tamaño real de PostgreSQL, referencia del plan Free de 500 MB, conexiones actuales, usuarios, bibliotecas y desglose de tablas e índices con filas estimadas. Actualización al abrir y manual, con caché de 60 segundos; no hay polling en segundo plano.
