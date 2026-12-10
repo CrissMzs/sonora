@@ -126,3 +126,9 @@ test('batch skips catalog matches until it finds the requested number of new tra
  assert.equal(result.entries.filter(e=>e.outcome==='duplicate').length,30);const confirmed=result.entries.map(e=>e.outcome?e:{...e,outcome:'imported'});const checkpoint=advanceLikeBatch(likeCheckpoint(null,100),confirmed);assert.equal(checkpoint.offset,80);assert.equal(checkpoint.duplicates,30);assert.equal(checkpoint.imported,50);
  const tail=await collectLikeBatch({offset:95,target:50,catalog,readPage});assert.equal(tail.entries.length,5);assert.equal(tail.needed,5);
 });
+
+import {storeUploadChunks} from '../js/telegram-store.js';
+test('store pipeline caps the number of prefetched audio files',()=>{
+ const items=Array.from({length:9},(_,i)=>({id:i,media:{document:{size:1024,mimeType:'audio/mpeg',attributes:[{fileName:'song.mp3'}]}}}));
+ assert.deepEqual(storeUploadChunks(items).map(c=>c.length),[4,4,1]);
+});
