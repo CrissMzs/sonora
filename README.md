@@ -1,4 +1,8 @@
-# Nøise 3.1.1
+# Nøise 3.1.2
+
+### Novedades de 3.1.2
+- Descargas con indicadores circulares de progreso.
+- Canciones compactas y actividad del bot renovada.
 
 ### Novedades de 3.1.1
 - Corregida la verificación del catálogo al importar.
