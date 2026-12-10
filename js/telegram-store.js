@@ -39,7 +39,8 @@ export function audioInfo(m){
 const PAGE=10,MAX_BATCH=50*1024*1024,MAX_HISTORY=500;
 export function pageResults(rows,page=0){const total=Math.max(1,Math.ceil(rows.length/PAGE)),index=Math.max(0,Math.min(total-1,Number(page)||0));return {index,total,items:rows.slice(index*PAGE,(index+1)*PAGE)}}
 export function pollFloor(after,cursor){return Math.max(after,Math.max(0,cursor-50))}
-export function getAllButton(m){const b=m?.replyMarkup?.rows?.[0]?.buttons?.[0];return !m?.out&&b&&/^get\s+all\b/i.test(String(b.text||'').trim())&&b.data?.length&&!b.requiresPassword?b:null}
+export function getAllButton(m){if(m?.out)return null;for(const row of m?.replyMarkup?.rows||[])for(const b of row.buttons||[])if(/^get\s+all\b/i.test(String(b.text||'').trim())&&b.data?.length&&!b.requiresPassword)return b;return null}
+export function splitUploadBatches(items,limit=MAX_BATCH){const batches=[];let batch=[],used=0;for(const m of items){const size=audioInfo(m)?.size;if(!Number.isFinite(size)||size<=0||size>limit)continue;if(batch.length&&used+size>limit){batches.push(batch);batch=[];used=0}batch.push(m);used+=size}if(batch.length)batches.push(batch);return batches}
 export function collectionExpected(text){const m=String(text||'').match(/(?:^|\n)[^\p{L}\p{N}\n]*total\s+(?:tracks|songs)\s*:\s*(\d{1,6})\b/iu);return m?Number(m[1]):null}
 export function missingTrack(text){return /\b(?:no\s+(?:suitable\s+|available\s+|matching\s+)?alternatives?\b|(?:could\s+not|couldn't|cannot|can't|unable\s+to|failed\s+to)\s+(?:find|locate|match)\s+(?:an?\s+)?(?:alternative|(?:this\s+|the\s+)?(?:track|song))\b|(?:alternative|track|song)\s+(?:was\s+|is\s+)?not\s+found\b|no\s+(?:matching\s+)?(?:track|song)\s+found\b)/iu.test(String(text||''))}
 export function finishedResponse(text){return /^\s*(?:finished|completed|done)[.!]?\s*$/i.test(String(text||''))}
@@ -85,7 +86,7 @@ export function mountTelegramStore({host,account,importFiles,canImport=()=>true}
  function beginJob(kind,boundary){job={kind,after:boundary,expected:kind==='track'||kind==='inline'?1:null,results:new Map(),finished:false,stopped:false,clicked:false};requested=true;lastActivity=Date.now();paintQuery();refreshControls()}
  function observe(m){if(!job||!requested||Number(m.id)<=job.after)return;const text=String(m.message||'');if(!m.out){const n=collectionExpected(text);if(n!==null&&['playlist','album'].includes(job.kind))job.expected=n;if(finishedResponse(text))job.finished=true}if(audioInfo(m))job.results.set(Number(m.id),'audio');else if(!m.out&&missingTrack(text))job.results.set(Number(m.id),'missing');else job.results.delete(Number(m.id))}
  function finishJob(){if(!job||!requested)return false;const o=queryOutcome(job.expected,job.results,job.finished);if(!o.done)return false;requested=false;stopPoll();paintQuery();refreshControls();if(!busy)note('Consulta finalizada · '+o.received+' audios'+(o.missing?' · '+o.missing+' no encontrados':'')+(o.unconfirmed?' · '+o.unconfirmed+' sin confirmar':''));return true}
- async function selectAll(c,current){if(!requested||job!==current||!['playlist','album'].includes(current.kind)||current.clicked||current.results.size||current.finished)return;const m=[...rows.values()].filter(m=>Number(m.id)>current.after&&collectionExpected(m.message)!==null&&getAllButton(m)).sort((a,b)=>Number(a.id)-Number(b.id))[0];if(!m)return;current.clicked=true;try{await c.invoke(new api.messages.GetBotCallbackAnswer({peer,msgId:Number(m.id),data:getAllButton(m).data}));if(live()&&job===current&&requested&&!busy)note('GET ALL seleccionado. Esperando audios…')}catch(e){if(live()&&job===current&&requested&&!busy)note('No se pudo confirmar GET ALL. Revisa el chat de Telegram.')} }
+ async function selectAll(c,current){if(!requested||job!==current||!['playlist','album'].includes(current.kind)||current.clicked||current.finished)return;const m=[...rows.values()].filter(m=>Number(m.id)>current.after&&getAllButton(m)).sort((a,b)=>Number(a.id)-Number(b.id))[0];if(!m)return;current.clicked=true;try{await c.invoke(new api.messages.GetBotCallbackAnswer({peer,msgId:Number(m.id),data:getAllButton(m).data}));if(live()&&job===current&&requested&&!busy)note('GET ALL seleccionado. Esperando audios…')}catch(e){if(live()&&job===current&&requested&&!busy)note('No se pudo confirmar GET ALL. Revisa el chat de Telegram.')} }
  q('[data-tg-stop]').onclick=()=>{if(!requested||!job)return;requested=false;job.stopped=true;stopPoll();paintQuery();refreshControls();note('Se detuvo la espera local; no se canceló el bot.')};
  function schedule(delay=Date.now()-lastActivity<120000?4500:15000){stopPoll();if(live()&&peer&&requested&&!document.hidden)timer=setTimeout(()=>void refresh(),Math.max(delay,cooldown-Date.now()))}
  function rememberSession(){if(!client||!record)return;const saved=client.session.save();if(typeof saved==='string'&&saved){record.session=saved;if(!persist())note('No se pudo guardar la sesión en este dispositivo.')}}
@@ -184,19 +185,29 @@ export function mountTelegramStore({host,account,importFiles,canImport=()=>true}
  }
  async function upload(messages){
   if(busy||!peer||!live())return;if(!canImport()){note('Termina o limpia la importación actual antes de añadir más audios.');return}
-  const todo=messages.filter(m=>eligibleUpload(audioInfo(m))&&!submitted.has(Number(m.id)));if(!todo.length)return;
-  let used=0,batch=[];for(const m of todo){const size=audioInfo(m).size;if(used+size>MAX_BATCH)break;batch.push(m);used+=size}
-  clearPreview();setBusy(true);paint();progress.hidden=false;let files=[],ids=[],errors=0;
+  const todo=messages.filter(m=>eligibleUpload(audioInfo(m))&&!submitted.has(Number(m.id))),batches=splitUploadBatches(todo);if(!todo.length)return;
+  clearPreview();setBusy(true);paint();progress.hidden=false;let processed=0,successful=0,errors=0,interrupted=false;
   try{
-   for(let i=0;i<batch.length;i++){if(!live())return;note('Recibiendo audio '+(i+1)+' de '+batch.length+'…');progress.max=batch.length;progress.value=i;
-    try{const file=await fileFrom(batch[i],(n,t)=>{if(t>0)progress.value=i+Math.min(1,n/t)});if(!live())return;const mid=Number(batch[i].id);details.set(mid,{...(details.get(mid)||{}),downloaded:true,size:file.size});files.push(file);ids.push(Number(batch[i].id));paint()}catch(e){if(!live())return;errors++}
+   for(let b=0;b<batches.length;b++){
+    if(!live())return;if(!canImport()){interrupted=true;break}
+    const batch=batches[b],files=[],ids=[];
+    try{
+     progress.hidden=false;progress.max=todo.length;progress.value=processed;
+     for(const m of batch){
+      if(!live())return;const index=processed;note('Recibiendo audio '+(index+1)+' de '+todo.length+' · lote '+(b+1)+' de '+batches.length+'…');
+      try{const file=await fileFrom(m,(n,t)=>{if(t>0)progress.value=index+Math.min(1,n/t)});if(!live())return;const id=Number(m.id);details.set(id,{...(details.get(id)||{}),downloaded:true,size:file.size});files.push(file);ids.push(id)}catch(e){if(!live())return;errors++}
+      processed++;progress.value=processed;paint()
+     }
+     if(!files.length)continue;
+     if(!canImport()){interrupted=true;break}
+     const importedIds=ids.slice();let completed=new Set();note('Importando lote '+(b+1)+' de '+batches.length+' · '+successful+' / '+todo.length+' completados…');
+     const ok=await importFiles(files,orders=>{for(const i of orders)if(importedIds[i]!=null){const id=importedIds[i];completed.add(id);if(live()){submitted.add(id);dropDetails(id)}}if(live())paint()},{managed:true});
+     if(!live())return;successful+=completed.size;
+     if(!ok){interrupted=true;break}errors+=files.length-completed.size;
+    }finally{files.length=0;ids.length=0;for(const m of batch)dropDetails(Number(m.id))}
    }
-   if(!files.length){note('No se pudo recibir ningún audio. Reintenta.');return}
-   if(!canImport()){note('La cola de importación está ocupada. Reintenta.');return}
-   note('Abriendo importación normal · '+files.length+' audios'+(errors?' · '+errors+' fallidos':'')+(todo.length>batch.length?' · Lote limitado a 50 MiB; pulsa Subir todos nuevamente para el resto.':''));
-   const importedIds=ids.slice();const ok=await importFiles(files,orders=>{if(!live())return;for(const i of orders)if(importedIds[i]!=null){const id=importedIds[i];submitted.add(id);dropDetails(id)}paint()});
-   if(live()&&!ok)note('No se pudo iniciar la importación. Los audios permanecen disponibles.');
-  }catch(e){note(errorText(e))}finally{files.length=0;ids.length=0;for(const m of batch)dropDetails(Number(m.id));setBusy(false);paint()}
+   if(live())note((interrupted?'Importación interrumpida':'Importación finalizada')+' · '+successful+' de '+todo.length+' importados o ya existentes'+(errors?' · '+errors+' fallidos':'')+(todo.length-successful-errors>0?' · '+(todo.length-successful-errors)+' pendientes':'')+'. Los pendientes se pueden reintentar.');
+  }catch(e){note(errorText(e))}finally{setBusy(false);paint()}
  }
  const allUploads=()=>void upload([...rows.values()].sort((a,b)=>Number(a.id)-Number(b.id)));
  q('[data-tg-upload]').onclick=allUploads;q('[data-tg-all]').onclick=allUploads;
