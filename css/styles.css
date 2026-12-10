@@ -874,10 +874,10 @@ body:not(.home-route) .sidebar .brand{display:none}
 
 /* Home columns collapse to the existing portrait flow; landscape is CSS-only. */
 .home-hero-column,.home-side-column{display:contents}
-@media (orientation:landscape) and (any-pointer:coarse) and (max-height:650px){
- .shell{--land-nav:48px;--land-player:62px;--land-left:max(14px,env(safe-area-inset-left));--land-right:max(14px,env(safe-area-inset-right));display:block;position:relative;height:100dvh}
+@media (orientation:landscape) and (max-height:650px), (orientation:landscape) and (any-pointer:coarse){
+ .shell{--land-nav:48px;--land-player:62px;--land-left:max(14px,env(safe-area-inset-left));--land-right:max(14px,env(safe-area-inset-right));display:block;position:relative;width:100%;max-width:none;margin:0;height:100vh;height:100dvh}
  .shell>.sidebar{display:none}
- .shell>.main{height:100%;width:100%;padding:env(safe-area-inset-top) var(--land-right) calc(var(--land-nav) + env(safe-area-inset-bottom) + 12px) var(--land-left);overflow:auto}
+ .shell>.main{height:100%;width:100%;max-width:none;min-width:0;padding:env(safe-area-inset-top) var(--land-right) calc(var(--land-nav) + env(safe-area-inset-bottom) + 12px) var(--land-left);overflow:auto}
  body.has-track .shell>.main{padding-bottom:calc(var(--land-nav) + var(--land-player) + env(safe-area-inset-bottom) + 22px)}
  .shell .topbar{padding:8px 8px 6px;gap:8px;min-height:48px}
  .shell .header-brand .mobile-brand:not([hidden]){display:flex;font-size:clamp(23px,5dvh,32px);gap:8px}
@@ -940,7 +940,7 @@ body:not(.home-route) .sidebar .brand{display:none}
  .shell .player .play-btn{width:42px;height:42px;border-radius:50%;background:var(--accent);color:var(--on-accent,var(--bg))}
  .shell .player .controls .icon-btn{width:36px;height:42px;color:var(--text)}
  .shell .player .prev,.shell .player .desktop-control,.shell .player .mini-like,.shell .player .player-right{display:none}
- .shell>.bottom-nav{display:flex;position:fixed;bottom:0;left:0;right:0;height:calc(var(--land-nav) + env(safe-area-inset-bottom));padding:3px var(--land-right) env(safe-area-inset-bottom) var(--land-left);gap:6px;align-items:center;justify-content:space-around;background:var(--panel);border-top:1px solid var(--line);backdrop-filter:none}
+  .shell>#mobile-nav{display:flex;position:fixed;bottom:0;left:0;right:0;width:auto;max-width:none;height:calc(var(--land-nav) + env(safe-area-inset-bottom));padding:3px var(--land-right) env(safe-area-inset-bottom) var(--land-left);gap:6px;align-items:center;justify-content:space-around;background:var(--panel);border-top:1px solid var(--line);backdrop-filter:none}
  .shell>.bottom-nav button{display:flex;flex:1;flex-direction:row;justify-content:center;align-items:center;gap:7px;min-height:42px;min-width:0;padding:4px 5px;border-radius:16px;font-size:clamp(12px,2.6vw,16px);font-weight:650}
  .shell>.bottom-nav button.active{background:var(--accent-soft);color:var(--accent)}
  .shell>.bottom-nav button svg{width:21px;height:21px}
