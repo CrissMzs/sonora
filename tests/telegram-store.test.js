@@ -132,3 +132,11 @@ test('store pipeline caps the number of prefetched audio files',()=>{
  const items=Array.from({length:9},(_,i)=>({id:i,media:{document:{size:1024,mimeType:'audio/mpeg',attributes:[{fileName:'song.mp3'}]}}}));
  assert.deepEqual(storeUploadChunks(items).map(c=>c.length),[4,4,1]);
 });
+
+import {playlistConfirmation} from '../js/telegram-store.js';
+import {notificationEnabled} from '../js/notifications.js';
+test('store notices require admin and exact playlist confirmation content',()=>{
+ const id='2PWCfAQ41RKTRe4Uvm3TLM',link={kind:'playlist',id};const msg='💽 Playlist:\nhttps://open.spotify.com/playlist/'+id+'\n📅 Date: Unknown\n🎧 Total tracks: 50';
+ assert.equal(playlistConfirmation(msg,link),true);assert.equal(playlistConfirmation(msg.replace('50','0'),link),false);assert.equal(playlistConfirmation('Track 1 of 50\nDownloading...',link),false);assert.equal(playlistConfirmation(msg,{kind:'playlist',id:'0000000000000000000000'}),false);
+ for(const key of ['notifyStoreResend','notifyStoreConfirm','notifyStoreBatch']){assert.equal(notificationEnabled({},key,false),false);assert.equal(notificationEnabled({},key,true),true);assert.equal(notificationEnabled({[key]:false},key,true),false)}
+});
