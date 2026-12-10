@@ -43,6 +43,12 @@ export function pageResults(rows,page=0){const total=Math.max(1,Math.ceil(rows.l
 export function pollFloor(after,cursor){return Math.max(after,Math.max(0,cursor-50))}
 export function getAllButton(m){if(m?.out)return null;for(const row of m?.replyMarkup?.rows||[])for(const b of row.buttons||[])if(/^get\s+all\b/i.test(String(b.text||'').trim())&&b.data?.length&&!b.requiresPassword)return b;return null}
 export function splitUploadBatches(items,limit=MAX_BATCH){const batches=[];let batch=[],used=0;for(const m of items){const size=audioInfo(m)?.size;if(!Number.isFinite(size)||size<=0||size>limit)continue;if(batch.length&&used+size>limit){batches.push(batch);batch=[];used=0}batch.push(m);used+=size}if(batch.length)batches.push(batch);return batches}
+export function earlyLikeMatches(entries,candidates,requestedIds,seen=new Set()){
+ const result=new Map(),groups=new Map();for(const e of entries)if(e.track&&requestedIds.has(e.track.id)){if(!groups.has(e.track.id))groups.set(e.track.id,[]);groups.get(e.track.id).push(e)}
+ const byTrack=new Map();for(const m of candidates){const id=Number(m.id);if(seen.has(id))continue;const info=audioInfo(m);if(!info)continue;const matches=[...groups].filter(([,es])=>spotifyIdentityMatch(es[0].track,info));if(matches.length!==1)continue;const [key,es]=matches[0];if(!es.some(e=>!e.outcome))continue;if(!byTrack.has(key))byTrack.set(key,[]);byTrack.get(key).push([id,es.filter(e=>!e.outcome)])}
+ for(const group of byTrack.values())if(group.length===1){const [id,es]=group[0];result.set(id,es)}return result;
+}
+export function storeUploadChunks(items,maxBytes=32*1024*1024,maxItems=4){const chunks=[];for(const group of splitUploadBatches(items,maxBytes))for(let i=0;i<group.length;i+=maxItems)chunks.push(group.slice(i,i+maxItems));return chunks}
 export function collectionExpected(text){const m=String(text||'').match(/(?:^|\n)[^\p{L}\p{N}\n]*total\s+(?:tracks|songs)\s*:\s*(\d{1,6})\b/iu);return m?Number(m[1]):null}
 export function missingTrack(text){return /\b(?:no\s+(?:suitable\s+|available\s+|matching\s+)?alternatives?\b|(?:could\s+not|couldn't|cannot|can't|unable\s+to|failed\s+to)\s+(?:find|locate|match)\s+(?:an?\s+)?(?:alternative|(?:this\s+|the\s+)?(?:track|song))\b|(?:alternative|track|song)\s+(?:was\s+|is\s+)?not\s+found\b|no\s+(?:matching\s+)?(?:track|song)\s+found\b)/iu.test(String(text||''))}
 export function playlistLinkError(text){return /could\s+not\s+retrieve\s+playlist\s+information\b/i.test(String(text||''))}
@@ -78,7 +84,7 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
  const uid=account();if(!host||!uid)return ()=>{};
  let client=null,api=null,peer=null,closed=false,busy=false,pending=null,timer=0,searchTimer=0,polling=false,cooldown=0,inlineEnabled=true,searchSerial=0,searchBusy=false,after=0,cursor=0,rows=new Map(),page=0,submitted=new Set(),record=stored(uid),urls=[],previewId=null;
  let suggestions=[],suggestionsPage=0,suggestionOffset='',suggestionQuery='',comboIndex=-1,comboOpen=false;const expanded=new Set(),sections=new Map(),details=new Map();
- let requested=false,lastActivity=0,previewTimer=0,job=null,likesActive=false,likesImportPolicy=null,likesImporterOpened=false,likesPending=null;
+ let requested=false,lastActivity=0,previewTimer=0,job=null,likesActive=false,likesImportPolicy=null,likesImporterOpened=false,likesPending=null,directAutoTask=null;
  if(record){record=sessionOnly(record);put(uid,record)}
  host.innerHTML='<section class="tg-store"><div class="noise-store-hero"><div class="noise-store-hero-copy"><span>✦ Nøise</span><h2>Tienda</h2><p>Descubre música y amplía tu biblioteca.</p></div><svg class="noise-store-bag" viewBox="0 0 140 135" aria-hidden="true"><defs><linearGradient id="noise-bag" x2="1" y2="1"><stop stop-color="#ffffff" stop-opacity=".26"/><stop offset="1" stop-color="#000000" stop-opacity=".3"/></linearGradient></defs><path d="M34 43h84l12 82H18z" fill="url(#noise-bag)" stroke="currentColor" stroke-opacity=".4" stroke-width="2"/><path d="M52 48V32c0-30 45-30 45 0v16" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><g stroke="currentColor" stroke-width="6" stroke-linecap="round"><path d="M49 80v10m12-20v30m12-40v50m12-40v30m12-20v10"/></g></svg></div><div data-spotify-connect></div><div class="tg-intro"><span class="tg-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M21 3 3 10l7 3 3 7 8-17ZM10 13l11-10" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg></span><div><h2>Telegram</h2><p class="sub" data-tg-connection>Conectando…</p></div><button type="button" class="secondary" data-tg-disconnect hidden>Desconectar</button></div><form data-tg-login class="settings-card tg-form" hidden><h3>Conectar cuenta</h3><label>API ID<input name="apiId" class="field" inputmode="numeric" autocomplete="off" required></label><label>API Hash<input name="apiHash" class="field" type="password" autocomplete="off" required></label><label>Teléfono<input name="phone" class="field" type="tel" autocomplete="off" placeholder="+52…" required></label><p class="sub"><a href="https://my.telegram.org/apps" target="_blank" rel="noopener noreferrer">Obtener credenciales</a></p><button type="submit" class="primary">Conectar Telegram</button></form><div data-tg-credential class="settings-card" hidden></div><div class="settings-card" data-tg-resolve hidden><button type="button" class="primary" data-tg-retry>Reintentar conexión</button><button type="button" class="secondary" data-tg-forget>Olvidar sesión local</button></div><div data-tg-main hidden><form data-tg-query class="tg-search"><label for="tg-query">Buscar canciones</label><div class="tg-combo"><div class="tg-searchbar tg-combo-field"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="tg-query" class="field" name="search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tg-options" autocomplete="off" placeholder="Canción o artista" maxlength="160"><button type="button" class="tg-combo-toggle icon-btn" data-tg-combo-toggle aria-label="Mostrar sugerencias"><svg aria-hidden="true"><use href="#i-down"/></svg></button></div><div data-tg-suggestions class="tg-combo-popup" hidden><div id="tg-options" role="listbox" aria-label="Resultados del bot"></div><div data-tg-combo-pager></div></div></div><p class="sub" data-tg-search-hint>Escribe para buscar sugerencias del bot.</p></form><form data-tg-link-form class="tg-search tg-link-form"><label for="tg-link">Enviar enlace</label><div class="tg-searchbar"><input id="tg-link" class="field" name="link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" placeholder="Canción, playlist o álbum de Spotify" required maxlength="512"><button type="submit" class="primary">Enviar</button></div></form></div><div data-spotify-tabs></div><div data-spotify-content></div><div data-store-downloads><div class="tg-results-head"><div><h2>Descargas</h2><p class="sub" data-tg-count>0 audios</p></div><button type="button" class="secondary" data-tg-refresh>Actualizar</button></div><button type="button" class="primary tg-wide" data-tg-upload>Subir audios de respuesta</button><div class="tg-query-meter" data-tg-meter hidden><div class="tg-query-meter-head"><span data-tg-meter-label role="status"></span><button type="button" class="secondary" data-tg-stop>Dejar de esperar</button></div><progress data-tg-meter-bar></progress><button type="button" class="secondary tg-wide" data-tg-resend hidden>Reenviar link</button></div><p class="sub" data-tg-status role="status" aria-live="polite"></p><progress data-tg-progress hidden style="width:100%"></progress><div data-tg-responses class="tg-messages"></div><div data-tg-results class="tg-audio-list"></div><div data-tg-pager></div><div data-tg-preview></div><button type="button" class="primary tg-wide" data-tg-all>Subir todos</button><p class="sub tg-footnote">Solo audio con permiso de descarga e importación. <a href="https://t.me/DeezLoadApp" target="_blank" rel="noopener noreferrer">Abrir chat</a></p></div><p data-tg-global class="sub" role="status" aria-live="polite"></p></section>';
  // One carousel, retaining the actual live provider controls (no clones).
@@ -208,7 +214,7 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
   try{
    let offsetId=0,changed=false,newest=cursor;for(let i=0;i<10;i++){const batch=await c.getMessages(peer,{limit:50,minId:floor,...(offsetId?{offsetId}:{})});if(!live()||client!==c||base!==after||job!==current||!requested)return;const arr=Array.from(batch||[]);for(const m of arr){changed=capture(m)||changed;if(Number.isSafeInteger(Number(m.id)))newest=Math.max(newest,Number(m.id))}if(arr.length<50)break;const next=Math.min(...arr.map(x=>Number(x.id)).filter(Number.isSafeInteger));if(!Number.isFinite(next)||next===offsetId)break;offsetId=next}
    cursor=newest;if(rows.size>MAX_HISTORY){const ids=[...rows.keys()].sort((a,b)=>b-a);for(const id of ids.slice(MAX_HISTORY)){if(previewId===id)clearPreview();rows.delete(id);dropDetails(id);expanded.delete(id);submitted.delete(id);duplicates.delete(id);for(const key of ['meta','source','file','result'])sections.delete(id+':'+key)}changed=true}
-   if(changed){lastActivity=Date.now();paint()}else paintQuery();if(finishJob())return;await selectAll(c,current);
+   if(changed){lastActivity=Date.now();paint()}else paintQuery();const finished=finishJob();if(!likesActive&&!likesPending)void autoUploadDirect(current);if(finished)return;await selectAll(c,current);
   }catch(e){if(live()){if(/FLOOD_WAIT|FloodWait/i.test(String(e?.errorMessage||e?.message)))cooldown=Date.now()+Math.max(30,Number(e.seconds)||60)*1000;note(errorText(e))}}
   finally{polling=false;schedule()}
  }
@@ -228,31 +234,64 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
   try{const file=await fileFrom(m,(n,t)=>{if(t>0){progress.max=t;progress.value=n}});const tags=await extractTags(file).catch(()=>({}));if(!live())return;rememberAudio(m,file,tags);const url=URL.createObjectURL(file);urls.push(url);previewId=Number(m.id);expanded.add(previewId);sections.set(previewId+':result',true);paint();const card=make('div',undefined,'tg-preview');const audio=make('audio');audio.controls=true;audio.src=url;audio.preload='metadata';const save=make('a','Guardar archivo','secondary');save.href=url;save.download=file.name;const close=button('Cerrar vista previa');close.onclick=()=>{clearPreview();paint()};audio.addEventListener('ended',()=>{clearPreview();paint()},{once:true});previewTimer=setTimeout(()=>{if(audio.paused){clearPreview();paint()}},60000);audio.addEventListener('pause',()=>{if(!live()||previewId!==Number(m.id)||!audio.isConnected)return;clearTimeout(previewTimer);previewTimer=setTimeout(()=>{if(audio.paused&&previewId===Number(m.id)){clearPreview();paint()}},60000)});audio.addEventListener('play',()=>{clearTimeout(previewTimer)});card.append(audio,save,close);const target=host.querySelector('[data-tg-inline-preview="'+previewId+'"]')||preview;target.append(card);note('Audio listo para escuchar.')}catch(e){note(errorText(e))}finally{setBusy(false);paint()}
  }
  async function upload(messages,{fromLikes=false,shouldStop=()=>false,onConfirmed=()=>{}}={}){
-  if(busy||!peer||!live()||likesActive&&!fromLikes)return;if(!canImport()){note('Termina o limpia la importación actual antes de añadir más audios.');return}
-  for(const m of messages)checkDuplicate(m);paint();const todo=messages.filter(m=>eligibleUpload(audioInfo(m))&&!alreadyThere(Number(m.id))),batches=splitUploadBatches(todo);if(!todo.length){note('No hay audios pendientes compatibles.');return}const batchPolicy=fromLikes?(likesImportPolicy||={}):{};let openedImporter=fromLikes&&likesImporterOpened;
-  clearPreview();setBusy(true);paint();progress.hidden=false;let processed=0,successful=0,errors=0,interrupted=false;
-  try{
-   for(let b=0;b<batches.length;b++){
-    if(!live())return;if(shouldStop()||!canImport()){interrupted=true;break}
-    const batch=batches[b],files=[],ids=[];
+  if(busy||!peer||!live()||likesActive&&!fromLikes||!canImport())return false;
+  for(const m of messages)checkDuplicate(m);
+  const todo=messages.filter(m=>eligibleUpload(audioInfo(m))&&!alreadyThere(Number(m.id))),chunks=storeUploadChunks(todo);
+  if(!todo.length)return true;
+  const batchPolicy={mode:'store-auto'};clearPreview();setBusy(true);paint();
+  let received=0,successful=0,errors=0,interrupted=false,next=null;
+  const download=async chunk=>{
+   const files=[],ids=[];
+   for(const m of chunk){
+    if(!live()||shouldStop())break;const id=Number(m.id);
+    if(checkDuplicate(m)){received++;successful++;onConfirmed(id);continue}
     try{
-     progress.hidden=false;progress.max=todo.length;progress.value=processed;
-     for(const m of batch){
-      if(!live())return;if(shouldStop())break;if(checkDuplicate(m)){processed++;successful++;progress.value=processed;paint();continue}const index=processed;note('Recibiendo audio '+(index+1)+' de '+todo.length+' · lote '+(b+1)+' de '+batches.length+'…');
-      try{const file=await fileFrom(m,(n,t)=>{if(t>0)progress.value=index+Math.min(1,n/t)});if(!live())return;const id=Number(m.id);details.set(id,{...(details.get(id)||{}),downloaded:true,size:file.size});files.push(file);ids.push(id)}catch(e){if(!live())return;errors++}
-      processed++;progress.value=processed;paint()
-     }
-     if(!files.length)continue;
-     if(!canImport()){interrupted=true;break}
-     const importedIds=ids.slice();let completed=new Set();note('Importando lote '+(b+1)+' de '+batches.length+' · '+successful+' / '+todo.length+' completados…');
-     const ok=await importFiles(files,orders=>{for(const i of orders)if(importedIds[i]!=null){const id=importedIds[i];completed.add(id);if(live()){submitted.add(id);duplicates.delete(id);dropDetails(id);onConfirmed(id)}}if(live())paint()},{managed:true,show:!openedImporter,batchPolicy});openedImporter=true;if(fromLikes)likesImporterOpened=true;
-     if(!live())return;successful+=completed.size;
-     if(!ok){interrupted=true;break}errors+=files.length-completed.size;
-    }finally{files.length=0;ids.length=0;for(const m of batch)dropDetails(Number(m.id))}
+     progress.hidden=false;progress.max=todo.length;progress.value=received;
+     const file=await fileFrom(m,(n,total)=>{if(total>0)progress.value=received+Math.min(1,n/total)});
+     if(!live())break;details.set(id,{...(details.get(id)||{}),downloaded:true,size:file.size});files.push(file);ids.push(id);
+    }catch(e){errors++}
+    received++;progress.value=received;
    }
-   if(live())note((interrupted?'Importación interrumpida':'Importación finalizada')+' · '+successful+' de '+todo.length+' importados o ya existentes'+(errors?' · '+errors+' fallidos':'')+(todo.length-successful-errors>0?' · '+(todo.length-successful-errors)+' pendientes':'')+'. Los pendientes se pueden reintentar.');
-  }catch(e){note(errorText(e))}finally{setBusy(false);paint()}
+   return {files,ids};
+  };
+  try{
+   next=download(chunks[0]);
+   for(let i=0;i<chunks.length;i++){
+    const part=await next;next=null;if(!live()||shouldStop()){interrupted=true;break}
+    if(i+1<chunks.length)next=download(chunks[i+1]);
+    if(!part.files.length)continue;
+    if(!canImport()){interrupted=true;break}
+    const completed=new Set();
+    note('Descargando y subiendo en paralelo · '+successful+' de '+todo.length+' completados…');
+    const ok=await importFiles(part.files,orders=>{
+     for(const order of orders){const id=part.ids[order];if(id==null||completed.has(id))continue;completed.add(id);if(live()){submitted.add(id);duplicates.delete(id);dropDetails(id);onConfirmed(id)}}
+     if(live())paint();
+    },{managed:true,show:false,batchPolicy});
+    successful+=completed.size;errors+=part.files.length-completed.size;part.files.length=0;
+    if(!ok){interrupted=true;break}
+   }
+   if(live())note((interrupted?'Importación interrumpida':'Audios procesados')+' · '+successful+' de '+todo.length+' importados o existentes'+(errors?' · '+errors+' fallidos':'')+'.');
+   return !interrupted;
+  }catch(e){note(errorText(e));return false}
+  finally{if(next)try{await next}catch{}if(live()){setBusy(false);paint()}}
  }
+ function autoCandidates(current){return [...current.results].filter(([,type])=>type==='audio').map(([id])=>rows.get(id)).filter(Boolean)}
+ async function autoUploadDirect(current){
+  if(!current||job!==current||likesActive||likesPending||busy||directAutoTask||!live()||current.stopped||!canImport())return;
+  const seen=current.autoSeen||=new Set();
+  directAutoTask=(async()=>{
+   try{
+    while(live()&&job===current&&!current.stopped&&!likesActive){
+     const candidates=autoCandidates(current).filter(m=>!seen.has(Number(m.id))&&eligibleUpload(audioInfo(m))&&!alreadyThere(Number(m.id)));
+     if(!candidates.length||!canImport())break;
+     const chunk=storeUploadChunks(candidates).slice(0,2).flat();for(const m of chunk)seen.add(Number(m.id));
+     if(!await upload(chunk,{shouldStop:()=>job!==current||current.stopped}))break;
+    }
+   }finally{directAutoTask=null}
+  })();
+  await directAutoTask;
+ }
+ // Only early-upload an audio when it maps unambiguously to one requested recording.
  const allUploads=()=>void upload([...rows.values()].sort((a,b)=>Number(a.id)-Number(b.id)));
  q('[data-tg-upload]').onclick=allUploads;q('[data-tg-all]').onclick=allUploads;
  async function submitLink(link,{fromLikes=false}={}){
@@ -274,7 +313,7 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
   finally{searchBusy=false;if(live()&&serial!==searchSerial&&!busy){clearTimeout(searchTimer);searchTimer=setTimeout(()=>void find(input.value),600)}}
  }
  async function choose(item){
-  if(busy||likesActive||!peer||!live()||requested)return;if(spotifyStore.hasPending()){note('Termina o retira la tanda de Likes antes de consultar otra canción.');return}spotifyStore.selectTab('downloads');likesPending=null;clearPreview();clearDetails();setBusy(true);paint();try{note('Solicitando resultado al bot…');const latest=Array.from(await client.getMessages(peer,{limit:1})||[]);if(!live())return;const boundary=Math.max(after,cursor,...latest.map(m=>Number(m.id)).filter(Number.isSafeInteger));const sent=await item.click(peer);if(!live())return;beginJob('inline',boundary);if(sent?.id)capture(sent,true);for(const update of sent?.updates||[])if(update.message?.id)capture(update.message,true);suggestions=[];closeCombo();input.value='';paint();if(!finishJob()){void refresh();note('Resultado solicitado. Esperando audios…')}}catch(e){note(errorText(e))}finally{setBusy(false);paint()}
+  if(busy||likesActive||!peer||!live()||requested)return;if(spotifyStore.hasPending()){note('Termina o retira la tanda de Likes antes de consultar otra canción.');return}spotifyStore.selectTab('downloads');likesPending=null;clearPreview();clearDetails();setBusy(true);paint();try{note('Solicitando resultado al bot…');const latest=Array.from(await client.getMessages(peer,{limit:1})||[]);if(!live())return;const boundary=Math.max(after,cursor,...latest.map(m=>Number(m.id)).filter(Number.isSafeInteger));const sent=await item.click(peer);if(!live())return;beginJob('inline',boundary);if(sent?.id)capture(sent,true);for(const update of sent?.updates||[])if(update.message?.id)capture(update.message,true);suggestions=[];closeCombo();input.value='';paint();if(!finishJob()){void refresh();note('Resultado solicitado. Esperando audios…')}}catch(e){note(errorText(e))}finally{setBusy(false);paint();if(job?.kind==='inline'&&!likesActive)void autoUploadDirect(job)}
  }
  input.addEventListener('input',()=>{clearTimeout(searchTimer);searchSerial++;suggestions=[];suggestionOffset='';comboOpen=true;comboIndex=-1;paintSuggestions();const value=input.value.trim();if(spotifyStoreLink(value)){q('[data-tg-search-hint]').textContent='Usa el campo Enviar enlace para los links de Spotify.';return}if(value.length>=3)searchTimer=setTimeout(()=>void find(value),650)});
  input.addEventListener('focus',()=>{comboOpen=true;paintSuggestions()});
@@ -297,16 +336,30 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
    const prior=job;await submitLink({kind:'playlist',id:batch.id,url:'https://open.spotify.com/playlist/'+batch.id},{fromLikes:true});if(!job||job===prior)throw Error('No se pudo enviar la playlist.');current=job;likesPending={id:batch.id,job:current};batch.boundary=current.after;persist();
   }
   current.onClicked=()=>{batch.clicked=true;persist()};
-  current.onResent=boundary=>{batch.boundary=boundary;batch.clicked=false;batch.finished=false;persist()};
+  current.onResent=boundary=>{batch.boundary=boundary;batch.clicked=false;batch.finished=false;current.autoSeen=new Set();persist()};
   if(current.clicked){batch.clicked=true;persist()}
-  // Collections end only on an explicit completion message or a manual pause.
+  // Stream uniquely matched audios while the bot is still responding; Finished
+  // remains necessary to classify unavailable songs and finalize the batch.
+  let seen=current.autoSeen||=new Set();
   while(live()&&requested&&job===current){
-   if(shouldStop()){requested=false;current.paused=true;stopPoll();paintQuery();refreshControls();return}await wait(750)
+   if(shouldStop()){requested=false;current.paused=true;stopPoll();paintQuery();refreshControls();return}
+   seen=current.autoSeen||=new Set();
+   const requestedIds=new Set(batch.requestedIds||batch.entries.filter(e=>e.track&&!e.outcome).map(e=>e.track.id));
+   const matched=earlyLikeMatches(batch.entries,autoCandidates(current),requestedIds,seen);
+   for(const [id,entries] of matched){
+    const audio=rows.get(id);if(audio&&checkDuplicate(audio)){for(const e of entries)if(!e.outcome)e.outcome='duplicate';seen.add(id);matched.delete(id);persist()}
+   }
+   const candidates=[...matched.keys()].map(id=>rows.get(id)).filter(m=>eligibleUpload(audioInfo(m)));
+   if(candidates.length&&canImport()){
+    const chunk=storeUploadChunks(candidates).slice(0,2).flat();for(const m of chunk)seen.add(Number(m.id));
+    await upload(chunk,{fromLikes:true,shouldStop,onConfirmed:id=>{for(const e of matched.get(id)||[])if(!e.outcome)e.outcome='imported';persist()}});
+   }else await wait(750);
   }
   if(!live()||job!==current)throw Error('La sesión cambió.');
   if(shouldStop())return;
   if(!current.finished)throw Error('La consulta no recibió Finished. La tanda se conserva para continuar.');
   batch.finished=true;persist();
+  seen=current.autoSeen||=new Set();
   const candidates=[...current.results].filter(([,type])=>type==='audio').map(([id])=>rows.get(id)).filter(Boolean);
   const pending=batch.entries.filter(e=>!e.outcome&&e.track),matched=new Map(),used=new Set(),requestedIds=new Set(batch.requestedIds||pending.map(e=>e.track.id));
   const resolvedIds=new Map();for(const e of batch.entries.filter(e=>e.track&&requestedIds.has(e.track.id))){
@@ -321,7 +374,7 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
   }
   const downloads=[],downloadIds=new Set();
   for(const [e,m] of matched){
-   if(checkDuplicate(m)||alreadyThere(Number(m.id)))e.outcome='duplicate';else if(eligibleUpload(audioInfo(m))&&!downloadIds.has(Number(m.id))){downloadIds.add(Number(m.id));downloads.push(m)}
+   if(checkDuplicate(m)||alreadyThere(Number(m.id)))e.outcome='duplicate';else if(eligibleUpload(audioInfo(m))&&!seen.has(Number(m.id))&&!downloadIds.has(Number(m.id))){downloadIds.add(Number(m.id));downloads.push(m)}
   }
   persist();
   if(downloads.length&&!shouldStop())await upload(downloads,{fromLikes:true,shouldStop,onConfirmed:id=>{for(const [e,m] of matched)if(Number(m.id)===id&&!e.outcome)e.outcome='imported';persist()}});
