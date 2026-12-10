@@ -30,7 +30,7 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
  let current=null,flight=null;
  function finish(){if(!flight)return;const f=flight;flight=null;f.animation?.cancel();f.overlay.remove();f.host.classList.remove('cover-spinning')}
  function face(host,cls){const el=host.ownerDocument.createElement('span');el.className='cover-spin-face '+cls;for(const node of host.childNodes)if(node.nodeType===1&&!node.classList.contains('cover-spin-overlay')){const clone=node.cloneNode(true);if(clone.localName==='img')clone.loading='eager';el.append(clone)}return el}
- return (host,id,patch,visible=true)=>{
+ const spin=(host,id,patch,visible=true)=>{
   const previous=current;current=id;finish();
   if(!previous||!id||previous===id||!visible||reduced()||!host.animate||!host.clientWidth){patch();return}
   const old=face(host,'cover-spin-old');patch();
@@ -45,4 +45,5 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
    f.animation.onfinish=()=>{if(flight===f)finish()};f.animation.oncancel=()=>{if(flight===f)finish()};
   }catch{finish()}
  };
+ spin.cancel=finish;return spin;
 }
