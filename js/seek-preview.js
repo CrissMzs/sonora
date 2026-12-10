@@ -1,14 +1,14 @@
 // Native sliders preview locally while held; only a release commits audio.
-export function createSeekPreview({identity,duration,commit,paint,schedule=fn=>setTimeout(fn,0),unschedule=clearTimeout}){
- let active=null,timer=null,last=null;
+export function createSeekPreview({identity,duration,commit,paint}){
+ let active=null,last=null;
  const value=el=>Math.max(0,Math.min(1,(Number(el.value)||0)/1000));
  const valid=s=>s&&!s.invalid&&s.key===identity()&&Number.isFinite(duration())&&duration()>0;
- function clear(){if(timer!==null){unschedule(timer);timer=null}active=null}
+ function clear(){active=null}
  function cancel(el=null){if(!active||(el&&active.el!==el))return;last={el:active.el,key:identity(),ratio:null};clear();paint()}
  function begin(el,kind,id){
   if(!identity()||!Number.isFinite(duration())||duration()<=0||el.disabled)return;
   if(active&&active.el===el&&active.kind===kind&&active.id===id)return;
-  clear();last=null;active={el,kind,id,key:identity(),ratio:value(el),changed:false,released:false};
+  clear();last=null;active={el,kind,id,key:identity(),ratio:value(el),changed:false};
  }
  function input(el){
   if(!active||active.el!==el){begin(el,'native',null)}
@@ -22,15 +22,15 @@ export function createSeekPreview({identity,duration,commit,paint,schedule=fn=>s
  }
  function release(kind,id){
   if(!active||active.kind!==kind||active.id!==id)return;
-  active.released=true;const s=active;
-  if(timer!==null)unschedule(timer);
-  timer=schedule(()=>{timer=null;if(active===s)finish(s.el)});
+  // Commit in the release event itself, before the next browser task or audio tick.
+  // Native change may arrive afterwards; finish records the committed ratio to deduplicate it.
+  finish(active.el);
  }
  function change(el){
   if(active&&active.el===el){
-   if(!valid(active)){active.invalid=true;if(active.released||active.kind==='native')finish(el);else paint();return}
+   if(!valid(active)){active.invalid=true;if(active.kind==='native')finish(el);else paint();return}
    active.ratio=value(el);active.changed=true;
-   if(active.kind==='native'||active.released)finish(el);else paint();
+   if(active.kind==='native')finish(el);else paint();
    return;
   }
   const ratio=value(el),key=identity();
