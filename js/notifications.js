@@ -1,8 +1,9 @@
 // Local event notifications; these are not server Web Push subscriptions.
-export const NOTIFICATION_KEYS=['notifyLikes','notifyDownloads','notifyUploads','notifyArtistPhotos','notifyApprovals','notifySystem'];
-export function notificationEnabled(settings,key,owner=false){return NOTIFICATION_KEYS.includes(key)&&(!['notifyUploads','notifyApprovals'].includes(key)||owner)&&settings[key]!==false}
+export const ADMIN_NOTIFICATION_KEYS=['notifyUploads','notifyApprovals','notifyStoreResend','notifyStoreConfirm','notifyStoreBatch'];
+export const NOTIFICATION_KEYS=['notifyLikes','notifyDownloads','notifyArtistPhotos','notifySystem',...ADMIN_NOTIFICATION_KEYS];
+export function notificationEnabled(settings,key,owner=false){return NOTIFICATION_KEYS.includes(key)&&(!ADMIN_NOTIFICATION_KEYS.includes(key)||owner)&&settings[key]!==false}
 export function createNotifications({settings,owner,nav,doc,toast,chime,scope=()=>'',permission=()=>typeof Notification==='undefined'?'unsupported':Notification.permission,requestPermission=()=>Notification.requestPermission()}){
- const tags={notifyLikes:'noise-friend-likes',notifyDownloads:'noise-download-complete',notifyUploads:'noise-upload-complete',notifyArtistPhotos:'noise-artist-photos',notifyApprovals:'noise-approvals'};
+ const tags={notifyLikes:'noise-friend-likes',notifyDownloads:'noise-download-complete',notifyUploads:'noise-upload-complete',notifyArtistPhotos:'noise-artist-photos',notifyApprovals:'noise-approvals',notifyStoreResend:'noise-store-resend',notifyStoreConfirm:'noise-store-confirm',notifyStoreBatch:'noise-store-batch'};
  const allowed=key=>notificationEnabled(settings(),key,owner());
  async function system(key,title,body,route,force=false){
   const start=scope();if(!force&&(!allowed(key)||!allowed('notifySystem'))||permission()!=='granted')return false;
