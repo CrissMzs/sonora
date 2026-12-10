@@ -842,3 +842,11 @@ body:not(.home-route) .sidebar .brand{display:none}
 
 /* Disable double-tap zoom on touch screens. Existing pan/drag rules keep priority. */
 @media (any-pointer:coarse){html,body{touch-action:manipulation} :where(body *){touch-action:manipulation}}
+
+/* Karaoke fill is driven by actual audio time, not guessed word durations. */
+.lyric-word{white-space:pre-wrap}
+.lyrics-lines p.current .lyric-word{--karaoke-ink:currentColor;--karaoke-dim:color-mix(in srgb,currentColor 32%,transparent);background-image:linear-gradient(90deg,var(--karaoke-ink) var(--word-fill,0%),var(--karaoke-dim) var(--word-fill,0%));background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+#car-mode .lyrics-lines p.current .lyric-word{--karaoke-ink:var(--accent);--karaoke-dim:color-mix(in srgb,var(--accent) 32%,transparent)}
+#lyrics-panel.lyrics-unavailable{display:none!important}
+#car-lyrics.lyrics-unavailable{visibility:hidden}
+#lyrics-full.lyrics-unavailable .lyrics-lines,#lyrics-full.lyrics-unavailable .lyrics-status{visibility:hidden}

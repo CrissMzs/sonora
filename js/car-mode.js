@@ -149,8 +149,6 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
   if(!active||motion||returnFlight||!e.isPrimary||e.button!==0||e.target.closest('input,textarea,select'))return;
   const region=e.target.closest('[data-car-edge]');if(!region)return;
   const edge=region.dataset.carEdge;if(edge==='rail'&&view!=='carousel'||edge==='bottom'&&view!=='player'||edge==='top'&&view==='player')return;
-  // An invisible bottom edge and lower artwork preserve the opening gesture.
-  if(edge==='bottom'&&region.classList.contains('car-art-wrap')){const rect=root.getBoundingClientRect();if(e.clientY<rect.bottom-Math.max(70,rect.height*.27))return}
   if(edge==='rail'){stopRail();measureRail()}
   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,edge,at:performance.now(),last:e.clientX,lastY:e.clientY,v:0,start:railPosition,dragging:false};
  });
