@@ -1,4 +1,8 @@
-# Nøise 3.3.5
+# Nøise 3.3.6
+
+### Novedades de 3.3.6
+- Tienda: etapas independientes con cinco trabajadores por etapa, cola de audios comprimidos y límites de memoria.
+- La importación manual conserva su pipeline y configuración.
 
 ### Novedades de 3.3.5
 - Tooltips técnicos por mosaico con transferencias reales en Mbps, velocidad de compresión relativa y progreso individual.

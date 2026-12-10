@@ -52,3 +52,19 @@ test('store can compress and upload five tracks concurrently, including on mobil
  const task=runImportPipeline(Array.from({length:12},(_,i)=>i),{lowMemory:true,encodeConcurrency:5,decode:async i=>i,encode:async(i,p)=>{enc++;peakEnc=Math.max(peakEnc,enc);await encodeGate.promise;enc--;return p},upload:async i=>{up++;peakUp=Math.max(peakUp,up);await uploadGate.promise;up--;done.push(i)},failed:(i,e)=>errors.push(e)});
  await spin(()=>enc===5);encodeGate.resolve();await spin(()=>up===5);uploadGate.resolve();await task;assert.equal(peakEnc,5);assert.equal(peakUp,5);assert.equal(done.length,12);assert.deepEqual(errors,[]);
 });
+
+import {runStoreStreamingPipeline,STORE_READY_CAPACITY} from '../js/import-pipeline.js';
+test('Tienda continues encoding while all five uploads are blocked',async()=>{
+ const gate=deferred(),encoded=[],uploaded=[];let active=0,peak=0;
+ const task=runStoreStreamingPipeline(Array.from({length:30},(_,i)=>i),{
+  download:async i=>i+1,prepare:async i=>{encoded.push(i);return {blob:{size:1}}},upload:async i=>{active++;peak=Math.max(peak,active);await gate.promise;active--;uploaded.push(i)},
+  sizeOf:()=>1,estimateOutput:()=>1,failed:(_,e)=>{throw e}
+ });
+ await spin(()=>encoded.length===STORE_READY_CAPACITY&&active===5);
+ assert.equal(uploaded.length,0);gate.resolve();await task;assert.equal(uploaded.length,30);assert.equal(peak,5);
+});
+test('Tienda begins preparing an audio before slower downloads finish',async()=>{
+ const gate=deferred(),prepared=[];
+ const task=runStoreStreamingPipeline([0,1,2,3,4],{download:async i=>{if(i)await gate.promise;return i+1},prepare:async i=>{prepared.push(i);return {blob:{size:1}}},upload:async()=>{},sizeOf:()=>1,estimateOutput:()=>1});
+ await spin(()=>prepared.length===1);assert.deepEqual(prepared,[0]);gate.resolve();await task;assert.equal(prepared.length,5);
+});

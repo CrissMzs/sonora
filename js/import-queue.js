@@ -1,5 +1,5 @@
 import {shouldRingUpload} from './completion-chime.js';
-import * as cloud from './cloud.js';import {runImportPipeline,UPLOAD_CONCURRENCY,STORE_IMPORT_CONCURRENCY,readMetadataPool,runImportBlocks,IMPORT_BLOCK_SIZE,importPage} from './import-pipeline.js';import {planImport,playlistImportResult} from './import-dedup.js';
+import * as cloud from './cloud.js';import {runImportPipeline,runStoreStreamingPipeline,UPLOAD_CONCURRENCY,STORE_IMPORT_CONCURRENCY,readMetadataPool,runImportBlocks,IMPORT_BLOCK_SIZE,importPage} from './import-pipeline.js';import {planImport,playlistImportResult} from './import-dedup.js';
 import {decodeAudio,encodeAudio,CLOUD_QUALITY} from './audio-processing.js';import {reviewArtists,fillAlbumArtists,albumSort,albumArtist,numberTag,nameKey,canonicalNames,canonicalFields} from './music-metadata.js';
 
 const accept='.mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav';
@@ -196,6 +196,72 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
  refreshTop();
  const hasPending=()=>rows.some(r=>editable(r));
  function discardExternal(){if(!externalDone)return;if(running||reading||reviewing){externalDiscard=true;return}reset();render()}
+ // Tienda only: downloaded originals immediately enter the encoder pool,
+ // and encoded blobs enter an independent, bounded upload queue.
+ async function importStoreStream(items,{download,onStage,onConfirmed,shouldStop=()=>false,sizeOf,estimateOutput}){
+  if(running||reading||reviewing||hasPending()||!items.length||!canStart())return false;
+  reset();externalManaged=true;externalStage=onStage;externalArtistPolicy={mode:'store-auto'};owner=cloud.account()?.id;const uid=owner,gen=generation;
+  running=true;selectedCount=items.length;refreshTop();
+  const connected=()=>generation===gen&&cloud.account()?.id===uid&&navigator.onLine&&!externalDiscard&&!shouldStop();
+  const check=()=>{if(!connected())throw Error('Importación interrumpida · reintentar')};
+  const byItem=new Map(),claims=new Map(),confirmed=new Map();
+  let fresh=[],labels,completedSinceFlush=0,flushFlight=Promise.resolve();
+  const report=(r,status,progress=0)=>{r.status=status;r.progress=progress;update(r)};
+  const done=(r,id,duplicate=false)=>{r.resultId=id;report(r,duplicate?'duplicate':'completed',100);release(r);onConfirmed(r.order)};
+  const flush=()=>{flushFlight=flushFlight.then(()=>onBlock(uid)).catch(e=>console.warn('Catalog refresh',e));return flushFlight};
+  const find=(r,list)=>{const d=planImport([r],list).get(r.id);return d?.existing||null};
+  try{
+   try{fresh=await refreshCatalog({managed:true})}catch(e){throw Object.assign(Error(e.message||'Catálogo no disponible'),{code:'STORE_CATALOG_RETRY'})}
+   check();await cloud.checkImportWorker();labels=canonicalNames(fresh);check();
+   const result=await runStoreStreamingPipeline(items,{
+    canContinue:connected,sizeOf,estimateOutput,
+    download,
+    prepare:async(item,file)=>{
+     check();const order=item.order,r={id:crypto.randomUUID(),order,file,fileName:file.name,size:file.size,title:file.name.replace(/\.[^.]+$/,''),artist:'',album:'',status:'ready',progress:0};
+     rows.push(r);byItem.set(item,r);
+     Object.assign(r,await inspect(file));if(r.cover)r.hash=await hashBlob(r.cover);
+     await reviewArtists([r],{uid,catalog:fresh,esc,batchPolicy:externalArtistPolicy});
+     if(!r.albumArtist&&r.album){
+      const peers=[...fresh,...rows].filter(x=>x!==r&&normalize(x.album)===normalize(r.album));
+      const names=[...new Set(peers.map(x=>x.albumArtist).filter(Boolean))];
+      if(names.length===1&&(r.artists.some(n=>nameKey(n)===nameKey(names[0]))||peers.some(x=>r.hash&&x.hash===r.hash&&x.albumArtist===names[0])))r.albumArtist=names[0];
+     }
+     fillAlbumArtists([r]);Object.assign(r,canonicalFields(r,labels));check();
+     const existing=find(r,fresh)||find(r,[...confirmed.values()]);
+     if(existing){done(r,existing,true);return null}
+     report(r,'decoding');const pcm=await decodeAudio(file);check();report(r,'encoding');
+     const blob=await encodeAudio(pcm,CLOUD_QUALITY,(percent,message)=>{r.detail=message;r.progress=percent;update(r)});
+     r.outputBytes=blob.size;r.file=null;report(r,'pending',100);return {r,blob};
+    },
+    upload:async(item,{r,blob})=>{
+     check();
+     let existing=find(r,fresh)||find(r,[...confirmed.values()]);
+     if(existing){done(r,existing,true);return}
+     // Reserve a matching recording synchronously before any await. A duplicate
+     // depends on the actual result of the first active upload.
+     const match=find(r,[...claims.values()].map(x=>x.row));
+     if(match){const result=await claims.get(match).promise;check();if(result){done(r,result,true);return}}
+     existing=find(r,[...confirmed.values()]);if(existing){done(r,existing,true);return}
+     let resolve;const promise=new Promise(r=>{resolve=r});claims.set(r.id,{row:r,promise});
+     let uploaded=null;
+     try{
+      report(r,'cover');const coverKey=await resolveCover(r);check();report(r,'uploading');
+      const track=await cloud.uploadAudio(blob,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),artists:JSON.stringify(r.artists),albumArtist:r.albumArtist,trackNumber:r.trackNumber,discNumber:r.discNumber,...(coverKey?{coverKey}:{})},(percent,transfer)=>{r.transferBytes=transfer?.loaded;r.transferTotal=transfer?.total;r.progress=percent??0;update(r)});
+      if(cloud.account()?.id!==uid)throw Error('La cuenta cambió');
+      if(coverKey&&track.coverKey&&coverKey!==track.coverKey)legacyRefs.set(coverKey,track.coverKey);
+      if(r.hash&&track.coverKey)coverRefs.set(r.hash,track.coverKey);
+      uploaded=track.id;confirmed.set(track.id,{...r,id:track.id,file:null,cover:null});r.pendingApproval=track.visible===false;
+      try{onTrack(track,uid)}catch(e){console.warn('Catalog refresh',e)}
+      done(r,track.id);if(++completedSinceFlush>=10){completedSinceFlush=0;void flush()}
+     }finally{claims.delete(r.id);resolve(uploaded)}
+    },
+    failed:(item,e)=>{const r=byItem.get(item);if(r){r.detail=e?.message||'No se pudo importar';report(r,'error');release(r)}else onStage?.(item.order,{status:'error',progress:0});}
+   });
+   return !result.stopped;
+  }finally{
+   await flush();for(const r of rows)release(r);running=false;reset();render();
+  }
+ }
  async function importFiles(files,done,{managed=false,show=true,batchPolicy=null,onStage=null}={}){
   if(running||reading||reviewing||hasPending()||!files.length||!canStart())return false;
   if(show&&!modal.open)modal.showModal();
@@ -208,5 +274,5 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
    if((managed||externalDiscard)&&!running&&!reading&&!reviewing){reset();if(managed&&modal.open)modal.close();render()}
   }
  }
- return {open,importFiles,hasPending,discardExternal,busy:()=>running||reading||reviewing,reset:()=>{if(!running&&!reading&&!reviewing)reset()}};
+ return {open,importFiles,importStoreStream,hasPending,discardExternal,busy:()=>running||reading||reviewing,reset:()=>{if(!running&&!reading&&!reviewing)reset()}};
 }

@@ -75,3 +75,47 @@ export async function runImportPipeline(items,{decode,encode,upload,failed,decod
   }
  }finally{await Promise.allSettled([...jobs])}
 }
+
+// Independent Tienda stages. Manual imports retain runImportPipeline unchanged.
+export const STORE_READY_CAPACITY=25,STORE_RAW_BUDGET=67108864,STORE_COMPRESSED_BUDGET=50331648;
+export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024}){
+ const work=new Set(),raw=[],ready=[];
+ let cursor=0,down=0,encoding=0,up=0,rawBytes=0,outputBytes=0,outputSlots=0;
+ const max=STORE_IMPORT_CONCURRENCY;
+ function launch(item,action,finish){
+  const task=Promise.resolve().then(action).catch(e=>failed(item,e)).finally(()=>{finish();work.delete(task)});
+  work.add(task);
+ }
+ function room(bytes,extra,limit){return bytes===0||bytes+extra<=limit}
+ for(;;){
+  if(canContinue()){
+   while(up<max&&ready.length){
+    const entry=ready.shift();up++;
+    launch(entry.item,()=>upload(entry.item,entry.payload),()=>{up--;outputSlots--;outputBytes-=entry.output});
+   }
+   while(encoding<max&&raw.length&&outputSlots<STORE_READY_CAPACITY){
+    const entry=raw[0],estimate=Math.max(1,Number(estimateOutput(entry.item))||1);
+    if(!room(outputBytes,estimate,STORE_COMPRESSED_BUDGET))break;
+    raw.shift();encoding++;outputSlots++;outputBytes+=estimate;
+    let queued=false;
+    launch(entry.item,async()=>{
+     const payload=await prepare(entry.item,entry.file);if(!payload)return;
+     const output=Math.max(1,Number(payload.blob?.size)||estimate);
+     outputBytes+=output-estimate;ready.push({item:entry.item,payload,output});queued=true;
+    },()=>{entry.file=null;encoding--;rawBytes-=entry.bytes;if(!queued){outputSlots--;outputBytes-=estimate}});
+   }
+   while(cursor<items.length&&down<max&&raw.length+down<max*2){
+    const item=items[cursor],bytes=Math.max(1,Number(sizeOf(item))||1);
+    if(!room(rawBytes,bytes,STORE_RAW_BUDGET))break;
+    cursor++;down++;rawBytes+=bytes;let queued=false;
+    launch(item,async()=>{const file=await download(item);if(file){raw.push({item,file,bytes});queued=true}},()=>{down--;if(!queued)rawBytes-=bytes});
+   }
+  }
+  if(!work.size)break;
+  await Promise.race(work);
+ }
+ // A pause does not start new jobs. Let already running work settle; release
+ // unsubmitted buffers instead of carrying them into the next account/session.
+ raw.length=0;ready.length=0;
+ return {stopped:!canContinue(),scheduled:cursor};
+}
