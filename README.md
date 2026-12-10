@@ -1,4 +1,7 @@
-# Nøise 3.1.2
+# Nøise 3.1.3
+
+### Novedades de 3.1.3
+- Comprobación y recordatorio de actualizaciones cada dos horas.
 
 ### Novedades de 3.1.2
 - Descargas con indicadores circulares de progreso.
