@@ -6,18 +6,19 @@ export class Player extends EventTarget{
  constructor(){
   super();this.audio=new Audio();this.audio.preload='none';this.track=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';
   this.audioSession();this.bindAudio(this.audio);this.bindMediaActions();
-  document.addEventListener('visibilitychange',()=>{this.audioSession();this.syncMediaState();if(!this.audio.paused)this.resumeEQ()});
-  window.addEventListener('pageshow',()=>{this.audioSession();this.syncMediaState()});
+  document.addEventListener('visibilitychange',()=>{this.audioSession();this.bindMediaActions();this.syncMediaState();if(!this.audio.paused)this.resumeEQ()});
+  window.addEventListener('pageshow',()=>{this.audioSession();this.bindMediaActions();this.syncMediaState()});
  }
  audioSession(){try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}}
  bindMediaActions(){
   const session=navigator.mediaSession;if(!session)return;
+  // iOS prioritizes skip-interval controls if those handlers are active.
+  // Explicitly unregister them before advertising music-track controls.
   const actions={
+   seekbackward:null,seekforward:null,
    play:()=>this.resume(),pause:()=>this.pause(),
-   previoustrack:()=>this.prev(),nexttrack:()=>this.next(),
-   seekto:d=>{if(Number.isFinite(d?.seekTime))this.seek(d.seekTime)},
-   seekbackward:d=>this.seek(this.position-(Number.isFinite(d?.seekOffset)?d.seekOffset:10)),
-   seekforward:d=>this.seek(this.position+(Number.isFinite(d?.seekOffset)?d.seekOffset:10))
+   previoustrack:()=>this.prev(true),nexttrack:()=>this.next(),
+   seekto:d=>{if(Number.isFinite(d?.seekTime))this.seek(d.seekTime)}
   };
   for(const [name,fn] of Object.entries(actions))try{session.setActionHandler(name,fn)}catch{}
  }
