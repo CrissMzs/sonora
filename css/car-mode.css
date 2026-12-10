@@ -135,3 +135,8 @@
 @media(max-height:360px){#car-mode .car-edge-bottom{min-height:24px}}
 #now-playing.car-active{height:100dvh;min-height:100dvh;inset:0;z-index:16}
 body:has(#now-playing.car-active:not([hidden])) #mobile-nav{visibility:hidden!important}
+
+/* Allow the center row to contain a smaller backing line without adding a fourth row. */
+#car-mode .car-lyrics .lyrics-lines p.current.has-backing{display:block;max-height:100%;overflow:hidden;white-space:normal;padding-block:3px;font-size:clamp(15px,4.8dvh,33px)}
+#car-mode .car-lyrics .lyrics-lines p.current .lyric-backing{font-size:.57em;line-height:1.1;margin-top:3px}
+#car-mode .car-lyrics .lyrics-lines:has(p.current.has-backing){grid-template-rows:minmax(0,.7fr) minmax(0,2.2fr) minmax(0,.7fr)}

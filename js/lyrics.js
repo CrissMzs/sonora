@@ -1,4 +1,4 @@
-import {hasWords,progressAt,richLines,copyLine,wordRequest} from './word-lyrics.js';
+import {hasWords,progressAt,richLines,copyLine,wordRequest,groupOverlappingVocals,vocalVisible} from './word-lyrics.js';
 import {publicLyrics} from './cloud.js';
 import {createLyricShare,shareableLines} from './lyrics-share.js';
 import {createLyricWaves} from './lyric-waves.js';
@@ -70,7 +70,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
  const views=[panel,full,car].filter(Boolean).map(el=>({el,content:el.querySelector('.lyrics-lines'),status:el.querySelector('.lyrics-status'),source:el.querySelector('.lyrics-source'),mounted:false,last:-2,nodes:new Map()}));
  const mini=views[0],expanded=views.find(v=>v.el===full),carView=views.find(v=>v.el===car),sheet=panel.closest('#now-playing'),waves=createLyricWaves(panel,player),fullWaves=full?createLyricWaves(full,player):null,carWaves=carRoot?createLyricWaves(carRoot,player):null,reduced=matchMedia('(prefers-reduced-motion: reduce)');
  let key='',song=null,record=null,controller=null,seq=0,job=null,attemptAfter=0,message='Letra sincronizada',intersects=false;
- let downloaded=false,localChecked=false,operation=null,working=false,wordFrame=0,lastWordPaint=0;const sessionLyrics=new Map();
+ let downloaded=false,localChecked=false,operation=null,working=false,wordFrame=0,lastWordPaint=0,displayLines=[],timedWords=false;const sessionLyrics=new Map();
  const shareButton=full?.querySelector('[data-lyrics-share]');
  const sharing=shareDialog&&shareButton?createLyricShare({dialog:shareDialog,button:shareButton,getSnapshot:()=>{
   if(!full.open||!song||!record)return null;
@@ -116,7 +116,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
     downloaded=!op.remove;localChecked=true;
     if(op.remove){
      // Drop the in-memory copy too, so it cannot be accessed offline after removal.
-     record=null;attemptAfter=0;message='Buscando letra…';sharing?.available(false);
+     record=null;displayLines=[];timedWords=false;attemptAfter=0;message='Buscando letra…';sharing?.available(false);
      for(const v of views)if(v.mounted)clear(v);
     }
    }
@@ -155,13 +155,13 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   v.mounted=true;v.last=-2;v.status.hidden=true;v.source.hidden=!record?.sourceId;
   if(record?.sourceId){v.source.href=record.source==='karalyr'?'https://www.karalyr.com/':'https://lrclib.net/';v.source.textContent=record.source==='karalyr'?'Karalyr':'LRCLIB'}
   if(!record){v.status.textContent=message;v.status.hidden=!message;return}
-  if(record.lines?.length){
+  if(displayLines?.length){
    v.el.classList.add('lyrics-ready');
    // The compact card only mounts a sliding seven-row window, never the entire song.
    if(v===expanded){
     const pad=Math.round(v.content.clientHeight*.43);v.content.style.setProperty('--lyric-scroll-pad',pad+'px');
     const fragment=document.createDocumentFragment();
-    for(const [i,line] of record.lines.entries()){
+    for(const [i,line] of displayLines.entries()){
      const p=document.createElement('p');setLineText(p,line);p.dataset.lineIndex=String(i);p.tabIndex=0;p.setAttribute('role','button');if(!line.text)p.classList.add('lyric-interlude');fragment.append(p);
     }
     v.content.append(fragment);
@@ -173,21 +173,21 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   }else{v.status.textContent='';v.status.hidden=true;v.source.hidden=true}
  }
  function install(row){
-  record=row;for(const v of views)v.el.classList.toggle('lyrics-unavailable',!hasLyricText(row));sharing?.available(shareableLines(row).length>0);paintDownload();
+  record=row;displayLines=wordSync()?groupOverlappingVocals(row.lines||[]):row.lines||[];timedWords=wordSync()&&hasWords(displayLines);for(const v of views)v.el.classList.toggle('lyrics-unavailable',!hasLyricText(row));sharing?.available(shareableLines(row).length>0);paintDownload();
   for(const v of views)if(v.mounted)clear(v);
   sync();
  }
  function paintMini(v,i,force){
   const center=Math.max(0,i),wanted=new Set();
-  for(let j=Math.max(0,center-3);j<=Math.min(record.lines.length-1,center+3);j++)wanted.add(j);
+  for(let j=Math.max(0,center-3);j<=Math.min(displayLines.length-1,center+3);j++)wanted.add(j);
   for(const [j,p] of v.nodes)if(!wanted.has(j)){p.remove();v.nodes.delete(j)}
   const instant=force||v.last<0||Math.abs(i-v.last)>2||reduced.matches;
   v.content.classList.toggle('lyrics-instant',instant);
   const rows=[];
   for(const j of wanted){
-   let p=v.nodes.get(j);if(!p){p=document.createElement('p');setLineText(p,record.lines[j]);p.dataset.lineIndex=String(j);v.content.append(p);v.nodes.set(j,p)}
+   let p=v.nodes.get(j);if(!p){p=document.createElement('p');setLineText(p,displayLines[j]);p.dataset.lineIndex=String(j);v.content.append(p);v.nodes.set(j,p)}
    const distance=Math.abs(j-center),active=j===i,scale=active?1:distance<=1?.70:.63;
-   p.className=active?'current':distance<=1?'near':distance===2?'far':'outside';
+   p.className=active?'current':distance<=1?'near':distance===2?'far':'outside';paintBacking(p,active?player.position:-1);
    p.style.setProperty('--line-scale',String(scale));p.style.width='calc('+(100/scale)+'% - '+(18/scale)+'px)';
    rows.push({j,p,height:p.offsetHeight*scale,scale});
   }
@@ -204,16 +204,17 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   for(const item of content.querySelectorAll('.current,.near,.sung'))item.classList.remove('current','near','sung');
   if(i>=0){
    const current=content.children[i];
-   current?.classList.add('current');
+   if(old&&old!==current)paintBacking(old,-1);
+   current?.classList.add('current');if(current)paintBacking(current,player.position);
    // Keep the two preceding sung lines illuminated as a phrase, stopping at pauses.
-   if(record.lines[i]?.text)for(let j=i-1;j>=Math.max(0,i-2);j--){
-    if(!record.lines[j]?.text)break;
+   if(displayLines[i]?.text)for(let j=i-1;j>=Math.max(0,i-2);j--){
+    if(!displayLines[j]?.text)break;
     const row=content.children[j];row?.classList.add('sung');
    }
-   if(record.lines[i+1]?.text)content.children[i+1]?.classList.add('near');
+   if(displayLines[i+1]?.text)content.children[i+1]?.classList.add('near');
    if(current){
     if(v.marker){
-     v.marker.hidden=!record.lines[i]?.text;
+     v.marker.hidden=!displayLines[i]?.text;
      // The marker follows only the current timed lyric, including its wrapped lines.
      if(!v.marker.hidden){v.marker.style.setProperty('--marker-y',(current.offsetTop+3)+'px');v.marker.style.setProperty('--marker-h',Math.max(0,current.offsetHeight-6)+'px')}
     }
@@ -222,7 +223,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
     if(animate){content.scrollTo({top,behavior:'smooth'});current.animate?.([{transform:'scale(.91)',opacity:.84},{transform:'scale(1)',opacity:1}],{duration:420,easing:'cubic-bezier(.2,.78,.22,1)'})}
     else content.scrollTop=top;
    }
-  }else{content.scrollTop=0;if(v.marker)v.marker.hidden=true}
+  }else{if(old)paintBacking(old,-1);content.scrollTop=0;if(v.marker)v.marker.hidden=true}
   if(!animate){content.getBoundingClientRect();content.classList.remove('lyrics-full-instant')}
  }
  function stopCarLyrics(v){
@@ -231,7 +232,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   v.carAnimations=[];v.carExits=[];
  }
  function paintCar(v,i,force){
-  const lines=record.lines,wanted=carLyricWindow(i,lines.length),previous=v.last;
+  const lines=displayLines,wanted=carLyricWindow(i,lines.length),previous=v.last;
   const animated=!force&&!reduced.matches&&previous>=0&&Math.abs(i-previous)===1&&typeof v.content.animate==='function';
   const old=new Map();
   if(animated)for(const [j,p] of v.nodes){old.set(j,{rect:p.getBoundingClientRect(),opacity:getComputedStyle(p).opacity})}
@@ -252,7 +253,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
    const j=wanted[k];let p=v.nodes.get(j);
    if(!p){p=document.createElement('p');v.nodes.set(j,p)}
    p.className=j===i&&j>=0?'current':'near';p.dataset.lineIndex=String(j);
-   if(lines[j])setLineText(p,lines[j]);else p.textContent='';
+   if(lines[j]){setLineText(p,lines[j]);paintBacking(p,j===i?player.position:-1)}else p.textContent='';
    p.style.gridRow=String(k+1);v.content.append(p);
   }
   if(!animated)return;
@@ -266,37 +267,61 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
    }else run(p,[{opacity:0,transform:'translateY('+(sign*18)+'px)'},{opacity:j===i?1:.8,transform:'translateY(0)'}],250);
   }
  }
+ function wordSpans(parent,line){
+  const frag=document.createDocumentFragment(),nodes=[];
+  for(const w of line.words||[]){const span=document.createElement('span');span.className='lyric-word';span.textContent=w.text;span.style.setProperty('--word-fill','0%');nodes.push({span,w,progress:-1});frag.append(span)}
+  parent.append(frag);return nodes;
+ }
  function setLineText(p,line){
   const rich=wordSync()&&line?.words?.length;
   if(p._lyricLine===line&&p._wordMode===!!rich)return;
-  p._lyricLine=line;p._wordMode=!!rich;p._wordNodes=[];
+  p._lyricLine=line;p._wordMode=!!rich;p._wordNodes=[];p._backing=[];
   if(!rich){p.textContent=line?.text||'♪';return}
-  const frag=document.createDocumentFragment();
-  for(const w of line.words){const span=document.createElement('span');span.className='lyric-word';span.textContent=w.text;span.style.setProperty('--word-fill','0%');p._wordNodes.push({span,w,progress:-1});frag.append(span)}
-  p.replaceChildren(frag);
+  p.replaceChildren();
+  const main=document.createElement('span');main.className='lyric-lead';p._wordNodes=wordSpans(main,line);p.append(main);
+  for(const voice of line.backing||[]){const el=document.createElement('span');el.className='lyric-backing';el.hidden=true;const nodes=wordSpans(el,voice);p.append(el);p._backing.push({el,voice,nodes})}
+ }
+ function paintNodes(nodes,position){
+  for(const item of nodes||[]){
+   const progress=Math.round(progressAt(item.w,position)*100),sung=position>=item.w.end;
+   if(item.progress!==progress){item.progress=progress;item.span.style.setProperty('--word-fill',progress+'%')}
+   if(item.sung!==sung){item.sung=sung;item.span.classList.toggle('word-sung',sung)}
+  }
+ }
+ function paintBacking(p,position){
+  let changed=false,shown=false;
+  for(const b of p._backing||[]){
+   const on=vocalVisible(b.voice,position);
+   if(b.el.hidden===on){b.el.hidden=!on;changed=true}
+   if(on){shown=true;paintNodes(b.nodes,position)}
+  }
+  if(p.classList.contains('has-backing')!==shown){p.classList.toggle('has-backing',shown);changed=true}
+  return changed;
  }
  function paintWordView(v,position){
-  if(!v.mounted||!wordSync()||!hasWords(record?.lines)||v.last<0)return;
+  if(!v.mounted||!record||!timedWords||v.last<0)return;
   const p=v===expanded?v.content.children[v.last]:v.nodes.get(v.last);
   if(!p?._wordNodes?.length)return;
-  for(const item of p._wordNodes){
-   const progress=Math.round(progressAt(item.w,position)*100);
-   if(item.progress!==progress){item.progress=progress;item.span.style.setProperty('--word-fill',progress+'%')}
+  paintNodes(p._wordNodes,position);
+  if(paintBacking(p,position)){
+   // Re-measure only at a real secondary-voice boundary, not every frame.
+   if(v===mini)paintMini(v,v.last,false);
+   if(v===expanded&&v.marker&&!v.marker.hidden)v.marker.style.setProperty('--marker-h',Math.max(0,p.offsetHeight-6)+'px');
   }
  }
  function wordTick(now){
   wordFrame=0;
-  if(!wordSync()||!hasWords(record?.lines)||document.hidden||!views.some(visible))return;
-  if(now-lastWordPaint>=30){lastWordPaint=now;for(const v of views)if(visible(v)){updateLine(v);paintWordView(v,player.position)}}
+  if(!record||!timedWords||document.hidden||!views.some(visible))return;
+  if(now-lastWordPaint>=30){lastWordPaint=now;for(const v of views)if(visible(v))updateLine(v)}
   if(!player.audio.paused&&!player.audio.ended)wordFrame=requestAnimationFrame(wordTick)
  }
  function updateWords(){
-  if(!wordSync()||!hasWords(record?.lines)||!views.some(visible)||document.hidden){if(wordFrame)cancelAnimationFrame(wordFrame);wordFrame=0;return}
+  if(!record||!timedWords||!views.some(visible)||document.hidden){if(wordFrame)cancelAnimationFrame(wordFrame);wordFrame=0;return}
   if(player.audio.paused||player.audio.ended){for(const v of views)if(visible(v))paintWordView(v,player.position)}else if(!wordFrame)wordTick(performance.now());
  }
  function updateLine(v,force=false){
-  if(!v.mounted||!record?.lines?.length)return;
-  const i=activeLine(record.lines,player.position);if(i===v.last&&!force)return;
+  if(!v.mounted||!record||!displayLines.length)return;
+  const i=activeLine(displayLines,player.position);if(i===v.last&&!force){paintWordView(v,player.position);return}
   if(v===mini)paintMini(v,i,force);else if(v===carView)paintCar(v,i,force);else paintFull(v,i,force);v.last=i;paintWordView(v,player.position);
  }
  function sync(){
@@ -327,7 +352,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
  if(full){
   full.addEventListener('close',()=>{if(!full.open)sharing?.close();checkViewport()});
   full.querySelector('[data-lyrics-close]')?.addEventListener('click',()=>full.close());
-  const jump=e=>{const p=e.target.closest('[data-line-index]');if(!p||!record?.lines?.length)return;if(e.type==='keydown'&&!['Enter',' '].includes(e.key))return;e.preventDefault();const line=record.lines[Number(p.dataset.lineIndex)];if(line){player.seek(line.time);if(expanded)updateLine(expanded,true)}};
+  const jump=e=>{const p=e.target.closest('[data-line-index]');if(!p||!record?.lines?.length)return;if(e.type==='keydown'&&!['Enter',' '].includes(e.key))return;e.preventDefault();const line=displayLines[Number(p.dataset.lineIndex)];if(line){player.seek(line.time);if(expanded)updateLine(expanded,true)}};
   full.querySelector('.lyrics-lines').addEventListener('click',jump);full.querySelector('.lyrics-lines').addEventListener('keydown',jump);
  }
  async function resolve(track,k,g){
@@ -379,7 +404,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
  function update(track,_visible){
   const next=track?keyFor(track):'';
   if(next!==key){
-   key=next;song=track;seq++;controller?.abort();controller=null;job=null;record=null;attemptAfter=0;
+   key=next;song=track;seq++;controller?.abort();controller=null;job=null;record=null;displayLines=[];timedWords=false;attemptAfter=0;
    downloaded=false;localChecked=false;paintDownload();
    if(downloadDialog?.open&&!working)downloadDialog.close();
    for(const v of views)v.el.classList.remove('lyrics-unavailable');panel.hidden=!track;message='';sharing?.available(false);
@@ -390,7 +415,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   if(!track){sync();return}
   sync();
  }
- function retry(){if(!isOffline()&&wordSync()&&downloaded&&hasLyricText(record)&&!hasWords(record.lines)&&!job&&!sessionLyrics.has(key+'|true')){setWordSync();return}for(const v of views)v.el.classList.remove('lyrics-unavailable');if(isOffline()){controller?.abort();attemptAfter=localChecked?Infinity:0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental){record=null;message='';for(const v of views)if(v.mounted)clear(v)}}else{attemptAfter=0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental)record=null}sync()}
+ function retry(){if(!isOffline()&&wordSync()&&downloaded&&hasLyricText(record)&&!hasWords(record.lines)&&!job&&!sessionLyrics.has(key+'|true')){setWordSync();return}for(const v of views)v.el.classList.remove('lyrics-unavailable');if(isOffline()){controller?.abort();attemptAfter=localChecked?Infinity:0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental){record=null;displayLines=[];timedWords=false;message='';for(const v of views)if(v.mounted)clear(v)}}else{attemptAfter=0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental)record=null}sync()}
  function setWordSync(){const t=song;key='';update(t,true)}
  return {update,retry,open,setWordSync};
 }

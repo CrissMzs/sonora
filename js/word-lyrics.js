@@ -72,3 +72,21 @@ export async function wordRequest(url,parent,timeout=3500){
  const c=new AbortController(),abort=()=>c.abort();parent.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,timeout);
  try{const r=await fetch(url,{signal:c.signal,credentials:'omit',headers:{Accept:'application/json'}});if(!r.ok)return null;const body=await r.text();if(body.length>900000)return null;return JSON.parse(body)}catch{return null}finally{clearTimeout(timer);parent.removeEventListener('abort',abort)}
 }
+
+// Lyricsfile has no lead/backing role. Only independently timed, fully nested
+// vocal lines qualify for the secondary display. Preserve all other lines.
+export function groupOverlappingVocals(lines){
+ if(!Array.isArray(lines))return [];
+ const timed=x=>!!(x?.text?.trim()&&Number.isFinite(x.time)&&Number.isFinite(x.end)&&x.end>x.time&&x.words?.length&&x.words.every(w=>Number.isFinite(w.start)&&Number.isFinite(w.end)&&w.end>=w.start));
+ const ordered=lines.map((line,index)=>({line,index})).sort((a,b)=>a.line.time-b.line.time||(timed(a.line)&&timed(b.line)?b.line.end-a.line.end:0)||a.index-b.index);
+ const out=[];
+ for(const {line} of ordered){
+  const last=out.at(-1);
+  if(timed(last)&&timed(line)&&line.time>=last.time&&line.end<=last.end&&line.text!==last.text&&(line.time>last.time||line.end<last.end)&&!(last.backing||[]).some(x=>x.text===line.text&&x.time===line.time&&x.end===line.end)){
+   if(!last.backing)last.backing=[];
+   last.backing.push(line);
+  }else out.push({...line});
+ }
+ return out;
+}
+export function vocalVisible(line,position){return Number.isFinite(position)&&position>=line.time&&position<line.end}

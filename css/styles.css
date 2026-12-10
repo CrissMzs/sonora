@@ -850,3 +850,10 @@ body:not(.home-route) .sidebar .brand{display:none}
 #lyrics-panel.lyrics-unavailable{display:none!important}
 #car-lyrics.lyrics-unavailable{visibility:hidden}
 #lyrics-full.lyrics-unavailable .lyrics-lines,#lyrics-full.lyrics-unavailable .lyrics-status{visibility:hidden}
+
+/* Independently timed overlapping vocals, only while their own interval is active. */
+.lyric-lead{white-space:inherit}
+.lyric-backing{display:block;font-size:.54em;font-weight:650;line-height:1.2;margin-top:.22em;letter-spacing:normal;white-space:pre-wrap}
+.lyric-backing[hidden]{display:none!important}
+.lyrics-lines p.current .lyric-word.word-sung{background-image:none;-webkit-text-fill-color:var(--karaoke-ink);color:var(--karaoke-ink);text-shadow:0 0 5px color-mix(in srgb,var(--karaoke-ink) 30%,transparent)}
+#lyrics-full .lyrics-lines p.current .lyric-backing{font-size:.53em}
