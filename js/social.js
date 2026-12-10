@@ -42,7 +42,7 @@ export function createSocial({config,account,token,allowed,sharing,playback,getT
  async function publishTop(g=epoch){
   if(!topEnabled||!current(g))return;
   const ids=[...new Set(getTop().filter(x=>typeof x==='string'&&x.length>0&&x.length<=128))].slice(0,10);
-  const signature=JSON.stringify(ids);if(!ids.length||signature===topSignature)return;
+  const signature=JSON.stringify(ids);if(signature===topSignature)return;
   const ok=await rpc('publish_top',{p_tracks:ids},g);if(current(g)&&ok)topSignature=signature;
  }
  async function refreshTops(){
@@ -52,7 +52,7 @@ export function createSocial({config,account,token,allowed,sharing,playback,getT
    if(!data||!Array.isArray(data.friends))return;
    const next=data.friends.filter(x=>validId(x.user_id)&&people.get(x.user_id)?.is_friend&&Array.isArray(x.tracks)).map(x=>({user_id:x.user_id,tracks:x.tracks.filter(id=>typeof id==='string'&&id.length<=128).slice(0,10)})).sort((a,b)=>a.user_id.localeCompare(b.user_id));
    const changed=!topReady||topEnabled!==!!data.enabled||JSON.stringify(topRows)!==JSON.stringify(next);topReady=true;topEnabled=!!data.enabled;topRows=next;if(changed)emit();
-   if(topEnabled)await publishTop(g);else topSignature='';
+   if(!topEnabled){topSignature='';const enabled=await rpc('set_top_sharing',{p_enabled:true},g);if(!current(g)||rev!==topRevision)return;topEnabled=!!enabled;}if(topEnabled)await publishTop(g);
   }catch{}finally{if(current(g))topBusy=false}
  }
  async function setTopSharing(enabled){
@@ -107,7 +107,7 @@ export function createSocial({config,account,token,allowed,sharing,playback,getT
    const pending=(data?.notifications||[]).filter(r=>!r.read_at&&!seen.has(r.id));for(const r of data?.notifications||[])mergeNotice(r,false);
    liked.clear();for(const id of data?.liked||[])if(validId(id))liked.add(id);
    if(pending.length)onNotice?.(pending[0],pending.length);
-   retry=0;state('live');void refreshTops();clearInterval(topTimer);topTimer=setInterval(()=>void refreshTops(),120000);if(directoryAgain){directoryAgain=false;refreshDirectory()}observe(true);emit()
+   retry=0;state('live');void refreshTops();clearInterval(topTimer);topTimer=setInterval(()=>void refreshTops(),300000);if(directoryAgain){directoryAgain=false;refreshDirectory()}observe(true);emit()
   }catch(e){if(current(g)){if([400,403,404].includes(e.status))unavailable();else reconnectLater(g)}}
  }
  async function connect(){
