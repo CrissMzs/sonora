@@ -985,11 +985,13 @@ body:not(.home-route) .sidebar .brand{display:none}
 /* The host keeps its layout and pause scaling; only the overlay rotates. */
 #mini-art,#car-art{position:relative}
 .cover-spinning> :not(.cover-spin-overlay){visibility:hidden!important}
-.cover-spin-overlay{position:absolute;inset:0;display:block;pointer-events:none;transform-style:preserve-3d;z-index:2}
-.cover-spin-face{position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;overflow:hidden;background:var(--art-bg,var(--accent-soft));backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.cover-spin-overlay{position:absolute;inset:0;display:block;pointer-events:none;border-radius:inherit;z-index:2}
+.cover-spin-face{position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;overflow:hidden;background:var(--art-bg,var(--accent-soft));}
 .cover-spin-face img{width:100%;height:100%;object-fit:cover}
 .cover-spin-face>svg{width:32%;height:32%}
-.cover-spin-back{transform:rotateX(180deg)}.cover-spin-new{visibility:hidden}
+.cover-spin-new{visibility:hidden}
+#mini-art.cover-spinning,#car-mode #car-art.cover-spinning{overflow:visible;background:transparent}
+.cover-spin-overlay{direction:ltr;transform-origin:center}
 @media (orientation:landscape) and (max-height:650px), (orientation:landscape) and (any-pointer:coarse){
  .profile-responsive,.library-overview,.search-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 22px;align-items:start;margin-top:12px}
  .profile-main-column,.profile-side-column{display:block;min-width:0}
