@@ -1,14 +1,42 @@
-const CACHE='sonora-shell-v94';const COVERS='sonora-covers-v1';const SHELL=['./','./index.html','./css/styles.css','./css/player-132.css','./css/car-mode.css','./css/monthly-wrapped.css','./js/app.js','./js/social.js','./js/completion-chime.js','./js/player.js','./js/playback-origin.js','./js/player-sheet.js','./js/car-mode.js','./js/player-compact.js','./js/library-sync.js','./js/monthly-wrapped.js','./js/cover-effects.js','./js/appearance.js','./js/import-queue.js','./js/import-pipeline.js','./js/import-dedup.js','./js/music-metadata.js','./js/album-lookup.js','./js/tab-navigation.js','./js/queue-sheet.js','./js/playlist-reorder.js','./js/playlist-picker.js','./js/playlist-duration.js','./js/playlist-code.js','./js/playlist-cover.js','./js/spotify-import.js','./js/track-selection.js','./js/artist-view.js','./js/virtual-list.js','./js/music-search-gesture.js','./js/equalizer.js','./js/equalizer-view.js','./js/lyrics.js','./js/word-lyrics.js','./vendor/js-yaml.mjs','./js/lyric-waves.js','./js/lyrics-share.js','./js/artist-photos.js','./js/enrichment-db.js','./js/database.js','./js/downloads.js','./js/auto-downloads.js','./js/cloud.js','./js/storage-usage.js','./js/audio-processing.js','./js/encoder-worker.js','./vendor/lame.min.js','./vendor/jsmediatags.min.js','./js/config.js','./data/catalog.json','./manifest.json','./assets/icons/icon.svg','./assets/icons/icon-192.png','./assets/icons/icon-512.png'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('sonora-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+const CACHE='sonora-shell-v95';const COVERS='sonora-covers-v2';const SHELL=['./','./index.html','./css/styles.css','./css/player-132.css','./css/car-mode.css','./css/monthly-wrapped.css','./js/app.js','./js/library-index.js','./js/social.js','./js/completion-chime.js','./js/player.js','./js/playback-origin.js','./js/player-sheet.js','./js/car-mode.js','./js/player-compact.js','./js/library-sync.js','./js/monthly-wrapped.js','./js/cover-effects.js','./js/appearance.js','./js/import-queue.js','./js/import-pipeline.js','./js/import-dedup.js','./js/music-metadata.js','./js/album-lookup.js','./js/tab-navigation.js','./js/queue-sheet.js','./js/playlist-reorder.js','./js/playlist-picker.js','./js/playlist-duration.js','./js/playlist-code.js','./js/playlist-cover.js','./js/spotify-import.js','./js/track-selection.js','./js/artist-view.js','./js/virtual-list.js','./js/music-search-gesture.js','./js/equalizer.js','./js/equalizer-view.js','./js/lyrics.js','./js/word-lyrics.js','./vendor/js-yaml.mjs','./js/lyric-waves.js','./js/lyrics-share.js','./js/artist-photos.js','./js/enrichment-db.js','./js/database.js','./js/downloads.js','./js/auto-downloads.js','./js/cloud.js','./js/storage-usage.js','./js/audio-processing.js','./js/encoder-worker.js','./vendor/lame.min.js','./vendor/jsmediatags.min.js','./js/config.js','./data/catalog.json','./manifest.json','./assets/icons/icon.svg','./assets/icons/icon-192.png','./assets/icons/icon-512.png'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('sonora-shell-')&&k!==CACHE||k.startsWith('sonora-covers-')&&k!==COVERS).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 // Use one immutable, pre-cached application shell per release. A new release
 // is installed atomically by the install event; slow network never delays a
 // cached navigation or a JavaScript/CSS module.
+// Coalesce identical image fetches. Only immutable signed covers are persisted,
+// under the exact signed URL, and never served from Cache Storage after expiry.
+const pendingImages=new Map();let coverWrites=0,pruning=null;
+function signedCoverExpiry(u){
+ const key=u.searchParams.get('key')||'',expiry=Number(u.searchParams.get('expires'))*1000;
+ return u.protocol==='https:'&&u.pathname==='/audio'&&/^music\/covers\/shared\/[a-f0-9]{64}\.jpg$/.test(key)&&/^[a-f0-9]{64}$/i.test(u.searchParams.get('sig')||'')&&Number.isFinite(expiry)?expiry:0
+}
+async function pruneCovers(cache){
+ if(pruning)return pruning;
+ pruning=(async()=>{const keys=await cache.keys(),now=Date.now(),live=[];for(const r of keys){if(signedCoverExpiry(new URL(r.url))<=now)await cache.delete(r);else live.push(r)}for(const r of live.slice(0,Math.max(0,live.length-512)))await cache.delete(r)})().catch(()=>{}).finally(()=>{pruning=null});return pruning
+}
+function sharedImage(r,u){
+ const expiry=signedCoverExpiry(u),persistent=expiry>Date.now()&&!r.headers.has('authorization'),key=persistent?r.url:r.url+'|'+r.mode+'|'+r.credentials;
+ if(pendingImages.has(key))return pendingImages.get(key);
+ let fresh=false,cache=null;
+ const response=(async()=>{
+  if(persistent){try{cache=await caches.open(COVERS);const cached=await cache.match(r.url);if(cached&&expiry>Date.now())return cached}catch{}}
+  fresh=true;
+  // The signed Worker endpoint supports CORS; use a readable response so
+  // failed/expired images can never be stored as opaque successful images.
+  return fetch(persistent?new Request(r.url,{mode:'cors',credentials:'omit',signal:r.signal}):r)
+ })();
+ const done=response.then(async v=>{
+  if(fresh&&persistent&&v.ok&&expiry>Date.now()&&/^image\//i.test(v.headers.get('content-type')||'')){try{cache??=await caches.open(COVERS);await cache.put(r.url,v.clone());if(++coverWrites%16===1)await pruneCovers(cache)}catch{}}
+ },()=>{}).finally(()=>pendingImages.delete(key));
+ const entry={response,done};pendingImages.set(key,entry);return entry
+}
+
 self.addEventListener('fetch',e=>{
  const r=e.request,u=new URL(r.url);
  if(r.method!=='GET'||r.headers.has('range'))return;
  if(u.origin!==self.location.origin){
   if(/^(?:[a-z0-9-]+\.)*(?:scdn\.co|spotifycdn\.com)$/i.test(u.hostname))return;
-  if(r.destination==='image')e.respondWith(caches.open(COVERS).then(async c=>await c.match(r)||fetch(r)));
+  if(r.destination==='image'){const entry=sharedImage(r,u);e.respondWith(entry.response.then(v=>v.clone()));e.waitUntil(entry.done)}
   return
  }
  if(r.destination==='audio'||/\.(m4a|mp3|ogg|opus|wav|flac|aac)$/i.test(u.pathname)||!u.href.startsWith(self.registration.scope))return;

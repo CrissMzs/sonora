@@ -2,8 +2,8 @@ import {getAudio,putAudio,removeAudio,allAudioMetadata,clearAudio} from './datab
 import {audioURL} from './cloud.js';
 import {compressAudio,blobDataURL,QUALITIES} from './audio-processing.js';
 export class Downloads extends EventTarget{
- constructor(){super();this.items=new Map();this.active=new Map();this.jobs=new Map();this.clearing=false;this.paused=false;this.offline=false;this.wifiOnly=false;this.running=0;this.limit=2;this.timer=0}
- async init(){this.items=new Map((await allAudioMetadata()).map(x=>[x.id,{id:x.id,size:x.size,quality:x.quality,track:x.track}]));this.changed()}
+ constructor(){super();this.items=new Map();this.metadataRevision=0;this.active=new Map();this.jobs=new Map();this.clearing=false;this.paused=false;this.offline=false;this.wifiOnly=false;this.running=0;this.limit=2;this.timer=0}
+ async init(){this.items=new Map((await allAudioMetadata()).map(x=>[x.id,{id:x.id,size:x.size,quality:x.quality,track:x.track}]));this.metadataRevision++;this.changed()}
  changed(){this.dispatchEvent(new Event('change'))}
  progressChanged(){this.dispatchEvent(new Event('progress'))}
  has(id){return this.items.has(id)}
@@ -65,7 +65,7 @@ export class Downloads extends EventTarget{
   check();onProgress(96,'Guardando…');let savedTrack={...track};
   if(track.cover)try{const response=await fetch(track.cover,{cache:'no-store',signal});if(response.ok){const cover=await response.blob();if(cover.type.startsWith('image/')&&cover.size<=256*1024)savedTrack.cover=await blobDataURL(cover)}}catch{}
   check();const item={id:track.id,quality,track:savedTrack,size:blob.size,blob};
-  await putAudio(item);this.items.set(track.id,{id:track.id,quality,track:savedTrack,size:blob.size});onProgress(100,'Guardada');
+  await putAudio(item);this.items.set(track.id,{id:track.id,quality,track:savedTrack,size:blob.size});this.metadataRevision++;onProgress(100,'Guardada');
  }
  async updateMetadata(track,coverBlob=null,{signal,current=()=>true}={}){
   if(signal?.aborted||!current())return;
@@ -80,10 +80,10 @@ export class Downloads extends EventTarget{
    try{let blob=coverBlob;if(!blob){const r=await fetch(track.cover,{cache:'no-store',signal:signal&&AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(8000)]):AbortSignal.timeout(8000)});if(!r.ok)throw Error('Portada no disponible');blob=await r.blob()}if(!blob.type.startsWith('image/')||!blob.size||blob.size>256*1024)throw Error('Portada no válida');updated.cover=await blobDataURL(blob);updated.coverKey=track.coverKey}catch(e){coverError=e; /* Keep old key so the next catalog sync retries. */ }
   }
   if(signal?.aborted||!current()||!this.items.has(track.id)||this.active.has(track.id))return;
-  await putAudio({...stored,track:updated});this.items.set(track.id,{id:stored.id,size:stored.size,quality:stored.quality,track:updated});this.changed();if(coverError)throw coverError;
+  await putAudio({...stored,track:updated});this.items.set(track.id,{id:stored.id,size:stored.size,quality:stored.quality,track:updated});this.metadataRevision++;this.changed();if(coverError)throw coverError;
  }
- async remove(id){if(this.active.has(id))throw Error('La descarga sigue en curso. Espera a que termine.');await removeAudio(id);this.items.delete(id);this.changed()}
- async clear(){if(this.active.size)throw Error('Espera a que terminen las descargas en curso');this.clearing=true;try{await clearAudio();this.items.clear();this.jobs.clear();this.changed()}finally{this.clearing=false}}
+ async remove(id){if(this.active.has(id))throw Error('La descarga sigue en curso. Espera a que termine.');await removeAudio(id);this.items.delete(id);this.metadataRevision++;this.changed()}
+ async clear(){if(this.active.size)throw Error('Espera a que terminen las descargas en curso');this.clearing=true;try{await clearAudio();this.items.clear();this.metadataRevision++;this.jobs.clear();this.changed()}finally{this.clearing=false}}
  pending(tracks){return [...new Map(tracks.filter(t=>t?.id&&!this.has(t.id)).map(t=>[t.id,t])).values()]}
  async playlist(tracks,q,progress){
   const pending=this.pending(tracks);let errors=0,done=0;progress?.(0,pending.length,0);

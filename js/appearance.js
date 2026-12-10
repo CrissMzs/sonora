@@ -52,7 +52,7 @@ export function paletteFor(id,dark,cover){
 }
 const keys=Object.keys(paletteFor('rose',false));
 export function createAppearance(root,meta,getSettings){
- let colors=null,signature='';
+ let colors=null,signature='',savedAccent='';
  function apply(){
   const settings=getSettings(),mode=['light','dark','system'].includes(settings.theme)?settings.theme:'light',id=validTheme(settings.palette)?settings.palette:'lavender';
   const dark=mode==='dark'||(mode==='system'&&matchMedia('(prefers-color-scheme:dark)').matches);
@@ -61,6 +61,12 @@ export function createAppearance(root,meta,getSettings){
   root.dataset.theme=mode;root.dataset.palette=id;
   for(const key of keys){if(vars&&vars[key])root.style.setProperty(key,vars[key]);else root.style.removeProperty(key)}
   meta?.setAttribute('content',vars?.['--bg']||(dark?'#171520':'#faf9fd'));
+  // Dynamic colors may briefly be null while a new cover is being decoded.
+  // Keep the last real accent in that case, rather than persisting lavender.
+  if(id!=='dynamic'||vars){
+   const accent=vars?.['--accent']|| (dark?'#b5a3ff':'#7761cc');
+   if(accent!==savedAccent){savedAccent=accent;try{localStorage.setItem('sonora.splash.accent',accent)}catch{}}
+  }
  }
  function coverPalette(value){colors=value;apply()}
  return {apply,coverPalette};
