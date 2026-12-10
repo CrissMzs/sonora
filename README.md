@@ -1,4 +1,8 @@
-# Nøise 3.3.1
+# Nøise 3.3.2
+
+### Novedades de 3.3.2
+- Dos botones compactos de Spotify y Telegram con controles desplegables, sin carrusel.
+- Eliminado el texto redundante de progreso en paralelo; se conservan los mosaicos y avisos de error.
 
 ### Novedades de 3.3.1
 - Relleno de tandas de playlist con canciones nuevas al detectar coincidencias antes de enviar.

@@ -38,3 +38,15 @@
 
 /* Chips stay above the collapsible search; reduce unused vertical spacing. */
 .tg-store>.noise-store-chips{margin:0;gap:6px}.tg-store>.noise-store-search-handle{margin:0;min-height:32px}.tg-store>.noise-store-search-drawer:not(.is-open):not(.is-pulling){margin:0}
+
+/* Compact provider switches replace the carousel; expanded controls remain live. */
+.noise-provider-switch{display:grid;gap:8px;min-width:0}
+.noise-provider-buttons{display:flex;justify-content:center;align-items:center;gap:10px}
+.noise-provider-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 15px;min-height:38px;border:1px solid var(--tg-border);background:var(--tg-soft);color:var(--text);border-radius:999px;font-size:12px;font-weight:650}
+.noise-provider-toggle svg{width:19px;height:19px;flex-shrink:0}.noise-provider-toggle.spotify svg{color:#1ed760}.noise-provider-toggle.telegram svg{color:#229ed9}
+.noise-provider-toggle[aria-expanded=true]{border-color:var(--accent);background:var(--accent-soft)}
+.noise-provider-switch>.noise-spotify-connect{display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding:12px 14px;background:var(--tg-soft)}
+.noise-provider-switch>.noise-spotify-connect small{flex:none;max-width:100%;overflow-wrap:anywhere}
+.noise-telegram-panel{display:grid;gap:8px;border:1px solid var(--tg-border);background:var(--tg-soft);border-radius:18px;padding:12px 14px}
+.noise-telegram-panel .tg-intro{margin:0}
+.tg-store{row-gap:12px}
