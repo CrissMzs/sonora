@@ -28,12 +28,15 @@ export function createSocial({config,account,token,allowed,sharing,playback,onCh
  async function rpc(name,body,g=epoch){
   if(!current(g))throw Error('Sin conexión');
   const signal=controller?.signal;let jwt=await token();if(!current(g))throw Error('Sin conexión');
-  const request=jwt=>fetch(config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/noise_social_'+name,{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:JSON.stringify(body||{}),signal});
+  const c=new AbortController(),abort=()=>c.abort();signal?.addEventListener('abort',abort,{once:true});const timeout=setTimeout(abort,10000);if(signal?.aborted)abort();
+  try{
+  const request=jwt=>fetch(config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/noise_social_'+name,{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:JSON.stringify(body||{}),signal:c.signal});
   let r=await request(jwt);if(r.status===401&&current(g)){jwt=await token(jwt);if(!current(g))throw Error('Sin conexión');r=await request(jwt)}
   if(!r.ok){const e=Error(r.status===403?'Activa Nøise Social para esta cuenta.':r.status===404?'Falta instalar la migración social.':name==='like'&&r.status===400?'La actividad ya cambió.':'No se pudo conectar con Nøise Social.');e.status=r.status;throw e}
   if(!current(g))throw Error('La sesión cambió');const raw=await r.text();return raw?JSON.parse(raw):null
+  }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
  }
- function expiration(){clearTimeout(expireTimer);expireTimer=0;const now=Date.now();let end=Infinity;for(const r of activities.values())if(liveActivity(r,now))end=Math.min(end,Date.parse(r.expires_at));if(Number.isFinite(end))expireTimer=setTimeout(()=>{emit();expiration()},Math.max(30,end-now+20))}
+ function expiration(){clearTimeout(expireTimer);expireTimer=0;const now=Date.now();let end=Infinity;const active=new Set();for(const r of activities.values())if(liveActivity(r,now)){active.add(r.listen_id);end=Math.min(end,Date.parse(r.expires_at))}for(const id of liked)if(!active.has(id))liked.delete(id);if(Number.isFinite(end))expireTimer=setTimeout(()=>{emit();expiration()},Math.max(30,end-now+20))}
  function mergeActivity(r){if(!r||!validId(r.user_id)||r.user_id===uid||!validId(r.listen_id)||!Number.isFinite(Date.parse(r.updated_at)))return;if(newerActivity(activities.get(r.user_id),r)){activities.set(r.user_id,r);expiration();emit()}}
  function mergeNotice(r,announce=true){
   if(!r||!validId(r.id)||r.recipient_id!==uid)return;

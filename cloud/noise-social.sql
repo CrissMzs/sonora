@@ -17,7 +17,7 @@ revoke all on function public.noise_social_member(uuid) from public,anon,authent
 grant execute on function public.noise_social_member(uuid) to authenticated;
 create or replace function public.noise_social_name(who uuid)
 returns text language sql stable security definer set search_path='' as $$
- select left(coalesce(nullif(trim(raw_user_meta_data->>'display_name'),''),'Colaborador'),60) from auth.users where id=who
+ select left(coalesce(nullif(trim(raw_user_meta_data->>'display_name'),''),nullif(split_part(email,'@',1),''),'Colaborador'),60) from auth.users where id=who
 $$;
 revoke all on function public.noise_social_name(uuid) from public,anon,authenticated;
 create table if not exists public.noise_social_activity (
