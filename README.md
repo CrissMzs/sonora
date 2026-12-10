@@ -1,4 +1,8 @@
-# Nøise 3.1.4
+# Nøise 3.1.5
+
+### Novedades de 3.1.5
+- El progreso final se conserva hasta la siguiente descarga.
+- Tandas de Likes de hasta 999 canciones.
 
 ### Novedades de 3.1.4
 - Mosaico de descargas permanente con estados integrados.
