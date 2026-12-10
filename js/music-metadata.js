@@ -31,18 +31,23 @@ export const albumArtist=t=>trim(t.albumArtist)||artistNames(t)[0];
 export const albumId=t=>JSON.stringify([nameKey(albumName(t)),nameKey(albumArtist(t))]);
 export const albumSort=(a,b)=>(numberTag(a.discNumber)||1)-(numberTag(b.discNumber)||1)||(numberTag(a.trackNumber)||1000)-(numberTag(b.trackNumber)||1000)||String(a.title).localeCompare(String(b.title),'es',{numeric:true});
 export const albumMatches=(t,id)=>{try{const a=JSON.parse(id);if(Array.isArray(a)&&a.length===2)return albumId(t)===JSON.stringify(a.map(nameKey))}catch{}return nameKey(albumName(t))===nameKey(id)};
-// Resolve an existing album by normalized name and artist. A unique named album
-// can be selected by name alone; ambiguous names require an explicit artist.
+// Album identity always includes its owner. Never infer a different owner
+// from the album title, even if only one matching title exists.
 export function resolveSongAlbum(rows,track,name,artist){
- const label=trim(name)||'Sencillos',owner=trim(artist),key=nameKey(label),ownerKey=nameKey(owner);
- if(key==='sencillos')return {album:label,albumArtist:owner,sourceId:null,ambiguous:false};
- const groups=new Map();
- for(const row of rows){if(row.visible===false||nameKey(albumName(row))!==key)continue;const k=albumId(row);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(row)}
- const exact=groups.get(JSON.stringify([key,ownerKey]));
- const group=exact||(groups.size===1?[...groups.values()][0]:null);
- if(!group)return {album:label,albumArtist:owner,sourceId:null,ambiguous:groups.size>1};
+ const label=trim(name)||'Sencillos',owner=trim(artist),key=nameKey(label);
+ if(key==='sencillos')return {album:label,albumArtist:owner,sourceId:null};
+ const identity=albumId({album:label,albumArtist:owner});
+ const group=rows.filter(row=>row.visible!==false&&albumId(row)===identity);
  const ordered=[...group].sort(albumSort),canonical=ordered.find(t=>/^music\/covers\/(?:shared\/[a-f0-9]{64}|[a-f0-9-]{36})\.jpg$/.test(t.coverKey||''))||ordered[0];
- return {album:albumName(canonical),albumArtist:albumArtist(canonical),sourceId:canonical.id===track.id?null:canonical.id,ambiguous:false};
+ return {album:label,albumArtist:owner,sourceId:canonical&&canonical.id!==track.id?canonical.id:null};
+}
+export function metadataSuggestions(values,query='',limit=8){
+ const q=nameKey(query),names=uniqueNames(values);
+ return names.filter(n=>nameKey(n).includes(q)).sort((a,b)=>Number(nameKey(b).startsWith(q))-Number(nameKey(a).startsWith(q))||a.localeCompare(b,'es')).slice(0,limit);
+}
+export function albumSuggestions(rows,artist,query='',limit=8){
+ const key=nameKey(artist);if(!key)return [];
+ return metadataSuggestions(rows.filter(t=>t.visible!==false&&nameKey(albumArtist(t))===key&&nameKey(albumName(t))!=='sencillos').map(albumName),query,limit);
 }
 export function fillAlbumArtists(rows){
  const groups=new Map();
