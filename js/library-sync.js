@@ -32,7 +32,7 @@ export function mergeStats(a,b){
   if(!row||!safeId(row.device)||!safeId(row.id)||!/^\d{4}-\d{2}-\d{2}$/.test(row.day||''))continue;
   const key=JSON.stringify([row.device,row.day,row.id]),old=m.get(key);
   const seconds=Math.max(0,Math.min(86400,Number(row.seconds)||0)),local=Math.max(0,Math.min(seconds,Number(row.local)||0)),plays=Math.max(0,Math.min(86400,Math.floor(Number(row.plays)||0)));
-  m.set(key,{device:row.device,day:row.day,id:row.id,title:String(row.title||'Sin título').slice(0,120),artist:String(row.artist||'Desconocido').slice(0,120),...(Array.isArray(row.artists)&&row.artists.length?{artists:artistNames(row)}:old?.artists?{artists:old.artists}:{}),seconds:Math.max(old?.seconds||0,seconds),local:Math.max(old?.local||0,local),plays:Math.max(old?.plays||0,plays),loopMax:Math.min(86400,Math.max(0,Math.floor(Number(old?.loopMax)||0),Math.floor(Number(row.loopMax)||0)))});
+  m.set(key,{device:row.device,day:row.day,id:row.id,title:String(row.title||'Sin título').slice(0,120),artist:String(row.artist||'Desconocido').slice(0,120),...(Array.isArray(row.artists)&&row.artists.length?{artists:artistNames(row)}:old?.artists?{artists:old.artists}:{}),seconds:Math.max(old?.seconds||0,seconds),local:Math.max(old?.local||0,local),plays:Math.max(old?.plays||0,plays),...((Number(old?.loopMax)>0||Number(row.loopMax)>0)?{loopMax:Math.min(86400,Math.max(0,Math.floor(Number(old?.loopMax)||0),Math.floor(Number(row.loopMax)||0)))}:{})});
  }
  return [...m.values()].sort((a,b)=>a.day.localeCompare(b.day)||a.device.localeCompare(b.device)||a.id.localeCompare(b.id));
 }
