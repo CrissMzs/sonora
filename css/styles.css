@@ -1019,3 +1019,6 @@ body:not(.home-route) .sidebar .brand{display:none}
  .shell .profile-settings-land .hub-icon{width:30px;height:30px}
  .shell .profile-settings-land .hub-copy small{display:none}
 }
+
+/* Local cover transition speed. */
+.cover-duration-card{display:grid;gap:10px}.cover-duration-card label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;font-weight:650}.cover-duration-card output{color:var(--accent);white-space:nowrap;font-variant-numeric:tabular-nums}.cover-duration-card input[type=range]{width:100%;margin:0;accent-color:var(--accent);cursor:pointer}.cover-duration-labels{display:flex;justify-content:space-between;gap:8px;font-size:12px}.cover-duration-card .sub{margin:0}
