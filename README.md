@@ -430,3 +430,11 @@ Nueva/Editar playlist permite elegir una imagen propia, comprimida a JPEG de has
 
 ### Portada de Spotify sin enlace caducable
 Si tienes autorización para conservar permanentemente la imagen, selecciona la casilla correspondiente al importar. La portada se guarda como JPEG personal de hasta 24 KiB, sincronizado y disponible sin conexión; no se conserva su URL como imagen de la playlist. Las playlists ya importadas pueden recuperar la portada una vez desde Editar playlist, con autorización. Si no se permite o no se puede copiar, se usa una portada local y se informa del error. La política de Spotify limita el almacenamiento de su contenido a lo temporal salvo autorización aplicable. El Worker ofrece un proxy de imágenes autenticado y limitado a CDN de Spotify cuando el navegador bloquea CORS; /health indica spotifyArtworkVersion:1.
+
+## Nøise Social (activación única)
+
+1. En el SQL Editor de Supabase ejecuta [cloud/noise-social.sql](cloud/noise-social.sql) completo. La migración no borra usuarios ni biblioteca.
+2. En Authentication → Users copia el UUID del propietario y de los colaboradores antiguos que todavía dependen de `CONTRIBUTOR_USER_IDS` en Cloudflare. En el ejemplo comentado al final del SQL, sustituye los UUID, agrega solo las filas necesarias y ejecútalo. Los colaboradores con `app_metadata.sonora_access=active` ya están habilitados automáticamente. Una cuenta suspendida no tiene acceso social.
+3. Abre Nøise → Perfil y pulsa Reintentar si ya estaba abierto. No hace falta cerrar sesión ni actualizar el Worker.
+
+Un canal privado Realtime con RLS, una consulta inicial por conexión, cambios de estado de reproducción y acciones explícitas; heartbeat WebSocket normal, sin polling de actividad. El catálogo existente proporciona títulos y portadas. Una sola fila de actividad por usuario, con vencimiento local. Los likes son idempotentes por sesión de escucha y la bandeja muestra hasta 100 notificaciones de los últimos 30 días; la limpieza se realiza al insertar nuevos likes. Las notificaciones son internas, no Web Push: al reabrir Nøise se recuperan los pendientes. Sin conexión no se inicia ni mantiene la conexión social. Compartir lo que escucho viene activado y es local a cada dispositivo.
