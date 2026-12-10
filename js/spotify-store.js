@@ -133,7 +133,7 @@ function storageKey(scope,profile){return 'noise.spotify.likes.v1.'+encodeURICom
 function load(key,total){try{return likeCheckpoint(JSON.parse(localStorage.getItem(key)||'null'),total)}catch{return likeCheckpoint(null,total)}}
 function save(key,value){localStorage.setItem(key,JSON.stringify(value))}
 const uniqueTracks=rows=>[...new Map(rows.filter(t=>idOK(t?.id)&&t.name&&names(t).length).map(t=>[t.id,t])).values()];
-export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,playCatalogTrack,live,canRun,setActive,importLikedBatch,canSkipBatch=()=>false,onSelectTrack}){
+export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,playCatalogTrack,live,canRun,setActive,importLikedBatch,onSkipBatch=()=>{},onSelectTrack}){
  const $=s=>host.querySelector(s),connectHost=$('[data-spotify-connect]'),tabs=$('[data-spotify-tabs]'),content=$('[data-spotify-content]'),downloads=$('[data-store-downloads]');
  let pendingBatch=null,token=null,profile=null,total=0,key='',checkpoint=likeCheckpoint(null,0),activeTab='recommendations',connecting=false,running=false,paused=false,disposed=false,revision=0,controller=null,modal=null,modalStatus=null,modalProgress=null,slider=null,start=null,pauseButton=null,retryButton=null,removeButton=null,playlistLink=null,rangeLabel=null,sizeSelect=null,anchorWarning=false,libraryOffset=0,top=[],recommendations=[],newReleases=[],discoverState='',libraryRows=[],libraryState='',libraryLoaded=false,topOffset=0,topTotal=0,topLoading=false,topLoaded=false,topState='',recPage=0,releasePage=0,discoveryArtists=[],discoveryLoading=false,discoverySeen=[],discoveryReady=false,releaseExpanded=false,recExpanded=false,featuredIndex=0,artistFilter='';
  let rangeBox=null,batchDetails=null,batchSummary=null,batchList=null,batchMeter=null,recheckButton=null,skipButton=null,rechecking=false,previewRows=[],previewKey='',previewStatus='',previewTimer=0,previewSerial=0,previousReference=null,previousKey='',previousLoading=false;
@@ -160,7 +160,7 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
   const actual=!!pendingBatch,rows=actual?pendingBatch.entries:previewRows,view=likeBatchDetail(rows,checkpoint.offset);
   rangeBox.replaceChildren();batchList.replaceChildren();
   recheckButton.hidden=!actual;recheckButton.disabled=running||rechecking||!token||!rows.some(e=>e.track&&(!e.outcome||e.outcome==='missing'));recheckButton.textContent=rechecking?'Buscando en biblioteca…':'Volver a buscar';
-  skipButton.hidden=!actual||!rows.some(e=>!e.outcome);skipButton.disabled=running||rechecking||!token||!canSkipBatch(pendingBatch);
+  skipButton.hidden=!actual||!rows.some(e=>!e.outcome);skipButton.disabled=running||rechecking||!token;
   batchMeter.hidden=!actual;
   if(actual){batchMeter.max=Math.max(1,rows.length);batchMeter.value=view.resolved}
   if(view.first){
@@ -321,13 +321,13 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
   finally{rechecking=false;if(alive()&&rev===revision){controls();updateModal()}}
  }
  async function skipBatch(){
-  const batch=pendingBatch;if(running||rechecking||!batch||!token||!profile||!alive()||!canSkipBatch(batch))return;
+  const batch=pendingBatch;if(running||rechecking||!batch||!token||!profile||!alive())return;
   const count=batch.entries.filter(e=>!e.outcome).length;if(!count)return;
-  if(!await storeConfirm('Saltar errores','Se omitirán '+count+' canciones sin confirmar y avanzará el contador sin añadir archivos a la biblioteca.','Saltar errores'))return;
-  if(!alive()||running||rechecking||pendingBatch!==batch||!token||!canSkipBatch(batch))return;
+  if(!await storeConfirm('Saltar errores','Se omitirán '+count+' canciones pendientes y avanzará el contador sin añadir archivos a la biblioteca. Si el bot sigue trabajando, espera a que termine antes de enviar otra tanda.','Saltar errores'))return;
+  if(!alive()||running||rechecking||pendingBatch!==batch||!token)return;
   running=true;controls();updateModal();
   try{
-   const result=skipLikeBatch(batch.entries,checkpoint);batch.entries=result.entries;persistBatch();commitProgress();
+   const result=skipLikeBatch(batch.entries,checkpoint);batch.entries=result.entries;persistBatch();commitProgress();onSkipBatch(batch);
    if(batch.id){status('Retirando playlist temporal de Spotify…');await removeLikePlaylist(batch.id,token,fetch,controller.signal)}
    if(!alive()||pendingBatch!==batch)return;pendingBatch=null;invalidatePreview();persistBatch();
    status(result.skipped+' omitidas · '+checkpoint.offset+' de '+total+' procesadas. '+(checkpoint.offset<total?'Continúa desde Like '+(checkpoint.offset+1)+'.':'Todos los Likes procesados.'));libraryLoaded=false;renderContent();
