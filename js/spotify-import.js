@@ -24,7 +24,9 @@ const pendingKey='sonora.spotify.pending.v1';
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 let cached=null;
+export const STORE_SPOTIFY_SCOPES='playlist-read-private playlist-read-collaborative user-library-read user-top-read';
 export function clearSpotifyAuthorization(){cached=null}
+export function spotifyStoreAuthorization(account){return cached?.account===account&&cached.expires>Date.now()+60000&&STORE_SPOTIFY_SCOPES.split(' ').every(s=>cached.scopes?.includes(s))?cached.token:null}
 export function spotifyCallbackPayload(url){
  const u=new URL(url),state=u.searchParams.get('state'),code=u.searchParams.get('code'),error=u.searchParams.get('error');
  return /^sonora-popup-[a-f0-9]{64}$/.test(state||'')&&(code||error)?{type:'sonora-spotify-callback',state,code,error}:null;
@@ -41,14 +43,14 @@ export function relaySpotifyPopup(){
  send();retry=setInterval(send,300);timer=setTimeout(finish,3000);
  return true;
 }
-function authorization(p,token){return {token,id:p.playlistId,account:p.account,targetPlaylist:p.targetPlaylist||null,saveArtwork:p.saveArtwork===true}}
+function authorization(p,token){return {token,id:p.playlistId,account:p.account,targetPlaylist:p.targetPlaylist||null,saveArtwork:p.saveArtwork===true,purpose:p.purpose||'playlist'}}
 async function exchange(pending,code,error,signal){
  if(error)throw Error('Spotify no autorizó el acceso.');
  const res=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:redirect(),client_id:pending.clientId,code_verifier:pending.verifier}),signal});
  if(!res.ok)throw Error('No se pudo autorizar Spotify: HTTP '+res.status);
  const token=await res.json();if(!token.access_token)throw Error('Spotify no devolvió autorización');
  if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
- cached={account:pending.account,clientId:pending.clientId,token:token.access_token,expires:Date.now()+Math.max(0,Number(token.expires_in)||0)*1000};
+ cached={account:pending.account,clientId:pending.clientId,token:token.access_token,scopes:String(token.scope||pending.scopes||'').split(/\s+/),expires:Date.now()+Math.max(0,Number(token.expires_in)||0)*1000};
  return authorization(pending,token.access_token);
 }
 function waitForPopup(popup,state,signal){
@@ -68,11 +70,12 @@ function waitForPopup(popup,state,signal){
   if(signal?.aborted)abort();
  });
 }
-export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false,{forceRedirect=false,signal}={}){
+export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false,{forceRedirect=false,signal,purpose='playlist'}={}){
  if(!/^[a-f0-9]{32}$/i.test(clientId))throw Error('Client ID de Spotify inválido');
  if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
- const request={clientId,playlistId,account,targetPlaylist,saveArtwork:saveArtwork===true};
- if(!forceRedirect&&cached?.account===account&&cached.clientId===clientId&&cached.expires>Date.now()+60000)return authorization(request,cached.token);
+ const scopes=purpose==='store'?STORE_SPOTIFY_SCOPES:'playlist-read-private playlist-read-collaborative';
+ const request={clientId,playlistId,account,targetPlaylist,saveArtwork:saveArtwork===true,purpose,scopes};
+ if(!forceRedirect&&cached?.account===account&&cached.clientId===clientId&&cached.expires>Date.now()+60000&&scopes.split(' ').every(s=>cached.scopes?.includes(s)))return authorization(request,cached.token);
  cached=null;
  let popup=null;if(!forceRedirect)try{popup=window.open('about:blank','_blank','popup,width=480,height=720')}catch{}
  if(popup)try{popup.document.title='Conectando con Spotify…';popup.document.body.textContent='Conectando con Spotify…'}catch{}
@@ -81,7 +84,7 @@ export async function authorizeSpotify(clientId,playlistId,account,targetPlaylis
  if(signal?.aborted){try{popup?.close()}catch{}throw new DOMException('Autorización cancelada','AbortError')}
  const pending={...request,state,verifier,at:Date.now()};
  const u=new URL('https://accounts.spotify.com/authorize');
- for(const [k,v] of Object.entries({client_id:clientId,response_type:'code',redirect_uri:redirect(),state,code_challenge_method:'S256',code_challenge:challenge,scope:'playlist-read-private playlist-read-collaborative'}))u.searchParams.set(k,v);
+ for(const [k,v] of Object.entries({client_id:clientId,response_type:'code',redirect_uri:redirect(),state,code_challenge_method:'S256',code_challenge:challenge,scope:scopes}))u.searchParams.set(k,v);
  if(popup){
   try{popup.location.replace(u.href)}catch{try{popup.close()}catch{}popup=null}
   if(popup){const result=await waitForPopup(popup,state,signal);return exchange(pending,result.code,result.error,signal)}
