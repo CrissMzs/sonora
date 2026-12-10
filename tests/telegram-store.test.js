@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {spotifyTrackId,freshResponses,audioInfo,resolvedBotUser,resolveStorePeer,pageResults,eligibleUpload,pollFloor} from '../js/telegram-store.js';
+import {spotifyTrackId,freshResponses,audioInfo,resolvedBotUser,resolveStorePeer,pageResults,eligibleUpload,pollFloor,sourceFromMessage,audioStages} from '../js/telegram-store.js';
 const id='1234567890123456789012';
 test('canonical Spotify track only',()=>{assert.equal(spotifyTrackId('https://open.spotify.com/intl-es/track/'+id+'?si=1'),id);assert.equal(spotifyTrackId('spotify:track:'+id),id);assert.equal(spotifyTrackId('https://evil.test/track/'+id),null);assert.equal(spotifyTrackId('https://open.spotify.com/playlist/'+id),null)});
 test('only fresh incoming responses',()=>assert.deepEqual(freshResponses([{id:3,out:true},{id:2},{id:5},{id:4}],2).map(x=>x.id),[4,5]));
@@ -20,3 +20,6 @@ test('results are paginated ten at a time',()=>{const rows=Array.from({length:23
 test('importer accepts only supported files within size limit',()=>{assert.equal(eligibleUpload({extension:'mp3',size:123}),true);assert.equal(eligibleUpload({extension:'flac',size:123}),false);assert.equal(eligibleUpload({extension:'wav',size:26*1024*1024}),false)});
 
 test('polling retains overlap without rescanning the entire conversation',()=>{assert.equal(pollFloor(100,0),100);assert.equal(pollFloor(100,120),100);assert.equal(pollFloor(100,200),150)});
+
+test('source only displays actual trusted track URLs in bot messages',()=>{assert.equal(sourceFromMessage({message:'Track https://www.deezer.com/track/3591781112'}),'https://www.deezer.com/track/3591781112');assert.equal(sourceFromMessage({message:'https://example.com/track/12'}),'');assert.equal(sourceFromMessage({message:'hidden',entities:[{url:'https://open.spotify.com/track/'+id}]}),'https://open.spotify.com/track/'+id)});
+test('stage indicators do not falsely mark pending audio imported',()=>{assert.deepEqual(audioStages(),[true,false,false,false]);assert.deepEqual(audioStages({analyzed:true,downloaded:true}),[true,true,true,false]);assert.deepEqual(audioStages({imported:true}),[true,true,true,true])});
