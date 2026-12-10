@@ -1,4 +1,9 @@
-# Nøise 3.3.10
+# Nøise 3.3.11
+
+### Novedades de 3.3.11
+- Reintento de toda la tanda contra el catálogo local de la cuenta, sin recarga remota si ya está disponible.
+- Coincidencias agrupadas antes de descargar; versiones remasterizadas con artista y duración compatibles.
+- Comprobación de salud del Worker en paralelo a la preparación.
 
 ### Novedades de 3.3.10
 - Comparación previa por lotes con catálogo indexado y resultados en caché.

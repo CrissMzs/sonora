@@ -1910,7 +1910,7 @@ function flushImportedTracks(uid,paint=true){
 }
 window.addEventListener('pagehide',()=>flushImportedTracks(cloud.account()?.id,false));
 const importer=createImporter({
- inspect:inspectImport,getCover:async file=>file?(await extractTags(file)).cover:null,onBlock:uid=>flushImportedTracks(uid),getCatalog:()=>catalog,refreshCatalog:verifiedImportCatalog,onBatch:offerImportedPlaylist,onUploadStart:()=>{if(notifications.allowed('notifyUploads'))void completionChime.unlock()},onUploadComplete:count=>{notifications.send('notifyUploads','Nøise · Subida completada',count===1?'Canción subida correctamente.':count+' canciones subidas correctamente.','settings')},notify,icon,esc,fmt,bytes,
+ inspect:inspectImport,getCover:async file=>file?(await extractTags(file)).cover:null,onBlock:uid=>flushImportedTracks(uid),getCatalog:()=>catalog,getStoreCatalog:()=>initialized&&catalogScope===(cloud.account()?.id||'local')+'|'+config.workerUrl?catalog:null,refreshCatalog:verifiedImportCatalog,onBatch:offerImportedPlaylist,onUploadStart:()=>{if(notifications.allowed('notifyUploads'))void completionChime.unlock()},onUploadComplete:count=>{notifications.send('notifyUploads','Nøise · Subida completada',count===1?'Canción subida correctamente.':count+' canciones subidas correctamente.','settings')},notify,icon,esc,fmt,bytes,
  canStart:()=>{
   if(uploadBusy||deleting||maintenance){notify('Espera a que termine la otra operación');return false}
   if(!navigator.onLine||player.offline){notify('Desactiva el modo sin conexión para subir música');return false}
