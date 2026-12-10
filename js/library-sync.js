@@ -125,7 +125,8 @@ export function listenTracker(player,record){
   }
   prev={now,position};
  }
- function bind(a){
+ const bound=new WeakSet();function bind(a){
+  if(bound.has(a))return;bound.add(a);
   a.addEventListener('timeupdate',()=>{if(a===audio)sample()});
   for(const event of ['seeking','waiting','pause','emptied','error'])a.addEventListener(event,()=>{if(a===audio){flush();reset()}});
   a.addEventListener('playing',()=>{if(a===audio){reset();sample()}});
