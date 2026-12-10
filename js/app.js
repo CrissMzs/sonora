@@ -359,10 +359,10 @@ function card(t){return `<button class="music-card" data-action="play-track" dat
 function groupCard(name,sub,t,r){return `<button class="music-card" data-nav="${esc(r)}"><div class="card-art">${r.startsWith('artist:')?artistArt(name,t):art(t)}</div><strong>${esc(name)}</strong><small>${esc(sub)}</small></button>`}
 function section(t,b,more=''){return `<section class="section"><div class="section-head"><h2>${esc(t)}</h2>${more?`<button data-nav="${esc(more)}">Ver todo</button>`:''}</div>${b}</section>`}
 
-let approvalState={uid:null,admin:null,tracks:[],error:'',loading:false,busy:false,migration:''},approvalRequest=0;
+let approvalState={uid:null,admin:null,tracks:[],error:'',loading:false,busy:false,migration:'',loaded:false},approvalRequest=0;
 const isOwner=()=>!!cloud.account()&&(approvalState.uid===cloud.account()?.id&&approvalState.admin!==null?approvalState.admin:!!config.ownerId&&cloud.account()?.id===config.ownerId);
 function resetApprovals(){
- usersState=null;approvalRequest++;approvalState={uid:cloud.account()?.id||null,admin:null,tracks:[],error:'',loading:false,busy:false,migration:''};
+ usersState=null;approvalRequest++;approvalState={uid:cloud.account()?.id||null,admin:null,tracks:[],error:'',loading:false,busy:false,migration:'',loaded:false};
  const d=$('#approval-dialog');if(d?.open)d.close();paintApprovals();
 }
 function paintApprovals(){
@@ -391,8 +391,8 @@ async function refreshApprovals(){
  try{
   const result=await cloud.approvalQueue();
   if(request!==approvalRequest||cloud.account()?.id!==uid)return;
-  const old=p.tracks.length;p.admin=result.admin;p.tracks=result.tracks;
-  if(p.admin&&p.tracks.length>old&&old!==0&&!$('#approval-dialog').open)notifications.send('notifyApprovals','Nøise · Aprobaciones','Nuevas canciones pendientes de aprobación','settings');
+  const old=p.tracks.length,loaded=p.loaded;p.admin=result.admin;p.tracks=result.tracks;p.loaded=true;
+  if(p.admin&&p.tracks.length>old&&loaded&&!$('#approval-dialog').open)notifications.send('notifyApprovals','Nøise · Aprobaciones','Nuevas canciones pendientes de aprobación','settings');
  }catch(e){if(request===approvalRequest)p.error=e.message||'No se pudieron consultar las solicitudes.'}
  finally{if(request===approvalRequest){p.loading=false;paintApprovals()}}
 }
@@ -638,7 +638,7 @@ let centerFrame=0,centerSignature='';
 const notifications=createNotifications({settings:()=>state.settings,owner:isOwner,nav:navigator,doc:document,toast:notify,chime:completionChime,scope:()=>JSON.stringify([cloud.account()?.id||'local',config.workerUrl])});
 const downloadContinuity=createDownloadContinuity({downloads,storage:localStorage,scope:()=>JSON.stringify([cloud.account()?.id||'local',config.workerUrl]),track,isOwner:()=>true,nav:navigator,doc:document,notifyStatus:paintDownloadContinuity});
 const downloadCompletion=createDownloadCompletion({downloads,pending:()=>downloadContinuity.status().waiting>0,complete:count=>notifications.send('notifyDownloads','Nøise · Descargas completadas',count===1?'Descarga completada.':'Cola completa: '+count+' canciones descargadas.','downloads')});
-function paintDownloadContinuity(info){if(typeof downloadCompletion!=='undefined')downloadCompletion.changed();const el=$('#background-test-status');if(!el)return;el.textContent=(info.enabled?'Continuidad activa':'Continuidad desactivada')+' · Notificaciones: '+({granted:'permitidas',denied:'bloqueadas',default:'sin autorización',unsupported:'no compatibles'}[info.permission]||'no disponibles')+' · '+(info.count+info.waiting)+' pendientes'+(info.lastHidden?' · '+info.hiddenCompleted+' guardadas durante la última ocultación observada':'')+(info.error?' · '+info.error:'');const toggle=$('#background-test-toggle');if(toggle)toggle.checked=info.enabled}
+function paintDownloadContinuity(info){downloadCompletion.changed();const el=$('#background-test-status');if(!el)return;el.textContent=(info.enabled?'Continuidad activa':'Continuidad desactivada')+' · Notificaciones: '+({granted:'permitidas',denied:'bloqueadas',default:'sin autorización',unsupported:'no compatibles'}[info.permission]||'no disponibles')+' · '+(info.count+info.waiting)+' pendientes'+(info.lastHidden?' · '+info.hiddenCompleted+' guardadas durante la última ocultación observada':'')+(info.error?' · '+info.error:'');const toggle=$('#background-test-toggle');if(toggle)toggle.checked=info.enabled}
 function updateDownloadCenter(){
  if(centerFrame)return;centerFrame=requestAnimationFrame(()=>{centerFrame=0;const el=$('#download-center');if(!el)return;
   const jobs=[...downloads.jobs.values()],signature=JSON.stringify([downloads.paused,downloads.allowed(),jobs.map(j=>[j.track.id,j.state,j.hold,j.attempt]),downloads.items.size]);
