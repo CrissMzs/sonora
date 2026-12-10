@@ -10,16 +10,18 @@ async function audioWrite(fn){const d=await db;return new Promise((resolve,rejec
 export const putAudio=v=>audioWrite((audio,state)=>{audio.put(v);state.put(audioMeta(v),metaPrefix+v.id)});
 export const removeAudio=id=>audioWrite((audio,state)=>{audio.delete(id);state.delete(metaPrefix+id)});
 export async function allAudioMetadata(){
+ try{
  const ready=await tx('state','readonly',s=>s.get(metaMarker));
- if(ready)return tx('state','readonly',s=>s.getAll(metaRange()));
+ if(ready)return await tx('state','readonly',s=>s.getAll(metaRange()));
  // One-time migration of legacy downloads. It runs after the initial UI
  // renders; only metadata is returned to the caller.
- const d=await db;return new Promise((resolve,reject)=>{
+ const d=await db;return await new Promise((resolve,reject)=>{
   const t=d.transaction(['audio','state'],'readwrite'),audio=t.objectStore('audio'),state=t.objectStore('state'),rows=[];
   state.delete(metaRange());const cursor=audio.openCursor();
   cursor.onsuccess=()=>{const c=cursor.result;if(c){const row=audioMeta(c.value);rows.push(row);state.put(row,metaPrefix+row.id);c.continue()}else state.put(true,metaMarker)};
   t.oncomplete=()=>resolve(rows);t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)
  });
+ }catch{return (await allAudio()).map(audioMeta)}
 }
 export const getState=()=>tx('state','readonly',s=>s.get('library'));
 export const putState=v=>tx('state','readwrite',s=>s.put(v,'library'));

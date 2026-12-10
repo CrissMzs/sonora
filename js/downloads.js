@@ -67,17 +67,19 @@ export class Downloads extends EventTarget{
   check();const item={id:track.id,quality,track:savedTrack,size:blob.size,blob};
   await putAudio(item);this.items.set(track.id,{id:track.id,quality,track:savedTrack,size:blob.size});onProgress(100,'Guardada');
  }
- async updateMetadata(track,coverBlob=null){
+ async updateMetadata(track,coverBlob=null,{signal,current=()=>true}={}){
+  if(signal?.aborted||!current())return;
   const item=this.items.get(track.id);if(!item||this.active.has(track.id))return;
   const fields=['artists','albumArtist','trackNumber','discNumber','metadataVersion','artist','album','title'];
   const coverChanged=!!track.coverKey&&item.track.coverKey!==track.coverKey;
   if(!coverChanged&&fields.every(k=>JSON.stringify(item.track[k])===JSON.stringify(track[k])))return;
-  const stored=await getAudio(track.id);if(!stored)return;
+  const stored=await getAudio(track.id);if(!stored||signal?.aborted||!current())return;
   const updated={...stored.track};for(const k of fields)if(track[k]!==undefined)updated[k]=track[k];
   let coverError=null;
   if(coverChanged){
-   try{let blob=coverBlob;if(!blob){const r=await fetch(track.cover,{cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('Portada no disponible');blob=await r.blob()}if(!blob.type.startsWith('image/')||!blob.size||blob.size>256*1024)throw Error('Portada no válida');updated.cover=await blobDataURL(blob);updated.coverKey=track.coverKey}catch(e){coverError=e; /* Keep old key so the next catalog sync retries. */ }
+   try{let blob=coverBlob;if(!blob){const r=await fetch(track.cover,{cache:'no-store',signal:signal&&AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(8000)]):AbortSignal.timeout(8000)});if(!r.ok)throw Error('Portada no disponible');blob=await r.blob()}if(!blob.type.startsWith('image/')||!blob.size||blob.size>256*1024)throw Error('Portada no válida');updated.cover=await blobDataURL(blob);updated.coverKey=track.coverKey}catch(e){coverError=e; /* Keep old key so the next catalog sync retries. */ }
   }
+  if(signal?.aborted||!current()||!this.items.has(track.id)||this.active.has(track.id))return;
   await putAudio({...stored,track:updated});this.items.set(track.id,{id:stored.id,size:stored.size,quality:stored.quality,track:updated});this.changed();if(coverError)throw coverError;
  }
  async remove(id){if(this.active.has(id))throw Error('La descarga sigue en curso. Espera a que termine.');await removeAudio(id);this.items.delete(id);this.changed()}
