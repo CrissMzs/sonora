@@ -160,7 +160,7 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
   const actual=!!pendingBatch,rows=actual?pendingBatch.entries:previewRows,view=likeBatchDetail(rows,checkpoint.offset);
   rangeBox.replaceChildren();batchList.replaceChildren();
   recheckButton.hidden=!actual;recheckButton.disabled=running||rechecking||!token||!rows.some(e=>e.track&&(!e.outcome||e.outcome==='missing'));recheckButton.textContent=rechecking?'Buscando en biblioteca…':'Volver a buscar';
-  skipButton.hidden=!actual||!rows.some(e=>!e.outcome);skipButton.disabled=running||rechecking||!token;
+  skipButton.hidden=!actual||!rows.some(e=>!e.outcome);skipButton.disabled=running;skipButton.title=running?'Espera a que termine o pausa la operación activa.':'Omitir los pendientes de esta misma tanda';
   batchMeter.hidden=!actual;
   if(actual){batchMeter.max=Math.max(1,rows.length);batchMeter.value=view.resolved}
   if(view.first){
@@ -321,17 +321,27 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
   finally{rechecking=false;if(alive()&&rev===revision){controls();updateModal()}}
  }
  async function skipBatch(){
-  const batch=pendingBatch;if(running||rechecking||!batch||!token||!profile||!alive())return;
+  const batch=pendingBatch;if(running||!batch||!key||!alive())return;
   const count=batch.entries.filter(e=>!e.outcome).length;if(!count)return;
-  if(!await storeConfirm('Saltar errores','Se omitirán '+count+' canciones pendientes y avanzará el contador sin añadir archivos a la biblioteca. Si el bot sigue trabajando, espera a que termine antes de enviar otra tanda.','Saltar errores'))return;
-  if(!alive()||running||rechecking||pendingBatch!==batch||!token)return;
-  running=true;controls();updateModal();
+  if(!await storeConfirm('Saltar errores','Se omitirán '+count+' canciones pendientes de esta misma tanda. El contador avanzará aunque no estén en la biblioteca. Si el bot sigue trabajando, espera a que termine antes de enviar otra tanda.','Saltar errores'))return;
+  if(!alive()||running||pendingBatch!==batch||!key)return;
+  const auth=token,storage=key,rev=revision;
+  let result;
   try{
-   const result=skipLikeBatch(batch.entries,checkpoint);batch.entries=result.entries;persistBatch();commitProgress();onSkipBatch(batch);
-   if(batch.id){status('Retirando playlist temporal de Spotify…');await removeLikePlaylist(batch.id,token,fetch,controller.signal)}
-   if(!alive()||pendingBatch!==batch)return;pendingBatch=null;invalidatePreview();persistBatch();
-   status(result.skipped+' omitidas · '+checkpoint.offset+' de '+total+' procesadas. '+(checkpoint.offset<total?'Continúa desde Like '+(checkpoint.offset+1)+'.':'Todos los Likes procesados.'));libraryLoaded=false;renderContent();
-  }catch(e){if(alive()&&!expire(e))status(e.message+' · avance guardado hasta '+checkpoint.offset+'. Pulsa Continuar tanda para finalizar.')}finally{running=false;if(alive()){controls();updateModal()}}
+   result=skipLikeBatch(batch.entries,checkpoint);
+   batch.entries=result.entries;
+   // Persist the resolved batch first, so a reload between writes cannot lose progress.
+   persistBatch();commitProgress();
+   pendingBatch=null;invalidatePreview();persistBatch();
+  }catch(e){status('No se pudo guardar el avance: '+e.message);updateModal();return}
+  onSkipBatch(batch);controls();updateModal();
+  const message=result.skipped+' omitidas · '+checkpoint.offset+' de '+total+' procesadas. '+(checkpoint.offset<total?'Continúa desde Like '+(checkpoint.offset+1)+'.':'Todos los Likes procesados.');
+  status(message);libraryLoaded=false;renderContent();
+  // Remote playlist cleanup is best-effort and never blocks the next batch.
+  if(batch.id&&auth){
+   try{await removeLikePlaylist(batch.id,auth,fetch,controller?.signal)}
+   catch(e){if(alive()&&key===storage&&revision===rev&&!pendingBatch&&!running)status(message+' No se pudo retirar la playlist temporal; puedes eliminarla manualmente en Spotify.')}
+  }
  }
  async function retryBatch(){if(running||rechecking||!pendingBatch||!token||!profile)return;if(!await storeConfirm('Reintentar tanda','Confirma que terminó la solicitud anterior. Se volverá a enviar únicamente una playlist con las canciones pendientes.','Reintentar'))return;if(!alive()||running||rechecking||!pendingBatch)return;pendingBatch.boundary=null;pendingBatch.finished=false;pendingBatch.clicked=false;pendingBatch.filled=false;pendingBatch.requestedIds=[];persistBatch();await run()}
  async function discardBatch(){if(running||rechecking||!pendingBatch||!token||!profile)return;if(!await storeConfirm('Retirar tanda','El avance confirmado se conserva; las canciones pendientes se podrán revisar nuevamente. Confirma que terminó la solicitud anterior.','Retirar'))return;if(!alive()||running||rechecking||!pendingBatch)return;running=true;controls();updateModal();try{if(pendingBatch.id)await removeLikePlaylist(pendingBatch.id,token,fetch,controller.signal);if(!alive())return;pendingBatch=null;invalidatePreview();persistBatch();status('Tanda retirada. Tu avance confirmado se conserva.')}catch(e){if(alive()&&!expire(e))status(e.message)}finally{running=false;if(alive()){controls();updateModal()}}}
