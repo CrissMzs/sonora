@@ -73,6 +73,7 @@ export async function extractTags(file){
  if(typeof albumArtist==='string'&&albumArtist.trim())result.albumArtist=albumArtist.trim().slice(0,120);
  if(trackNumber!==undefined)result.trackNumber=trackNumber;
  if(discNumber!==undefined)result.discNumber=discNumber;
+ const date=tagValue(t.year,t.date,t.TDRC,t.TYER,t['©day']);if(typeof date==='string'||typeof date==='number'){const value=String(date).trim();if(/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(value))result.date=value}
  result.cover=await thumbnail(t.picture);return result;
 }
 export function blobDataURL(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})}

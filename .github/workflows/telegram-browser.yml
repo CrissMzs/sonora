@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/telegram-browser.yml'
       - 'tools/telegram-browser-entry.js'
+      - 'js/telegram-store.js'
+      - 'js/audio-processing.js'
+      - 'tests/telegram-store.test.js'
       - 'package.json'
 permissions:
   contents: write

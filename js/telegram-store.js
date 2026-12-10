@@ -134,7 +134,7 @@ export function mountTelegramStore({host,account,importFiles,canImport=()=>true}
   if(!live())return;const all=[...rows.values()].sort((a,b)=>Number(b.id)-Number(a.id)),files=all.filter(m=>audioInfo(m)),view=pageResults(files,page);page=view.index;
   q('[data-tg-count]').textContent=files.length+' '+(files.length===1?'audio':'audios')+' · '+files.filter(m=>submitted.has(Number(m.id))).length+' importados';
   const textRows=all.filter(m=>!audioInfo(m)&&m.message).slice(0,3),messages=q('[data-tg-responses]');messages.replaceChildren();if(textRows.length){const log=make('details',undefined,'tg-log');log.open=sections.get('log')===true;log.addEventListener('toggle',()=>sections.set('log',log.open));log.append(make('summary','Mensajes del bot'));for(const m of textRows)log.append(make('p',String(m.message).slice(0,500),'sub'));messages.append(log)}
-  const list=q('[data-tg-results]'),playing=host.querySelector('[data-tg-inline-preview] audio')?.parentElement;list.replaceChildren();if(!files.length)list.append(make('p','Los audios aparecerán aquí cuando el bot responda.','tg-empty sub'));
+  const list=q('[data-tg-results]'),playing=host.querySelector('.tg-preview audio')?.parentElement;list.replaceChildren();if(!files.length)list.append(make('p','Los audios aparecerán aquí cuando el bot responda.','tg-empty sub'));
   if(files.length===1&&!sections.has('initial-open')){expanded.add(Number(files[0].id));sections.set('initial-open',true)}
   for(const m of view.items)list.append(makeCard(m));
   if(playing&&previewId!=null){const el=list.querySelector('[data-tg-inline-preview="'+previewId+'"]');if(el)el.append(playing);else preview.append(playing)}
@@ -173,7 +173,7 @@ export function mountTelegramStore({host,account,importFiles,canImport=()=>true}
   setBusy(true);paint();progress.hidden=false;let files=[],ids=[],errors=0;
   try{
    for(let i=0;i<batch.length;i++){if(!live())return;note('Recibiendo audio '+(i+1)+' de '+batch.length+'…');progress.max=batch.length;progress.value=i;
-    try{const file=await fileFrom(batch[i],(n,t)=>{if(t>0)progress.value=i+Math.min(1,n/t)});rememberAudio(batch[i],file,await extractTags(file).catch(()=>({})));files.push(file);ids.push(Number(batch[i].id));paint()}catch(e){if(!live())return;errors++}
+    try{const file=await fileFrom(batch[i],(n,t)=>{if(t>0)progress.value=i+Math.min(1,n/t)});const tags=await extractTags(file).catch(()=>({}));if(!live())return;rememberAudio(batch[i],file,tags);files.push(file);ids.push(Number(batch[i].id));paint()}catch(e){if(!live())return;errors++}
    }
    if(!files.length){note('No se pudo recibir ningún audio. Reintenta.');return}
    if(!canImport()){note('La cola de importación está ocupada. Reintenta.');return}
