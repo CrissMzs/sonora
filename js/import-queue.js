@@ -9,7 +9,7 @@ const hashBlob=async blob=>[...new Uint8Array(await crypto.subtle.digest('SHA-25
 const compare=(a,b)=>String(a.album||'Sencillos').localeCompare(String(b.album||'Sencillos'),'es',{sensitivity:'base'})||String(albumArtist(a)).localeCompare(String(albumArtist(b)),'es',{sensitivity:'base'})||albumSort(a,b)||a.order-b.order;
 export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTrack,onBlock=()=>{},onBatch,onUploadStart=()=>{},onUploadComplete=()=>{},notify,icon,esc,fmt,bytes,canStart}){
  const modal=document.getElementById('import-dialog'),body=modal.querySelector('.import-content'),top=document.querySelector('.upload-button');
- let externalDone=null,externalDiscard=false,externalManaged=false,externalArtistPolicy=null;
+ let externalDone=null,externalDiscard=false,externalManaged=false,externalArtistPolicy=null,externalStage=null;
  let rows=[],reading=false,running=false,reviewing=false,owner=null,message='',expanded=new Set(),generation=0,selectedCount=0,readCount=0,groupDirty=false,topActive=null,offered=false,page=0,large=false,lowMemory=false,blockNumber=0,blockTotal=0,paintTimer=0,readPaintTimer=0;
  const dirtyRows=new Map();
  const mobileMemory=()=>/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
@@ -29,7 +29,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
  function visible(){return modal.open}
  function close(){if(visible())modal.close();if(!reading&&!running)dirtyRows.clear()}
  function reset(){
-  externalDone=null;externalDiscard=false;externalManaged=false;externalArtistPolicy=null;generation++;clearTimeout(paintTimer);clearTimeout(readPaintTimer);paintTimer=readPaintTimer=0;dirtyRows.clear();for(const r of rows)if(r.preview)URL.revokeObjectURL(r.preview);
+  externalDone=null;externalDiscard=false;externalManaged=false;externalArtistPolicy=null;externalStage=null;generation++;clearTimeout(paintTimer);clearTimeout(readPaintTimer);paintTimer=readPaintTimer=0;dirtyRows.clear();for(const r of rows)if(r.preview)URL.revokeObjectURL(r.preview);
   rows=[];offered=false;page=0;large=false;lowMemory=false;blockNumber=blockTotal=0;expanded.clear();coverRefs.clear();legacyRefs.clear();coverTasks.clear();message='';owner=null;groupDirty=false;selectedCount=0;readCount=0;refreshTop();
  }
  function open(){
@@ -79,11 +79,12 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   const active=body.querySelector('#import-active-count');if(active)active.textContent=activeStages();
   const total=body.querySelector('#import-total-text');if(total)total.textContent=complete()+' de '+rows.length+' procesadas';const meter=body.querySelector('#import-total-progress');if(meter)meter.value=complete();
  }
- function update(r){dirtyRows.set(r.id,r);if(!paintTimer)paintTimer=setTimeout(flushUpdates,120)}
+ function reportExternal(r){if(externalManaged&&externalStage)try{externalStage(r.order,{status:r.status,id:r.resultId||null,title:r.title,artist:r.artist,album:r.album,duration:r.duration,quality:CLOUD_QUALITY})}catch(e){console.warn('External import feedback',e)}}
+ function update(r){reportExternal(r);dirtyRows.set(r.id,r);if(!paintTimer)paintTimer=setTimeout(flushUpdates,120)}
  function scheduleReadPaint(){if(!readPaintTimer)readPaintTimer=setTimeout(()=>{readPaintTimer=0;render()},180)}
  function release(r){if(r.preview)URL.revokeObjectURL(r.preview);r.preview=null;r.cover=null;r.file=null}
- async function select(files,done=null,managed=false,batchPolicy=null){
-  if(running||reading||reviewing||!files.length||!canStart())return false;reset();externalDone=done;externalManaged=managed;externalArtistPolicy=batchPolicy;owner=cloud.account()?.id;const gen=generation;reading=true;selectedCount=files.length;render();
+ async function select(files,done=null,managed=false,batchPolicy=null,onStage=null){
+  if(running||reading||reviewing||!files.length||!canStart())return false;reset();externalDone=done;externalManaged=managed;externalArtistPolicy=batchPolicy;externalStage=onStage;owner=cloud.account()?.id;const gen=generation;reading=true;selectedCount=files.length;render();
   large=files.length>IMPORT_BLOCK_SIZE;lowMemory=large||mobileMemory();
   const connected=()=>generation===gen&&cloud.account()?.id===owner;
   try{
@@ -91,7 +92,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
     const r={id:crypto.randomUUID(),order:i,file,fileName:file.name,size:file.size,title:file.name.replace(/\.[^.]+$/,''),artist:'',album:'',status:'ready',progress:0};
     try{Object.assign(r,await inspect(file));if(r.cover){r.hash=await hashBlob(r.cover);if(!large)r.preview=URL.createObjectURL(r.cover);else r.cover=null}}catch(e){r.status='invalid';r.detail=e.message||'Archivo no compatible';release(r)}
     if(!connected()){release(r);return}
-    rows.push(r);readCount++;scheduleReadPaint();
+    rows.push(r);reportExternal(r);readCount++;scheduleReadPaint();
    },{canContinue:connected});
   }finally{if(gen===generation){clearTimeout(readPaintTimer);readPaintTimer=0;reading=false;rows.sort((a,b)=>a.order-b.order);message=rows.some(r=>r.status==='invalid')?'Los archivos no compatibles no se subirán.':'';if(!connected())message='La cuenta cambió. Selecciona los archivos nuevamente.';render()}}
   return connected();
@@ -193,11 +194,11 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
  refreshTop();
  const hasPending=()=>rows.some(r=>editable(r));
  function discardExternal(){if(!externalDone)return;if(running||reading||reviewing){externalDiscard=true;return}reset();render()}
- async function importFiles(files,done,{managed=false,show=true,batchPolicy=null}={}){
+ async function importFiles(files,done,{managed=false,show=true,batchPolicy=null,onStage=null}={}){
   if(running||reading||reviewing||hasPending()||!files.length||!canStart())return false;
   if(show&&!modal.open)modal.showModal();
   try{
-   if(!await select(files,done,managed,batchPolicy)||externalDiscard)return false;
+   if(!await select(files,done,managed,batchPolicy,onStage)||externalDiscard)return false;
    // An all-invalid batch is accounted for without blocking later batches.
    if(managed&&!rows.some(editable)){done?.([]);return true}
    onUploadStart();const started=await start();return managed?started===true:true;
