@@ -31,7 +31,7 @@
 .recap-decoration:before,.recap-decoration:after{content:"";position:absolute;width:78vmin;aspect-ratio:1;border:clamp(22px,7vw,72px) solid var(--recap-accent);opacity:.17;border-radius:44% 56% 65% 35%;transform:rotate(-25deg)}
 .recap-decoration:before{left:-46vmin;top:18%}.recap-decoration:after{right:-40vmin;bottom:-23vmin;transform:rotate(28deg)}
 .recap-top{position:relative;z-index:4;flex:none;width:100%;max-width:660px;margin-inline:auto}
-.recap-progress{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.recap-progress{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
 .recap-progress span{height:3px;border-radius:8px;background:color-mix(in srgb,currentColor 25%,transparent);overflow:hidden}
 .recap-progress span:before{content:"";display:block;width:var(--progress,0%);height:100%;background:currentColor;border-radius:inherit}
 .recap-top-row{display:flex;justify-content:space-between;align-items:center;padding-top:12px}
@@ -100,3 +100,5 @@
 #monthly-wrapped[data-recap-month="10"]{--month-dark:#4D1F29;--month-mid:#943C4B;--month-accent:#FFB1BE;--month-light:#FFE4E7}
 #monthly-wrapped[data-recap-month="11"]{--month-dark:#3E2C24;--month-mid:#855D45;--month-accent:#E9C2A3;--month-light:#F9EBDF}
 #monthly-wrapped[data-recap-month="12"]{--month-dark:#14392F;--month-mid:#26745A;--month-accent:#A1EAC6;--month-light:#E2F9EC}
+
+#monthly-wrapped[data-story='5'],#monthly-wrapped[data-story='7']{--recap-bg:var(--month-light);--recap-accent:var(--month-dark);--recap-ink:var(--month-dark)}#monthly-wrapped[data-story='6'],#monthly-wrapped[data-story='8']{--recap-bg:var(--month-mid);--recap-ink:#fff}#monthly-wrapped[data-story='9']{--recap-bg:var(--month-dark)}.recap-insight-symbol{width:min(43vw,24dvh,180px);aspect-ratio:1;display:grid;place-items:center;border-radius:35%;background:color-mix(in srgb,currentColor 10%,transparent);font-size:clamp(45px,16vw,100px);animation:recap-pop .7s both}.recap-insight .recap-metric strong{font-size:clamp(30px,8vw,55px);overflow-wrap:anywhere}.recap-insight-track{display:flex;align-items:center;gap:12px;text-align:left;max-width:100%}.recap-insight-track img,.recap-insight-track .recap-placeholder{width:55px;aspect-ratio:1;object-fit:cover;border-radius:10px}.recap-insight-cover{width:100%;height:100%;object-fit:cover;border-radius:20px}@media(max-height:520px){.recap-insight{display:flex}.recap-insight-symbol{width:min(22vw,17dvh)}.recap-insight .recap-metric strong{font-size:25px}}
