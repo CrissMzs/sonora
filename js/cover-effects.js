@@ -28,22 +28,24 @@ export function createCoverEffects(sheet,onPalette=()=>{}){
 
 export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion:reduce)').matches}={}){
  let current=null,flight=null;
- function finish(){if(!flight)return;const f=flight;flight=null;f.animation?.cancel();f.overlay.remove();f.host.classList.remove('cover-spinning')}
+ function finish(){if(!flight)return;const f=flight;flight=null;f.animation?.cancel();for(const animation of f.faces||[])animation.cancel();f.overlay.remove();f.host.classList.remove('cover-spinning')}
  function face(host,cls){const el=host.ownerDocument.createElement('span');el.className='cover-spin-face '+cls;for(const node of host.childNodes)if(node.nodeType===1&&!node.classList.contains('cover-spin-overlay')){const clone=node.cloneNode(true);if(clone.localName==='img')clone.loading='eager';el.append(clone)}return el}
  const spin=(host,id,patch,visible=true,direction='forward')=>{
   const previous=current;current=id;finish();
   if(!previous||!id||previous===id||!visible||!direction||reduced()||!host.animate||!host.clientWidth){patch();return}
-  const old=face(host,'cover-spin-old');patch();
-  const fresh=face(host,'cover-spin-new');
-  const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay';overlay.setAttribute('aria-hidden','true');overlay.append(old,fresh);host.append(overlay);host.classList.add('cover-spinning');
-  const f={host,overlay,animation:null};flight=f;
+  const old=face(host,'cover-spin-old'),oldBack=face(host,'cover-spin-old cover-spin-back');patch();
+  const fresh=face(host,'cover-spin-new'),freshBack=face(host,'cover-spin-new cover-spin-back');
+  const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay';overlay.setAttribute('aria-hidden','true');overlay.append(old,oldBack,fresh,freshBack);host.append(overlay);host.classList.add('cover-spinning');
+  const f={host,overlay,animation:null,faces:[]};flight=f;
   try{
    const options={duration:460,easing:'linear',fill:'both'};
-   // In the screen plane, positive CSS rotation is clockwise in LTR.
+   // Horizontal depth rotation around the vertical Y axis. Each cover has
+   // two readable faces, so neither half of the turn shows mirrored artwork.
    const sign=direction==='back'?1:-1;
-   f.animation=overlay.animate([0,180,360].map((angle,i)=>({transform:'rotate('+sign*angle+'deg)',offset:i/2})),options);
-   old.animate([{visibility:'visible'},{visibility:'visible',offset:.49},{visibility:'hidden',offset:.5},{visibility:'hidden'}],options);
-   fresh.animate([{visibility:'hidden'},{visibility:'hidden',offset:.49},{visibility:'visible',offset:.5},{visibility:'visible'}],options);
+   f.animation=overlay.animate([0,180,360].map((angle,i)=>({transform:'perspective(900px) rotateY('+sign*angle+'deg)',offset:i/2})),options);
+   // A discrete switch at exactly 50%, not an interpolated crossfade.
+   for(const node of [old,oldBack])f.faces.push(node.animate([{visibility:'visible',offset:0,easing:'steps(1,end)'},{visibility:'hidden',offset:.5},{visibility:'hidden',offset:1}],options));
+   for(const node of [fresh,freshBack])f.faces.push(node.animate([{visibility:'hidden',offset:0,easing:'steps(1,end)'},{visibility:'visible',offset:.5},{visibility:'visible',offset:1}],options));
    f.animation.onfinish=()=>{if(flight===f)finish()};f.animation.oncancel=()=>{if(flight===f)finish()};
   }catch{finish()}
  };
