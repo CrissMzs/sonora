@@ -38,7 +38,7 @@
 #car-mode .car-transport{background:var(--soft);border-radius:var(--car-round);padding:clamp(5px,1.6dvh,14px) clamp(8px,1.8vw,22px);display:grid;gap:clamp(3px,1dvh,10px)}
 #car-mode .car-timeline{margin:0;width:100%}
 #car-mode .car-timeline>div{display:flex;justify-content:space-between;font-size:clamp(10px,2.6dvh,18px);color:var(--muted)}
-#car-mode .car-timeline .seek{width:100%;touch-action:none}
+#car-mode .car-timeline .seek{width:100%;touch-action:pan-x}
 #car-mode .car-controls{display:flex;justify-content:space-between;align-items:center;gap:3px}
 #car-mode .car-play-button{width:clamp(46px,12dvh,90px);height:clamp(46px,12dvh,90px);border-radius:50%}
 #car-mode .car-play-button svg{width:46%;height:46%}
@@ -140,7 +140,7 @@ body:has(#now-playing.car-active:not([hidden])) #mobile-nav{visibility:hidden!im
 #car-mode .car-player .car-controls{display:contents}
 #car-mode .car-player .car-controls [data-action=shuffle]{grid-column:1;grid-row:1}
 #car-mode .car-player .car-controls [data-action=repeat]{grid-column:3;grid-row:1}
-#car-mode .car-player .car-timeline .seek{touch-action:none}
+#car-mode .car-player .car-timeline .seek{touch-action:pan-x}
 #car-mode .car-player .car-brand{padding-inline:4px}
 #car-mode .car-player .car-edge-bottom{pointer-events:none}
 
