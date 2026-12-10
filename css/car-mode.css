@@ -123,7 +123,7 @@
 #car-mode .car-edge-bottom{min-height:30px;touch-action:none}
 @media(max-height:360px){#car-mode .car-edge-bottom{min-height:24px}}
 #now-playing.car-active{height:100dvh;min-height:100dvh;inset:0;z-index:16}
-body:has(#now-playing.car-active:not([hidden])) #mobile-nav{visibility:hidden!important}
+body:has(#now-playing.car-active:not([hidden]):not(.sheet-dragging):not(.sheet-closing)) #mobile-nav{visibility:hidden!important}
 
 /* Allow the center row to contain a smaller backing line without adding a fourth row. */
 #car-mode .car-lyrics .lyrics-lines p.current.has-backing{display:block;max-height:100%;overflow:hidden;white-space:normal;padding-block:3px;font-size:clamp(12px,min(4.8dvh,15cqh),33px)}
