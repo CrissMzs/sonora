@@ -1,0 +1,10 @@
+# Tienda (Test) · Nøise
+Experimental, solo propietario. Recibe el enlace de una canción, devuelve un MP3 temporal con metadatos, permite reproducir y guardar. No sube a R2 ni altera el catálogo. No descarga audio de Spotify: spotDL intenta localizar audio equivalente de otra fuente. Autoriza exclusivamente grabaciones y fuentes con permiso de descarga; comprueba que coincida la versión.
+## Activar en un servidor Linux
+1. Instala Python, FFmpeg y spotDL en un entorno virtual según https://spotdl.github.io/spotify-downloader/.
+2. Configura `NOISE_STORE_TOKEN` con un secreto aleatorio de al menos 32 caracteres y `NOISE_STORE_ALLOWED_IDS` con los IDs Spotify autorizados separados por comas. Nunca los publiques en GitHub.
+3. Ejecuta `python tools/store_test_server.py` con el entorno virtual activo; usa un usuario sin privilegios y un servicio supervisado. Expón únicamente el puerto 8765 de loopback mediante un proxy inverso HTTPS con timeout superior a 100 segundos. No expongas el puerto directamente. Considera controles de tasa en el proxy.
+4. En el Worker existente configura `SPOTIFY_STORE_URL` con la URL HTTPS base del proxy y `SPOTIFY_STORE_TOKEN` con el mismo secreto (Cloudflare Workers → Secrets). Despliega `cloud/worker.js` conservando las variables, binding y secretos existentes.
+5. Actualiza la PWA, inicia sesión como propietario, abre Perfil → Pruebas → Tienda (Test), pega un link de un ID permitido, confirma autorización y descarga. El archivo permanece temporal en la vista hasta cerrar el diálogo; guárdalo explícitamente si lo necesitas.
+## Verificación
+`node --test tests/store-test.test.js` verifica enlaces y respuestas simuladas; `python -m py_compile tools/store_test_server.py` verifica sintaxis. Prueba también un ID no permitido, una cuenta no administradora, una caída del proveedor, un archivo superior a 25 MB, cancelar y guardar en iOS. La coincidencia, disponibilidad y calidad real dependen de la fuente; no se garantiza descarga de todas las canciones.
