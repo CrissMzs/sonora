@@ -154,3 +154,8 @@ body:has(#now-playing.car-active:not([hidden])) #mobile-nav{visibility:hidden!im
 #car-mode .car-player .car-timeline .seek{touch-action:pan-x}
 #car-mode .car-player .car-brand{padding-inline:4px}
 #car-mode .car-player .car-edge-bottom{pointer-events:none}
+
+/* Pause scale is independent of the horizontal shake transform. */
+#car-mode #car-art{scale:1;transition:scale 230ms cubic-bezier(.2,.8,.2,1);transform-origin:center}
+#car-mode.car-paused #car-art{scale:.7}
+@media(prefers-reduced-motion:reduce){#car-mode #car-art{transition:none}}

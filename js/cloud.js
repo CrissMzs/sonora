@@ -13,7 +13,7 @@ try{
 }catch{session=null}
 const save=v=>{session=v;if(v)localStorage.setItem(sessionKey(),JSON.stringify(v));else{localStorage.removeItem(sessionKey());localStorage.removeItem('sonora.session')}return v};
 export const account=()=>session?.user;
-async function auth(path,body){if(!enabled())throw Error('Configura Credenciales primero');const r=await fetch(base()+'/auth/v1/'+path,{method:'POST',headers:{apikey:config.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.msg||j.message||j.error_description||'Error de acceso');return j}
+async function auth(path,body){if(!enabled())throw Error('Configura Credenciales primero');const r=await fetch(base()+'/auth/v1/'+path,{method:'POST',headers:{apikey:config.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});const j=await r.json();if(!r.ok)throw Error(j.msg||j.message||j.error_description||'Error de acceso');return j}
 export async function signIn(email,password){
  const next=await auth('token?grant_type=password',{email,password});
  // Confirm SONORA membership before installing a new local session.
@@ -76,11 +76,12 @@ export async function audioURL(source){
 
 function workerEndpoint(path){if(!config.workerUrl)throw Error('Configura el Worker de R2');return new URL(config.workerUrl.replace(/\/$/,'')+path)}
 async function workerFailure(r){let detail='';try{detail=(await r.text()).slice(0,180)}catch{};return Error('Cloudflare: HTTP '+r.status+(detail?' · '+detail:''))}
-export async function remoteCatalog(){
+export async function remoteCatalog(signal=AbortSignal.timeout(45000)){
   const result=[];let cursor=null;const seen=new Set();
   const access=await token();
   do{const u=workerEndpoint('/catalog');if(cursor)u.searchParams.set('cursor',cursor);
-    const r=await fetch(u,{headers:{Authorization:'Bearer '+access},cache:'no-store'});
+    if(signal.aborted)throw Error('Consulta del catálogo cancelada');
+    const r=await fetch(u,{headers:{Authorization:'Bearer '+access},cache:'no-store',signal});
     if(!r.ok)throw await workerFailure(r);
     const page=await r.json();if(!Array.isArray(page.tracks))throw Error('Catálogo de nube inválido');
     result.push(...page.tracks);cursor=page.cursor;
@@ -124,14 +125,14 @@ export async function deleteTrack(id){const u=workerEndpoint('/delete');u.search
 // Optimistic concurrency: never replace a row that changed since it was read.
 export async function libraryRow(uid){
  const access=await token();if(account()?.id!==uid)throw Error('La cuenta cambió');
- const r=await fetch(base()+'/rest/v1/sonora_library?select=data,updated_at&user_id=eq.'+encodeURIComponent(uid),{headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access},cache:'no-store'});
+ const r=await fetch(base()+'/rest/v1/sonora_library?select=data,updated_at&user_id=eq.'+encodeURIComponent(uid),{headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access},cache:'no-store',signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error('Supabase · HTTP '+r.status);return (await r.json())[0]||null;
 }
 export async function writeLibraryRow(uid,row,data){
  const access=await token();if(account()?.id!==uid)throw Error('La cuenta cambió');
  const stamp=new Date(Math.max(Date.now(),(Date.parse(row?.updated_at)||0)+1)).toISOString();
  const q=row?'?user_id=eq.'+encodeURIComponent(uid)+'&updated_at=eq.'+encodeURIComponent(row.updated_at):'';
- const r=await fetch(base()+'/rest/v1/sonora_library'+q,{method:row?'PATCH':'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({user_id:uid,data,updated_at:stamp})});
+ const r=await fetch(base()+'/rest/v1/sonora_library'+q,{method:row?'PATCH':'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({user_id:uid,data,updated_at:stamp}),signal:AbortSignal.timeout(12000)});
  if(r.status===409)return false;if(!r.ok)throw Error('Supabase · HTTP '+r.status);return (await r.json()).length===1;
 }
 

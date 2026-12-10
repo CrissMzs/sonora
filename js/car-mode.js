@@ -28,7 +28,7 @@ export function carTrackRelease(dx,velocity,width){
  if(Math.abs(dx)>=limit||Math.abs(dx)>=20&&Math.abs(velocity)>.5&&Math.sign(velocity)===Math.sign(dx))return dx<0?'next':'prev';
  return null;
 }
-export function carShake(dx){const d=Math.sign(dx);return [0,d*15,-d*5,d*3,0]}
+export function carShake(dx){const d=Math.sign(dx);return [0,d*24,-d*9,d*5,0]}
 export function createCarMode({sheet,player,collections,origin,play,art,cover,artist,esc,icon,fmt,normalize,onMore,onChange,onExit}){
  const root=sheet.querySelector('#car-mode'),landscape=matchMedia('(orientation:landscape) and (any-pointer:coarse)'),reduced=matchMedia('(prefers-reduced-motion:reduce)');
  const q=s=>root.querySelector(s);let active=false,view='player',entries=[],index=0,entry=null,rows=[],list=null,search='',gesture=null,suppress=0,titleKey='',artKey=null,highlightKey='',anim=null;
@@ -144,7 +144,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  function paintPlayer(){const t=player.track,k=(t?.id||'')+'|'+(t?.title||'')+'|'+(t?.artist||'');
    if(titleKey!==k||artKey===null){titleKey=k;q('#car-title').textContent=t?.title||'Tu música te espera';q('#car-artist').textContent=t?artist(t):'Nøise'}
    const src=cover(t);if(artKey!==src){artKey=src;q('#car-art').innerHTML=art(t)}
-   const playing=!!t&&!player.audio.paused&&!player.audio.ended;root.classList.toggle('car-playing',playing);artButton.setAttribute('aria-label',(playing?'Pausar':'Reanudar')+'. Desliza a izquierda para siguiente, derecha para anterior, arriba para menú');artButton.setAttribute('aria-pressed',String(playing));
+   const playing=!!t&&!player.audio.paused&&!player.audio.ended;root.classList.toggle('car-playing',playing);root.classList.toggle('car-paused',!!t&&player.audio.paused&&!player.wantPlay);artButton.setAttribute('aria-label',(playing?'Pausar':'Reanudar')+'. Desliza a izquierda para siguiente, derecha para anterior, arriba para menú');artButton.setAttribute('aria-pressed',String(playing));
  }
  function update(){syncOrientation();if(!active)return;if(view==='player'||motion)paintPlayer();else if(view==='detail'){const k=player.track?.id||'';if(highlightKey!==k){highlightKey=k;highlight()}}}
  function refresh(){
@@ -194,7 +194,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
   if(g.edge==='rail'){settleRail(cancelled?Math.round(railPosition):railSnap(railPosition,velocity,railSpacing));return}
   if(g.edge==='track'){
    const dx=e.clientX-g.x,command=cancelled?null:carTrackRelease(dx,velocity,artButton.clientWidth);
-   if(command&&player.track){shake?.cancel();shake=animate(artButton,carShake(dx).map(x=>({transform:'translateX('+x+'px)'})),{duration:230,easing:'ease-out'});if(command==='prev')player.prev(true);else player.next()}return
+   if(command&&player.track){shake?.cancel();shake=animate(artButton,carShake(dx).map(x=>({transform:'translateX('+x+'px)'})),{duration:270,easing:'ease-out'});if(command==='prev')player.prev(true);else player.next()}return
   }
   if(g.edge==='exit'){if(!cancelled&&sheetCommit(e.clientY-g.y,velocity,root.clientHeight||innerHeight))onExit?.();return}
   if(!motion)return;const open=g.edge==='bottom',distance=open?motion.height-motion.y:motion.y;
