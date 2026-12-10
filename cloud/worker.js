@@ -225,9 +225,10 @@ if(u.pathname==='/album-artwork'&&req.method==='GET'){
  return new Response(new Blob(chunks,{type}),{headers:{...cors,'Content-Type':type,'Cache-Control':'no-store'}});
 }
 if(u.pathname==='/metadata'&&req.method==='PUT'){
- stage='metadata authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ stage='metadata authorization';const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
  const id=u.searchParams.get('id')||'';if(!validId(id))return reply('Invalid track',400);
  let fields;try{const data=await boundedBody(req);if(data.length>8192)return reply('Metadata too large',413);fields=JSON.parse(new TextDecoder().decode(data));if(!fields||typeof fields!=='object'||Array.isArray(fields))return reply('Invalid metadata',400);if(!fields.albumEdit&&!Array.isArray(fields.artists))return reply('Artists required',400)}catch{return reply('Invalid metadata',400)}
+ if(!actor.admin&&(fields.albumEdit||Object.keys(fields).some(k=>!['artist','artists','albumArtist','trackNumber','discNumber'].includes(k))))return reply('Forbidden metadata fields',403);
  if(fields.albumEdit){const e=fields.albumEdit;if(!e||typeof e!=='object'||Array.isArray(e)||typeof e.fromAlbum!=='string'||typeof e.fromArtist!=='string'||(!Object.hasOwn(e,'name')&&!Object.hasOwn(e,'coverKey'))||Object.hasOwn(e,'name')&&(typeof e.name!=='string'||!e.name.trim()||e.name.length>120)||Object.hasOwn(e,'coverKey')&&(!sharedCover(e.coverKey)||!await env.MUSIC.head(e.coverKey)))return reply('Invalid album update',400)}
  // R2 does not support in-place custom metadata patches. Rewrite the identical bytes internally,
  // with the original ETag as a condition, preserving all audio and artwork references.
@@ -235,6 +236,7 @@ if(u.pathname==='/metadata'&&req.method==='PUT'){
  for(const ext of Object.keys(TYPES)){
   const key='music/uploads/'+id+'.'+ext,old=await env.MUSIC.get(key);if(!old)continue;
   const t=trackFrom(old);if(!t||t.id!==id)continue;
+  if(!actor.admin&&t.visible!==true)return reply('Track not published',403);
   let m;try{if(fields.albumEdit){const e=fields.albumEdit,n=v=>String(v||'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es').replace(/\s+/g,' ');if(n(t.album||'Sencillos')!==n(e.fromAlbum)||n(t.albumArtist||t.artists?.[0]||t.artist||'Desconocido')!==n(e.fromArtist))return reply('Album changed; refresh and retry',409);m={metadataVersion:Math.max(1,Number(t.metadataVersion)||0),...(Object.hasOwn(e,'name')?{album:e.name.trim()}:{}),...(Object.hasOwn(e,'coverKey')?{coverKey:e.coverKey}:{})}}else m=metadata(fields,t)}catch{return reply('Invalid structured metadata',400)}
   if(old.size>MAX_UPLOAD)return reply('Original too large for safe metadata migration',413);
   const {sources,...stored}=t;const next={...stored,...m};
