@@ -102,3 +102,11 @@ test('remaster labels do not block a match or advance for a different recording'
  const r=recheckLikeBatch(rows,{...likeCheckpoint(null,4404),offset:11},[local]);
  assert.equal(r.found,1);assert.equal(r.entries[0].outcome,'duplicate');assert.equal(r.checkpoint.offset,13);assert.equal(r.checkpoint.duplicates,1);assert.equal(r.checkpoint.imported,1);
 });
+
+import {skipLikeBatch} from '../js/spotify-store.js';
+test('skipping unresolved Likes advances the real checkpoint without counting them as imported',()=>{
+ const initial=likeCheckpoint(null,4),entries=[{index:0,anchor:'a',outcome:'imported'},{index:1,anchor:'b',outcome:null},{index:2,anchor:'c',outcome:'duplicate'},{index:3,anchor:'d',outcome:null}];
+ const before=advanceLikeBatch(initial,entries);assert.equal(before.offset,1);
+ const result=skipLikeBatch(entries,before);assert.equal(result.skipped,2);assert.equal(result.checkpoint.offset,4);assert.equal(result.checkpoint.imported,1);assert.equal(result.checkpoint.duplicates,1);assert.equal(result.checkpoint.missing,2);assert.equal(result.entries[1].skipped,true);
+ const again=skipLikeBatch(result.entries,result.checkpoint);assert.equal(again.skipped,0);assert.deepEqual(again.checkpoint,result.checkpoint);
+});
