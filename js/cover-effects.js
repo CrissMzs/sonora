@@ -25,3 +25,24 @@ export function createCoverEffects(sheet,onPalette=()=>{}){
   if(src===current)return;current=src||'';const gen=++generation;reset();if(current)void palette(current,gen);
  };
 }
+
+export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion:reduce)').matches}={}){
+ let current=null,flight=null;
+ function finish(){if(!flight)return;const f=flight;flight=null;f.animation?.cancel();f.overlay.remove();f.host.classList.remove('cover-spinning')}
+ function face(host,cls){const el=host.ownerDocument.createElement('span');el.className='cover-spin-face '+cls;for(const node of host.childNodes)if(node.nodeType===1&&!node.classList.contains('cover-spin-overlay')){const clone=node.cloneNode(true);if(clone.localName==='img')clone.loading='eager';el.append(clone)}return el}
+ return (host,id,patch,visible=true)=>{
+  const previous=current;current=id;finish();
+  if(!previous||!id||previous===id||!visible||reduced()||!host.animate||!host.clientWidth){patch();return}
+  const old=face(host,'cover-spin-old');patch();
+  const fresh=face(host,'cover-spin-new'),back=face(host,'cover-spin-back');
+  const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay';overlay.setAttribute('aria-hidden','true');overlay.append(old,back,fresh);host.append(overlay);host.classList.add('cover-spinning');
+  const f={host,overlay,animation:null};flight=f;
+  try{
+   const options={duration:460,easing:'linear',fill:'both'};
+   f.animation=overlay.animate([{transform:'perspective(900px) rotateX(0deg)'},{transform:'perspective(900px) rotateX(180deg)',offset:.5},{transform:'perspective(900px) rotateX(360deg)'}],options);
+   old.animate([{visibility:'visible'},{visibility:'visible',offset:.49},{visibility:'hidden',offset:.5},{visibility:'hidden'}],options);
+   fresh.animate([{visibility:'hidden'},{visibility:'hidden',offset:.49},{visibility:'visible',offset:.5},{visibility:'visible'}],options);
+   f.animation.onfinish=()=>{if(flight===f)finish()};f.animation.oncancel=()=>{if(flight===f)finish()};
+  }catch{finish()}
+ };
+}
