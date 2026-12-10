@@ -839,3 +839,6 @@ body:not(.home-route) .sidebar .brand{display:none}
 
 /* Nøise 3.0: deployment configuration is file-only. */
 .credentials-card .field[readonly]{background:var(--soft);color:var(--muted);cursor:default;opacity:1}.credentials-card .config-file-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.config-file-actions button{min-width:0;justify-content:center;white-space:normal;font-size:12px}.config-file-actions button svg{flex:none}.credentials-card #config-file-input[hidden]{display:none!important}
+
+/* Disable double-tap zoom on touch screens. Existing pan/drag rules keep priority. */
+@media (any-pointer:coarse){html,body{touch-action:manipulation} :where(body *){touch-action:manipulation}}
