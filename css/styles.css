@@ -975,3 +975,43 @@ body:not(.home-route) .sidebar .brand{display:none}
 
 /* Database capacity and table health. */
 .db-storage-card{margin-top:14px}.db-health{font-size:12px;font-weight:650;margin-top:8px;color:var(--muted)}.db-warning-text{color:#b87920}.db-critical-text{color:#ce4b4b}.db-meter.db-warning span{background:#d6a039}.db-meter.db-critical span{background:#ce4b4b}.db-table-details{margin:12px 0;border-top:1px solid var(--line);padding-top:10px}.db-table-details summary{font-size:13px;font-weight:720;cursor:pointer;color:var(--text)}.db-table-list{display:grid;gap:8px;margin-top:10px}.db-table-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:9px 0;border-bottom:1px solid var(--line);align-items:center}.db-table-row>div:first-child{display:grid;gap:4px;min-width:0}.db-table-row strong{font-size:12px;overflow-wrap:anywhere}.db-table-row small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}.db-table-row .storage-track{grid-column:1/-1;height:4px;margin:0}.db-links{display:flex;flex-wrap:wrap;gap:10px 15px;margin-top:8px}.db-links .r2-docs{font-size:12px}
+
+/* Responsive profile and library/search overview. */
+.profile-main-column,.profile-side-column,.profile-admin-column,.profile-responsive,.library-overview,.search-overview{display:contents}
+.profile-activity-land,.profile-settings-land{display:none}
+.social-share input[type=checkbox]{accent-color:var(--accent)}
+.social-share input.playlist-auto-switch{appearance:none!important;-webkit-appearance:none!important;width:48px;height:28px;min-width:48px;flex:0 0 48px;border:1px solid var(--line);border-radius:99px;background:var(--line);padding:0;margin:0}
+.social-share input.playlist-auto-switch:checked{background:var(--accent);border-color:var(--accent)}
+/* The host keeps its layout and pause scaling; only the overlay rotates. */
+#mini-art,#car-art{position:relative}
+.cover-spinning> :not(.cover-spin-overlay){visibility:hidden!important}
+.cover-spin-overlay{position:absolute;inset:0;display:block;pointer-events:none;transform-style:preserve-3d;z-index:2}
+.cover-spin-face{position:absolute;inset:0;display:grid;place-items:center;border-radius:inherit;overflow:hidden;background:var(--art-bg,var(--accent-soft));backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.cover-spin-face img{width:100%;height:100%;object-fit:cover}
+.cover-spin-face>svg{width:32%;height:32%}
+.cover-spin-back{transform:rotateX(180deg)}.cover-spin-new{visibility:hidden}
+@media (orientation:landscape) and (max-height:650px), (orientation:landscape) and (any-pointer:coarse){
+ .profile-responsive,.library-overview,.search-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 22px;align-items:start;margin-top:12px}
+ .profile-main-column,.profile-side-column{display:block;min-width:0}
+ .profile-admin-column{display:block;grid-column:1/-1;min-width:0}
+ .profile-admin-column:empty{display:none}
+ .profile-activity-land,.profile-settings-land{display:block}
+ .profile-activity-portrait,.profile-settings-portrait{display:none}
+ .shell .profile-responsive .profile-card{margin-top:0}
+ .shell .profile-responsive .profile-banner{min-height:96px;padding:14px 17px}
+ .shell .profile-responsive .profile-avatar{width:65px;height:65px;border-radius:17px}
+ .shell .profile-responsive .profile-name h2{font-size:clamp(19px,4.8dvh,27px)}
+ .shell .profile-responsive .profile-stats{padding:9px 4px}
+ .shell .profile-responsive .profile-stats strong{font-size:22px}
+ .shell .profile-responsive #social-host>.section,.shell .library-overview>.section,.shell .search-overview>.section{margin-top:0}
+ .shell .library-overview{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}
+ .shell .library-overview .library-hub{margin:0;gap:8px}
+ .shell .library-overview .hub-row{min-height:64px;padding:9px;gap:8px}
+ .shell .library-overview .hub-icon{width:34px;height:34px}
+ .shell .library-overview .horizontal-cards{grid-auto-columns:calc((100% - 16px)/3);gap:8px}
+ .shell .search-overview{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+ .shell .search-overview .explore-tile{min-height:77px;padding:11px}
+ .shell .profile-settings-land .hub-row{min-height:43px;padding:7px 10px}
+ .shell .profile-settings-land .hub-icon{width:30px;height:30px}
+ .shell .profile-settings-land .hub-copy small{display:none}
+}
