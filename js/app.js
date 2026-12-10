@@ -840,9 +840,9 @@ function paintPlaybackTime(){
  const preview=seekPreview.preview(),pos=preview===null?actual:preview*dur,ratio=dur?Math.min(1,pos/dur):0;
  const progress=(ratio*100)+'%',value=String(Math.round(ratio*1000)),elapsed=fmt(pos),total=fmt(dur),disabled=!t||!dur;
  const bar=$('#player');if(bar.style.getPropertyValue('--played')!==progress)bar.style.setProperty('--played',progress);
- for(const el of $('.elapsed'))setPlayerText(el,elapsed);
- for(const el of $('.duration'))setPlayerText(el,total);
- for(const el of $('.seek')){if(el.value!==value)el.value=value;if(el.disabled!==disabled)el.disabled=disabled;if(el.style.getPropertyValue('--seek-progress')!==progress)el.style.setProperty('--seek-progress',progress)}
+ for(const el of document.querySelectorAll('.elapsed'))setPlayerText(el,elapsed);
+ for(const el of document.querySelectorAll('.duration'))setPlayerText(el,total);
+ for(const el of document.querySelectorAll('.seek')){if(el.value!==value)el.value=value;if(el.disabled!==disabled)el.disabled=disabled;if(el.style.getPropertyValue('--seek-progress')!==progress)el.style.setProperty('--seek-progress',progress)}
 }
 function updatePlaybackTick(){
  paintPlaybackTime();
