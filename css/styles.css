@@ -980,8 +980,7 @@ body:not(.home-route) .sidebar .brand{display:none}
 .profile-main-column,.profile-side-column,.profile-admin-column,.profile-responsive,.library-overview,.search-overview{display:contents}
 .profile-activity-land,.profile-settings-land{display:none}
 .social-share input[type=checkbox]{accent-color:var(--accent)}
-.social-share input.playlist-auto-switch{appearance:none!important;-webkit-appearance:none!important;width:48px;height:28px;min-width:48px;flex:0 0 48px;border:1px solid var(--line);border-radius:99px;background:var(--line);padding:0;margin:0}
-.social-share input.playlist-auto-switch:checked{background:var(--accent);border-color:var(--accent)}
+
 /* The host keeps its layout and pause scaling; only the overlay rotates. */
 #mini-art,#car-art{position:relative}
 .cover-spinning> :not(.cover-spin-overlay){visibility:hidden!important}
@@ -1022,3 +1021,6 @@ body:not(.home-route) .sidebar .brand{display:none}
 
 /* Local cover transition speed. */
 .cover-duration-card{display:grid;gap:10px}.cover-duration-card label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;font-weight:650}.cover-duration-card output{color:var(--accent);white-space:nowrap;font-variant-numeric:tabular-nums}.cover-duration-card input[type=range]{width:100%;margin:0;accent-color:var(--accent);cursor:pointer}.cover-duration-labels{display:flex;justify-content:space-between;gap:8px;font-size:12px}.cover-duration-card .sub{margin:0}
+
+/* Native square checkboxes: accent color, no fake switch or pseudo-elements. */
+.social-share input.accent-check,.notification-setting input.accent-check{appearance:auto!important;-webkit-appearance:checkbox!important;accent-color:var(--accent);width:21px;height:21px;min-width:21px;flex:0 0 21px;margin:0;padding:0;cursor:pointer}.social-share input.accent-check::before,.social-share input.accent-check::after,.notification-setting input.accent-check::before,.notification-setting input.accent-check::after{content:none!important}
