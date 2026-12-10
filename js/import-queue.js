@@ -205,7 +205,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   const connected=()=>generation===gen&&cloud.account()?.id===uid&&navigator.onLine&&!externalDiscard&&!shouldStop();
   const check=()=>{if(!connected())throw Error('Importación interrumpida · reintentar')};
   const byItem=new Map(),claims=new Map();
-  let fresh=[],labels,matchIndex,completedSinceFlush=0,flushFlight=Promise.resolve(),decodeTail=Promise.resolve();
+  let fresh=[],labels,matchIndex,newUploads,completedSinceFlush=0,flushFlight=Promise.resolve(),decodeTail=Promise.resolve();
   function decodeStore(file,r){const task=decodeTail.then(()=>{check();report(r,'decoding');return decodeAudio(file)});decodeTail=task.then(()=>{},()=>{});return task}
   const report=(r,status,progress=0)=>{r.status=status;r.progress=progress;update(r)};
   const done=(r,id,duplicate=false)=>{r.resultId=id;report(r,duplicate?'duplicate':'completed',100);release(r);onConfirmed(r.order,{duplicate,id})};
@@ -213,7 +213,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   const find=(r,list)=>{const d=planImport([r],list).get(r.id);return d?.existing||null};
   try{
    try{fresh=await refreshCatalog({managed:true})}catch(e){throw Object.assign(Error(e.message||'Catálogo no disponible'),{code:'STORE_CATALOG_RETRY'})}
-   check();await cloud.checkImportWorker();labels=canonicalNames(fresh);matchIndex=createImportMatchIndex(fresh);check();
+   check();await cloud.checkImportWorker();labels=canonicalNames(fresh);matchIndex=createImportMatchIndex(fresh);newUploads=createImportMatchIndex();check();
    const result=await runStoreStreamingPipeline(items,{
     canContinue:connected,sizeOf,estimateOutput,
     download,
@@ -228,27 +228,38 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
       if(names.length===1&&(r.artists.some(n=>nameKey(n)===nameKey(names[0]))||peers.some(x=>r.hash&&x.hash===r.hash&&x.albumArtist===names[0])))r.albumArtist=names[0];
      }
      fillAlbumArtists([r]);Object.assign(r,canonicalFields(r,labels));check();
-     report(r,'decode-wait');const pcm=await decodeStore(file,r);check();r.duration=pcm.pcm[0].length/pcm.rate;report(r,'encoding');
+     report(r,'decode-wait');const pcm=await decodeStore(file,r);check();r.duration=pcm.pcm[0].length/pcm.rate;
+     const existing=matchIndex.find(r)||newUploads.find(r);if(existing){done(r,existing,true);return null}
+     report(r,'encoding');
      const blob=await encodeAudio(pcm,CLOUD_QUALITY,(percent,message)=>{r.detail=message;r.progress=percent;update(r)});
      r.outputBytes=blob.size;r.file=null;report(r,'pending',100);return {r,blob};
     },
     upload:async(item,{r,blob})=>{
      check();
-     let existing=matchIndex.find(r);
+     let existing=newUploads.find(r);
      if(existing){done(r,existing,true);return}
      // Reserve a matching recording synchronously before any await. A duplicate
      // depends on the actual result of the first active upload.
      for(;;){const match=find(r,[...claims.values()].map(x=>x.row));if(!match)break;const claim=claims.get(match);if(!claim)continue;const result=await claim.promise;check();if(result){done(r,result,true);return}}
-     existing=matchIndex.find(r);if(existing){done(r,existing,true);return}
+     existing=newUploads.find(r);if(existing){done(r,existing,true);return}
      let resolve;const promise=new Promise(r=>{resolve=r});claims.set(r.id,{row:r,promise});
      let uploaded=null;
      try{
-      report(r,'cover');const coverKey=await resolveCover(r);check();report(r,'uploading');
-      const track=await cloud.uploadAudio(blob,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),artists:JSON.stringify(r.artists),albumArtist:r.albumArtist,trackNumber:r.trackNumber,discNumber:r.discNumber,...(coverKey?{coverKey}:{})},(percent,transfer)=>{r.transferBytes=transfer?.loaded;r.transferTotal=transfer?.total;r.progress=percent??0;update(r)});
+      // R2 already supports a JPEG in the same multipart upload, and stores
+      // shared covers by hash. Avoid separate cover GET/PUT before audio.
+      const cachedKey=r.hash?coverRefs.get(r.hash):'';
+      const inlineCover=!cachedKey&&r.cover?r.cover:null;
+      let coverKey=cachedKey||'';
+      if(!inlineCover&&!coverKey&&!r.hash){
+       const candidates=[...new Set((catalogCoverIndex().get(albumKey(r))||[]).map(k=>legacyRefs.get(k)||k))];
+       if(candidates.length===1)coverKey=candidates[0];
+      }
+      check();report(r,'uploading');
+      const track=await cloud.uploadAudio(blob,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),artists:JSON.stringify(r.artists),albumArtist:r.albumArtist,trackNumber:r.trackNumber,discNumber:r.discNumber,...(coverKey?{coverKey}:{})},(percent,transfer)=>{r.transferBytes=transfer?.loaded;r.transferTotal=transfer?.total;r.progress=percent??0;update(r)},inlineCover);
       if(cloud.account()?.id!==uid)throw Error('La cuenta cambió');
       if(coverKey&&track.coverKey&&coverKey!==track.coverKey)legacyRefs.set(coverKey,track.coverKey);
       if(r.hash&&track.coverKey)coverRefs.set(r.hash,track.coverKey);
-      uploaded=track.id;matchIndex.add({...r,id:track.id,file:null,cover:null});r.pendingApproval=track.visible===false;
+      uploaded=track.id;newUploads.add({...r,id:track.id,file:null,cover:null});r.pendingApproval=track.visible===false;
       try{onTrack(track,uid)}catch(e){console.warn('Catalog refresh',e)}
       done(r,track.id);if(++completedSinceFlush>=10){completedSinceFlush=0;void flush()}
      }finally{claims.delete(r.id);resolve(uploaded)}

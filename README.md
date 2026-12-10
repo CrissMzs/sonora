@@ -1,4 +1,9 @@
-# Nøise 3.3.7
+# Nøise 3.3.8
+
+### Novedades de 3.3.8
+- Tienda: subida directa de audio y portada en la misma solicitud; R2 conserva la deduplicación de portadas.
+- Coincidencias confirmadas omitidas antes de codificar; los archivos nuevos pasan directamente a la cola de subida.
+- Tooltip con estados de omitidas y errores separados.
 
 ### Novedades de 3.3.7
 - Subir audios reintenta los pendientes sin volver a consultar Spotify.

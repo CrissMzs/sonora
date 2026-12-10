@@ -159,7 +159,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
  try{const saved=JSON.parse(localStorage.getItem(dashboardKey)||'null');if(saved&&['total','obtained','compressed','uploaded','complete','skipped','failed'].every(k=>Number.isSafeInteger(saved[k])&&saved[k]>=0&&saved[k]<=saved.total)&&saved.total>0)lastDashboard=saved}catch{}
  function resetDashboard(){telemetry.reset();closeStageTooltip();lastDashboard=null;try{localStorage.removeItem(dashboardKey)}catch{}stageRows.clear();stageOwner=null}
  function rememberDashboard(){const counts=storeStageCounts(stageRows);if(!counts.total)return;lastDashboard=counts;try{localStorage.setItem(dashboardKey,JSON.stringify(counts))}catch{}}
- function checkDuplicate(m){const info=audioInfo(m);if(!info)return false;const id=Number(m.id);if(submitted.has(id)){duplicates.delete(id);return true}const catalog=getCatalog();if(catalogSnapshot!==catalog){catalogSnapshot=catalog;titleIndex=new Map();catalogById=new Map(catalog.map(t=>[t.id,t]));for(const t of catalog){const key=nameKey(t.title);if(!titleIndex.has(key))titleIndex.set(key,[]);titleIndex.get(key).push(t)}}const match=existingStoreTrack(info,titleIndex.get(nameKey(info.title))||[]);if(match){duplicates.set(id,match.id);return true}duplicates.delete(id);return false}
+ function checkDuplicate(m){const info=audioInfo(m);if(!info)return false;const id=Number(m.id);if(submitted.has(id)){duplicates.delete(id);return true}const verified=stageRows.get(id);if(verified?.complete&&verified.skipped&&duplicates.has(id))return true;const catalog=getCatalog();if(catalogSnapshot!==catalog){catalogSnapshot=catalog;titleIndex=new Map();catalogById=new Map(catalog.map(t=>[t.id,t]));for(const t of catalog){const key=nameKey(t.title);if(!titleIndex.has(key))titleIndex.set(key,[]);titleIndex.get(key).push(t)}}const match=existingStoreTrack(info,titleIndex.get(nameKey(info.title))||[]);if(match){duplicates.set(id,match.id);return true}duplicates.delete(id);return false}
  const alreadyThere=id=>submitted.has(id)||duplicates.has(id);
  function noticeOnce(current,event,title,body){if(!live()||!current)return;const key=current.after+':'+event,storage='noise.store.notices.v1.'+encodeURIComponent(uid);let seen=[];try{seen=JSON.parse(localStorage.getItem(storage)||'[]');if(!Array.isArray(seen))seen=[]}catch{}current.notices??=new Set();if(current.notices.has(key)||seen.includes(key))return;current.notices.add(key);try{localStorage.setItem(storage,JSON.stringify([...seen,key].slice(-80)))}catch{}onNotice(event,title,body)}
  const note=s=>{if(live()){const message=String(s||'');if(main.hidden){global.textContent=message;return}global.textContent='';status.textContent=message}};
@@ -251,7 +251,9 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   const key=tooltipKey,counts=storeStageCounts(stageRows),s=counts.total?counts:lastDashboard||counts;
   const snap=telemetry.snapshot(key),progress=storeRingProgress(s[key]||0,s.total);
   const title=stageTiles.find(x=>x[0]===key)?.[1]||'Progreso';
-  const metrics=[['Completadas',progress.label],['Pendientes',String(Math.max(0,s.total-(s[key]||0)-(key==='complete'?0:s.skipped))) ]];
+  const pending=counts.total?[...stageRows.values()].filter(row=>!row[key]&&!row.skipped&&!row.failed).length:Math.max(0,s.total-(s[key]||0)-(key==='complete'?0:s.skipped));
+  const metrics=[['Completadas',progress.label],['Pendientes',String(pending)]];
+  if(key!=='complete')metrics.push(['Omitidas · ya existen',String(s.skipped)],['Fallidas',String(s.failed)]);
   if(key==='complete'){
    metrics.push(['Audios obtenidos',String(s.obtained)],['Comprimidos',String(s.compressed)],['Subidos',String(s.uploaded)],['Omitidos',String(s.skipped)],['Fallidos',String(s.failed)]);
   }else{
@@ -268,7 +270,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
    if(snap.elapsed)metrics.push(['Tiempo transcurrido',elapsedText(snap.elapsed)]);
   }
   const partial=snap?.active||[];
-  const status=partial.length?'En proceso':s.total?(progress.value===s.total?'Completado':uploadInProgress?'En espera':'Sin actividad'):'Sin descargas';
+  const status=partial.length?'En proceso':s.total?(pending===0&&!s.failed?'Completado':uploadInProgress?'En espera':s.failed?'Hay errores pendientes':'Sin actividad'):'Sin descargas';
   stageTooltip.querySelector('.tg-tech-title').textContent=title;
   stageTooltip.querySelector('.tg-tech-state').textContent=status;
   const grid=stageTooltip.querySelector('.tg-tech-grid');grid.replaceChildren(...metrics.flatMap(([label,value])=>[make('span',label),make('strong',value)]));
@@ -431,7 +433,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
      if(stage.status==='uploading')telemetry.update('uploaded',id,{active:true,title,percent:stage.transferTotal?100*stage.transferBytes/stage.transferTotal:p,...(Number.isFinite(stage.transferBytes)?{amount:stage.transferBytes}:{}),...(stage.transferTotal>0?{total:stage.transferTotal}:{})});
      if(stage.status==='completed'){telemetry.update('uploaded',id,{active:false,title,percent:100,...(stage.transferTotal>0?{amount:stage.transferTotal,total:stage.transferTotal}:{})})}
      if(['error','invalid','duplicate'].includes(stage.status))telemetry.stop(id);
-     if(stage.status==='completed'||stage.status==='duplicate'||stage.status==='ready'){details.set(id,{...prev,title:stage.title||prev.title,artist:stage.artist||prev.artist,album:stage.album||prev.album,...(stage.status==='completed'?{quality:stage.quality}:{})})}
+     if(stage.status==='completed'||stage.status==='duplicate'||stage.status==='ready'){details.set(id,{...prev,stage:stage.status,error:'',title:stage.title||prev.title,artist:stage.artist||prev.artist,album:stage.album||prev.album,...(stage.status==='completed'?{quality:stage.quality}:{})})}
      if(['cover','uploading','completed'].includes(stage.status)||(stage.status==='pending'&&stage.progress===100))setStage(id,{compressed:true});
      if(stage.status==='completed')setStage(id,{uploaded:true,complete:true,failed:false});
      if(stage.status==='duplicate')setStage(id,{complete:true,skipped:true,failed:false});

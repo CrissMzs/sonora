@@ -12,3 +12,6 @@ test('compression uses processed audio seconds and keeps file sizes separate',()
  now=3000;m.update('compressed',1,{amount:90,percent:50});assert.equal(m.snapshot('compressed').rate,30);
  m.update('compressed',1,{active:false,amount:180,input:6000000,output:3000000});assert.equal(m.snapshot('compressed').output,3000000);assert.equal(m.snapshot('compressed').active.length,0);
 });
+
+import {storeStageCounts} from '../js/telegram-store.js';
+test('catalog matches are not counted as compressed or uploaded',()=>{const rows=new Map([[1,{obtained:true,complete:true,skipped:true}],[2,{obtained:true,compressed:true,uploaded:true,complete:true}],[3,{obtained:true,compressed:true,failed:true}]]);assert.deepEqual(storeStageCounts(rows),{total:3,obtained:3,compressed:2,uploaded:1,complete:2,skipped:1,failed:1});});
