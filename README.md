@@ -1,4 +1,8 @@
-# Nøise 3.1.3
+# Nøise 3.1.4
+
+### Novedades de 3.1.4
+- Mosaico de descargas permanente con estados integrados.
+- Animación suave de los indicadores circulares.
 
 ### Novedades de 3.1.3
 - Comprobación y recordatorio de actualizaciones cada dos horas.
