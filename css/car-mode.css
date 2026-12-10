@@ -159,3 +159,21 @@ body:has(#now-playing.car-active:not([hidden])) #mobile-nav{visibility:hidden!im
 #car-mode #car-art{scale:1;transition:scale 230ms cubic-bezier(.2,.8,.2,1);transform-origin:center}
 #car-mode.car-paused #car-art{scale:.7}
 @media(prefers-reduced-motion:reduce){#car-mode #car-art{transition:none}}
+
+/* Clock and global voice search */
+#car-mode .car-clock{font-size:clamp(24px,6dvh,43px);font-weight:850;letter-spacing:-.055em;font-variant-numeric:tabular-nums;color:var(--accent);white-space:nowrap}
+#car-mode .car-global-open{display:flex;align-items:center;justify-content:center;gap:7px;min-height:var(--car-btn);padding:0 14px;border-radius:16px;background:var(--accent-soft);color:var(--accent);font-weight:800;font-size:clamp(14px,3.5dvh,20px);white-space:nowrap;flex:none}
+#car-mode .car-browser-header>.car-global-open{position:absolute;right:0}
+#car-mode .car-global-open svg{width:21px;height:21px}
+#car-mode .car-global-header{display:flex;align-items:center;gap:8px;flex:none}
+#car-mode .car-global-header>.car-icon:first-child svg{transform:rotate(180deg)}
+#car-mode #car-global-input{flex:1;min-width:0;margin:0;min-height:var(--car-btn);font-size:clamp(16px,4dvh,23px)}
+#car-mode .car-global-search{gap:7px}
+#car-mode .car-voice-status{font-size:13px;color:var(--muted);margin:0;flex:none}
+#car-mode .car-voice-status:empty{display:none}
+#car-mode .car-global-groups{display:flex;gap:14px;overflow-x:auto;flex:none;touch-action:pan-x;scroll-snap-type:x proximity;padding:3px 4px 7px}
+#car-mode .car-global-card{display:grid;justify-items:center;gap:3px;width:clamp(80px,23dvh,125px);flex:none;scroll-snap-align:start;min-width:0;padding:0;color:var(--text)}
+#car-mode .car-global-art{width:clamp(53px,18dvh,98px);aspect-ratio:1;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+#car-mode .car-global-art img,#car-mode .car-global-art .artist-portrait{width:100%;height:100%;object-fit:cover;border-radius:50%}
+#car-mode .car-global-card strong,#car-mode .car-global-card small{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+#car-mode .car-global-card strong{font-size:14px}#car-mode .car-global-card small{font-size:11px;color:var(--muted)}
