@@ -35,24 +35,7 @@ export function createDownloadContinuity({downloads,storage,scope,track,isOwner,
  }
  async function registration(){try{return await nav.serviceWorker?.getRegistration()}catch{return null}}
  async function closeNotice(){const r=await registration();if(!r?.getNotifications)return;try{for(const n of await r.getNotifications({tag}))n.close()}catch{}}
- async function notification(force=false){
-  if(!enabled||!isOwner()||typeof Notification==='undefined'||Notification.permission!=='granted')return;
-  const count=downloads.active.size,waiting=pending.size;
-  if(!count&&!waiting&&!noticeActive)return;
-  const active=[...downloads.jobs.values()].filter(j=>j.state==='active').length,signature=[count,waiting,active,downloads.paused].join('|');
-  if(!force&&(signature===lastNotice||now()-noticeAt<1500&&count+waiting>0))return;
-  if(noticeBusy){noticeDirty=true;return}noticeBusy=true;
-  const owner=scope();
-  try{
-   const r=await registration();if(!r?.showNotification||!enabled||!isOwner()||owner!==scope())return;
-   const total=count+waiting;
-   if(total){await r.showNotification('Nøise · Descargas',{body:total+' pendientes · '+active+' en curso. Si iOS suspende la app, toca para continuar.',tag,icon:'./assets/icons/icon-192.png',requireInteraction:true,renotify:false,data:{noiseDownloads:true}});noticeActive=true}
-   else{await r.showNotification('Nøise · Cola finalizada',{body:'No quedan descargas activas. Abre el centro de descargas para revisar el resultado.',tag,icon:'./assets/icons/icon-192.png',renotify:false,data:{noiseDownloads:true}});noticeActive=false}
-   if(!enabled||owner!==scope())await closeNotice();else{lastNotice=signature;noticeAt=now()}
-  }catch{error='No se pudo mostrar la notificación.'}
-  finally{noticeBusy=false;emit();if(noticeDirty){noticeDirty=false;void notification(true)}}
- }
- function changed(){if(!enabled||!ready||loadedScope!==scope()||!isOwner())return;const n=downloads.items.size;if(doc.hidden&&n>lastCount)hiddenCompleted+=n-lastCount;lastCount=n;persist();void notification();emit()}
+ function changed(){if(loadedScope!==scope()){load();recover()}if(!enabled||!ready||loadedScope!==scope()||!isOwner())return;const n=downloads.items.size;if(doc.hidden&&n>lastCount)hiddenCompleted+=n-lastCount;lastCount=n;persist();emit()}
  function progress(){if(now()-progressAt<1000)return;progressAt=now();changed()}
  function visibility(){if(!enabled||!ready||!isOwner())return;if(doc.hidden){lastHidden=now();hiddenCompleted=0;lastCount=downloads.items.size;persist();void notification(true)}else{recover();downloads.connectionChanged();void notification(true)}emit()}
  async function toggle(value){
@@ -62,14 +45,6 @@ export function createDownloadContinuity({downloads,storage,scope,track,isOwner,
   else{ready=false;pending.clear();write(key(),[]);lastSaved='';noticeActive=false;await closeNotice()}
   emit();return enabled
  }
- async function permission(){
-  if(!isOwner())return 'Acceso restringido.';
-  if(typeof Notification==='undefined')return 'Notificaciones no compatibles.';
-  let permission=Notification.permission;if(permission==='default')try{permission=await Notification.requestPermission()}catch{}
-  if(permission!=='granted')return 'Permiso no concedido. Revisa los ajustes de notificaciones.';
-  const r=await registration();if(!r?.showNotification)return 'Instala o actualiza Nøise y vuelve a probar.';
-  try{await r.showNotification('Nøise · Prueba de continuidad',{body:'Notificación disponible. No impide que iOS suspenda la aplicación.',tag:'noise-download-test',icon:'./assets/icons/icon-192.png',data:{noiseDownloads:true}});void notification(true);return 'Notificación de prueba enviada.'}catch{return 'No se pudo mostrar la notificación.'}
- }
- function start(){load();recover();lastCount=downloads.items.size;void notification(true);emit()}
- return {start,recover,changed,progress,visibility,toggle,permission,status,persist};
+ function start(){load();recover();lastCount=downloads.items.size;void closeNotice();emit()}
+ return {start,recover,changed,progress,visibility,toggle,status,persist};
 }
