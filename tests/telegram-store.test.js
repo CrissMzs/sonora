@@ -110,3 +110,9 @@ test('skipping unresolved Likes advances the real checkpoint without counting th
  const result=skipLikeBatch(entries,before);assert.equal(result.skipped,2);assert.equal(result.checkpoint.offset,4);assert.equal(result.checkpoint.imported,1);assert.equal(result.checkpoint.duplicates,1);assert.equal(result.checkpoint.missing,2);assert.equal(result.entries[1].skipped,true);
  const again=skipLikeBatch(result.entries,result.checkpoint);assert.equal(again.skipped,0);assert.deepEqual(again.checkpoint,result.checkpoint);
 });
+
+import {playlistLinkError} from '../js/telegram-store.js';
+test('detects the specific playlist retrieval error without treating Finished or missing songs as link failures',()=>{
+ assert.equal(playlistLinkError('Could not retrieve playlist information. Please make sure this playlist is public and try again.'),true);
+ assert.equal(playlistLinkError('Finished'),false);assert.equal(playlistLinkError('No alternatives found'),false);assert.equal(playlistLinkError('Total tracks: 50'),false);
+});
