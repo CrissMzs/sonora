@@ -1,4 +1,8 @@
-# Nøise 3.1.0
+# Nøise 3.1.1
+
+### Novedades de 3.1.1
+- Corregida la verificación del catálogo al importar.
+- Reintentos sin perder canciones pendientes.
 
 ### Novedades de 3.1.0
 - Avisos de actualización con reinicio y changelog.
