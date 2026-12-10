@@ -241,7 +241,7 @@ if(u.pathname==='/metadata'&&req.method==='PUT'){
    for(const ext of Object.keys(TYPES)){const o=await env.MUSIC.head('music/uploads/'+fields.albumSourceId+'.'+ext),t=o&&trackFrom(o);if(t?.visible===true&&(!source||t.quality==='128'))source=t}
    const sourceArtist=source&&(source.albumArtist||source.artists?.[0]||source.artist||'Desconocido');
    if(!source||normalizedAlbum(source.album||'Sencillos')!==normalizedAlbum(fields.album)||normalizedAlbum(sourceArtist)!==normalizedAlbum(fields.albumArtist))return reply('Album changed; refresh and retry',409);
-   albumPatch={album:source.album||'Sencillos',albumArtist:sourceArtist,single:false};
+   albumPatch={album:fields.album.trim(),single:false};
    if(sharedCover(source.coverKey)){
     if(!await env.MUSIC.head(source.coverKey))return reply('Album cover unavailable; retry',409);
     albumPatch.coverKey=source.coverKey;
