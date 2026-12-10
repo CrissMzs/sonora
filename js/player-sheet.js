@@ -1,9 +1,9 @@
 import {compactPlayerThreshold,compactPlayerMode} from './player-compact.js';
 // Native upward scrolling, interactive downward dismissal at the top.
 export function createPlayerSheet(sheet){
- let gesture=null,closingTimer=0,suppressUntil=0,orientationEpoch=0;
- function orientation(full){const seq=++orientationEpoch;if(!window.matchMedia('(any-pointer:coarse)').matches)return;try{const o=screen.orientation;if(full){o?.unlock?.();return}const task=o?.lock?.('portrait-primary');task?.then(()=>{if(seq!==orientationEpoch&&!sheet.hidden)o?.unlock?.()}).catch(()=>{})}catch{}}
- orientation(false);
+ let gesture=null,closingTimer=0,suppressUntil=0;
+ // All views follow the device orientation; no portrait lock on close.
+ try{screen.orientation?.unlock?.()}catch{}
  const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  const offset=y=>sheet.style.setProperty('--sheet-y',Math.max(0,y)+'px');
  const artSpace=sheet.querySelector('.now-art-space'),meta=sheet.querySelector('.now-meta'),header=sheet.querySelector('.now-header'),handle=sheet.querySelector('.now-primary .sheet-handle'),compactHeader=sheet.querySelector('.now-fixed-header'),fullArt=sheet.querySelector('#full-art'),compactArt=sheet.querySelector('#compact-art'),fullCopy=meta?.querySelector('.now-title-wrap'),compactCopy=compactHeader?.querySelector('.now-title-wrap'),timeline=sheet.querySelector('.full-timeline');
@@ -62,14 +62,14 @@ export function createPlayerSheet(sheet){
  if(artSpace&&typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(sizeCover);observer.observe(artSpace);if(meta)observer.observe(meta);if(compactHeader)observer.observe(compactHeader)}
  function reset(){sheet.classList.remove('sheet-dragging','sheet-closing');offset(0)}
  function open(){
-  clearTimeout(closingTimer);gesture=null;sheet.hidden=false;orientation(true);reset();setCompact(false,false);cancelAnimations();sheet.scrollTop=0;syncViewport();paintCompact();
+  clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();setCompact(false,false);cancelAnimations();sheet.scrollTop=0;syncViewport();paintCompact();
   if(!reduced()){sheet.classList.add('sheet-dragging');offset(sheet.clientHeight||window.innerHeight);sheet.getBoundingClientRect();sheet.classList.remove('sheet-dragging');offset(0)}
  }
  function close(immediate=false){
   clearTimeout(closingTimer);gesture=null;sheet.classList.remove('sheet-dragging');
-  if(sheet.hidden||immediate||reduced()){sheet.hidden=true;orientation(false);setCompact(false,false);cancelAnimations();reset();return}
+  if(sheet.hidden||immediate||reduced()){sheet.hidden=true;setCompact(false,false);cancelAnimations();reset();return}
   sheet.classList.add('sheet-closing');offset(sheet.clientHeight||window.innerHeight);
-  closingTimer=setTimeout(()=>{sheet.hidden=true;orientation(false);setCompact(false,false);cancelAnimations();reset();sheet.scrollTop=0},310);
+  closingTimer=setTimeout(()=>{sheet.hidden=true;setCompact(false,false);cancelAnimations();reset();sheet.scrollTop=0},310);
  }
  function begin(id,x,y,target){
   if(sheet.hidden||sheet.classList.contains('car-active')||sheet.classList.contains('sheet-closing')||sheet.scrollTop>2||!target.closest('.now-primary')||target.closest('button,input,select,a,textarea,[contenteditable]'))return;
