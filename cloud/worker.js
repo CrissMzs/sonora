@@ -43,7 +43,34 @@ async function authAdmin(env,path,method='GET',body){
  }
  return r.json();
 }
+// Brief, isolate-local validation reuse for read-only paginated endpoints.
+const memberReadCache=new Map(),memberReadInflight=new Map();
+const MEMBER_READ_TTL=20000;
 async function member(req,env){
+ const u=new URL(req.url),auth=req.headers.get('Authorization');
+ if(req.method!=='GET'||!['/catalog','/approvals','/sign'].includes(u.pathname)||!auth?.startsWith('Bearer ')||auth.length>8192)return memberFresh(req,env);
+ const token=auth.slice(7),scope=String(env.SUPABASE_URL)+'|'+String(env.OWNER_USER_ID)+'|'+String(env.CONTRIBUTOR_USER_IDS||'');
+ const key=await coverHash(enc.encode(scope+'|'+token));
+ const now=Date.now(),cached=memberReadCache.get(key);
+ if(cached&&cached.until>now)return cached.value;
+ if(cached)memberReadCache.delete(key);
+ if(memberReadInflight.has(key))return memberReadInflight.get(key);
+ const task=(async()=>{
+  const value=await memberFresh(req,env);
+  if(value.status!==200)return value;
+  // Claims are used only to shorten a successful upstream validation, never to grant access.
+  let expiry=0;try{const part=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');expiry=Number(JSON.parse(atob(part)).exp)*1000}catch{}
+  const until=Math.min(Date.now()+MEMBER_READ_TTL,expiry);
+  if(until>Date.now()){
+   for(const [k,v] of memberReadCache)if(v.until<=Date.now())memberReadCache.delete(k);
+   if(memberReadCache.size>=128)memberReadCache.delete(memberReadCache.keys().next().value);
+   memberReadCache.set(key,{until,value});
+  }
+  return value;
+ })();
+ memberReadInflight.set(key,task);try{return await task}finally{if(memberReadInflight.get(key)===task)memberReadInflight.delete(key)}
+}
+async function memberFresh(req,env){
  const auth=req.headers.get('Authorization');if(!auth?.startsWith('Bearer '))return {status:401};
  const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1/user',{headers:{apikey:env.SUPABASE_KEY,Authorization:auth}});
  if(!r.ok)return {status:r.status===429||r.status>=500?503:401};const user=await r.json();
@@ -613,7 +640,7 @@ if(u.pathname==='/users'&&['GET','POST','PUT'].includes(req.method)){
   let patch;
   if(data.action==='password'){if(!validPassword(data.password))return reply('Contraseña de 12 a 72 bytes requerida.',400);patch={password:data.password}}
   else patch={app_metadata:{...user.app_metadata,sonora_access:data.action==='suspend'?'suspended':'active'}};
-  const updated=await authAdmin(env,'/'+id,'PUT',patch);return json(userSummary(updated.user||updated,env));
+  const updated=await authAdmin(env,'/'+id,'PUT',patch);memberReadCache.clear();return json(userSummary(updated.user||updated,env));
  }catch(e){return reply(e.status?e.message:'No se pudo consultar Supabase Auth.',e.status||502)}
 }
 if(u.pathname==='/me'&&req.method==='GET'){
