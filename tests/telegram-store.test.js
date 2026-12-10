@@ -57,3 +57,20 @@ test('temporary playlist uses current Spotify routes, private visibility and ide
 
 import {storePage} from '../js/spotify-store.js';
 test('store category pagination uses ten tracks and clamps pages',()=>{const rows=Array.from({length:23},(_,i)=>i);assert.deepEqual(storePage(rows,0).items,rows.slice(0,10));assert.deepEqual(storePage(rows,1).items,rows.slice(10,20));assert.deepEqual(storePage(rows,99),{page:2,pages:3,items:[20,21,22]});assert.deepEqual(storePage([],1),{page:0,pages:1,items:[]})});
+
+import {playlistContains,waitLikePlaylist} from '../js/spotify-store.js';
+test('playlist verification waits for two complete matching Spotify reads before continuing',async()=>{
+ const id='1234567890123456789012',other='2234567890123456789012',ids=[id,other],correct={total:2,items:[{item:{id}},{track:{id:other}}]},responses=[{total:0,items:[]},{total:2,items:[{item:{id}},{item:{id}}]},correct,correct];let calls=0,waits=0;
+ assert.equal(playlistContains(responses[1],ids),false);
+ assert.equal(await waitLikePlaylist(id,ids,'token',{request:async(url)=>{assert.equal(url,'https://api.spotify.com/v1/playlists/'+id+'/items?limit=50&offset=0');return new Response(JSON.stringify(responses[calls++]))},wait:async()=>{waits++}}),true);
+ assert.equal(calls,4);assert.equal(waits,3);
+});
+test('unconfirmed playlist never proceeds and pause exits readiness check',async()=>{
+ const id='1234567890123456789012';let calls=0;
+ const request=async()=>{calls++;return new Response(JSON.stringify({total:0,items:[]}))};
+ await assert.rejects(waitLikePlaylist(id,[id],'token',{request,wait:async()=>{}}),/No se envió el enlace/);assert.equal(calls,8);
+ assert.equal(await waitLikePlaylist(id,[id],'token',{request,shouldStop:()=>true,wait:async()=>{}}),false);assert.equal(calls,8);
+});
+test('collections do not finish on zero or a full count without Finished',()=>{
+ const r=new Map([[1,'audio'],[2,'missing']]);assert.equal(queryOutcome(0,new Map()).done,false);assert.equal(queryOutcome(0,new Map(),false,true).done,false);assert.equal(queryOutcome(2,r,false,true).done,false);assert.equal(queryOutcome(2,r,true,true).done,true);assert.equal(queryOutcome(3,r,true,true).unconfirmed,1);
+});

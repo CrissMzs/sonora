@@ -45,6 +45,26 @@ export async function fillLikePlaylist(id,tracks,token,request=fetch,signal){
  // Replace, not append: retrying after a lost response cannot add duplicates.
  return playlistWrite('/playlists/'+id+'/items',token,'PUT',{uris:[...new Set(tracks.map(t=>'spotify:track:'+t.id))]},request,signal)
 }
+// Confirm actual playlist contents, not just the write's snapshot ID.
+export function playlistContains(page,ids){
+ const expected=new Set(ids);if(!expected.size||!Array.isArray(page?.items)||page.total!==expected.size||page.items.length!==expected.size)return false;
+ const actual=new Set();for(const row of page.items){const item=row?.item??row?.track,id=item?.linked_from?.id||item?.id;if(!expected.has(id))return false;actual.add(id)}
+ return actual.size===expected.size
+}
+export async function waitLikePlaylist(id,ids,token,{request=fetch,signal,shouldStop=()=>false,wait=ms=>new Promise(r=>setTimeout(r,ms)),onStatus=()=>{}}={}){
+ if(!idOK(id)||!Array.isArray(ids)||!ids.length||ids.length>50||ids.some(x=>!idOK(x)))throw Error('Playlist temporal inválida.');
+ let consecutive=0;
+ for(let i=0;i<8;i++){
+  if(signal?.aborted||shouldStop())return false;
+  const page=await spotifyGet('/playlists/'+id+'/items?limit=50&offset=0',token,request,signal);
+  if(signal?.aborted||shouldStop())return false;
+  consecutive=playlistContains(page,ids)?consecutive+1:0;
+  onStatus('Verificando playlist en Spotify · '+(Number(page.total)||0)+' / '+new Set(ids).size+' canciones.');
+  if(consecutive>=2)return true;
+  if(i<7)await wait(i<2?1500:3000);
+ }
+ throw Error('Spotify todavía no confirma todas las canciones de la playlist. No se envió el enlace; puedes reintentar.');
+}
 export async function removeLikePlaylist(id,token,request=fetch,signal){
  if(!idOK(id))throw Error('ID de playlist inválido.');
  return playlistWrite('/me/library?uris='+encodeURIComponent('spotify:playlist:'+id),token,'DELETE',null,request,signal)
@@ -177,6 +197,7 @@ export function mountSpotifyStore({host,account,scope,getCatalog,live,canRun,set
    if(remaining.length&&!paused){
     if(!batch.id){status('Creando playlist temporal privada…');batch.id=await createLikePlaylist(token,fetch,controller.signal);persistBatch()}
     if(!batch.filled){batch.requestedIds=[...new Set(remaining.map(e=>e.track.id))];persistBatch();await fillLikePlaylist(batch.id,remaining.map(e=>e.track),token,fetch,controller.signal);batch.filled=true;persistBatch()}
+    if(!paused&&alive()&&rev===revision&&!batch.boundary){const expected=batch.requestedIds?.length?batch.requestedIds:[...new Set(remaining.map(e=>e.track.id))];const ready=await waitLikePlaylist(batch.id,expected,token,{signal:controller.signal,shouldStop:()=>paused||!alive()||rev!==revision,onStatus:status});if(!ready&&alive())paused=true}
     if(!paused&&alive()&&rev===revision){
      status('Playlist temporal lista · '+remaining.length+' canciones pendientes.');if(modal?.open)modal.close();
      await importLikedBatch(batch,()=>paused,()=>{persistBatch();commitProgress()});
