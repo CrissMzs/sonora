@@ -127,7 +127,7 @@ export function groupOverlappingVocals(lines){
   if(!anchors.length||voice.time<anchors[0].time-EPS)out.push({...voice});
  }
  out.sort((a,b)=>a.time-b.time||Number(a.role==='background')-Number(b.role==='background'));
- const unique=(arr,v)=>!arr.some(x=>x.time===v.time&&endOf(x)===endOf(v)&&x.text===v.text&&x.role===v.role);
+ const unique=(arr,v)=>!arr.some(x=>x.time===v.time&&endOf(x)===endOf(v)&&x.text===v.text&&x.role===v.role&&JSON.stringify(x.vocalist||null)===JSON.stringify(v.vocalist||null));
  return out.map((line,i)=>{
   const next=out[i+1]?.time??Infinity,windowEnd=next===Infinity?endOf(line):next,backing=[...(line.backing||[])];
   // Other lead lines that are still sounding are displayed as parallel, never as chorus.
@@ -137,3 +137,33 @@ export function groupOverlappingVocals(lines){
  });
 }
 export function vocalVisible(line,position){return Number.isFinite(position)&&position>=line.time&&position<endOf(line)}
+
+// Independent backing timeline. Copies attached to several lead rows represent
+// one vocal, not several. Index by actual provider timing and singer identity.
+export const backingIdentity=v=>JSON.stringify([v.time,endOf(v),v.text,v.vocalist||null,(v.words||[]).map(w=>[w.text,w.start,w.end])]);
+export function createBackingTimeline(lines){
+ const rows=Array.isArray(lines)?lines:[],voices=new Map();
+ for(const [i,line] of rows.entries()){
+  for(const voice of [...(line.backing||[]),...(line.role==='background'?[line]:[])]){
+   if(voice.role!=='background'||endOf(voice)<=voice.time)continue;
+   const key=backingIdentity(voice);
+   if(!voices.has(key))voices.set(key,{key,voice,anchor:i,end:endOf(voice)});
+  }
+ }
+ const entries=[...voices.values()].sort((a,b)=>a.voice.time-b.voice.time),prefix=[];let max=-Infinity;
+ for(const e of entries){max=Math.max(max,e.end);prefix.push(max)}
+ return {entries,at(position,index){
+  if(!Number.isFinite(position)||index<0)return [];
+  let lo=0,hi=entries.length;while(lo<hi){const m=(lo+hi)>>1;if(entries[m].voice.time<=position)lo=m+1;else hi=m}
+  const result=[];
+  for(let j=lo-1;j>=0&&prefix[j]>position;j--){
+   const e=entries[j];if(e.end<=position)continue;
+   const row=rows[index];if(row?.role==='background'&&backingIdentity(row)===e.key)continue;
+   const lead=rows[e.anchor],leadWords=lead?.words||[];
+   const wordEnd=leadWords.reduce((max,w)=>Math.max(max,Number.isFinite(w.end)?w.end:0),0);
+   const leadEnd=wordEnd>lead?.time?wordEnd:endOf(lead);
+   result.push({...e,right:index!==e.anchor||position>=leadEnd});
+  }
+  return result.reverse()
+ }};
+}
