@@ -80,3 +80,12 @@ test('like range includes all entries even after the checkpoint advances, and id
  const rows=[{index:9,anchor:'a',track:{name:'First',artists:['A']},outcome:'imported'},{index:10,anchor:'b',track:{name:'Second',artists:['B']},outcome:'duplicate'},{index:11,anchor:'c',track:{name:'Third',artists:['C']},outcome:null},{index:12,anchor:'d',track:{name:'Fourth',artists:['D']},outcome:'missing'}];
  const view=likeBatchDetail(rows,11);assert.equal(view.first.track.name,'First');assert.equal(view.last.track.name,'Fourth');assert.equal(view.previous.track.name,'Second');assert.equal(view.next.track.name,'Third');assert.deepEqual(view.counts,{imported:1,duplicate:1,missing:1,pending:1});assert.equal(view.resolved,3);assert.equal(likeBatchDetail([],0).next,null)
 });
+
+import {recheckLikeBatch} from '../js/spotify-store.js';
+test('recheck advances confirmed gaps and preserves existing import classifications',()=>{
+ const rows=[{index:0,anchor:'a',track:{name:'A',artists:['X']},outcome:'missing'},{index:1,anchor:'b',track:{name:'B',artists:['X']},outcome:null},{index:2,anchor:'c',track:{name:'C',artists:['X']},outcome:'imported'},{index:3,anchor:'d',track:{name:'D',artists:['Y']},outcome:null}];
+ const initial={...likeCheckpoint(null,4),offset:1,anchor:'a',missing:1};
+ const result=recheckLikeBatch(rows,initial,[{id:'a',title:'A',artist:'X'},{id:'b',title:'B',artist:'X',album:'Other'},{id:'c',title:'C',artist:'X'},{id:'d',title:'D',artist:'Other'}]);
+ assert.equal(result.found,2);assert.deepEqual(result.entries.map(e=>e.outcome),['duplicate','duplicate','imported',null]);assert.equal(result.checkpoint.offset,3);assert.equal(result.checkpoint.missing,0);assert.equal(result.checkpoint.duplicates,2);assert.equal(result.checkpoint.imported,1);
+ const again=recheckLikeBatch(result.entries,result.checkpoint,[]);assert.equal(again.found,0);assert.deepEqual(again.checkpoint,result.checkpoint);
+});
