@@ -109,7 +109,7 @@ function validAudio(b,ext){
 export default {async fetch(req,env){
 const u=new URL(req.url),origin=req.headers.get('Origin');
 const appOrigin=String(env.APP_ORIGIN||'').trim().replace(/\/+$/,'');
-const cors={'Access-Control-Allow-Origin':appOrigin,'Access-Control-Allow-Methods':'GET, HEAD, POST, PUT, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, Content-Type','Access-Control-Expose-Headers':'Content-Length, Content-Range, Accept-Ranges, ETag, X-Sonora-Photo-Source, X-Sonora-Photo-Credit, X-Sonora-Photo-Cached, X-Noise-Store-Meta','Access-Control-Max-Age':'300','Vary':'Origin','Cache-Control':'private, no-store'};
+const cors={'Access-Control-Allow-Origin':appOrigin,'Access-Control-Allow-Methods':'GET, HEAD, POST, PUT, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, Content-Type','Access-Control-Expose-Headers':'Content-Length, Content-Range, Accept-Ranges, ETag, X-Sonora-Photo-Source, X-Sonora-Photo-Credit, X-Sonora-Photo-Cached','Access-Control-Max-Age':'300','Vary':'Origin','Cache-Control':'private, no-store'};
 const reply=(s,status=200)=>new Response(s,{status,headers:{...cors,'Content-Type':'text/plain; charset=utf-8'}});
 const signed=async key=>{const expires=Math.floor(Date.now()/1000)+3600;const url=new URL('/audio',u.origin);url.searchParams.set('key',key);url.searchParams.set('expires',expires);url.searchParams.set('sig',await signature(env.SIGNING_SECRET,key,expires));return url.href};
 const decorate=async t=>t?{...t,cover:(sharedCover(t.coverKey)||t.coverKey===('music/covers/'+t.id+'.jpg'))?await signed(t.coverKey):''}:null;
@@ -119,50 +119,8 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,storeTestVersion:3,storeTestReady:!!env.JAMENDO_CLIENT_ID,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
-// Experimental store: only the verified owner may download explicitly permitted Jamendo audio.
-if(u.pathname==='/store-test'&&req.method==='GET'){
- stage='store test authorization';const access=await owner(req,env);if(access!==200)return reply('Acceso restringido al administrador.',access);
- const id=u.searchParams.get('id')||'',provider=u.searchParams.get('provider')||'spotify';
- if(!['spotify','jamendo'].includes(provider)||!(provider==='spotify'?/^[A-Za-z0-9]{22}$/:/^[1-9][0-9]{0,11}$/).test(id))return reply('Enlace de canción inválido.',400);
- if(!env.JAMENDO_CLIENT_ID)return reply('Configura JAMENDO_CLIENT_ID en tu Worker.',503);
- let jid=id;
- if(provider==='spotify'){
-  let map;try{map=JSON.parse(env.NOISE_STORE_TRACK_MAP||'{}');if(!map||typeof map!=='object'||Array.isArray(map))throw Error()}catch{return reply('NOISE_STORE_TRACK_MAP no es JSON válido.',503)}
-  jid=Object.hasOwn(map,id)?String(map[id]):'';
-  if(!/^[1-9][0-9]{0,11}$/.test(jid))return reply('No existe una correspondencia autorizada para esta canción de Spotify. Puedes probar con un enlace directo de Jamendo.',422);
- }
- stage='store test Jamendo metadata';
- const metadataUrl=new URL('https://api.jamendo.com/v3.0/tracks/');
- for(const [k,v] of Object.entries({client_id:env.JAMENDO_CLIENT_ID,id:jid,format:'json',type:'single albumtrack',limit:'1'}))metadataUrl.searchParams.set(k,v);
- // Omit type: the direct ID lookup should not restrict the release type.
- metadataUrl.searchParams.delete('type');
- const signal=AbortSignal.timeout(45000);
- let row;try{const r=await fetch(metadataUrl,{signal,redirect:'error',headers:{Accept:'application/json'}});if(!r.ok)return reply('Jamendo no respondió correctamente.',502);const data=await r.json();if(data.headers?.status!=='success'||!Array.isArray(data.results))return reply('Jamendo rechazó la consulta.',502);row=data.results.find(t=>String(t.id)===jid)}catch{return reply('No se pudo consultar Jamendo.',502)}
- if(!row)return reply('Canción no encontrada en Jamendo.',422);
- if(row.audiodownload_allowed!==true)return reply('El artista no permite descargar esta canción.',403);
- stage='store test Jamendo download';
- const fileUrl=new URL('https://api.jamendo.com/v3.0/tracks/file/');
- for(const [k,v] of Object.entries({client_id:env.JAMENDO_CLIENT_ID,id:jid,audioformat:'mp32',action:'download'}))fileUrl.searchParams.set(k,v);
- const trusted=url=>url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&/(^|\.)jamendo\.com$/i.test(url.hostname);
- let upstream,current=fileUrl;
- try{
-  for(let hop=0;hop<=4;hop++){
-   if(!trusted(current))return reply('Redirección de audio no autorizada.',502);
-   upstream=await fetch(current,{redirect:'manual',signal,headers:{Accept:'audio/mpeg, application/octet-stream'}});
-   if(![301,302,303,307,308].includes(upstream.status))break;
-   const loc=upstream.headers.get('Location');await upstream.body?.cancel();
-   if(!loc||hop===4)return reply('Redirección de audio inválida.',502);current=new URL(loc,current);
-  }
- }catch{return reply('No se pudo descargar desde Jamendo.',502)}
- if(!upstream.ok){await upstream.body?.cancel();return reply('Jamendo no entregó el archivo.',upstream.status===403||upstream.status===404?403:502)}
- if(!/^(?:audio\/(?:mpeg|mp3)|application\/octet-stream)(?:;|$)/i.test(upstream.headers.get('Content-Type')||'')||!upstream.body){await upstream.body?.cancel();return reply('El proveedor no devolvió un MP3.',502)}
- const length=Number(upstream.headers.get('Content-Length')||0);if(length>MAX_UPLOAD){await upstream.body.cancel();return reply('El archivo supera 25 MB.',413)}
- let received=0;const bounded=new TransformStream({transform(chunk,controller){received+=chunk.byteLength;if(received>MAX_UPLOAD)throw Error('Audio too large');controller.enqueue(chunk)}});
- const meta=encodeURIComponent(JSON.stringify({title:clean(row.name,''),artist:clean(row.artist_name,''),album:clean(row.album_name,''),source:'Jamendo',id:jid}));
- return new Response(upstream.body.pipeThrough(bounded),{headers:{...cors,'Content-Type':'audio/mpeg',...(length>0?{'Content-Length':String(length)}:{}),'X-Noise-Store-Meta':meta,'X-Content-Type-Options':'nosniff'}});
-}
 // Sharing requires an active SONORA account and possession of an unguessable code.
 if(u.pathname==='/playlist-share'&&['GET','POST'].includes(req.method)){
  stage='playlist sharing authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
