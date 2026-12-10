@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {spotifyTrackId,spotifyStoreLink,sessionOnly,freshResponses,audioInfo,resolvedBotUser,resolveStorePeer,pageResults,eligibleUpload,pollFloor,sourceFromMessage,audioStages} from '../js/telegram-store.js';
+import {spotifyTrackId,spotifyStoreLink,sessionOnly,freshResponses,audioInfo,resolvedBotUser,resolveStorePeer,pageResults,eligibleUpload,pollFloor,sourceFromMessage,audioStages,getAllButton,collectionExpected,missingTrack,finishedResponse,queryOutcome} from '../js/telegram-store.js';
 const id='1234567890123456789012';
 test('canonical Spotify track only',()=>{assert.equal(spotifyTrackId('https://open.spotify.com/intl-es/track/'+id+'?si=1'),id);assert.equal(spotifyTrackId('spotify:track:'+id),id);assert.equal(spotifyTrackId('https://evil.test/track/'+id),null);assert.equal(spotifyTrackId('https://open.spotify.com/playlist/'+id),null)});
 test('only fresh incoming responses',()=>assert.deepEqual(freshResponses([{id:3,out:true},{id:2},{id:5},{id:4}],2).map(x=>x.id),[4,5]));
@@ -26,3 +26,6 @@ test('stage indicators do not falsely mark pending audio imported',()=>{assert.d
 
 test('store accepts collection links without converting them to tracks',()=>{for(const kind of ['playlist','album','track']){assert.deepEqual(spotifyStoreLink('https://open.spotify.com/intl-es/'+kind+'/'+id+'?si=abc'),{kind,id,url:'https://open.spotify.com/'+kind+'/'+id});assert.equal(spotifyStoreLink('spotify:'+kind+':'+id).kind,kind)}assert.equal(spotifyStoreLink('https://evil.test/playlist/'+id),null)});
 test('persistent storage contains session credentials only, not history',()=>{assert.deepEqual(sessionOnly({apiId:42,apiHash:'hash',session:'session',after:23,submitted:[1],files:['audio']}),{apiId:42,apiHash:'hash',session:'session'})});
+
+test('selects only first GET ALL callback',()=>{const b={text:'GET ALL ⬇️',data:new Uint8Array([1])};assert.equal(getAllButton({replyMarkup:{rows:[{buttons:[b,{text:'ZIP'}]}]}}),b);assert.equal(getAllButton({replyMarkup:{rows:[{buttons:[{text:'ZIP',data:[1]},b]}]}}),null)});
+test('counts tracks and distinct missing messages',()=>{assert.equal(collectionExpected('💿 Playlist: X\n🎧 Total tracks: 11'),11);assert.equal(missingTrack('No alternative found'),true);assert.equal(missingTrack('Date: Unknown'),false);const r=new Map([[1,'audio'],[2,'missing']]);assert.equal(queryOutcome(2,r).done,true);assert.equal(queryOutcome(3,r).done,false);assert.equal(queryOutcome(3,r,finishedResponse('Finished.')).unconfirmed,1)});
