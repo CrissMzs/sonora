@@ -168,5 +168,5 @@
 
 /* Reuse the same two-sided cover flip in the normal expanded and compact player. */
 #now-playing #compact-art{position:relative}
-#now-playing #full-art.cover-spinning,#now-playing #compact-art.cover-spinning{overflow:visible;background:none!important;box-shadow:none!important}
+#now-playing #full-art.cover-spinning,#now-playing #compact-art.cover-spinning{overflow:visible;background:none!important;box-shadow:none!important;transition-property:transform!important}
 #now-playing #full-art.cover-spinning[data-eq-active]::after{visibility:hidden}
