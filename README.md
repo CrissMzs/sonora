@@ -1,4 +1,8 @@
-# Nøise 3.3.2
+# Nøise 3.3.3
+
+### Novedades de 3.3.3
+- La animación de apertura usa el modo y color de fondo guardados antes de cargar los estilos, incluyendo negro puro en OLED.
+- Se conserva la animación de 1.2 segundos y el color de acento.
 
 ### Novedades de 3.3.2
 - Dos botones compactos de Spotify y Telegram con controles desplegables, sin carrusel.

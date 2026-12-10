@@ -64,7 +64,11 @@ export function createAppearance(root,meta,getSettings){
   if(signature===next)return;signature=next;
   root.dataset.theme=mode;root.dataset.palette=id;
   for(const key of keys){if(vars&&vars[key])root.style.setProperty(key,vars[key]);else root.style.removeProperty(key)}
-  meta?.setAttribute('content',vars?.['--bg']||(dark?'#171520':'#faf9fd'));
+  const background=vars?.['--bg']||(dark?'#171520':'#faf9fd');
+  meta?.setAttribute('content',background);
+  const splashBg=mode==='oled'?'#000000':dark?background:'#ffffff';
+  root.style.setProperty('--splash-bg',splashBg);
+  try{localStorage.setItem('sonora.splash.theme',JSON.stringify({mode,dark,background:splashBg}))}catch{}
   // Dynamic colors may briefly be null while a new cover is being decoded.
   // Keep the last real accent in that case, rather than persisting lavender.
   if(id!=='dynamic'||palette){
