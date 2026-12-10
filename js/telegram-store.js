@@ -82,9 +82,9 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],c
  // One carousel, retaining the actual live provider controls (no clones).
  const hero=host.querySelector('.noise-store-hero'),spotifyCard=host.querySelector('[data-spotify-connect]'),telegramCard=host.querySelector('.tg-intro'),carousel=document.createElement('section'),rail=document.createElement('div'),dots=document.createElement('div');
  carousel.className='noise-store-carousel';carousel.setAttribute('aria-label','Tienda y conexiones');rail.className='noise-store-rail';dots.className='noise-store-dots';hero.before(carousel);carousel.append(rail,dots);rail.append(hero,spotifyCard,telegramCard);
- const providerTitle=telegramCard.querySelector('div');telegramCard.insertBefore(telegramCard.querySelector('[data-tg-disconnect]'),null);telegramCard.classList.add('noise-telegram-slide');
- const slides=[hero,spotifyCard,telegramCard],labels=['Tienda','Spotify','Telegram'];let activeSlide=0;
- const indicators=labels.map((name,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Mostrar '+name);b.onclick=()=>rail.scrollTo({left:slides[i].offsetLeft-rail.offsetLeft,behavior:'smooth'});dots.append(b);return b});
+ telegramCard.classList.add('noise-telegram-slide');
+ const labels=['Tienda','Spotify','Telegram'];let activeSlide=0;
+ const indicators=labels.map((name,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','Mostrar '+name);b.onclick=()=>rail.scrollTo({left:i*rail.clientWidth,behavior:'smooth'});dots.append(b);return b});
  function syncCarousel(){const w=rail.clientWidth;if(w)activeSlide=Math.max(0,Math.min(2,Math.round(rail.scrollLeft/w)));indicators.forEach((b,i)=>b.setAttribute('aria-current',i===activeSlide?'true':'false'))}
  rail.addEventListener('scroll',syncCarousel,{passive:true});syncCarousel();
  const q=s=>host.querySelector(s),login=q('[data-tg-login]'),credential=q('[data-tg-credential]'),main=q('[data-tg-main]'),query=q('[data-tg-query]'),input=q('#tg-query'),linkForm=q('[data-tg-link-form]'),linkInput=q('#tg-link'),global=q('[data-tg-global]'),status=q('[data-tg-status]'),connection=q('[data-tg-connection]'),resolvePanel=q('[data-tg-resolve]'),suggest=q('[data-tg-suggestions]'),progress=q('[data-tg-progress]'),preview=q('[data-tg-preview]');
