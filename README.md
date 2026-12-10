@@ -1,5 +1,10 @@
 # SONORA 2.2.1
 
+### Nøise Friends (shell v113)
+- Ejecuta `cloud/noise-friends.sql` en el SQL Editor de Supabase **después** de la migración `cloud/noise-social.sql` existente. No reinstales esta última después de la nueva, porque restablece las políticas sociales anteriores.
+- Perfil permite editar nombre y foto, copiar un código `SNR-F-XXXX-XXXX-XXXX-XXXX`, agregar amistades mutuas, eliminar amistades y renovar el código. La actividad solo es visible para amigos; los demás miembros aparecen únicamente por nombre en el directorio. Las fotos se comprimen a JPEG y se guardan en Supabase, no en R2; no requiere actualizar el Worker de Cloudflare ni crear bindings. Comparte el código únicamente con personas a las que quieras autorizar como amigas.
+- Antes de actualizar la PWA, aplica la migración; los perfiles/amistades requieren conexión. No borra biblioteca ni descargas.
+
 ### Novedades de 2.2.1
 - Modal de reordenamiento de playlists con el aspecto de la cola, arrastre en vivo, desplazamiento animado de canciones, auto-scroll y controles de guardar/cancelar. La lista virtual mantiene fluidez con colecciones grandes. Funciona con teclado y sin conexión, conserva referencias no disponibles y guarda el nuevo orden en la biblioteca sincronizada, sin tocar la cola en reproducción. Si la playlist cambia mientras el modal está abierto, se solicita volver a abrirlo antes de guardar.
 
