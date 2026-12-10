@@ -1,4 +1,4 @@
-import {hasWords,progressAt,richLines,copyLine,wordRequest,groupOverlappingVocals,vocalVisible,providerPlan,lyricCacheKey} from './word-lyrics.js';
+import {hasWords,progressAt,richLines,copyLine,wordRequest,groupOverlappingVocals,vocalVisible,providerPlan,lyricCacheKey,createBackingTimeline} from './word-lyrics.js';
 import {publicLyrics} from './cloud.js';
 import {createLyricShare,shareableLines} from './lyrics-share.js';
 import {createLyricWaves} from './lyric-waves.js';
@@ -70,7 +70,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
  const views=[panel,full,car].filter(Boolean).map(el=>({el,content:el.querySelector('.lyrics-lines'),status:el.querySelector('.lyrics-status'),source:el.querySelector('.lyrics-source'),mounted:false,last:-2,nodes:new Map()}));
  const mini=views[0],expanded=views.find(v=>v.el===full),carView=views.find(v=>v.el===car),sheet=panel.closest('#now-playing'),waves=createLyricWaves(panel,player),fullWaves=full?createLyricWaves(full,player):null,carWaves=carRoot?createLyricWaves(carRoot,player):null,reduced=matchMedia('(prefers-reduced-motion: reduce)');
  let key='',song=null,record=null,controller=null,seq=0,job=null,attemptAfter=0,message='Letra sincronizada',intersects=false;
- let downloaded=false,localChecked=false,operation=null,working=false,wordFrame=0,lastWordPaint=0,displayLines=[],timedWords=false;const sessionLyrics=new Map();
+ let downloaded=false,localChecked=false,operation=null,working=false,wordFrame=0,lastWordPaint=0,displayLines=[],timedWords=false,backingTimeline=createBackingTimeline([]);const sessionLyrics=new Map();
  const shareButton=full?.querySelector('[data-lyrics-share]');
  const sharing=shareDialog&&shareButton?createLyricShare({dialog:shareDialog,button:shareButton,getSnapshot:()=>{
   if(!full.open||!song||!record)return null;
@@ -144,7 +144,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   return !document.querySelector('dialog[open]')&&intersects&&!sheet?.hidden&&!panel.hidden;
  }
  function clear(v){
-  stopCarLyrics(v);v.content.replaceChildren();v.nodes.clear();v.marker=null;v.last=-2;v.mounted=false;v.source.hidden=true;v.status.hidden=true;v.el.classList.remove('plain-lyrics','lyrics-ready');
+  stopCarLyrics(v);v.backingNodes?.clear();v.backingLane=null;v.content.replaceChildren();v.nodes.clear();v.marker=null;v.last=-2;v.mounted=false;v.source.hidden=true;v.status.hidden=true;v.el.classList.remove('plain-lyrics','lyrics-ready');
  }
  function display(text){
   message=text;sharing?.available(false);paintDownload();
@@ -173,7 +173,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   }else{v.status.textContent='';v.status.hidden=true;v.source.hidden=true}
  }
  function install(row){
-  record=row;displayLines=wordSync()?groupOverlappingVocals(row.lines||[]):row.lines||[];timedWords=wordSync()&&(hasWords(displayLines)||displayLines.some(x=>x.backing?.length));for(const v of views)v.el.classList.toggle('lyrics-unavailable',!hasLyricText(row));sharing?.available(shareableLines(row).length>0);paintDownload();
+  record=row;displayLines=wordSync()?groupOverlappingVocals(row.lines||[]):row.lines||[];backingTimeline=createBackingTimeline(wordSync()?displayLines:[]);timedWords=wordSync()&&(hasWords(displayLines)||displayLines.some(x=>x.backing?.length)||backingTimeline.entries.length>0);for(const v of views)v.el.classList.toggle('lyrics-unavailable',!hasLyricText(row));sharing?.available(shareableLines(row).length>0);paintDownload();
   for(const v of views)if(v.mounted)clear(v);
   sync();
  }
@@ -187,7 +187,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   for(const j of wanted){
    let p=v.nodes.get(j);if(!p){p=document.createElement('p');setLineText(p,displayLines[j]);p.dataset.lineIndex=String(j);v.content.append(p);v.nodes.set(j,p)}
    const distance=Math.abs(j-center),active=j===i,scale=active?1:distance<=1?.70:.63;
-   p.className=active?'current':distance<=1?'near':distance===2?'far':'outside';paintBacking(p,active?player.position:-1);
+   p.className=active?'current':distance<=1?'near':distance===2?'far':'outside';paintBacking(p,active?player.position:-1);if(active)paintIndependentBacking(v,p,player.position,i,instant);
    p.style.setProperty('--line-scale',String(scale));p.style.width='calc('+(100/scale)+'% - '+(18/scale)+'px)';
    rows.push({j,p,height:p.offsetHeight*scale,scale});
   }
@@ -205,7 +205,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   if(i>=0){
    const current=content.children[i];
    if(old&&old!==current)paintBacking(old,-1);
-   current?.classList.add('current');if(current)paintBacking(current,player.position);
+   current?.classList.add('current');if(current){paintBacking(current,player.position);paintIndependentBacking(v,current,player.position,i,!animate)}
    // Keep the two preceding sung lines illuminated as a phrase, stopping at pauses.
    if(displayLines[i]?.text)for(let j=i-1;j>=Math.max(0,i-2);j--){
     if(!displayLines[j]?.text)break;
@@ -223,7 +223,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
     if(animate){content.scrollTo({top,behavior:'smooth'});current.animate?.([{transform:'scale(.91)',opacity:.84},{transform:'scale(1)',opacity:1}],{duration:420,easing:'cubic-bezier(.2,.78,.22,1)'})}
     else content.scrollTop=top;
    }
-  }else{if(old)paintBacking(old,-1);content.scrollTop=0;if(v.marker)v.marker.hidden=true}
+  }else{if(old)paintBacking(old,-1);paintIndependentBacking(v,null,player.position,-1,true);content.scrollTop=0;if(v.marker)v.marker.hidden=true}
   if(!animate){content.getBoundingClientRect();content.classList.remove('lyrics-full-instant')}
  }
  function stopCarLyrics(v){
@@ -253,7 +253,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
    const j=wanted[k];let p=v.nodes.get(j);
    if(!p){p=document.createElement('p');v.nodes.set(j,p)}
    p.className=j===i&&j>=0?'current':'near';p.dataset.lineIndex=String(j);
-   if(lines[j]){setLineText(p,lines[j]);paintBacking(p,j===i?player.position:-1)}else p.textContent='';
+   if(lines[j]){setLineText(p,lines[j]);paintBacking(p,j===i?player.position:-1);if(j===i)paintIndependentBacking(v,p,player.position,i,!animated)}else p.textContent='';
    p.style.gridRow=String(k+1);v.content.append(p);
   }
   if(!animated)return;
@@ -279,7 +279,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   if(!rich){p.textContent=line?.text||'♪';return}
   p.replaceChildren();
   const main=document.createElement('span');main.className=line.role==='background'?'lyric-lead lyric-standalone-backing':'lyric-lead';p._wordNodes=wordSpans(main,line);if(!p._wordNodes.length)main.textContent=line.text||'♪';p.append(main);
-  for(const voice of line.backing||[]){const el=document.createElement('span');el.className=voice.role==='parallel'?'lyric-backing lyric-parallel':'lyric-backing';el.hidden=true;const nodes=wordSpans(el,voice);if(!nodes.length)el.textContent=voice.text;p.append(el);p._backing.push({el,voice,nodes})}
+  for(const voice of (line.backing||[]).filter(x=>x.role!=='background')){const el=document.createElement('span');el.className=voice.role==='parallel'?'lyric-backing lyric-parallel':'lyric-backing';el.hidden=true;const nodes=wordSpans(el,voice);if(!nodes.length)el.textContent=voice.text;p.append(el);p._backing.push({el,voice,nodes})}
  }
  function paintNodes(nodes,position){
   for(const item of nodes||[]){
@@ -298,12 +298,41 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   if(p.classList.contains('has-backing')!==shown){p.classList.toggle('has-backing',shown);changed=true}
   return changed;
  }
+ // A single lane per view moves between lead rows. Individual word spans
+ // retain their identity and fill across any number of lead changes.
+ function paintIndependentBacking(v,p,position,index,instant=false){
+  const active=p&&wordSync()?backingTimeline.at(position,index):[];
+  const nodes=v.backingNodes||(v.backingNodes=new Map());let changed=false;
+  const wanted=new Set(active.map(e=>e.key));
+  for(const [key,item] of nodes)if(!wanted.has(key)){item.row.remove();nodes.delete(key);changed=true}
+  if(!active.length){if(v.backingLane?.parentNode){v.backingLane.remove();changed=true}return changed}
+  let lane=v.backingLane;
+  if(!lane){lane=document.createElement('span');lane.className='lyric-independent-lane';v.backingLane=lane}
+  if(lane.parentNode!==p){p.append(lane);changed=true}
+  for(const entry of active){
+   let item=nodes.get(entry.key);
+   if(!item){const row=document.createElement('span'),ink=document.createElement('span');row.className='lyric-independent-row';ink.className='lyric-independent-ink';row.append(ink);const words=wordSpans(ink,entry.voice);if(!words.length)ink.textContent=entry.voice.text;item={row,ink,words,right:null};nodes.set(entry.key,item);lane.append(row);changed=true}
+   const was=item.right;item.right=entry.right;
+   item.row.classList.toggle('is-right',entry.right);
+   item.row.classList.toggle('backing-instant',instant||reduced.matches||was===null);
+   // Keep this independent of the parent row scale. Only measure when the
+   // destination changes, the lane changes parent, or the view is resized.
+   if(was!==entry.right||changed||instant){
+    const space=Math.max(0,item.row.clientWidth-item.ink.offsetWidth),x=entry.right?space:v===carView?space/2:0;
+    item.ink.style.setProperty('--backing-x',x+'px');
+   }
+   paintNodes(item.words,position);
+  }
+  return changed
+ }
  function paintWordView(v,position){
-  if(!v.mounted||!record||!timedWords||v.last<0)return;
+  if(!v.mounted||!record||!timedWords)return;
+  if(v.last<0){paintIndependentBacking(v,null,position,-1,true);return}
   const p=v===expanded?v.content.children[v.last]:v.nodes.get(v.last);
-  if(!p||!p._wordNodes)return;
+  if(!p)return;
   paintNodes(p._wordNodes,position);
-  if(paintBacking(p,position)){
+  const parallelChanged=paintBacking(p,position),backingChanged=paintIndependentBacking(v,p,position,v.last);
+  if(parallelChanged||backingChanged){
    // Re-measure only at a real secondary-voice boundary, not every frame.
    if(v===mini)paintMini(v,v.last,false);
    if(v===expanded&&v.marker&&!v.marker.hidden)v.marker.style.setProperty('--marker-h',Math.max(0,p.offsetHeight-6)+'px');
