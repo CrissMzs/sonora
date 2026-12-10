@@ -94,20 +94,9 @@
 #car-mode .car-empty{padding:25px;text-align:center;color:var(--muted)}
 @media(max-height:360px){#car-mode .car-screen{gap:5px}#car-mode .car-icon,#car-mode .car-detail-actions .primary{--car-btn:40px}#car-mode .car-detail-art{width:min(100%,32dvh)}#car-mode .car-detail-left{gap:3px;padding:4px 8px}#car-mode .car-mode-pill{padding:5px 9px}#car-mode .car-brand strong{font-size:18px}}
 @media(prefers-reduced-motion:reduce){#car-mode *{animation:none!important;transition:none!important}}
-/* Fallback: keep phone navigation in a narrow portrait-style column if native orientation lock is unavailable. */
-@media(orientation:landscape) and (any-pointer:coarse){
- body .shell{display:block;max-width:480px;margin-inline:auto;position:relative}
- body .sidebar{display:none}body .main{width:100%;height:100%;padding-bottom:calc(75px + env(safe-area-inset-bottom,0px))}
- body.has-track .main{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
- body .header-brand .mobile-brand:not([hidden]){display:flex}
- body .player{position:fixed;left:max(8px,calc((100vw - 464px)/2));right:max(8px,calc((100vw - 464px)/2));bottom:calc(61px + env(safe-area-inset-bottom,0px));height:62px}
- body #mobile-nav{display:flex;position:fixed;left:max(0px,calc((100vw - 480px)/2));right:max(0px,calc((100vw - 480px)/2));width:auto;bottom:0}
- body .topbar{padding:12px 18px}body .view{padding:12px 18px 24px}
-}
-
 /* Slightly wider bottom swipe target and a stable mobile list window. */
 #car-mode .car-list-scroll .virtual-track-list{display:block;gap:0}#car-mode .car-list-scroll .virtual-rows{display:block}#car-mode .car-list-scroll .virtual-spacer{display:block;width:1px;pointer-events:none}
-@media(orientation:landscape) and (any-pointer:coarse){body .bottom-nav{display:flex!important;position:fixed;left:max(0px,calc((100vw - 480px)/2));right:max(0px,calc((100vw - 480px)/2));width:auto;bottom:0}body .player .player-extra{display:none}body .player .mini-track{min-width:0}}
+
 
 /* Direct manipulation: no CSS easing while a finger controls the sheet or coverflow. */
 #car-mode .car-cover-slot{will-change:transform;transform:translate3d(calc(var(--slot)*var(--spread)),0,0) scale(calc(1 - var(--distance)*.13)) rotateY(calc(var(--slot)*-12deg));transition:none}
