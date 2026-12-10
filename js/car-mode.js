@@ -4,7 +4,7 @@ export const wrapIndex=(i,n)=>n>0?((i%n)+n)%n:0;
 export function carouselSlots(n,i){const count=Math.min(7,Math.max(0,n)),before=Math.floor((count-1)/2);return Array.from({length:count},(_,j)=>({offset:j-before,index:wrapIndex(i+j-before,n)}))}
 export function carGesture(dx,dy,edge){
  if(edge==='bottom'&&dy< -38&&Math.abs(dy)>Math.abs(dx)*1.2)return 'open';
- if(edge==='top'&&dy>38&&Math.abs(dy)>Math.abs(dx)*1.2)return 'close';
+ if((edge==='top'||edge==='detail-art')&&dy>38&&Math.abs(dy)>Math.abs(dx)*1.2)return 'close';
  if(edge==='rail'&&Math.abs(dx)>32&&Math.abs(dx)>Math.abs(dy)*1.2)return dx<0?'next':'prev';
  return null;
 }
@@ -21,6 +21,7 @@ export function carDragEdge(edge,dx,dy){
  if(edge==='art')return horizontal?'track':up?'bottom':null;
  if(edge==='rail')return horizontal?'rail':null;
  if(edge==='bottom')return up?'bottom':null;
+ if(edge==='detail-art')return down?'top':null;
  if(edge==='top'||edge==='exit')return down?edge:null;
  return null;
 }
@@ -197,7 +198,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  root.addEventListener('pointerdown',e=>{
   if(!active||motion||returnFlight||!e.isPrimary||e.button!==0||e.target.closest('input,textarea,select,a'))return;
   const region=e.target.closest('[data-car-edge]');if(!region)return;
-  const edge=region.dataset.carEdge;if(edge==='rail'&&view!=='carousel'||['bottom','art','exit'].includes(edge)&&view!=='player'||edge==='top'&&view==='player')return;
+  const edge=region.dataset.carEdge;if(edge==='rail'&&view!=='carousel'||['bottom','art','exit'].includes(edge)&&view!=='player'||edge==='top'&&view==='player'||edge==='detail-art'&&view!=='detail')return;
   if(edge==='art'){shake?.cancel();shake=null}
   if(edge==='rail'){stopRail();measureRail()}
   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,edge,at:performance.now(),last:e.clientX,lastY:e.clientY,v:0,start:railPosition,dragging:false};
@@ -211,7 +212,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
    if(!edge){if(Math.max(Math.abs(dx),Math.abs(dy))>15){gesture=null;suppress=performance.now()+350}return}
    g.edge=edge;
    if(g.edge==='rail'&&entries.length<2){gesture=null;return}
-   if(['top','bottom'].includes(g.edge)&&!startMotion(g.edge==='bottom')){gesture=null;return}
+   if(['top','bottom'].includes(g.edge)){if(!startMotion(g.edge==='bottom')){gesture=null;return}anim?.cancel()}
    g.dragging=true;try{root.setPointerCapture(e.pointerId)}catch{}
   }
   if(e.cancelable)e.preventDefault();
@@ -235,6 +236,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  }
  window.addEventListener('pointerup',e=>endGesture(e));window.addEventListener('pointercancel',e=>endGesture(e,true));
  artButton.addEventListener('keydown',e=>{if(view!=='player'||motion)return;const command={ArrowLeft:'next',ArrowRight:'prev',ArrowUp:'menu',Escape:'exit'}[e.key];if(!command)return;e.preventDefault();if(command==='menu')openMenu();else if(command==='exit')onExit?.();else if(player.track){if(command==='prev')player.prev(true);else player.next()}});
+ const detailArt=q('#car-detail-art');detailArt.addEventListener('keydown',e=>{if(view==='detail'&&!motion&&['ArrowDown','Escape','Enter',' '].includes(e.key)){e.preventDefault();returnPlayer()}});detailArt.addEventListener('click',()=>{if(view==='detail'&&!motion&&performance.now()>=suppress)returnPlayer()});
  q('#car-rail').addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1);q('#car-rail .selected')?.focus()}});
  landscape.addEventListener?.('change',update);window.addEventListener('resize',update,{passive:true});
  new MutationObserver(update).observe(sheet,{attributes:true,attributeFilter:['hidden','class']});
