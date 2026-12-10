@@ -74,3 +74,9 @@ test('unconfirmed playlist never proceeds and pause exits readiness check',async
 test('collections do not finish on zero or a full count without Finished',()=>{
  const r=new Map([[1,'audio'],[2,'missing']]);assert.equal(queryOutcome(0,new Map()).done,false);assert.equal(queryOutcome(0,new Map(),false,true).done,false);assert.equal(queryOutcome(2,r,false,true).done,false);assert.equal(queryOutcome(2,r,true,true).done,true);assert.equal(queryOutcome(3,r,true,true).unconfirmed,1);
 });
+
+import {likeBatchDetail} from '../js/spotify-store.js';
+test('like range includes all entries even after the checkpoint advances, and identifies the pending song',()=>{
+ const rows=[{index:9,anchor:'a',track:{name:'First',artists:['A']},outcome:'imported'},{index:10,anchor:'b',track:{name:'Second',artists:['B']},outcome:'duplicate'},{index:11,anchor:'c',track:{name:'Third',artists:['C']},outcome:null},{index:12,anchor:'d',track:{name:'Fourth',artists:['D']},outcome:'missing'}];
+ const view=likeBatchDetail(rows,11);assert.equal(view.first.track.name,'First');assert.equal(view.last.track.name,'Fourth');assert.equal(view.previous.track.name,'Second');assert.equal(view.next.track.name,'Third');assert.deepEqual(view.counts,{imported:1,duplicate:1,missing:1,pending:1});assert.equal(view.resolved,3);assert.equal(likeBatchDetail([],0).next,null)
+});
