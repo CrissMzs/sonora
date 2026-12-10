@@ -76,13 +76,16 @@ export async function audioURL(source){
 
 function workerEndpoint(path){if(!config.workerUrl)throw Error('Configura el Worker de R2');return new URL(config.workerUrl.replace(/\/$/,'')+path)}
 async function workerFailure(r){let detail='';try{detail=(await r.text()).slice(0,180)}catch{};return Error('Cloudflare: HTTP '+r.status+(detail?' · '+detail:''))}
-export async function remoteCatalog(signal=AbortSignal.timeout(45000)){
+export async function remoteCatalog(signal=AbortSignal.timeout(120000)){
   const result=[];let cursor=null;const seen=new Set();
-  const access=await token();
+  const uid=account()?.id,scope=config.workerUrl;let access=await token();
   do{const u=workerEndpoint('/catalog');if(cursor)u.searchParams.set('cursor',cursor);
     if(signal.aborted)throw Error('Consulta del catálogo cancelada');
-    const r=await fetch(u,{headers:{Authorization:'Bearer '+access},cache:'no-store',signal});
+    const fetchPage=()=>fetch(u,{headers:{Authorization:'Bearer '+access},cache:'no-store',signal});
+    let r=await fetchPage();
+    if(r.status===401){access=await token(access);if(account()?.id!==uid||config.workerUrl!==scope)throw Error('La sesión cambió');r=await fetchPage()}
     if(!r.ok)throw await workerFailure(r);
+    if(account()?.id!==uid||config.workerUrl!==scope)throw Error('La sesión cambió');
     const page=await r.json();if(!Array.isArray(page.tracks))throw Error('Catálogo de nube inválido');
     result.push(...page.tracks);cursor=page.cursor;
     if(cursor){if(seen.has(cursor))throw Error('Paginación inválida');seen.add(cursor)}
