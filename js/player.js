@@ -41,9 +41,10 @@ export class Player extends EventTarget{
  bindAudio(audio){
   audio.addEventListener('ended',()=>{if(audio===this.audio&&this.wantPlay&&!this.loading)this.next(true)});
   audio.addEventListener('loadedmetadata',()=>{if(audio===this.audio){this.applyPosition();this.bindMediaActions();this.syncMediaState()}});
-  audio.addEventListener('seeked',()=>{if(audio===this.audio){this.pendingPosition=null;this.syncMediaPosition(true)}});
+  // applyPosition clears only the seek that was actually applied; a late seeked
+  // event from the previous source must not discard a new pending position.
   for(const event of ['play','playing','pause','timeupdate','loadedmetadata','durationchange','waiting','canplay','seeking','seeked','ratechange','ended']){
-   audio.addEventListener(event,()=>{if(audio!==this.audio)return;if(event==='playing')this.resumeEQ();if(['play','playing','pause','ended'].includes(event))this.syncMediaState();else this.syncMediaPosition(event!=='timeupdate');this.emit('update')});
+   audio.addEventListener(event,()=>{if(audio!==this.audio)return;if(event==='playing')this.resumeEQ();if(['play','playing','pause','ended'].includes(event))this.syncMediaState();else this.syncMediaPosition(event!=='timeupdate');this.emit('update',event)});
   }
   audio.addEventListener('error',()=>{if(audio===this.audio&&audio.getAttribute('src')){this.syncMediaState();this.emit('problem','No se pudo reproducir este archivo. Comprueba la conexión o la descarga.')}});
  }
@@ -107,7 +108,7 @@ export class Player extends EventTarget{
  applyPosition(){
   if(this.pendingPosition===null||!this.audio.getAttribute('src')||!Number.isFinite(this.audio.duration)||this.audio.readyState<1)return;
   const t=Math.max(0,Math.min(this.pendingPosition,this.audio.duration));
-  try{this.audio.currentTime=t;this.pendingPosition=null;this.syncMediaPosition(true)}catch{}
+  try{if(Math.abs(this.audio.currentTime-t)>.015)this.audio.currentTime=t;this.pendingPosition=null;return true}catch{}
  }
  async load(track,queue=null,autoplay=true,position=0,record=true,backward=false){
   if(!track)return;
@@ -135,7 +136,7 @@ export class Player extends EventTarget{
   this.wantPlay=true;this.unlockProcessing();
   if(this.loading)return;
   if(!this.audio.getAttribute('src')||this.audio.error)return this.load(this.track,null,true,this.position,false);
-  this.applyPosition();return this.playSource();
+  if(this.applyPosition())this.syncMediaPosition(true);return this.playSource();
  }
  pause(){this.wantPlay=false;this.audio.pause();this.syncMediaState();this.emit('update')}
  toggle(){if(this.loading?this.wantPlay:!this.audio.paused)this.pause();else this.resume()}
