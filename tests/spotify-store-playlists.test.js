@@ -12,3 +12,10 @@ test('segments fill 999 new recordings after excluding existing tracks and dupli
  assert.equal(a.segment.length,999);assert.equal(b.segment.length,999);assert.equal(b.remaining.length,3);
  assert.equal(new Set([...a.segment,...b.segment,...b.remaining].map(t=>t.id)).size,2001);
 });
+
+test('replenishes a segment when new catalog matches appear',()=>{
+ const tracks=uniquePlaylistTracks(Array.from({length:1200},(_,i)=>({track:track(i)})));
+ const first=playlistSegment(tracks);const catalog=[{id:'local',title:'Song 12',artist:'Artist'}];
+ const refill=playlistSegment([...first.segment,...first.remaining],catalog);
+ assert.equal(refill.segment.length,999);assert.equal(refill.remaining.length,200);assert.equal(refill.segment.some(t=>t.name==='Song 12'),false);
+});

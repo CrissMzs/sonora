@@ -1,4 +1,9 @@
-# Nøise 3.3.0
+# Nøise 3.3.1
+
+### Novedades de 3.3.1
+- Relleno de tandas de playlist con canciones nuevas al detectar coincidencias antes de enviar.
+- Aviso cuando Telegram no está listo para importar.
+- Se conserva la posición de lanzamientos en páginas posteriores.
 
 ### Novedades de 3.3.0
 - Tienda: chips arriba del buscador y un único botón de subida.

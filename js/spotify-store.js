@@ -350,7 +350,8 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
   finally{if(alive()&&rev===revision){playlistLoading=false;renderContent()}}
  }
  async function startPlaylist(p){
-  if(running||rechecking||pendingBatch||playlistJob||!token||!canRun())return;
+  if(running||rechecking||pendingBatch||playlistJob||!token)return;
+  if(!canRun()){status('Conecta Telegram y termina la importación activa.');return}
   if(!await storeConfirm('Descargar playlist','¿Importar las canciones nuevas de «'+p.name+'» para las que tienes autorización de descarga? Se omitirán las existentes y se crearán tandas de hasta 999.','Descargar'))return;
   if(running||rechecking||pendingBatch||playlistJob||!alive()||!canRun())return;
   running=true;paused=false;setActive(true);controls();renderContent();const rev=revision;
@@ -385,7 +386,10 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
     const batch=playlistJob.batch;
     // Preserve a submitted playlist and its message boundary when resuming.
     if(!batch.boundary&&!batch.filled){
-     const fresh=getCatalog();for(const e of batch.entries)if(!e.outcome&&spotifyExisting(e.track,fresh))e.outcome='duplicate';
+     const fresh=await refreshCatalog();if(!current())break;
+     if(!Array.isArray(fresh))throw Error('No se pudo verificar el catálogo.');
+     const {segment,remaining}=playlistSegment([...batch.entries.filter(e=>!e.outcome).map(e=>e.track),...playlistJob.remaining],fresh);
+     batch.entries=segment.map((track,index)=>({index,track,outcome:null}));playlistJob.remaining=remaining;persistPlaylist();
     }
     const pending=batch.entries.filter(e=>!e.outcome);
     if(pending.length&&current()){
@@ -437,7 +441,7 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
    // Keep already shown results in stable order; append only new candidates.
    recommendations=all;
    const recent=all.filter(t=>/^\d{4}-\d{2}-\d{2}$/.test(t.album?.release_date||'')&&Date.parse(t.album.release_date)>=cutoff&&Date.parse(t.album.release_date)<=Date.now());
-   newReleases=recent.sort((a,b)=>b.album.release_date.localeCompare(a.album.release_date));discoverState=''
+   const prior=new Set(newReleases.map(t=>t.id));const sorted=recent.sort((a,b)=>b.album.release_date.localeCompare(a.album.release_date));newReleases=releasePage===0?sorted:[...newReleases.filter(t=>recent.some(r=>r.id===t.id)),...sorted.filter(t=>!prior.has(t.id))];discoverState=''
   }catch(e){if(alive()&&rev===revision&&!expire(e))discoverState=e.message}
   finally{if(alive()&&rev===revision){discoveryLoading=false;renderContent()}}
  }
