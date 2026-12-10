@@ -120,3 +120,7 @@
 #car-mode .car-timeline{display:grid;grid-template-columns:minmax(0,1fr);gap:3px}
 #car-mode .car-timeline>div{width:100%;display:flex;justify-content:space-between}
 @media(max-height:360px){#car-mode .car-lyrics .lyrics-lines p.current{font-size:clamp(15px,5.1dvh,24px)}#car-mode .car-edge-bottom{min-height:24px}}
+
+/* Let the center lyric use most of its row without clipping longer lines. */
+#car-mode .car-lyrics .lyrics-lines p.current{max-height:100%;align-self:center;box-sizing:border-box}
+#car-mode .car-timeline>div{font-variant-numeric:tabular-nums;gap:12px}

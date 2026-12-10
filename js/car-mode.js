@@ -7,6 +7,8 @@ export function carGesture(dx,dy,edge){
  if(edge==='rail'&&Math.abs(dx)>32&&Math.abs(dx)>Math.abs(dy)*1.2)return dx<0?'next':'prev';
  return null;
 }
+// Logical slots stay continuous across the seam; duplicates are visual only.
+export function railVisualSlots(count,position){if(count<1)return [];if(count===1)return [{slot:0,index:0,distance:0}];const center=Math.round(position);return Array.from({length:7},(_,i)=>{const slot=center+i-3;return {slot,index:wrapIndex(slot,count),distance:slot-position}})}
 export const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 // Velocity is in CSS pixels per millisecond; projection is deliberately short.
 export function railSnap(position,velocity,spacing){return Math.round(position+clamp(-velocity*125/Math.max(1,spacing),-.85,.85))}
@@ -25,7 +27,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  }
  function stopRail(){if(railFrame)cancelAnimationFrame(railFrame);railFrame=0}
  function clearRail(){stopRail();railNodes.clear();rail.replaceChildren();railCenter=null}
- function clearReturn(){if(!returnFlight)return;const f=returnFlight;returnFlight=null;for(const a of f.animations)a?.cancel();f.clone.remove();f.oldArt.style.visibility='';f.newArt.style.visibility='';f.oldScreen.style.zIndex='';f.newScreen.style.zIndex='';f.oldScreen.hidden=true}
+ function clearReturn(){if(!returnFlight)return;const f=returnFlight;returnFlight=null;for(const a of f.animations)a?.cancel();f.clone?.remove();f.oldArt.style.visibility='';f.newArt.style.visibility='';f.oldScreen.style.zIndex='';f.newScreen.style.zIndex='';f.oldScreen.hidden=true}
  function resetMotion(){if(!motion)return;const m=motion;motion=null;m.animation?.cancel();m.screen.style.transform='';m.screen.style.zIndex='';delete root.dataset.carMotion;playerScreen.inert=view!=='player';if(view==='player')m.screen.hidden=true;else playerScreen.hidden=true}
  function resetInteractions(){gesture=null;stopRail();clearReturn();resetMotion()}
 
@@ -34,21 +36,21 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  function paintRail(position=railPosition){
   if(!entries.length)return;railPosition=position;
   const center=Math.round(position),next=wrapIndex(center,entries.length),changed=railCenter!==next;index=next;
-  const slots=carouselSlots(entries.length,center),wanted=new Set(slots.map(s=>s.index));
+  const slots=railVisualSlots(entries.length,position),wanted=new Set(slots.map(s=>s.slot));
   for(const [i,node] of railNodes)if(!wanted.has(i)){node.remove();railNodes.delete(i)}
-  for(const {offset,index:i} of slots){
-   let node=railNodes.get(i);
-   if(!node){const e=entries[i],markup=e.art();node=document.createElement('button');node.type='button';node.className='car-cover-slot';node.dataset.carSelect=String(i);node.setAttribute('aria-label',e.label);node.innerHTML='<span class="car-cover-image">'+markup+'</span><span class="car-reflection" aria-hidden="true">'+markup+'</span>';rail.append(node);railNodes.set(i,node)}
-   const d=center+offset-position,dist=Math.abs(d);node.style.setProperty('--slot',String(d));node.style.setProperty('--distance',String(dist));node.style.zIndex=String(100-Math.round(dist*10));
-   const selected=i===index;node.classList.toggle('selected',selected);if(selected)node.setAttribute('aria-current','true');else node.removeAttribute('aria-current');
+  for(const {slot,index:i,distance:d} of slots){
+   let node=railNodes.get(slot);
+   if(!node){const e=entries[i],markup=e.art();node=document.createElement('button');node.type='button';node.className='car-cover-slot';node.dataset.carSelect=String(i);node.setAttribute('aria-label',e.label);node.innerHTML='<span class="car-cover-image">'+markup+'</span><span class="car-reflection" aria-hidden="true">'+markup+'</span>';rail.append(node);railNodes.set(slot,node)}
+   const dist=Math.abs(d);node.style.setProperty('--slot',String(d));node.style.setProperty('--distance',String(dist));node.style.zIndex=String(100-Math.round(dist*10));
+   const selected=entries.length===1||slot===center;node.tabIndex=selected?0:-1;node.classList.toggle('selected',selected);if(selected)node.setAttribute('aria-current','true');else node.removeAttribute('aria-current');
   }
   if(changed){railCenter=next;const selected=entries[index];q('#car-rail-title').textContent=selected.label;const n=selected.rows().length;q('#car-rail-count').textContent=n+' '+(n===1?'canción':'canciones');const count=Math.min(7,entries.length);q('#car-dots').innerHTML=Array.from({length:count},(_,i)=>'<span class="'+(i===index%count?'active':'')+'"></span>').join('')}
   q('#car-rail-prev').disabled=q('#car-rail-next').disabled=entries.length<2;
  }
  function settleRail(target){
-  stopRail();const from=railPosition,distance=target-from;if(reduced.matches||Math.abs(distance)<.002){paintRail(target);return}
+  stopRail();const from=railPosition,distance=target-from;if(entries.length<2||reduced.matches||Math.abs(distance)<.002){paintRail(target);return}
   const start=performance.now(),duration=Math.min(340,Math.max(180,180+Math.abs(distance)*65));
-  function tick(now){const p=clamp((now-start)/duration,0,1),eased=1-Math.pow(1-p,3);paintRail(from+distance*eased);if(p<1)railFrame=requestAnimationFrame(tick);else{railFrame=0;railPosition=wrapIndex(target,entries.length);paintRail(railPosition)}}
+  function tick(now){const p=clamp((now-start)/duration,0,1),eased=1-Math.pow(1-p,3);paintRail(from+distance*eased);if(p<1)railFrame=requestAnimationFrame(tick);else{railFrame=0;paintRail(target)}}
   railFrame=requestAnimationFrame(tick);
  }
  function carousel(keep=null,selectedKey=null){refreshEntries();if(selectedKey){const found=entries.findIndex(e=>e.key===selectedKey);if(found>=0)index=railPosition=found}show('carousel',keep);measureRail();paintRail()}
@@ -101,7 +103,12 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
   if(view!=='detail'||motion||returnFlight)return;
   const oldScreen=screenFor('detail'),oldArt=q('#car-detail-art'),from=oldArt.getBoundingClientRect(),key=entry?.key;
   anim?.cancel();carousel('detail',key);const newScreen=screenFor('carousel'),newArt=rail.querySelector('.selected .car-cover-image');
-  if(!newArt||reduced.matches||!newArt.animate){oldScreen.hidden=true;return}
+  if(reduced.matches||!newScreen.animate){oldScreen.hidden=true;return}
+  if(!newArt||!entries.some(e=>e.key===key)){
+   oldScreen.style.zIndex='1';newScreen.style.zIndex='2';
+   const a=animate(newScreen,[{opacity:0},{opacity:1}],{duration:260,fill:'forwards'}),b=animate(oldScreen,[{opacity:1},{opacity:0}],{duration:200,fill:'forwards'});
+   const f={oldScreen,newScreen,oldArt,newArt:newArt||oldArt,clone:null,animations:[a,b]};returnFlight=f;a.onfinish=()=>{if(returnFlight===f)clearReturn()};return
+  }
   const to=newArt.getBoundingClientRect(),bounds=root.getBoundingClientRect(),clone=oldArt.cloneNode(true);clone.removeAttribute('id');clone.className='car-flight-art';clone.setAttribute('aria-hidden','true');Object.assign(clone.style,{left:(from.left-bounds.left)+'px',top:(from.top-bounds.top)+'px',width:from.width+'px',height:from.height+'px'});
   root.append(clone);oldArt.style.visibility='hidden';newArt.style.visibility='hidden';oldScreen.style.zIndex='1';newScreen.style.zIndex='2';
   const x=to.left+to.width/2-from.left-from.width/2,y=to.top+to.height/2-from.top-from.height/2,s=to.width/Math.max(1,from.width);
@@ -163,7 +170,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  },{passive:false});
  function endGesture(e,cancelled=false){
   const g=gesture;if(!g||g.id!==e.pointerId)return;gesture=null;
-  if(!g.dragging)return;suppress=performance.now()+350;
+  if(!g.dragging){if(g.edge==='rail'&&!cancelled&&Math.abs(railPosition-Math.round(railPosition))>.002)settleRail(Math.round(railPosition));return}suppress=performance.now()+350;
   try{if(root.hasPointerCapture(e.pointerId))root.releasePointerCapture(e.pointerId)}catch{}
   const velocity=performance.now()-g.at>90?0:g.v;
   if(g.edge==='rail'){settleRail(cancelled?Math.round(railPosition):railSnap(railPosition,velocity,railSpacing));return}
