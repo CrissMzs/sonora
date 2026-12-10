@@ -123,6 +123,18 @@ export async function uploadAudio(file,metadata,onProgress,cover=null){
 export async function deleteTrack(id){const u=workerEndpoint('/delete');u.searchParams.set('id',id);const r=await fetch(u,{method:'DELETE',headers:{Authorization:'Bearer '+await token()}});if(!r.ok)throw await workerFailure(r);const result=await r.json();if(!result.deleted||result.id!==id)throw Error('No se confirmó la eliminación en R2');return result}
 
 // Optimistic concurrency: never replace a row that changed since it was read.
+// Version-checked delta RPC. A stale device receives a snapshot once; normal
+// cycles send only changed counters and receive only the new version.
+export async function libraryDelta(uid,version,stats,library){
+ const request=access=>fetch(base()+'/rest/v1/rpc/noise_library_sync',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({p_version:version??null,p_stats:stats,p_library:library??null}),cache:'no-store',signal:AbortSignal.timeout(20000)});
+ let access=await token();if(account()?.id!==uid)throw Error('La cuenta cambió');
+ let r=await request(access);
+ if(r.status===401){access=await token(access);if(account()?.id!==uid)throw Error('La cuenta cambió');r=await request(access)}
+ if(account()?.id!==uid)throw Error('La cuenta cambió');
+ if(!r.ok)throw Error('Sincronización incremental: HTTP '+r.status);
+ const result=await r.json();if(!result||!Object.hasOwn(result,'version')||(result.version!==null&&typeof result.version!=='string'))throw Error('Respuesta de sincronización inválida');
+ return result;
+}
 export async function libraryRow(uid){
  const access=await token();if(account()?.id!==uid)throw Error('La cuenta cambió');
  const r=await fetch(base()+'/rest/v1/sonora_library?select=data,updated_at&user_id=eq.'+encodeURIComponent(uid),{headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access},cache:'no-store',signal:AbortSignal.timeout(12000)});
