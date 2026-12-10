@@ -934,7 +934,7 @@ function updatePlayer(){
  updateEQBadge();updatePlaybackOrigin(t);updateNowArtist(t);
  document.body.classList.toggle('has-track',!!t);
  for(const [sel,value] of [['#mini-title',t?.title||'Tu música te espera'],['#mini-artist',t?displayArtists(t):'Elige una canción'],['#full-title',t?.title||'Tu música te espera'],['#full-artist',t?displayArtists(t):'Nøise'],['#compact-title',t?.title||'Tu música te espera'],['#compact-artist',t?displayArtists(t):'Nøise'],['#now-quality',t?deviceName()+' · '+(/Descargado/.test(player.sourceQuality)?'Descargado':/Streaming/.test(player.sourceQuality)?'Streaming':player.sourceQuality||'En pausa'):'Nøise · Audio']])$(sel).textContent=value;
- for(const sel of ['#mini-art','#full-art','#compact-art']){const el=$(sel),key=(t?.id||'-')+'|'+coverOf(t);if(el.dataset.id!==key){el.dataset.id=key;if(sel==='#mini-art')miniCoverSpin(el,t?.id||'',()=>patchMarkup(el,art(t)),$('#now-playing').hidden);else patchMarkup(el,art(t))}}
+ for(const sel of ['#mini-art','#full-art','#compact-art']){const el=$(sel),key=(t?.id||'-')+'|'+coverOf(t);if(el.dataset.id!==key){el.dataset.id=key;if(sel==='#mini-art')miniCoverSpin(el,t?.id||'',()=>patchMarkup(el,art(t)),$('#now-playing').hidden,player.coverDirection);else patchMarkup(el,art(t))}}
  const playing=!a.paused||(player.loading&&player.wantPlay);coverEffects(coverOf(t),!!t&&!a.paused&&!a.ended);
  for(const b of $$('[data-action="toggle"]')){const k=playing?'pause':'play';if(b.dataset.renderedIcon!==k){b.dataset.renderedIcon=k;b.innerHTML=icon(k)}b.setAttribute('aria-label',playing?'Pausar':'Reproducir')}
  paintTimeline();
