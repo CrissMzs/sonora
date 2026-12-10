@@ -1030,3 +1030,6 @@ body:not(.home-route) .sidebar .brand{display:none}
 .cover-spin-content>svg{width:32%;height:32%;color:var(--accent)}
 .cover-spin-pulse{position:absolute;inset:0;background:radial-gradient(ellipse at 48% 46%,var(--cover-pulse-color,var(--accent)) 0%,transparent 85%);opacity:0;pointer-events:none}
 .cover-spin-content>img{display:block;width:100%;height:100%;object-fit:cover}
+
+/* Independent admin store notification toggles. */
+.notification-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.notification-chip{display:inline-flex;align-items:center;position:relative;cursor:pointer}.notification-chip input{position:absolute;opacity:0;width:1px;height:1px}.notification-chip span{display:flex;align-items:center;gap:7px;padding:10px 13px;border:1px solid var(--line);border-radius:999px;font-size:13px;background:var(--panel);color:var(--muted)}.notification-chip input:checked+span{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}.notification-chip input:checked+span::before{content:'✓';font-weight:700}.notification-chip input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
