@@ -1,4 +1,8 @@
-# Nøise 3.3.8
+# Nøise 3.3.9
+
+### Novedades de 3.3.9
+- Duplicadas confirmadas se omiten antes de descargar, incluso en reintentos.
+- Totales de mosaicos excluyen omitidas; aviso temporal de 3.5 segundos.
 
 ### Novedades de 3.3.8
 - Tienda: subida directa de audio y portada en la misma solicitud; R2 conserva la deduplicación de portadas.

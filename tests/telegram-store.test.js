@@ -165,3 +165,6 @@ test('downloads five files concurrently and preserves result order',async()=>{
  const task=runStoreDownloadPool(Array.from({length:12},(_,i)=>i),async i=>{active++;peak=Math.max(peak,active);await gate;active--;return {i}});
  assert.equal(active,STORE_DOWNLOAD_CONCURRENCY);release();assert.deepEqual((await task).map(x=>x.i),Array.from({length:12},(_,i)=>i));assert.equal(peak,5);
 });
+
+import {storeStageCounts} from '../js/telegram-store.js';
+test('duplicate songs never contribute to download denominator or completed stages',()=>{const rows=new Map([[1,{obtained:true,compressed:true,uploaded:true,complete:true}],[2,{obtained:true,compressed:true,complete:true,skipped:true}],[3,{obtained:false}],[4,{complete:true,skipped:true}]]);assert.deepEqual(storeStageCounts(rows),{total:2,obtained:1,compressed:1,uploaded:1,complete:1,skipped:2,failed:0});assert.deepEqual(storeStageCounts(new Map([[1,{skipped:true,complete:true}]])),{total:0,obtained:0,compressed:0,uploaded:0,complete:0,skipped:1,failed:0})});

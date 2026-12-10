@@ -228,6 +228,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
       if(names.length===1&&(r.artists.some(n=>nameKey(n)===nameKey(names[0]))||peers.some(x=>r.hash&&x.hash===r.hash&&x.albumArtist===names[0])))r.albumArtist=names[0];
      }
      fillAlbumArtists([r]);Object.assign(r,canonicalFields(r,labels));check();
+     const known=matchIndex.find(r)||newUploads.find(r);if(known){done(r,known,true);return null}
      report(r,'decode-wait');const pcm=await decodeStore(file,r);check();r.duration=pcm.pcm[0].length/pcm.rate;
      const existing=matchIndex.find(r)||newUploads.find(r);if(existing){done(r,existing,true);return null}
      report(r,'encoding');
