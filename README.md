@@ -1,4 +1,9 @@
-# Nøise 3.2.0
+# Nøise 3.2.1
+
+### Novedades de 3.2.1
+- Changelog independiente del intervalo de avisos, visible después de actualizar.
+- Comprobación de apertura tras cargar el catálogo si el navegador confirma Wi-Fi.
+- Se mantiene la comprobación periódica de dos horas; iOS no permite confirmar el tipo de conexión.
 
 ### Novedades de 3.2.0
 - Modo OLED con fondo negro puro, compatible con todas las paletas.

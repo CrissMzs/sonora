@@ -11,4 +11,4 @@ Estas reglas son obligatorias para cualquier cambio del proyecto, en cualquier c
 - El modal de actualización se presenta al abrir o volver a la app cuando hay una actualización lista. El usuario confirma el reinicio; no recargar silenciosamente ni borrar datos locales. Si ya se instaló al cerrar todas las ventanas, mostrar el changelog una vez, sin exigir otro reinicio.
 - Guardar sesión, playlists, estadísticas, descargas e importaciones; no interrumpir tareas activas. Verificar el funcionamiento sin internet y con reconexión.
 
-- Comprobar actualizaciones como máximo cada dos horas y respetar ese intervalo para volver a mostrar el modal, incluso al cerrar y abrir la app. Mantener el registro local de ambos intervalos; no forzar comprobaciones al reconectar.
+- Comprobar actualizaciones normalmente cada dos horas; también al abrir o volver a la app tras cargar si el navegador confirma Wi-Fi. Si el tipo de red es desconocido no adelantar la comprobación. Mantener el intervalo de recordatorios de reinicio, pero nunca aplicarlo al changelog de una versión ya instalada. Marcar el changelog visto solo al cerrarlo. No forzar comprobaciones al reconectar.
