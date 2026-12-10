@@ -4,6 +4,21 @@ export function spotifyTrackId(value){
  const v=String(value||'').trim(),uri=v.match(/^spotify:track:([A-Za-z0-9]{22})$/);if(uri)return uri[1];
  try{const u=new URL(v);if(u.protocol!=='https:'||u.hostname!=='open.spotify.com'||u.username||u.password||u.port)return null;return u.pathname.match(/^\/(?:intl-[a-zA-Z-]+\/)?track\/([A-Za-z0-9]{22})\/?$/)?.[1]||null}catch{return null}
 }
+// The server resolves the exact requested alias; the primary username may differ.
+export function resolvedBotUser(resolved){
+ const id=resolved?.peer?.userId;
+ if(id==null)throw Error('El nombre consultado no corresponde a una cuenta de usuario de Telegram.');
+ const user=resolved.users?.find(u=>u?.id!=null&&String(u.id)===String(id));
+ if(!user)throw Error('Telegram no devolvió el perfil del destinatario.');
+ if(user.bot!==true||user.deleted)throw Error('Telegram no identifica al destinatario como un bot activo.');
+ if(user.accessHash==null)throw Error('Telegram no devolvió la autorización del destinatario.');
+ return user;
+}
+export async function resolveStorePeer(client,api){
+ const resolved=await client.invoke(new api.contacts.ResolveUsername({username:BOT.toLowerCase()}));
+ const user=resolvedBotUser(resolved);
+ return {peer:new api.InputPeerUser({userId:user.id,accessHash:user.accessHash}),username:user.username||user.usernames?.find(x=>x.active)?.username||BOT};
+}
 export function freshResponses(messages,after){
  return Array.from(messages||[]).filter(m=>!m.out&&Number.isSafeInteger(Number(m.id))&&Number(m.id)>after).sort((a,b)=>Number(a.id)-Number(b.id));
 }
@@ -21,8 +36,9 @@ export function audioInfo(m){
 export function mountTelegramStore({host,modal,account}){
  if(!host||!account())return;
  const uid=account();let client=null,api=null,peer=null,closed=false,busy=false,pending=null,urls=[],lastSent=0,requestEpoch=0,seen=new Set();
- host.innerHTML='<p class="sub">Sesión temporal de Telegram: los datos de acceso no se guardan ni se envían a Nøise, Supabase o Cloudflare. Usa preferentemente una cuenta de prueba. Solo descarga grabaciones con permiso.</p><form data-tg-login><label>API ID<input name="apiId" class="field" inputmode="numeric" autocomplete="off" required></label><label>API Hash<input name="apiHash" class="field" type="password" autocomplete="off" required></label><label>Teléfono con código de país<input name="phone" class="field" type="tel" autocomplete="off" placeholder="+52…" required></label><p class="sub"><a href="https://my.telegram.org" target="_blank" rel="noopener noreferrer">Obtener API ID y API Hash</a></p><button type="submit" class="primary">Conectar Telegram</button></form><div data-tg-credential hidden></div><form data-tg-query hidden><label>Enlace de canción Spotify<input class="field" name="link" type="text" inputmode="url" autocomplete="off" required placeholder="https://open.spotify.com/track/…"></label><label class="setting-row"><span>Tengo autorización para descargar este audio.</span><input name="permission" type="checkbox" required></label><div class="inline-buttons"><button type="submit" class="primary">Consultar canción</button><button type="button" class="secondary" data-tg-start>Iniciar bot (/start)</button><button type="button" class="secondary" data-tg-disconnect>Cerrar sesión</button></div></form><p class="sub" role="status" aria-live="polite" data-tg-status></p><progress hidden data-tg-progress style="width:100%"></progress><div data-tg-responses></div><div data-tg-result></div><a href="https://t.me/DeezLoadApp" target="_blank" rel="noopener noreferrer">Abrir chat en Telegram</a>';
+ host.innerHTML='<p class="sub">Sesión temporal de Telegram: los datos de acceso no se guardan ni se envían a Nøise, Supabase o Cloudflare. Usa preferentemente una cuenta de prueba. Solo descarga grabaciones con permiso.</p><form data-tg-login><label>API ID<input name="apiId" class="field" inputmode="numeric" autocomplete="off" required></label><label>API Hash<input name="apiHash" class="field" type="password" autocomplete="off" required></label><label>Teléfono con código de país<input name="phone" class="field" type="tel" autocomplete="off" placeholder="+52…" required></label><p class="sub"><a href="https://my.telegram.org" target="_blank" rel="noopener noreferrer">Obtener API ID y API Hash</a></p><button type="submit" class="primary">Conectar Telegram</button></form><div data-tg-credential hidden></div><div data-tg-resolve hidden><p class="sub">La sesión está conectada. Puedes volver a verificar el destinatario sin introducir otro código.</p><div class="inline-buttons"><button type="button" class="primary" data-tg-retry>Reintentar verificación</button><button type="button" class="secondary" data-tg-logout>Desconectar</button></div></div><form data-tg-query hidden><label>Enlace de canción Spotify<input class="field" name="link" type="text" inputmode="url" autocomplete="off" required placeholder="https://open.spotify.com/track/…"></label><label class="setting-row"><span>Tengo autorización para descargar este audio.</span><input name="permission" type="checkbox" required></label><div class="inline-buttons"><button type="submit" class="primary">Consultar canción</button><button type="button" class="secondary" data-tg-start>Iniciar bot (/start)</button><button type="button" class="secondary" data-tg-disconnect>Cerrar sesión</button></div></form><p class="sub" role="status" aria-live="polite" data-tg-status></p><progress hidden data-tg-progress style="width:100%"></progress><div data-tg-responses></div><div data-tg-result></div><a href="https://t.me/DeezLoadApp" target="_blank" rel="noopener noreferrer">Abrir chat en Telegram</a>';
  const q=s=>host.querySelector(s),login=q('[data-tg-login]'),query=q('[data-tg-query]'),credential=q('[data-tg-credential]'),status=q('[data-tg-status]'),responses=q('[data-tg-responses]'),result=q('[data-tg-result]'),progress=q('[data-tg-progress]');
+ const resolvePanel=q('[data-tg-resolve]'),retry=q('[data-tg-retry]');
  const live=()=>!closed&&host.isConnected&&modal.open&&account()===uid;
  const note=s=>{if(live())status.textContent=String(s||'')};
  function clearAudio(){result.querySelector('audio')?.pause();result.replaceChildren();for(const u of urls)URL.revokeObjectURL(u);urls=[]}
@@ -31,7 +47,7 @@ export function mountTelegramStore({host,modal,account}){
  async function forget(revoke=false){
   requestEpoch++;pending?.reject(Error('Cancelado'));pending=null;credential.hidden=true;const old=client;client=null;peer=null;lastSent=0;seen.clear();
   if(old){if(revoke)try{await old.invoke(new api.auth.LogOut())}catch{note('No se pudo revocar la sesión. Revócala en Telegram → Dispositivos.')}try{await old.disconnect()}catch{}}
-  clearAudio();responses.replaceChildren();if(live()){query.hidden=true;login.hidden=false;login.reset();login.querySelector('button').disabled=false;unlock()}
+  clearAudio();responses.replaceChildren();if(live()){query.hidden=true;resolvePanel.hidden=true;login.hidden=false;login.reset();login.querySelector('button').disabled=false;unlock()}
  }
  modal.addEventListener('close',()=>{closed=true;void forget(false)},{once:true});
  function ask(label,type='text'){
@@ -45,6 +61,20 @@ export function mountTelegramStore({host,modal,account}){
   });
  }
  function errorText(e){const code=String(e?.errorMessage||e?.message||'');if(/FLOOD_WAIT|FloodWait/i.test(code))return 'Telegram limitó las consultas. Espera antes de volver a intentar.';if(/PASSWORD|PHONE_CODE|API_ID/i.test(code))return 'Telegram rechazó los datos de acceso o el código.';return 'No se pudo completar la operación de Telegram. '+code.replace(/[\r\n]/g,' ').slice(0,140)}
+ async function verifyDestination(c){
+  if(!live()||client!==c)return;
+  login.hidden=true;resolvePanel.hidden=false;retry.disabled=true;
+  note('Sesión conectada. Verificando el destinatario en Telegram…');
+  try{
+   const resolved=await resolveStorePeer(c,api);
+   if(!live()||client!==c)return;
+   peer=resolved.peer;resolvePanel.hidden=true;query.hidden=false;
+   note('Telegram conectado · @'+resolved.username+'. Si es tu primera vez, pulsa Iniciar bot.');
+  }catch(e){if(live()&&client===c)note('Inicio de sesión correcto. '+errorText(e))}
+  finally{retry.disabled=false}
+ }
+ retry.onclick=async()=>{if(busy||!client||!live())return;busy=true;try{await verifyDestination(client)}finally{busy=false}};
+ q('[data-tg-logout]').onclick=async()=>{if(!busy){await forget(true);note('Sesión cerrada.')}};
  login.addEventListener('submit',async e=>{
   e.preventDefault();e.stopPropagation();if(client||busy||!live())return;
   const id=Number(login.elements.apiId.value),hash=login.elements.apiHash.value.trim(),phone=login.elements.phone.value.trim();
@@ -56,9 +86,7 @@ export function mountTelegramStore({host,modal,account}){
    note('Conectando directamente a Telegram…');
    await c.start({phoneNumber:async()=>phone,phoneCode:async()=>ask('Código recibido en Telegram'),password:async()=>ask('Contraseña de verificación en dos pasos','password'),emailAddress:async()=>ask('Correo de verificación','email'),emailVerification:async()=>ask('Código de correo'),onError:e=>{throw e}});
    if(!live()||client!==c){await c.disconnect();return}
-   peer=await c.getEntity(BOT);
-   if(!peer?.bot||String(peer.username||'').toLowerCase()!==BOT.toLowerCase())throw Error('No se pudo verificar que el destino sea @'+BOT);
-   login.reset();login.hidden=true;query.hidden=false;note('Telegram conectado · @'+BOT+'. Si es tu primera vez, pulsa Iniciar bot.');
+   login.reset();await verifyDestination(c);
   }catch(e){const message=errorText(e);await forget();note(message)}
   finally{busy=false;if(live())login.querySelector('button').disabled=false}
  });
