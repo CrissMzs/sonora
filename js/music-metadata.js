@@ -73,10 +73,10 @@ export function automaticCollaboration(raw){
  const names=uniqueNames(suggested(raw));
  return names.length>=2&&names.length<=12&&names.every(n=>n.length<=120)?names:null;
 }
-export function reviewArtists(rows,{uid,catalog=[],esc,batchChoice=false,batchPolicy=null}){
+export function reviewArtists(rows,{uid,catalog=[],esc,batchChoice=false,batchPolicy=null,knownArtists=null}){
  const key='sonora.artist-decisions.v1.'+uid;
  let remembered={};try{remembered=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
- const known=new Map();for(const t of catalog)if(Array.isArray(t.artists)&&t.artists.length){const k=trim(t.artist);if(!known.has(k))known.set(k,t.artists);else if(JSON.stringify(known.get(k))!==JSON.stringify(t.artists))known.set(k,null)}
+ const known=knownArtists||new Map();if(!knownArtists)for(const t of catalog)if(Array.isArray(t.artists)&&t.artists.length){const k=trim(t.artist);if(!known.has(k))known.set(k,t.artists);else if(JSON.stringify(known.get(k))!==JSON.stringify(t.artists))known.set(k,null)}
  const decisions=new Map(),pending=new Map();
  for(const row of rows){const raw=trim(row.artist)||'Desconocido';if(Array.isArray(row.artists)&&row.artists.length)continue;if(!conflict(raw)){decisions.set(raw,[raw]);continue}
   const saved=Object.hasOwn(remembered,raw)?remembered[raw]:known.get(raw);if(Array.isArray(saved)&&saved.length){decisions.set(raw,saved);continue}

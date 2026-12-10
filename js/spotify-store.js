@@ -25,7 +25,8 @@ export function spotifyIdentityMatch(track,item){
  if(actual.has(first))return true;
  return wanted.length>1&&[', ',' & ',' / ','; ',' feat. ',' ft. '].some(separator=>actual.has(nameKey(wanted.join(separator))));
 }
-export function spotifyExisting(track,catalog){return (catalog||[]).find(t=>t.id!=null&&spotifyIdentityMatch(track,t))||null}
+const spotifyCatalogIndexes=new WeakMap();
+export function spotifyExisting(track,catalog){if(!Array.isArray(catalog))return null;let index=spotifyCatalogIndexes.get(catalog);if(!index){index=new Map();for(const t of catalog){if(t.id==null)continue;const k=spotifyTitleKey(t.title);if(!index.has(k))index.set(k,[]);index.get(k).push(t)}spotifyCatalogIndexes.set(catalog,index)}return (index.get(spotifyTitleKey(track?.name))||[]).find(t=>spotifyIdentityMatch(track,t))||null}
 export function normalizeLike(item){const t=item?.track??item?.item;if(!t||t.type!=='track'||t.is_local||!idOK(t.id)||!t.name||!names(t).length)return null;return t}
 export function likeCheckpoint(value,total){
  const n=Math.max(0,Math.min(Math.max(0,Number(total)||0),Math.floor(Number(value?.offset)||0)));

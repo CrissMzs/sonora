@@ -102,6 +102,24 @@ export function existingStoreTrack(info,candidates){
  const matches=candidates.filter(t=>t.id!=null&&nameKey(t.title)===title&&Number(t.duration)>0&&Math.abs(Number(t.duration)-info.duration)<=2&&(nameKey(t.artist)===artist||nameKey(artistNames(t).join(', '))===artist));
  return matches.length===1?matches[0]:null
 }
+// Normalize the catalog once; each incoming message searches only its title/artist bucket.
+export function createStoreDuplicateIndex(catalog){
+ const keys=new Map(),byId=new Map();
+ for(const track of catalog){
+  if(track.id==null)continue;byId.set(track.id,track);
+  const title=nameKey(track.title),duration=Number(track.duration);if(!title||!(duration>0))continue;
+  for(const artist of new Set([nameKey(track.artist),nameKey(artistNames(track).join(', '))])){
+   if(!artist||['unknown','desconocido'].includes(artist))continue;
+   const key=JSON.stringify([title,artist]);if(!keys.has(key))keys.set(key,[]);keys.get(key).push({track,duration});
+  }
+ }
+ function find(info){
+  if(!info?.title||!info.artist||!(info.duration>0))return null;
+  const bucket=keys.get(JSON.stringify([nameKey(info.title),nameKey(info.artist)]))||[];
+  let match=null;for(const entry of bucket){if(Math.abs(entry.duration-info.duration)>2)continue;if(match)return null;match=entry.track}return match;
+ }
+ return {find,byId};
+}
 export function eligibleUpload(info){return !!info&&['mp3','m4a','wav'].includes(info.extension)&&info.size<=MAX}
 export function sourceFromMessage(message){
  const text=String(message?.message||''),entities=Array.isArray(message?.entities)?message.entities:[];
@@ -153,19 +171,22 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
  function settleSearch(open){if(open&&main.hidden){openProvider('telegram');if(resolvePanel.hidden&&credential.hidden)login.hidden=false;telegramPanel.scrollIntoView({block:'nearest'});return}searchOpen=!!open;const full=searchHeight();drawer.style.setProperty('--store-full',full+'px');void drawer.offsetHeight;drawer.classList.remove('is-pulling');drawer.classList.toggle('is-open',searchOpen);drawer.style.removeProperty('--store-visible');drawer.toggleAttribute('inert',!searchOpen);drawer.setAttribute('aria-hidden',String(!searchOpen));drawerToggle.setAttribute('aria-expanded',String(searchOpen));drawerToggle.classList.toggle('is-open',searchOpen);if(!searchOpen){input.blur();linkInput.blur();closeCombo()}}
  drawerToggle.onclick=()=>settleSearch(!searchOpen);drawerClose.onclick=()=>settleSearch(false);drawer.setAttribute('inert','');drawer.setAttribute('aria-hidden','true');
  const live=()=>!closed&&account()===uid;
- const duplicates=new Map(),importedIds=new Map(),stageRows=new Map();let catalogSnapshot=null,titleIndex=new Map(),catalogById=new Map(),stageOwner=null,uploadInProgress=false;
+ const duplicates=new Map(),importedIds=new Map(),stageRows=new Map();let catalogSnapshot=null,duplicateIndex=null,catalogById=new Map(),stageOwner=null,uploadInProgress=false;
  const telemetry=createStoreTelemetry();
- const duplicateNotices=new Map();
+ const duplicateNotices=new Map(),duplicateResults=new Map();let duplicateNoticeTimer=0,duplicateNoticeQueue=[];
  const dashboardKey='noise.store.last-progress.v2.'+encodeURIComponent(uid);let lastDashboard=null;
  try{const saved=JSON.parse(localStorage.getItem(dashboardKey)||'null');if(saved&&['total','obtained','compressed','uploaded','complete','failed'].every(k=>Number.isSafeInteger(saved[k])&&saved[k]>=0&&saved[k]<=saved.total)&&Number.isSafeInteger(saved.skipped)&&saved.skipped>=0&&(saved.total>0||saved.skipped>0))lastDashboard=saved}catch{}
  function resetDashboard(){clearDuplicateNotices();telemetry.reset();closeStageTooltip();lastDashboard=null;try{localStorage.removeItem(dashboardKey)}catch{}stageRows.clear();stageOwner=null}
  function rememberDashboard(){const counts=storeStageCounts(stageRows);if(!counts.total&&!counts.skipped)return;lastDashboard=counts;try{localStorage.setItem(dashboardKey,JSON.stringify(counts))}catch{}}
- function clearDuplicateNotices(){for(const [node,timer] of duplicateNotices){clearTimeout(timer);node.remove()}duplicateNotices.clear()}
- function showDuplicateNotice(title){
-  const region=q('[data-tg-duplicate-notices]');if(!live()||!region)return;
+ function clearDuplicateNotices(){clearTimeout(duplicateNoticeTimer);duplicateNoticeTimer=0;duplicateNoticeQueue=[];for(const [node,timer] of duplicateNotices){clearTimeout(timer);node.remove()}duplicateNotices.clear()}
+ function showDuplicateNotice(title){duplicateNoticeQueue.push(title||'Audio');if(!duplicateNoticeTimer)duplicateNoticeTimer=setTimeout(flushDuplicateNotices,120)}
+ function flushDuplicateNotices(){
+  duplicateNoticeTimer=0;const names=duplicateNoticeQueue;duplicateNoticeQueue=[];
+  const region=q('[data-tg-duplicate-notices]');if(!live()||!region||!names.length)return;
+  const title=names[names.length-1];
   // Bounded transient notifications: no permanent log and no long backlog.
   if(duplicateNotices.size>=3){const [first,timer]=duplicateNotices.entries().next().value;clearTimeout(timer);first.remove();duplicateNotices.delete(first)}
-  const item=make('div',undefined,'tg-duplicate-notice');item.append(glyph('check'),make('span',(title||'Audio')+' duplicada · reduciendo total'));
+  const item=make('div',undefined,'tg-duplicate-notice');item.append(glyph('check'),make('span',title+' duplicada · reduciendo total'+(names.length>1?' (+'+(names.length-1)+' omitidas)':'')));
   region.append(item);const timer=setTimeout(()=>{item.remove();duplicateNotices.delete(item)},3500);duplicateNotices.set(item,timer);
  }
  function markStoreDuplicate(m,trackId,title){
@@ -177,7 +198,21 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   stageRows.set(id,{...stageRows.get(id),complete:true,skipped:true,failed:false,preparing:null});
   telemetry.stop(id);showDuplicateNotice(title||audioInfo(m)?.title||audioInfo(m)?.file);scheduleStagePaint();
  }
- function checkDuplicate(m){const info=audioInfo(m);if(!info)return false;const id=Number(m.id);if(submitted.has(id)){duplicates.delete(id);return true}const verified=stageRows.get(id);if(verified?.complete&&verified.skipped&&duplicates.has(id))return true;const catalog=getCatalog();if(catalogSnapshot!==catalog){catalogSnapshot=catalog;titleIndex=new Map();catalogById=new Map(catalog.map(t=>[t.id,t]));for(const t of catalog){const key=nameKey(t.title);if(!titleIndex.has(key))titleIndex.set(key,[]);titleIndex.get(key).push(t)}}const match=existingStoreTrack(info,titleIndex.get(nameKey(info.title))||[]);if(match){markStoreDuplicate(m,match.id,info.title);return true}duplicates.delete(id);return false}
+ function ensureDuplicateIndex(catalog=getCatalog()){
+  if(catalogSnapshot!==catalog||!duplicateIndex){catalogSnapshot=catalog;duplicateIndex=createStoreDuplicateIndex(catalog);catalogById=duplicateIndex.byId;duplicateResults.clear()}
+  return duplicateIndex;
+ }
+ function checkDuplicate(m,catalog){
+  const info=audioInfo(m);if(!info)return false;const id=Number(m.id);
+  if(submitted.has(id)){duplicates.delete(id);return true}
+  const verified=stageRows.get(id);if(verified?.complete&&verified.skipped&&duplicates.has(id))return true;
+  const index=ensureDuplicateIndex(catalog),signature=JSON.stringify([info.title,info.artist,info.duration]);
+  const cached=duplicateResults.get(id);
+  const match=cached?.signature===signature?cached.match:index.find(info);
+  if(cached?.signature!==signature)duplicateResults.set(id,{signature,match});
+  if(match){markStoreDuplicate(m,match.id,info.title);return true}
+  duplicates.delete(id);return false
+ }
  const alreadyThere=id=>submitted.has(id)||duplicates.has(id);
  function noticeOnce(current,event,title,body){if(!live()||!current)return;const key=current.after+':'+event,storage='noise.store.notices.v1.'+encodeURIComponent(uid);let seen=[];try{seen=JSON.parse(localStorage.getItem(storage)||'[]');if(!Array.isArray(seen))seen=[]}catch{}current.notices??=new Set();if(current.notices.has(key)||seen.includes(key))return;current.notices.add(key);try{localStorage.setItem(storage,JSON.stringify([...seen,key].slice(-80)))}catch{}onNotice(event,title,body)}
  const note=s=>{if(live()){const message=String(s||'');if(main.hidden){global.textContent=message;return}global.textContent='';status.textContent=message}};
@@ -185,7 +220,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
  function clearPreview(){clearTimeout(previewTimer);previewTimer=0;previewId=null;host.querySelectorAll('audio').forEach(a=>{a.pause();a.removeAttribute('src');a.load()});preview.replaceChildren();host.querySelectorAll('[data-tg-inline-preview]').forEach(el=>el.replaceChildren());for(const u of urls)URL.revokeObjectURL(u);urls=[];previewId=null}
  function clearDetails(){for(const d of details.values())if(d.coverUrl)URL.revokeObjectURL(d.coverUrl);details.clear()}
  function dropDetails(id){const d=details.get(id);if(d?.coverUrl)URL.revokeObjectURL(d.coverUrl);details.delete(id)}
- function clearView(){clearDuplicateNotices();telemetry.reset();closeStageTooltip();stageRows.clear();stageOwner=null;status.textContent='';importedIds.clear();paintStages();clearTimeout(uploadRetryTimer);uploadRetryTimer=0;clearPreview();clearDetails();rows.clear();submitted.clear();duplicates.clear();titleIndex.clear();catalogSnapshot=null;expanded.clear();sections.clear();suggestions=[];suggestionOffset='';suggestionQuery='';page=0;requested=false;lastActivity=0;job=null;likesPending=null;stopPoll();paintQuery();closeCombo();paintSuggestions()}
+ function clearView(){clearDuplicateNotices();telemetry.reset();closeStageTooltip();stageRows.clear();stageOwner=null;status.textContent='';importedIds.clear();paintStages();clearTimeout(uploadRetryTimer);uploadRetryTimer=0;clearPreview();clearDetails();rows.clear();submitted.clear();duplicates.clear();duplicateIndex=null;duplicateResults.clear();catalogById.clear();catalogSnapshot=null;expanded.clear();sections.clear();suggestions=[];suggestionOffset='';suggestionQuery='';page=0;requested=false;lastActivity=0;job=null;likesPending=null;stopPoll();paintQuery();closeCombo();paintSuggestions()}
  function rememberAudio(m,file,tags={}){const id=Number(m.id),old=details.get(id)||{};const next={...old,downloaded:true,analyzed:true,size:file.size,title:tags.title||old.title||'',artist:tags.artist||old.artist||'',album:tags.album||old.album||'',date:tags.year||tags.date||old.date||''};if(tags.cover instanceof Blob){if(old.coverUrl)URL.revokeObjectURL(old.coverUrl);next.coverUrl=URL.createObjectURL(tags.cover)}details.set(id,next);return next}
  function refreshControls(){if(!live())return;for(const el of host.querySelectorAll('[data-tg-upload],[data-tg-all],[data-tg-refresh],[data-tg-query] button,[data-tg-link-form] button,[data-tg-disconnect]'))el.disabled=busy||!peer;const n=[...rows.values()].filter(m=>eligibleUpload(audioInfo(m))&&!alreadyThere(Number(m.id))).length;for(const el of host.querySelectorAll('[data-tg-upload],[data-tg-all]'))el.disabled=busy||!n;q('[data-tg-all]').textContent='Subir audios'+(n?' ('+n+')':'');linkForm.querySelector('button').disabled=busy||!peer||requested||likesActive;for(const el of host.querySelectorAll('[data-tg-query] button,[data-tg-upload],[data-tg-all],[data-tg-disconnect]'))if(likesActive)el.disabled=true;const resend=q('[data-tg-resend]');resend.disabled=busy||!peer||!requested||!job?.linkError||!job?.link}
  function setBusy(value){busy=value;refreshControls();if(!value)progress.hidden=true;paintStages()}
@@ -386,7 +421,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   polling=true;const c=client,base=after,current=job,floor=pollFloor(base,cursor);
   try{
    let offsetId=0,changed=false,newest=cursor;for(;;){const batch=await c.getMessages(peer,{limit:50,minId:floor,...(offsetId?{offsetId}:{})});if(!live()||client!==c||base!==after||job!==current||!requested)return;const arr=Array.from(batch||[]);for(const m of arr){changed=capture(m)||changed;if(Number.isSafeInteger(Number(m.id)))newest=Math.max(newest,Number(m.id))}if(arr.length<50)break;const next=Math.min(...arr.map(x=>Number(x.id)).filter(Number.isSafeInteger));if(!Number.isFinite(next)||next<=floor)break;if(offsetId&&next>=offsetId)throw Error('Telegram no avanzó la paginación. Reintentando…');offsetId=next}
-   cursor=newest;if(rows.size>MAX_HISTORY){const ids=oldStoreHistoryIds(rows,current?.after??after);for(const id of ids){if(previewId===id)clearPreview();rows.delete(id);dropDetails(id);expanded.delete(id);submitted.delete(id);duplicates.delete(id);importedIds.delete(id);for(const key of ['meta','source','file','result'])sections.delete(id+':'+key)}changed=true}
+   cursor=newest;if(rows.size>MAX_HISTORY){const ids=oldStoreHistoryIds(rows,current?.after??after);for(const id of ids){if(previewId===id)clearPreview();rows.delete(id);dropDetails(id);expanded.delete(id);submitted.delete(id);duplicates.delete(id);duplicateResults.delete(id);importedIds.delete(id);for(const key of ['meta','source','file','result'])sections.delete(id+':'+key)}changed=true}
    if(changed){lastActivity=Date.now();paint()}else paintQuery();const finished=finishJob();if(!likesActive&&!likesPending)void autoUploadDirect(current);if(finished)return;await selectAll(c,current);
   }catch(e){if(live()){if(/FLOOD_WAIT|FloodWait/i.test(String(e?.errorMessage||e?.message)))cooldown=Date.now()+Math.max(30,Number(e.seconds)||60)*1000;note(errorText(e))}}
   finally{polling=false;schedule()}
@@ -423,12 +458,13 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   }
   try{
    const ok=await importStoreStream(todo.map((m,order)=>({m,order,durationHint:audioInfo(m)?.duration||0})),{
+    preflight:(items,fresh)=>{ensureDuplicateIndex(fresh);const pending=[];for(const item of items){if(checkDuplicate(item.m,fresh)){received++;confirm(item.order,{duplicate:true,id:duplicates.get(Number(item.m.id))})}else pending.push(item)}paintStages();return pending},
     shouldStop:()=>!live()||shouldStop(),
     sizeOf:({m})=>audioInfo(m)?.size||0,
     estimateOutput:({m})=>Math.max(1024*1024,(audioInfo(m)?.duration||240)*16000+65536),
     download:async({m,order})=>{
      const id=Number(m.id);
-     if(checkDuplicate(m)){received++;confirm(order,{duplicate:true,id:duplicates.get(id)});paintProgress(true);return null}
+     if(alreadyThere(id)){received++;if(duplicates.has(id))confirm(order,{duplicate:true,id:duplicates.get(id)});paintProgress(true);return null}
      active.set(id,0);telemetry.update('obtained',id,{active:true,title:audioInfo(m)?.title||audioInfo(m)?.file,amount:0,total:audioInfo(m)?.size||0,percent:0});paintProgress();
      try{
       const file=await fileFrom(m,(n,total)=>{if(total>0&&active.has(id)){active.set(id,Math.max(0,Math.min(1,n/total)));telemetry.update('obtained',id,{amount:n,total,percent:100*active.get(id)});paintProgress()}});

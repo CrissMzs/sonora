@@ -198,7 +198,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
  function discardExternal(){if(!externalDone)return;if(running||reading||reviewing){externalDiscard=true;return}reset();render()}
  // Tienda only: downloaded originals immediately enter the encoder pool,
  // and encoded blobs enter an independent, bounded upload queue.
- async function importStoreStream(items,{download,onStage,onConfirmed,shouldStop=()=>false,sizeOf,estimateOutput}){
+ async function importStoreStream(items,{download,onStage,onConfirmed,preflight=items=>items,shouldStop=()=>false,sizeOf,estimateOutput}){
   if(running||reading||reviewing||hasPending()||!items.length||!canStart())return false;
   reset();externalManaged=true;externalStage=onStage;externalArtistPolicy={mode:'store-auto'};owner=cloud.account()?.id;const uid=owner,gen=generation;
   running=true;selectedCount=items.length;refreshTop();
@@ -213,21 +213,25 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   const find=(r,list)=>{const d=planImport([r],list).get(r.id);return d?.existing||null};
   try{
    try{fresh=await refreshCatalog({managed:true})}catch(e){throw Object.assign(Error(e.message||'Catálogo no disponible'),{code:'STORE_CATALOG_RETRY'})}
-   check();await cloud.checkImportWorker();labels=canonicalNames(fresh);matchIndex=createImportMatchIndex(fresh);newUploads=createImportMatchIndex();check();
-   const result=await runStoreStreamingPipeline(items,{
+   check();const pending=preflight(items,fresh);if(!pending.length)return true;
+   await cloud.checkImportWorker();labels=canonicalNames(fresh);matchIndex=createImportMatchIndex(fresh);newUploads=createImportMatchIndex();check();
+   const albumPeers=new Map(),artistKnowledge=new Map();
+   function addPeer(row){if(row.album){const k=normalize(row.album);if(!albumPeers.has(k))albumPeers.set(k,[]);albumPeers.get(k).push(row)}}
+   for(const row of fresh){addPeer(row);if(Array.isArray(row.artists)&&row.artists.length){const k=String(row.artist||'').trim();if(!artistKnowledge.has(k))artistKnowledge.set(k,row.artists);else if(JSON.stringify(artistKnowledge.get(k))!==JSON.stringify(row.artists))artistKnowledge.set(k,null)}}
+   const result=await runStoreStreamingPipeline(pending,{
     canContinue:connected,sizeOf,estimateOutput,
     download,
     prepare:async(item,file)=>{
      check();const order=item.order,r={id:crypto.randomUUID(),order,file,fileName:file.name,size:file.size,title:file.name.replace(/\.[^.]+$/,''),artist:'',album:'',status:'ready',progress:0};
      rows.push(r);byItem.set(item,r);
      report(r,'metadata');Object.assign(r,await inspect(file,{store:true,durationHint:item.durationHint}));if(r.cover)r.hash=await hashBlob(r.cover);
-     await reviewArtists([r],{uid,catalog:fresh,esc,batchPolicy:externalArtistPolicy});
+     await reviewArtists([r],{uid,catalog:fresh,knownArtists:artistKnowledge,esc,batchPolicy:externalArtistPolicy});
      if(!r.albumArtist&&r.album){
-      const peers=[...fresh,...rows].filter(x=>x!==r&&normalize(x.album)===normalize(r.album));
+      const peers=albumPeers.get(normalize(r.album))||[];
       const names=[...new Set(peers.map(x=>x.albumArtist).filter(Boolean))];
       if(names.length===1&&(r.artists.some(n=>nameKey(n)===nameKey(names[0]))||peers.some(x=>r.hash&&x.hash===r.hash&&x.albumArtist===names[0])))r.albumArtist=names[0];
      }
-     fillAlbumArtists([r]);Object.assign(r,canonicalFields(r,labels));check();
+     fillAlbumArtists([r]);Object.assign(r,canonicalFields(r,labels));addPeer(r);check();
      const known=matchIndex.find(r)||newUploads.find(r);if(known){done(r,known,true);return null}
      report(r,'decode-wait');const pcm=await decodeStore(file,r);check();r.duration=pcm.pcm[0].length/pcm.rate;
      const existing=matchIndex.find(r)||newUploads.find(r);if(existing){done(r,existing,true);return null}

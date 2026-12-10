@@ -1,4 +1,8 @@
-# Nøise 3.3.9
+# Nøise 3.3.10
+
+### Novedades de 3.3.10
+- Comparación previa por lotes con catálogo indexado y resultados en caché.
+- Reutilización de índices de artistas y álbumes y agrupación de avisos de duplicadas.
 
 ### Novedades de 3.3.9
 - Duplicadas confirmadas se omiten antes de descargar, incluso en reintentos.
