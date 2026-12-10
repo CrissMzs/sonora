@@ -1,4 +1,4 @@
-import {hasWords,progressAt,richLines,copyLine,wordRequest,groupOverlappingVocals,vocalVisible} from './word-lyrics.js';
+import {hasWords,progressAt,richLines,copyLine,wordRequest,groupOverlappingVocals,vocalVisible,providerPlan,lyricCacheKey} from './word-lyrics.js';
 import {publicLyrics} from './cloud.js';
 import {createLyricShare,shareableLines} from './lyrics-share.js';
 import {createLyricWaves} from './lyric-waves.js';
@@ -66,7 +66,7 @@ export function lyricDownloadRecord(track,row){
  if(!track?.id||!hasLyricText(row))throw Error('No hay letra disponible para descargar.');
  return {id:lyricDownloadKey(track),trackId:String(track.id),lines:(row.lines||[]).map(copyLine),plain:row.plain||'',instrumental:false,source:row.source||'lrclib',sourceId:row.sourceId||null,downloadedAt:Date.now()};
 }
-export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffline=()=>!navigator.onLine,wordSync=()=>true,full=null,shareDialog=null,shareTrack=t=>t,downloadDialog=null,notify=()=>{}}){
+export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffline=()=>!navigator.onLine,wordSync=()=>true,provider=()=> 'auto',full=null,shareDialog=null,shareTrack=t=>t,downloadDialog=null,notify=()=>{}}){
  const views=[panel,full,car].filter(Boolean).map(el=>({el,content:el.querySelector('.lyrics-lines'),status:el.querySelector('.lyrics-status'),source:el.querySelector('.lyrics-source'),mounted:false,last:-2,nodes:new Map()}));
  const mini=views[0],expanded=views.find(v=>v.el===full),carView=views.find(v=>v.el===car),sheet=panel.closest('#now-playing'),waves=createLyricWaves(panel,player),fullWaves=full?createLyricWaves(full,player):null,carWaves=carRoot?createLyricWaves(carRoot,player):null,reduced=matchMedia('(prefers-reduced-motion: reduce)');
  let key='',song=null,record=null,controller=null,seq=0,job=null,attemptAfter=0,message='Letra sincronizada',intersects=false;
@@ -152,8 +152,8 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   sync();
  }
  function mount(v){
-  v.mounted=true;v.last=-2;v.status.hidden=true;v.source.hidden=!record?.sourceId;
-  if(record?.sourceId){v.source.href=record.source==='karalyr'?'https://www.karalyr.com/':'https://lrclib.net/';v.source.textContent=record.source==='karalyr'?'Karalyr':'LRCLIB'}
+  v.mounted=true;v.last=-2;v.status.hidden=true;v.source.hidden=!record?.source;
+  if(record?.source){v.source.href=record.source==='karalyr'?'https://www.karalyr.com/':'https://lrclib.net/';v.source.textContent=record.source==='karalyr'?'Karalyr':'LRCLIB'}
   if(!record){v.status.textContent=message;v.status.hidden=!message;return}
   if(displayLines?.length){
    v.el.classList.add('lyrics-ready');
@@ -173,7 +173,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   }else{v.status.textContent='';v.status.hidden=true;v.source.hidden=true}
  }
  function install(row){
-  record=row;displayLines=wordSync()?groupOverlappingVocals(row.lines||[]):row.lines||[];timedWords=wordSync()&&hasWords(displayLines);for(const v of views)v.el.classList.toggle('lyrics-unavailable',!hasLyricText(row));sharing?.available(shareableLines(row).length>0);paintDownload();
+  record=row;displayLines=wordSync()?groupOverlappingVocals(row.lines||[]):row.lines||[];timedWords=wordSync()&&(hasWords(displayLines)||displayLines.some(x=>x.backing?.length));for(const v of views)v.el.classList.toggle('lyrics-unavailable',!hasLyricText(row));sharing?.available(shareableLines(row).length>0);paintDownload();
   for(const v of views)if(v.mounted)clear(v);
   sync();
  }
@@ -273,13 +273,13 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   parent.append(frag);return nodes;
  }
  function setLineText(p,line){
-  const rich=wordSync()&&line?.words?.length;
+  const rich=wordSync()&&(line?.words?.length||line?.backing?.length||line?.role==='background');
   if(p._lyricLine===line&&p._wordMode===!!rich)return;
   p._lyricLine=line;p._wordMode=!!rich;p._wordNodes=[];p._backing=[];
   if(!rich){p.textContent=line?.text||'♪';return}
   p.replaceChildren();
-  const main=document.createElement('span');main.className='lyric-lead';p._wordNodes=wordSpans(main,line);p.append(main);
-  for(const voice of line.backing||[]){const el=document.createElement('span');el.className='lyric-backing';el.hidden=true;const nodes=wordSpans(el,voice);p.append(el);p._backing.push({el,voice,nodes})}
+  const main=document.createElement('span');main.className=line.role==='background'?'lyric-lead lyric-standalone-backing':'lyric-lead';p._wordNodes=wordSpans(main,line);if(!p._wordNodes.length)main.textContent=line.text||'♪';p.append(main);
+  for(const voice of line.backing||[]){const el=document.createElement('span');el.className=voice.role==='parallel'?'lyric-backing lyric-parallel':'lyric-backing';el.hidden=true;const nodes=wordSpans(el,voice);if(!nodes.length)el.textContent=voice.text;p.append(el);p._backing.push({el,voice,nodes})}
  }
  function paintNodes(nodes,position){
   for(const item of nodes||[]){
@@ -301,7 +301,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
  function paintWordView(v,position){
   if(!v.mounted||!record||!timedWords||v.last<0)return;
   const p=v===expanded?v.content.children[v.last]:v.nodes.get(v.last);
-  if(!p?._wordNodes?.length)return;
+  if(!p||!p._wordNodes)return;
   paintNodes(p._wordNodes,position);
   if(paintBacking(p,position)){
    // Re-measure only at a real secondary-voice boundary, not every frame.
@@ -360,39 +360,41 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   try{saved=await getEnrichment('lyrics',lyricDownloadKey(track))}catch{}
   if(g!==seq)return;
   downloaded=hasLyricText(saved);localChecked=true;paintDownload();
-  if(downloaded){install(saved);if(isOffline()||!wordSync()||hasWords(saved.lines))return}
+  const mode=wordSync(),plan=providerPlan(mode,provider());
+  const matches=row=>plan.selected==='auto'||row?.source===plan.selected;
+  if(downloaded){install(saved);if(isOffline()||!mode||(matches(saved)&&hasWords(saved.lines)))return}
   if(isOffline()){attemptAfter=Infinity;display('');for(const v of views)v.el.classList.add('lyrics-unavailable');return}
   if(!canFetch()){attemptAfter=Date.now()+3000;if(!downloaded)display('');return}
   if(!Number.isFinite(Number(track.duration))||Number(track.duration)<=0){attemptAfter=Date.now()+30000;display('');return}
-  const mode=wordSync(),cacheKey=k+'|'+mode,cached=sessionLyrics.get(cacheKey);
-  if(cached&&cached.until>Date.now()){if(!downloaded||hasWords(cached.row.lines))install(cached.row);return}
+  const cacheKey=lyricCacheKey(k,mode,provider()),cached=sessionLyrics.get(cacheKey);
+  if(cached&&cached.until>Date.now()){if(!downloaded||hasLyricText(cached.row)&&matches(cached.row))install(cached.row);return}
   const c=new AbortController();controller=c;const timer=setTimeout(()=>c.abort(),28000);
-  let best=downloaded?saved:null;
+  let best=downloaded&&matches(saved)?saved:null;
   const current=()=>g===seq&&!c.signal.aborted&&!isOffline();
-  const rank=row=>!row?0:mode&&hasWords(row.lines)?4:row.lines?.length?3:row.plain?2:row.instrumental?1:0;
+  const rank=row=>!row?0:mode&&hasWords(row.lines)?(row.lines.some(x=>x.role==='background'||x.words?.some(w=>w.role==='background'))?5:4):row.lines?.length?3:row.plain?2:row.instrumental?1:0;
   function accept(row){if(current()&&rank(row)>rank(best)){best=row;install(row)}}
   function convert(r,source='lrclib'){return {id:k,lines:r?.lines||[],plain:r?.lines?.length?'':String(r?.plainLyrics||'').slice(0,65000),instrumental:!!r?.instrumental,source,sourceId:r?.id||null}}
-  if(!best)display('Buscando letra sincronizada…');
+  if(!best&&!downloaded)display('Buscando letra sincronizada…');
   try{
    // An optional karaoke lookup is independent of the normal lyric request.
    // A timeout/miss never holds back the standard result.
-   const karaoke=mode?(async()=>{
+   const karaoke=plan.karaoke?(async()=>{
     const url=new URL('https://www.karalyr.com/api/get');url.searchParams.set('track_name',track.title);url.searchParams.set('artist_name',track.artist);if(track.album)url.searchParams.set('album_name',track.album);url.searchParams.set('duration',String(Math.round(track.duration)));
     const raw=await wordRequest(url.href,c.signal,3000);if(!current()||!raw)return;
     const r=selectLyrics(track,[raw],true);if(r&&hasWords(r.lines))accept(convert(r,'karalyr'))
    })():Promise.resolve();
    let standard=null;
-   try{if(!downloaded)standard=await find(track,c.signal,mode,()=>current()&&!hasWords(best?.lines));if(standard)accept(convert(standard))}catch{}
+   try{if(plan.standard&&(!downloaded||!matches(saved)||!hasWords(saved.lines)))standard=await find(track,c.signal,mode,()=>current()&&rank(best)<5);if(standard)accept(convert(standard))}catch{}
    // The existing Worker returns legacy LRC only. Ask LRCLIB for the matched
    // record directly once to read its optional native Lyricsfile.
-   const sourceId=standard?.id||(saved?.source!=='karalyr'?saved?.sourceId:null);
-   if(mode&&current()&&!hasWords(best?.lines)&&/^\d+$/.test(String(sourceId||''))){
+   const sourceId=standard?.id||(saved?.source==='lrclib'?saved?.sourceId:null);
+   if(mode&&plan.standard&&current()&&rank(best)<5&&/^\d+$/.test(String(sourceId||''))){
     const raw=await wordRequest('https://lrclib.net/api/get/'+encodeURIComponent(sourceId),c.signal,3500);
     if(current()&&raw){const r=selectLyrics(track,[raw],true);if(r&&hasWords(r.lines))accept(convert(r))}
    }
    await karaoke;
    if(current()){
-    const row=best||{id:k,lines:[],plain:'',instrumental:false,sourceId:null};
+    const row=best||(downloaded?saved:null)||{id:k,lines:[],plain:'',instrumental:false,sourceId:null};
     if(!best)install(row);
     sessionLyrics.set(cacheKey,{row,until:Date.now()+(hasLyricText(row)?1800000:300000)});while(sessionLyrics.size>20)sessionLyrics.delete(sessionLyrics.keys().next().value);
    }
@@ -415,7 +417,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   if(!track){sync();return}
   sync();
  }
- function retry(){if(!isOffline()&&wordSync()&&downloaded&&hasLyricText(record)&&!hasWords(record.lines)&&!job&&!sessionLyrics.has(key+'|true')){setWordSync();return}for(const v of views)v.el.classList.remove('lyrics-unavailable');if(isOffline()){controller?.abort();attemptAfter=localChecked?Infinity:0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental){record=null;displayLines=[];timedWords=false;message='';for(const v of views)if(v.mounted)clear(v)}}else{attemptAfter=0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental)record=null}sync()}
+ function retry(){if(!isOffline()&&wordSync()&&downloaded&&hasLyricText(record)&&!hasWords(record.lines)&&!job&&!sessionLyrics.has(lyricCacheKey(key,true,provider()))){setWordSync();return}for(const v of views)v.el.classList.remove('lyrics-unavailable');if(isOffline()){controller?.abort();attemptAfter=localChecked?Infinity:0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental){record=null;displayLines=[];timedWords=false;message='';for(const v of views)if(v.mounted)clear(v)}}else{attemptAfter=0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental)record=null}sync()}
  function setWordSync(){const t=song;key='';update(t,true)}
  return {update,retry,open,setWordSync};
 }
