@@ -50,20 +50,24 @@ export function paletteFor(id,dark,cover){
  const gradientA=dark?mix(base,pastel,.32):mix(white,pastel,.55),gradientB=dark?mix(base,pastel,.16):pastel;
  return {'--bg':hex(bg),'--panel':hex(panel),'--raised':hex(raised),'--soft':hex(soft),'--accent-soft':hex(accentSoft),'--line':hex(line),'--text':hex(text),'--muted':hex(muted),'--accent':hex(accent),'--on-accent':hex(onAccent),'--brand-accent':hex(dark?pastel:rgb(h,sat,.65)),'--palette-pastel':hex(pastel),'--art-bg':'linear-gradient(145deg,'+hex(gradientA)+','+hex(gradientB)+')','--banner-a':hex(rgb(h,sat,.52)),'--banner-b':hex(rgb(h,sat,.31)),'--banner-glow':hex(pastel)};
 }
+// Keep OLED surfaces black even when a dynamic or preset palette supplies its own backgrounds.
+export function oledPalette(vars){
+ return {...(vars||{}),'--bg':'#000000','--panel':'#000000','--raised':'#101010','--soft':'#151515','--line':'#292929'};
+}
 const keys=Object.keys(paletteFor('rose',false));
 export function createAppearance(root,meta,getSettings){
  let colors=null,signature='',savedAccent='';
  function apply(){
-  const settings=getSettings(),mode=['light','dark','system'].includes(settings.theme)?settings.theme:'light',id=validTheme(settings.palette)?settings.palette:'lavender';
-  const dark=mode==='dark'||(mode==='system'&&matchMedia('(prefers-color-scheme:dark)').matches);
-  const vars=paletteFor(id,dark,colors),next=JSON.stringify([mode,id,dark,vars]);
+  const settings=getSettings(),mode=['light','dark','oled','system'].includes(settings.theme)?settings.theme:'light',id=validTheme(settings.palette)?settings.palette:'lavender';
+  const dark=mode==='oled'||mode==='dark'||(mode==='system'&&matchMedia('(prefers-color-scheme:dark)').matches);
+  const palette=paletteFor(id,dark,colors),vars=mode==='oled'?oledPalette(palette):palette,next=JSON.stringify([mode,id,dark,vars]);
   if(signature===next)return;signature=next;
   root.dataset.theme=mode;root.dataset.palette=id;
   for(const key of keys){if(vars&&vars[key])root.style.setProperty(key,vars[key]);else root.style.removeProperty(key)}
   meta?.setAttribute('content',vars?.['--bg']||(dark?'#171520':'#faf9fd'));
   // Dynamic colors may briefly be null while a new cover is being decoded.
   // Keep the last real accent in that case, rather than persisting lavender.
-  if(id!=='dynamic'||vars){
+  if(id!=='dynamic'||palette){
    const accent=vars?.['--accent']|| (dark?'#b5a3ff':'#7761cc');
    if(accent!==savedAccent){savedAccent=accent;try{localStorage.setItem('sonora.splash.accent',accent)}catch{}}
   }

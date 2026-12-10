@@ -1,4 +1,8 @@
-# Nøise 3.1.6
+# Nøise 3.2.0
+
+### Novedades de 3.2.0
+- Modo OLED con fondo negro puro, compatible con todas las paletas.
+- Lyrics Kanji prioriza letras japonesas originales con sus tiempos reales.
 
 ### Novedades de 3.1.6
 - Hasta cinco descargas, compresiones y subidas simultáneas en Tienda.

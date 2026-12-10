@@ -27,14 +27,21 @@ export function activeLine(rows,position){
  let lo=0,hi=rows.length;while(lo<hi){const mid=(lo+hi)>>1;if(rows[mid].time<=position)lo=mid+1;else hi=mid}return lo-1;
 }
 const keyFor=t=>JSON.stringify([t.id,cleanTitle(t.title),artistNames(t).map(nameKey),nameKey(t.album),Math.round(Number(t.duration)||0)]);
-export function selectLyrics(track,rows,wordSync=false){
+// Kana distinguishes Japanese text from Han-only Chinese. Do not invent kanji
+// from romaji: prefer an original Japanese candidate with verified song metadata.
+export function japaneseLyricScore(row){
+ const text=(row?.lines||[]).map(x=>x.text||'').join('\n')+'\n'+(row?.plainLyrics||row?.plain||'')+'\n'+(row?.syncedLyrics||'');
+ if(!/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text))return 0;
+ return /\p{Script=Han}/u.test(text)?2:1;
+}
+export function selectLyrics(track,rows,wordSync=false,preferKanji=false){
  const title=cleanTitle(track.title),album=nameKey(track.album),credits=artistNames(track).map(cleanArtist),duration=Number(track.duration);
  const candidates=(Array.isArray(rows)?rows:[]).filter(r=>{
   if(!title||cleanTitle(r.trackName)!==title||!(cleanArtist(r.artistName)===cleanArtist(track.artist)||creditParts(r.artistName).some(n=>credits.includes(n)))||!Number.isFinite(duration)||!Number.isFinite(Number(r.duration))||Math.abs(Number(r.duration)-duration)>Math.max(3,duration*.015))return false;
   const remoteAlbum=nameKey(r.albumName);
   return !album||album==='sencillos'||!remoteAlbum||remoteAlbum===album;
  }).map(r=>{const rich=wordSync?richLines(r):[];return {...r,lines:rich.length?rich:parseLRC(r.syncedLyrics),score:(album&&nameKey(r.albumName)===album?10:0)+(Math.abs(Number(r.duration)-duration)<=1?3:0)}});
- candidates.sort((a,b)=>Number(hasWords(b.lines))-Number(hasWords(a.lines))||Number(b.lines.length>0)-Number(a.lines.length>0)||b.score-a.score||Math.abs(Number(a.duration)-duration)-Math.abs(Number(b.duration)-duration));
+ candidates.sort((a,b)=>(preferKanji?japaneseLyricScore(b)-japaneseLyricScore(a):0)||Number(hasWords(b.lines))-Number(hasWords(a.lines))||Number(b.lines.length>0)-Number(a.lines.length>0)||b.score-a.score||Math.abs(Number(a.duration)-duration)-Math.abs(Number(b.duration)-duration));
  return candidates[0]||null;
 }
 async function direct(params,signal){
@@ -45,17 +52,19 @@ async function direct(params,signal){
  const data=await r.json();return Array.isArray(data)?data:[data];
 }
 async function request(params,signal){try{return await publicLyrics(params,signal)}catch(e){if(signal.aborted)throw e;return direct(params,signal)}}
-async function find(track,signal,wordSync=false,needed=()=>true){
+async function find(track,signal,wordSync=false,needed=()=>true,preferKanji=false){
  const base={title:track.title,album:track.album||'',duration:Number(track.duration)},names=[...new Set([track.artist,...artistNames(track)].filter(Boolean))].slice(0,3);
  let best=null;
+ const choose=r=>{if(!r)return;if(!best||(preferKanji?japaneseLyricScore(r)-japaneseLyricScore(best):0)>0||((!preferKanji||japaneseLyricScore(r)===japaneseLyricScore(best))&&(Number(hasWords(r.lines))-Number(hasWords(best.lines))||Number(!!r.lines.length)-Number(!!best.lines.length))>0))best=r};
+ const enough=r=>r?.instrumental||!!r?.lines.length&&(!preferKanji||japaneseLyricScore(r)===2);
  for(const artist of names){
   if(signal.aborted||!needed())return best;
-  const r=selectLyrics(track,await request({...base,artist},signal),wordSync);if(r?.lines.length||r?.instrumental)return r;if(r)best=r;
+  const r=selectLyrics(track,await request({...base,artist},signal),wordSync,preferKanji);choose(r);if(enough(r))return best;if(preferKanji&&r?.lines.length)break;
  }
  // Search also catches punctuation and variations in featured credits.
  for(const artist of names.slice(0,2)){
   if(signal.aborted||!needed())return best;
-  const r=selectLyrics(track,await request({...base,artist,search:'1'},signal),wordSync);if(r?.lines.length||r?.instrumental)return r;if(r)best=r;
+  const r=selectLyrics(track,await request({...base,artist,search:'1'},signal),wordSync,preferKanji);choose(r);if(enough(r))return best;if(preferKanji&&best?.lines.length)break;
  }
  return best;
 }
@@ -66,11 +75,12 @@ export function lyricDownloadRecord(track,row){
  if(!track?.id||!hasLyricText(row))throw Error('No hay letra disponible para descargar.');
  return {id:lyricDownloadKey(track),trackId:String(track.id),lines:(row.lines||[]).map(copyLine),plain:row.plain||'',instrumental:false,source:row.source||'lrclib',sourceId:row.sourceId||null,roleSchema:row.roleSchema||0,downloadedAt:Date.now()};
 }
-export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffline=()=>!navigator.onLine,wordSync=()=>true,provider=()=> 'auto',full=null,shareDialog=null,shareTrack=t=>t,downloadDialog=null,notify=()=>{}}){
+export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffline=()=>!navigator.onLine,wordSync=()=>true,preferKanji=()=>false,provider=()=> 'auto',full=null,shareDialog=null,shareTrack=t=>t,downloadDialog=null,notify=()=>{}}){
  const views=[panel,full,car].filter(Boolean).map(el=>({el,content:el.querySelector('.lyrics-lines'),status:el.querySelector('.lyrics-status'),source:el.querySelector('.lyrics-source'),mounted:false,last:-2,nodes:new Map()}));
  const mini=views[0],expanded=views.find(v=>v.el===full),carView=views.find(v=>v.el===car),sheet=panel.closest('#now-playing'),waves=createLyricWaves(panel,player),fullWaves=full?createLyricWaves(full,player):null,carWaves=carRoot?createLyricWaves(carRoot,player):null,reduced=matchMedia('(prefers-reduced-motion: reduce)');
  let key='',song=null,record=null,controller=null,seq=0,job=null,attemptAfter=0,message='Letra sincronizada',intersects=false;
  let downloaded=false,localChecked=false,operation=null,working=false,wordFrame=0,lastWordPaint=0,displayLines=[],timedWords=false,backingTimeline=createBackingTimeline([]);const sessionLyrics=new Map();
+ const cacheFor=(k,mode)=>lyricCacheKey(k,mode,provider())+'|kanji:'+!!preferKanji();
  const shareButton=full?.querySelector('[data-lyrics-share]');
  const sharing=shareDialog&&shareButton?createLyricShare({dialog:shareDialog,button:shareButton,getSnapshot:()=>{
   if(!full.open||!song||!record)return null;
@@ -359,7 +369,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
  function sync(){
   for(const v of views){const on=visible(v);if(on){const fresh=!v.mounted;if(fresh)mount(v);updateLine(v,fresh)}else if(v.mounted)clear(v)}
   updateWords();const on=visible(mini),fullOn=!!expanded&&visible(expanded),carOn=!!carView&&visible(carView);if(!on)waves.setVisible(false);if(!fullOn)fullWaves?.setVisible(false);if(!carOn)carWaves?.setVisible(false);if(on){waves.setVisible(true);waves.refresh()}if(fullOn){fullWaves?.setVisible(true);fullWaves?.refresh()}if(carOn){carWaves?.setVisible(true);carWaves?.refresh()}
-  const refreshDownloaded=downloaded&&wordSync()&&!isOffline()&&canFetch()&&(!hasWords(record?.lines)||record?.roleSchema!==1||(providerPlan(true,provider()).selected!=='auto'&&record?.source!==providerPlan(true,provider()).selected))&&!sessionLyrics.has(lyricCacheKey(key,true,provider()));
+  const refreshDownloaded=downloaded&&!isOffline()&&canFetch()&&((preferKanji()&&japaneseLyricScore(record)<2)||(wordSync()&&(!hasWords(record?.lines)||record?.roleSchema!==1||(providerPlan(true,provider()).selected!=='auto'&&record?.source!==providerPlan(true,provider()).selected))))&&!sessionLyrics.has(cacheFor(key,wordSync()));
   if(song&&views.some(visible)&&(!record||refreshDownloaded)&&!job&&!working&&Date.now()>=attemptAfter){
    const g=seq;job=Promise.resolve().then(()=>{if(g===seq&&views.some(visible))return resolve(song,key,g)}).finally(()=>{if(g===seq){job=null;if(!attemptAfter)attemptAfter=Date.now()+3000}});
   }
@@ -393,18 +403,20 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   try{saved=await getEnrichment('lyrics',lyricDownloadKey(track))}catch{}
   if(g!==seq)return;
   downloaded=hasLyricText(saved);localChecked=true;paintDownload();
-  const mode=wordSync(),plan=providerPlan(mode,provider());
+  const mode=wordSync(),kanji=preferKanji(),plan=providerPlan(mode,provider()),needNative=row=>kanji&&japaneseLyricScore(row)<2;
   const matches=row=>plan.selected==='auto'||row?.source===plan.selected;
-  if(downloaded){install(saved);if(isOffline()||!mode||(matches(saved)&&hasWords(saved.lines)&&saved.roleSchema===1))return}
+  if(downloaded){install(saved);if(isOffline()||(!needNative(saved)&&(!mode||(matches(saved)&&hasWords(saved.lines)&&saved.roleSchema===1))))return}
   if(isOffline()){attemptAfter=Infinity;display('');for(const v of views)v.el.classList.add('lyrics-unavailable');return}
   if(!canFetch()){attemptAfter=Date.now()+3000;if(!downloaded)display('');return}
   if(!Number.isFinite(Number(track.duration))||Number(track.duration)<=0){attemptAfter=Date.now()+30000;display('');return}
-  const cacheKey=lyricCacheKey(k,mode,provider()),cached=sessionLyrics.get(cacheKey);
+  const cacheKey=cacheFor(k,mode),cached=sessionLyrics.get(cacheKey);
   if(cached&&cached.until>Date.now()){if(!downloaded||hasLyricText(cached.row)&&matches(cached.row))install(cached.row);return}
   const c=new AbortController();controller=c;const timer=setTimeout(()=>c.abort(),28000);
   let best=downloaded&&matches(saved)?saved:null;
   const current=()=>g===seq&&!c.signal.aborted&&!isOffline();
-  const rank=row=>!row?0:mode&&hasWords(row.lines)?(row.lines.some(x=>x.role==='background'||x.words?.some(w=>w.role==='background'))?5:4):row.lines?.length?3:row.plain?2:row.instrumental?1:0;
+  const quality=row=>!row?0:mode&&hasWords(row.lines)?(row.lines.some(x=>x.role==='background'||x.words?.some(w=>w.role==='background'))?5:4):row.lines?.length?3:row.plain?2:row.instrumental?1:0;
+  const rank=row=>quality(row)+(kanji?10*japaneseLyricScore(row):0);
+  const enough=()=>quality(best)>=5&&(!kanji||japaneseLyricScore(best)===2);
   function accept(row){if(current()&&(rank(row)>rank(best)||(rank(row)>0&&rank(row)===rank(best)&&row.roleSchema===1&&best?.roleSchema!==1))){best=row;install(row)}}
   function convert(r,source='lrclib'){return {id:k,lines:r?.lines||[],plain:r?.lines?.length?'':String(r?.plainLyrics||'').slice(0,65000),instrumental:!!r?.instrumental,source,sourceId:r?.id||null,roleSchema:1}}
   if(!best&&!downloaded)display('Buscando letra sincronizada…');
@@ -414,16 +426,16 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
    const karaoke=plan.karaoke?(async()=>{
     const url=new URL('https://www.karalyr.com/api/get');url.searchParams.set('track_name',track.title);url.searchParams.set('artist_name',track.artist);if(track.album)url.searchParams.set('album_name',track.album);url.searchParams.set('duration',String(Math.round(track.duration)));
     const raw=await wordRequest(url.href,c.signal,3000);if(!current()||!raw)return;
-    const r=selectLyrics(track,[raw],true);if(r&&hasWords(r.lines))accept(convert(r,'karalyr'))
+    const r=selectLyrics(track,[raw],true,kanji);if(r&&(hasWords(r.lines)||kanji&&japaneseLyricScore(r)>0))accept(convert(r,'karalyr'))
    })():Promise.resolve();
    let standard=null;
-   try{if(plan.standard&&(!downloaded||!matches(saved)||!hasWords(saved.lines)||saved.roleSchema!==1))standard=await find(track,c.signal,mode,()=>current()&&rank(best)<5);if(standard)accept(convert(standard))}catch{}
+   try{if(plan.standard&&(!downloaded||!matches(saved)||!hasWords(saved.lines)||saved.roleSchema!==1||needNative(saved)))standard=await find(track,c.signal,mode,()=>current()&&!enough(),kanji);if(standard)accept(convert(standard))}catch{}
    // The existing Worker returns legacy LRC only. Ask LRCLIB for the matched
    // record directly once to read its optional native Lyricsfile.
    const sourceId=standard?.id||(saved?.source==='lrclib'?saved?.sourceId:null);
-   if(mode&&plan.standard&&current()&&rank(best)<5&&/^\d+$/.test(String(sourceId||''))){
+   if(mode&&plan.standard&&current()&&!enough()&&/^\d+$/.test(String(sourceId||''))){
     const raw=await wordRequest('https://lrclib.net/api/get/'+encodeURIComponent(sourceId),c.signal,3500);
-    if(current()&&raw){const r=selectLyrics(track,[raw],true);if(r&&hasWords(r.lines))accept(convert(r))}
+    if(current()&&raw){const r=selectLyrics(track,[raw],true,kanji);if(r&&hasWords(r.lines))accept(convert(r))}
    }
    await karaoke;
    if(current()){
@@ -450,7 +462,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   if(!track){sync();return}
   sync();
  }
- function retry(){if(!isOffline()&&wordSync()&&downloaded&&hasLyricText(record)&&!hasWords(record.lines)&&!job&&!sessionLyrics.has(lyricCacheKey(key,true,provider()))){setWordSync();return}for(const v of views)v.el.classList.remove('lyrics-unavailable');if(isOffline()){controller?.abort();attemptAfter=localChecked?Infinity:0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental){record=null;displayLines=[];timedWords=false;message='';for(const v of views)if(v.mounted)clear(v)}}else{attemptAfter=0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental)record=null}sync()}
+ function retry(){if(!isOffline()&&wordSync()&&downloaded&&hasLyricText(record)&&!hasWords(record.lines)&&!job&&!sessionLyrics.has(cacheFor(key,true))){setWordSync();return}for(const v of views)v.el.classList.remove('lyrics-unavailable');if(isOffline()){controller?.abort();attemptAfter=localChecked?Infinity:0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental){record=null;displayLines=[];timedWords=false;message='';for(const v of views)if(v.mounted)clear(v)}}else{attemptAfter=0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental)record=null}sync()}
  function setWordSync(){const t=song;key='';update(t,true)}
  return {update,retry,open,setWordSync};
 }
