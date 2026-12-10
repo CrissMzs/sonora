@@ -152,6 +152,21 @@ export async function ensureCover(blob){
  return data.key;
 }
 
+// User JWT only. The database verifies the owner on every invocation.
+export async function databaseUsage(signal=AbortSignal.timeout(12000)){
+ const uid=account()?.id,endpoint=base()+'/rest/v1/rpc/noise_db_usage';
+ if(!uid)throw Error('Inicia sesión primero.');
+ const request=access=>fetch(endpoint,{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json'},body:'{}',cache:'no-store',signal});
+ let access=await token(),r=await request(access);
+ if(r.status===401&&!signal.aborted){access=await token(access);if(account()?.id!==uid)throw Error('La sesión cambió.');r=await request(access)}
+ if(account()?.id!==uid)throw Error('La sesión cambió.');
+ if(r.status===403)throw Error('Solo el propietario registrado en Supabase puede consultar estas métricas.');
+ if(r.status===404)throw Error('Falta instalar cloud/noise-db-usage.sql.');
+ if(!r.ok)throw Error('No se pudieron consultar las métricas de Supabase (HTTP '+r.status+').');
+ const v=await r.json(),num=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
+ if(v?.version!==1||!num(v.database_bytes)||!num(v.connections)||!num(v.max_connections)||!num(v.registered_users)||!num(v.signed_in_30d)||!num(v.libraries)||!Array.isArray(v.tables)||!Number.isFinite(Date.parse(v.measured_at)))throw Error('Respuesta de métricas inválida.');
+ return {...v,tables:v.tables.filter(t=>typeof t.name==='string'&&num(t.total_bytes)&&num(t.table_bytes)&&num(t.index_bytes)&&num(t.estimated_rows)&&num(t.estimated_dead_rows)).slice(0,50)};
+}
 export async function storageUsagePage(cursor,signal){
  const u=workerEndpoint('/storage-usage');if(cursor)u.searchParams.set('cursor',cursor);
  const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
