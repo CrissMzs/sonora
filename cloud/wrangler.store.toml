@@ -1,0 +1,25 @@
+# Deploy the existing Worker with its optional private managed container.
+# Check the Worker name and existing R2 bucket before deploying.
+name = "sonora-music"
+main = "worker-container.js"
+compatibility_date = "2026-12-09"
+keep_vars = true
+
+[[r2_buckets]]
+binding = "MUSIC"
+bucket_name = "sonora-music"
+
+[[containers]]
+class_name = "NoiseStoreContainer"
+scheduling_policy = "durable_object"
+
+[containers.images.base]
+dockerfile = "./store-container/Dockerfile"
+
+[[durable_objects.bindings]]
+name = "NOISE_STORE"
+class_name = "NoiseStoreContainer"
+
+[exports.NoiseStoreContainer]
+type = "durable-object"
+storage = "sqlite"

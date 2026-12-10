@@ -34,7 +34,7 @@ export function mountStoreTest({host,modal,workerUrl,account,token,offline=()=>f
   if(offline()){status.textContent='Necesitas conexión a internet.';return}
   clear();const controller=new AbortController();active=controller;submit.disabled=true;cancel.hidden=false;progress.hidden=false;
   status.textContent='Buscando y descargando el audio…';
-  const timer=setTimeout(()=>controller.abort(),110000);
+  const timer=setTimeout(()=>controller.abort(),180000);
   try{
    const access=await token();if(!live()||controller.signal.aborted)return;
    const blob=await getStoreAudio({workerUrl,id,token:access,signal:controller.signal});

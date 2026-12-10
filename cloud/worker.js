@@ -119,16 +119,17 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,storeTestVersion:2,storeTestReady:!!env.NOISE_STORE&&!!env.NOISE_STORE_ALLOWED_IDS,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 // Experimental store: only the verified owner may request a single authorized track.
 if(u.pathname==='/store-test'&&req.method==='GET'){
  stage='store test authorization';const access=await owner(req,env);if(access!==200)return reply('Acceso restringido al administrador.',access);
  const id=u.searchParams.get('id')||'';if(!/^[A-Za-z0-9]{22}$/.test(id))return reply('Enlace de canción inválido.',400);
- if(!env.SPOTIFY_STORE_URL||!env.SPOTIFY_STORE_TOKEN)return reply('Tienda experimental no configurada en el servidor.',503);
- let endpoint;try{const base=new URL(env.SPOTIFY_STORE_URL);if(base.protocol!=='https:'||base.username||base.password||base.search||base.hash)throw Error();endpoint=new URL(base.href.replace(/\/+$/,'')+'/track/'+id)}catch{return reply('Configuración de tienda inválida.',503)}
- stage='store test download';
- let upstream;try{upstream=await fetch(endpoint,{headers:{Authorization:'Bearer '+env.SPOTIFY_STORE_TOKEN,Accept:'audio/mpeg'},redirect:'error',signal:AbortSignal.timeout(100000)})}catch{return reply('El servicio de descarga no respondió. Reintenta.',502)}
+ if(!env.NOISE_STORE||!env.NOISE_STORE_ALLOWED_IDS)return reply('Activa el contenedor y configura los IDs autorizados de Tienda (Test).',503);
+ const allowed=new Set(String(env.NOISE_STORE_ALLOWED_IDS).split(/[\s,]+/).filter(v=>/^[A-Za-z0-9]{22}$/.test(v)));
+ if(!allowed.has(id))return reply('Esta canción no está autorizada en Tienda (Test).',403);
+ stage='store test container';
+ let upstream;try{upstream=await env.NOISE_STORE.getByName('store-singleton').fetch(new Request('http://container/track/'+id,{headers:{Accept:'audio/mpeg'},signal:AbortSignal.timeout(160000)}))}catch{return reply('El contenedor de descarga no respondió. Reintenta.',502)}
  if(!upstream.ok){await upstream.body?.cancel();return reply(upstream.status===403?'La canción no está autorizada en el servicio.':upstream.status===409?'Ya hay una descarga en proceso.':upstream.status===504?'La descarga excedió el tiempo permitido.':'No se pudo obtener el audio.',[403,409,504].includes(upstream.status)?upstream.status:502)}
  if(!/^audio\/mpeg(?:;|$)/i.test(upstream.headers.get('Content-Type')||'')){await upstream.body?.cancel();return reply('El servicio no devolvió MP3.',502)}
  let audio;try{audio=await boundedBody(upstream)}catch{return reply('El archivo supera el límite de 25 MB o la transferencia falló.',502)}

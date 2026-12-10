@@ -1,6 +1,4 @@
-"""Optional, private Nøise experimental store backend. Run on Linux behind HTTPS."""
-import hmac
-import os
+"""Private Nøise Cloudflare container. Only the Worker binding may route here."""
 import re
 import subprocess
 import tempfile
@@ -11,8 +9,6 @@ from pathlib import Path
 MAX_BYTES = 25 * 1024 * 1024
 TRACK = re.compile(r"/track/([A-Za-z0-9]{22})")
 LOCK = threading.BoundedSemaphore(1)
-TOKEN = os.environ.get("NOISE_STORE_TOKEN", "")
-ALLOWED = {i for i in re.split(r"[\s,]+", os.environ.get("NOISE_STORE_ALLOWED_IDS", "")) if re.fullmatch(r"[A-Za-z0-9]{22}", i)}
 
 class Handler(BaseHTTPRequestHandler):
     def respond(self, code, body, content_type="text/plain; charset=utf-8"):
@@ -29,15 +25,12 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def do_GET(self):
-        if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), ("Bearer " + TOKEN).encode()):
-            return self.respond(401, "Unauthorized")
+        if self.path == "/health":
+            return self.respond(200, "ok")
         match = TRACK.fullmatch(self.path)
         if not match:
             return self.respond(400, "Invalid track")
         track_id = match.group(1)
-        # Only approve IDs for which both the recording and the source allow downloading.
-        if track_id not in ALLOWED:
-            return self.respond(403, "Track not authorized")
         if not LOCK.acquire(blocking=False):
             return self.respond(409, "Busy")
         try:
@@ -62,6 +55,4 @@ class Handler(BaseHTTPRequestHandler):
             LOCK.release()
 
 if __name__ == "__main__":
-    if len(TOKEN) < 32 or not ALLOWED:
-        raise SystemExit("Configure NOISE_STORE_TOKEN (at least 32 characters) and NOISE_STORE_ALLOWED_IDS.")
-    ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", 8765), Handler).serve_forever()

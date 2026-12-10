@@ -1,10 +1,13 @@
-# Tienda (Test) · Nøise
-Experimental, solo propietario. Recibe el enlace de una canción, devuelve un MP3 temporal con metadatos, permite reproducir y guardar. No sube a R2 ni altera el catálogo. No descarga audio de Spotify: spotDL intenta localizar audio equivalente de otra fuente. Autoriza exclusivamente grabaciones y fuentes con permiso de descarga; comprueba que coincida la versión.
-## Activar en un servidor Linux
-1. Instala Python, FFmpeg y spotDL en un entorno virtual según https://spotdl.github.io/spotify-downloader/.
-2. Configura `NOISE_STORE_TOKEN` con un secreto aleatorio de al menos 32 caracteres y `NOISE_STORE_ALLOWED_IDS` con los IDs Spotify autorizados separados por comas. Nunca los publiques en GitHub.
-3. Ejecuta `python tools/store_test_server.py` con el entorno virtual activo; usa un usuario sin privilegios y un servicio supervisado. Expón únicamente el puerto 8765 de loopback mediante un proxy inverso HTTPS con timeout superior a 100 segundos. No expongas el puerto directamente. Considera controles de tasa en el proxy.
-4. En el Worker existente configura `SPOTIFY_STORE_URL` con la URL HTTPS base del proxy y `SPOTIFY_STORE_TOKEN` con el mismo secreto (Cloudflare Workers → Secrets). Despliega `cloud/worker.js` conservando las variables, binding y secretos existentes.
-5. Actualiza la PWA, inicia sesión como propietario, abre Perfil → Pruebas → Tienda (Test), pega un link de un ID permitido, confirma autorización y descarga. El archivo permanece temporal en la vista hasta cerrar el diálogo; guárdalo explícitamente si lo necesitas.
-## Verificación
-`node --test tests/store-test.test.js` verifica enlaces y respuestas simuladas; `python -m py_compile tools/store_test_server.py` verifica sintaxis. Prueba también un ID no permitido, una cuenta no administradora, una caída del proveedor, un archivo superior a 25 MB, cancelar y guardar en iOS. La coincidencia, disponibilidad y calidad real dependen de la fuente; no se garantiza descarga de todas las canciones.
+# Tienda (Test) · Nøise — Cloudflare Containers
+No VPS externo ni URL de descargador. La PWA llama al Worker existente; el Worker verifica el propietario y la lista de IDs autorizados, y utiliza un único contenedor Linux privado administrado por Cloudflare con spotDL y FFmpeg. El MP3 permanece temporal; no se sube a R2 ni al catálogo automáticamente. spotDL intenta localizar audio equivalente de otra fuente, no descarga audio de Spotify. Solo autoriza grabaciones cuya fuente permite la descarga.
+## Despliegue
+1. Activa Workers Paid en Cloudflare (Containers no está disponible en Workers Free). Instala Node.js, Wrangler y Docker en el equipo desde el que despliegas; Docker solo se utiliza para construir y subir la imagen.
+2. Revisa cloud/wrangler.store.toml: name y bucket_name deben coincidir exactamente con los recursos existentes. Conserva los bindings y configuración adicionales de tu despliegue si los hubiera. keep_vars=true evita sobrescribir las variables del dashboard; no pegues credenciales en GitHub. La configuración original wrangler.toml sigue disponible para el Worker sin contenedor, pero no la uses para desplegar la tienda.
+3. Desde la raíz del repositorio, con Docker iniciado: `npx wrangler@latest login`, luego `npx wrangler@latest deploy --config cloud/wrangler.store.toml`.
+4. Configura la variable/secreto NOISE_STORE_ALLOWED_IDS con IDs de canciones Spotify autorizadas separados por comas (22 caracteres por ID), mediante `npx wrangler@latest secret put NOISE_STORE_ALLOWED_IDS --config cloud/wrangler.store.toml`. No uses URLs completas en esa variable. El contenedor no tiene un endpoint público ni necesita token propio.
+5. Comprueba /health en tu URL actual: storeTestVersion debe ser 2 y storeTestReady true. No indica que se haya probado la descarga. Cloudflare puede tardar en aprovisionar el contenedor.
+6. Actualiza la PWA, inicia sesión como propietario, abre Perfil → Pruebas → Tienda (Test) y pega un enlace permitido. Guarda el MP3 antes de cerrar la ventana.
+## Límites
+Una descarga simultánea, límite de 25 MB, 85 s para el proceso de descarga y 45 s para el arranque del contenedor. Se solicita apagado tras dos minutos sin actividad. No se garantiza que spotDL encuentre la grabación correcta ni que el proveedor permita el acceso desde Cloudflare. Verifica permisos, coincidencia y disponibilidad. La imagen instala spotDL desde PyPI en cada build nuevo; revisa su versión antes de producción. No se incluyen cookies, secretos de Spotify ni métodos para evitar restricciones.
+## Pruebas
+`node --test tests/store-test.test.js`, `npm run check`, `node --check cloud/worker-container.js` y prueba real con una canción autorizada. Revisa los logs de Cloudflare si falla el arranque o el proveedor.
