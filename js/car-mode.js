@@ -50,7 +50,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  function returnPlayer(){if(active){anim?.cancel();entry=null;rows=[];show('player');update()}}
  function playSelection(id,shuffle=null){if(entry&&play(entry,rows,id,shuffle))returnPlayer()}
  function syncOrientation(){
-  const next=!sheet.hidden&&!sheet.classList.contains('sheet-closing')&&landscape.matches;
+  const next=!sheet.hidden&&landscape.matches;
   if(next===active)return;active=next;sheet.classList.toggle('car-active',next);root.hidden=!next;
   if(next){sheet.scrollTop=0;show('player')}else{disposeList();entry=null;rows=[];anim?.cancel();view='player';onChange?.()}
  }
@@ -70,7 +70,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  root.addEventListener('click',e=>{if(performance.now()<suppress){e.preventDefault();e.stopImmediatePropagation()}},true);
  root.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.hasAttribute('data-car-select')){const i=Number(b.dataset.carSelect);if(i!==index){index=i;paintRail()}else detail(entries[i],b.querySelector('.car-cover-image'));return}
+  if(b.hasAttribute('data-car-select')){const i=Number(b.dataset.carSelect);index=i;detail(entries[i],b.querySelector('.car-cover-image'));return}
   if(b.hasAttribute('data-car-play')){playSelection(b.dataset.carPlay);return}
   if(b.hasAttribute('data-car-more')){onMore?.(b.dataset.carMore,entry);return}
   const cmd=b.dataset.car;if(cmd==='menu')openMenu();else if(cmd==='close')returnPlayer();else if(cmd==='browse')carousel();else if(cmd==='prev')step(-1);else if(cmd==='next')step(1);else if(cmd==='play')playSelection(null,false);else if(cmd==='shuffle')playSelection(null,true);else if(cmd==='search'){const input=q('#car-search');input.hidden=!input.hidden;if(!input.hidden)input.focus();else{search='';input.value='';paintList(true)}}

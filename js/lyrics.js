@@ -61,9 +61,9 @@ export function lyricDownloadRecord(track,row){
  if(!track?.id||!hasLyricText(row))throw Error('No hay letra disponible para descargar.');
  return {id:lyricDownloadKey(track),trackId:String(track.id),lines:(row.lines||[]).map(x=>({time:x.time,text:x.text})),plain:row.plain||'',instrumental:false,sourceId:row.sourceId||null,downloadedAt:Date.now()};
 }
-export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,shareTrack=t=>t,downloadDialog=null,notify=()=>{}}){
- const views=[panel,full].filter(Boolean).map(el=>({el,content:el.querySelector('.lyrics-lines'),status:el.querySelector('.lyrics-status'),source:el.querySelector('.lyrics-source'),mounted:false,last:-2,nodes:new Map()}));
- const mini=views[0],expanded=views.find(v=>v.el===full),sheet=panel.closest('#now-playing'),waves=createLyricWaves(panel,player),fullWaves=full?createLyricWaves(full,player):null,reduced=matchMedia('(prefers-reduced-motion: reduce)');
+export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffline=()=>!navigator.onLine,full=null,shareDialog=null,shareTrack=t=>t,downloadDialog=null,notify=()=>{}}){
+ const views=[panel,full,car].filter(Boolean).map(el=>({el,content:el.querySelector('.lyrics-lines'),status:el.querySelector('.lyrics-status'),source:el.querySelector('.lyrics-source'),mounted:false,last:-2,nodes:new Map()}));
+ const mini=views[0],expanded=views.find(v=>v.el===full),carView=views.find(v=>v.el===car),sheet=panel.closest('#now-playing'),waves=createLyricWaves(panel,player),fullWaves=full?createLyricWaves(full,player):null,carWaves=carRoot?createLyricWaves(carRoot,player):null,reduced=matchMedia('(prefers-reduced-motion: reduce)');
  let key='',song=null,record=null,controller=null,seq=0,job=null,attemptAfter=0,message='Letra sincronizada',intersects=false;
  let downloaded=false,localChecked=false,operation=null,working=false;
  const shareButton=full?.querySelector('[data-lyrics-share]');
@@ -134,6 +134,8 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
  function visible(v){
   if(document.hidden||!song)return false;
   if(v===expanded)return !!full.open&&!shareDialog?.open&&!downloadDialog?.open;
+  if(v===carView)return !!sheet?.classList.contains('car-active')&&!sheet.hidden&&carRoot.dataset.view==='player'&&!document.querySelector('dialog[open]');
+  if(sheet?.classList.contains('car-active'))return false;
   return !document.querySelector('dialog[open]')&&intersects&&!sheet?.hidden&&!panel.hidden;
  }
  function clear(v){
@@ -161,7 +163,7 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
     const marker=document.createElement('span');marker.className='lyrics-full-marker';marker.setAttribute('aria-hidden','true');marker.hidden=true;v.content.append(marker);v.marker=marker;
    }
   }else if(record.plain){
-   v.el.classList.add('plain-lyrics');const p=document.createElement('p');p.className='lyrics-plain';p.textContent=v===mini?record.plain.split(/\r?\n/).filter(x=>x.trim()).slice(0,5).join('\n'):record.plain;v.content.append(p);
+   v.el.classList.add('plain-lyrics');const p=document.createElement('p');p.className='lyrics-plain';p.textContent=v!==expanded?record.plain.split(/\r?\n/).filter(x=>x.trim()).slice(0,5).join('\n'):record.plain;v.content.append(p);
    v.status.hidden=false;v.status.textContent='Letra sin sincronizar';
   }else{v.status.textContent=record.instrumental?'Pista instrumental':message;v.status.hidden=false;v.source.hidden=true}
  }
@@ -221,11 +223,11 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
  function updateLine(v,force=false){
   if(!v.mounted||!record?.lines?.length)return;
   const i=activeLine(record.lines,player.position);if(i===v.last&&!force)return;
-  if(v===mini)paintMini(v,i,force);else paintFull(v,i,force);v.last=i;
+  if(v===mini)paintMini(v,i,force);else if(v===carView){const center=Math.max(0,i),fragment=document.createDocumentFragment();for(let j=center-1;j<=center+1;j++){const p=document.createElement('p');p.className=j===i?'current':'near';p.textContent=record.lines[j]?.text|| (j===i?'♪':'');fragment.append(p)}v.content.replaceChildren(fragment)}else paintFull(v,i,force);v.last=i;
  }
  function sync(){
   for(const v of views){const on=visible(v);if(on){const fresh=!v.mounted;if(fresh)mount(v);updateLine(v,fresh)}else if(v.mounted)clear(v)}
-  const on=visible(mini),fullOn=!!expanded&&visible(expanded);if(!on)waves.setVisible(false);if(!fullOn)fullWaves?.setVisible(false);if(on){waves.setVisible(true);waves.refresh()}if(fullOn){fullWaves?.setVisible(true);fullWaves?.refresh()}
+  const on=visible(mini),fullOn=!!expanded&&visible(expanded),carOn=!!carView&&visible(carView);if(!on)waves.setVisible(false);if(!fullOn)fullWaves?.setVisible(false);if(!carOn)carWaves?.setVisible(false);if(on){waves.setVisible(true);waves.refresh()}if(fullOn){fullWaves?.setVisible(true);fullWaves?.refresh()}if(carOn){carWaves?.setVisible(true);carWaves?.refresh()}
   if(song&&views.some(visible)&&!record&&!job&&!working&&Date.now()>=attemptAfter){
    const g=seq;job=Promise.resolve().then(()=>{if(g===seq&&views.some(visible))return resolve(song,key,g)}).finally(()=>{if(g===seq){job=null;if(!record&&!attemptAfter)attemptAfter=Date.now()+3000}});
   }
@@ -260,7 +262,8 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
   if(g!==seq)return;
   downloaded=hasLyricText(saved);localChecked=true;paintDownload();
   if(downloaded){install(saved);return}
-  if(!canFetch()){attemptAfter=Date.now()+3000;display(navigator.onLine?'Letra pendiente · no descargada':'Sin letra descargada · conecta a internet');return}
+  if(isOffline()){attemptAfter=Infinity;display('Sin letra descargada');return}
+  if(!canFetch()){attemptAfter=Date.now()+3000;display('Letra pendiente · no descargada');return}
   if(!Number.isFinite(Number(track.duration))||Number(track.duration)<=0){attemptAfter=Date.now()+30000;display('Letra no disponible');return}
   const c=new AbortController();controller=c;const timer=setTimeout(()=>c.abort(),28000);
   display('Buscando letra sincronizada…');
@@ -269,7 +272,7 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
    const row={id:k,lines:r?.lines||[],plain:r?.lines?.length?'':String(r?.plainLyrics||'').slice(0,65000),instrumental:!!r?.instrumental,sourceId:r?.id||null,retryAt:r?0:Date.now()+86400000};
    // Online results are session-only. Only the explicit download action writes lyrics to IndexedDB.
    if(g===seq){attemptAfter=row.retryAt;message='Letra sincronizada no disponible';install(row)}
-  }catch(e){if(g===seq){attemptAfter=Date.now()+30000;display('Letra no disponible por ahora')}}
+  }catch(e){if(g===seq){attemptAfter=isOffline()?Infinity:Date.now()+30000;display(isOffline()?'Sin letra descargada':'Letra no disponible por ahora')}}
   finally{clearTimeout(timer);if(controller===c)controller=null}
  }
  function update(track,_visible){
@@ -286,6 +289,6 @@ export function createLyrics({panel,player,canFetch,full=null,shareDialog=null,s
   if(!track){sync();return}
   sync();
  }
- function retry(){attemptAfter=0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental)record=null;sync()}
+ function retry(){if(isOffline()){controller?.abort();attemptAfter=localChecked?Infinity:0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental){record=null;message='Sin letra descargada';for(const v of views)if(v.mounted)clear(v)}}else{attemptAfter=0;if(!record?.lines?.length&&!record?.plain&&!record?.instrumental)record=null}sync()}
  return {update,retry,open};
 }
