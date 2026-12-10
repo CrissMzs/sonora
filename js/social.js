@@ -10,13 +10,15 @@ export function activityPayload(now,old,{makeId,force=false}){
  if(same&&old.status==='playing'&&!force)return null;
  return {track:now.track,entry:now.entry,listen:same?old.listen:makeId(),status:'playing',remaining:now.remaining};
 }
-export function createSocial({config,account,token,allowed,sharing,playback,onChange,onNotice}){
+export function createSocial({config,account,token,allowed,sharing,playback,getTop=()=>[],onChange,onNotice}){
  const activities=new Map(),notifications=new Map(),liked=new Set(),seen=new Set();
+ let topRows=[],topEnabled=false,topReady=false,topBusy=false,topChanging=false,topRevision=0,topTimer=0,topSignature='';
  let profile=null,code='',people=new Map(),friendsReady=false,directoryTimer=0,directoryBusy=false,directoryAgain=false,directoryRevision=0,friendBusy=false;
  let uid=null,ws=null,epoch=0,phase='idle',retry=0,blocked=false,reconnect=0,beat=0,joinTimer=0,expireTimer=0,serial=0,joinRef=null,beatRef=null,access=null,controller=null,published=null,desired=null,publishTimer=0,publishing=false,forcePublish=false;
  const emit=()=>onChange?.(),permitted=()=>!!account()?.id&&allowed(),current=g=>g===epoch&&uid===account()?.id&&permitted();
  function state(next){if(phase!==next){phase=next;emit()}}
  function clearTransport(){
+  clearInterval(topTimer);topTimer=0;topRows=[];topEnabled=topReady=topBusy=topChanging=false;topSignature='';topRevision++;
   ++epoch;clearTimeout(reconnect);clearInterval(beat);clearTimeout(joinTimer);clearTimeout(publishTimer);clearTimeout(expireTimer);clearTimeout(directoryTimer);directoryTimer=0;directoryBusy=directoryAgain=friendBusy=false;directoryRevision++;reconnect=beat=joinTimer=publishTimer=expireTimer=0;
   controller?.abort();controller=null;const old=ws;ws=null;try{old?.close()}catch{}
   joinRef=beatRef=access=null;desired=null;publishing=false;forcePublish=false;
@@ -36,6 +38,28 @@ export function createSocial({config,account,token,allowed,sharing,playback,onCh
   if(!r.ok){const e=Error(r.status===403?'Activa Nøise Social para esta cuenta.':r.status===404?'Falta instalar la migración social.':name==='like'&&r.status===400?'La actividad ya cambió.':name==='add_friend'&&r.status===400?'Código de amigo inválido, propio o no disponible.':'No se pudo conectar con Nøise Social.');e.status=r.status;throw e}
   if(!current(g))throw Error('La sesión cambió');const raw=await r.text();return raw?JSON.parse(raw):null
   }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
+ }
+ async function publishTop(g=epoch){
+  if(!topEnabled||!current(g))return;
+  const ids=[...new Set(getTop().filter(x=>typeof x==='string'&&x.length>0&&x.length<=128))].slice(0,10);
+  const signature=JSON.stringify(ids);if(!ids.length||signature===topSignature)return;
+  const ok=await rpc('publish_top',{p_tracks:ids},g);if(current(g)&&ok)topSignature=signature;
+ }
+ async function refreshTops(){
+  if(phase!=='live'||!permitted()||topBusy||topChanging)return;const g=epoch,rev=topRevision;topBusy=true;
+  try{
+   const data=await rpc('top_snapshot',{},g);if(!current(g)||rev!==topRevision)return;
+   if(!data||!Array.isArray(data.friends))return;
+   const next=data.friends.filter(x=>validId(x.user_id)&&people.get(x.user_id)?.is_friend&&Array.isArray(x.tracks)).map(x=>({user_id:x.user_id,tracks:x.tracks.filter(id=>typeof id==='string'&&id.length<=128).slice(0,10)})).sort((a,b)=>a.user_id.localeCompare(b.user_id));
+   const changed=!topReady||topEnabled!==!!data.enabled||JSON.stringify(topRows)!==JSON.stringify(next);topReady=true;topEnabled=!!data.enabled;topRows=next;if(changed)emit();
+   if(topEnabled)await publishTop(g);else topSignature='';
+  }catch{}finally{if(current(g))topBusy=false}
+ }
+ async function setTopSharing(enabled){
+  if(phase!=='live'||!permitted()||!topReady||topChanging)throw Error('Conecta Nøise Social primero.');
+  const g=epoch;topChanging=true;topRevision++;
+  try{const result=await rpc('set_top_sharing',{p_enabled:!!enabled},g);if(!current(g))return false;topEnabled=!!result;topSignature='';emit();if(topEnabled)try{await publishTop(g)}catch{}return true}
+  finally{if(current(g)){topChanging=false;emit();void refreshTops()}}
  }
  function expiration(){clearTimeout(expireTimer);expireTimer=0;const now=Date.now();let end=Infinity;const active=new Set();for(const r of activities.values())if(liveActivity(r,now)){active.add(r.listen_id);end=Math.min(end,Date.parse(r.expires_at))}for(const id of liked)if(!active.has(id))liked.delete(id);if(Number.isFinite(end))expireTimer=setTimeout(()=>{emit();expiration()},Math.max(30,end-now+20))}
  function mergeActivity(r){if(!friendsReady||!people.get(r?.user_id)?.is_friend||!r||!validId(r.user_id)||r.user_id===uid||!validId(r.listen_id)||!Number.isFinite(Date.parse(r.updated_at)))return;if(newerActivity(activities.get(r.user_id),r)){activities.set(r.user_id,r);expiration();emit()}}
@@ -60,7 +84,7 @@ export function createSocial({config,account,token,allowed,sharing,playback,onCh
     const data=await rpc('snapshot',{},g);if(!current(g))return;
     if(data?.friendsVersion!==1){unavailable();return}
     if(revision!==directoryRevision||friendBusy){directoryAgain=true;return}
-    setDirectory(data.directory);for(const r of data.activity||[])mergeActivity(r);
+    setDirectory(data.directory);for(const r of data.activity||[])mergeActivity(r);void refreshTops();
    }catch{}finally{if(current(g)){directoryBusy=false;if(directoryAgain){directoryAgain=false;refreshDirectory()}}}
   },150)
  }
@@ -83,7 +107,7 @@ export function createSocial({config,account,token,allowed,sharing,playback,onCh
    const pending=(data?.notifications||[]).filter(r=>!r.read_at&&!seen.has(r.id));for(const r of data?.notifications||[])mergeNotice(r,false);
    liked.clear();for(const id of data?.liked||[])if(validId(id))liked.add(id);
    if(pending.length)onNotice?.(pending[0],pending.length);
-   retry=0;state('live');if(directoryAgain){directoryAgain=false;refreshDirectory()}observe(true);emit()
+   retry=0;state('live');void refreshTops();clearInterval(topTimer);topTimer=setInterval(()=>void refreshTops(),120000);if(directoryAgain){directoryAgain=false;refreshDirectory()}observe(true);emit()
   }catch(e){if(current(g)){if([400,403,404].includes(e.status))unavailable();else reconnectLater(g)}}
  }
  async function connect(){
@@ -128,6 +152,6 @@ export function createSocial({config,account,token,allowed,sharing,playback,onCh
  async function like(row){if(phase!=='live'||!permitted()||!people.get(row.user_id)?.is_friend||!liveActivity(row)||liked.has(row.listen_id))return false;const g=epoch;liked.add(row.listen_id);emit();try{await rpc('like',{p_recipient:row.user_id,p_listen:row.listen_id},g);return current(g)}catch(e){if(current(g)){liked.delete(row.listen_id);emit()}throw e}}
  async function read(ids){if(phase!=='live'||!permitted()||!ids.length)return;const g=epoch;await rpc('read',{p_ids:ids.slice(0,100)},g);if(!current(g))return;for(const id of ids){const n=notifications.get(id);if(n&&!n.read_at)notifications.set(id,{...n,read_at:new Date().toISOString()})}emit()}
  function retryNow(){if(!permitted())return;stop();sync()}
- function info(){const now=Date.now();return {phase,profile,code,people:[...people.values()],friendsReady,activity:phase==='live'&&friendsReady?[...activities.values()].filter(r=>people.get(r.user_id)?.is_friend&&liveActivity(r,now)).sort((a,b)=>Number(b.status==='playing')-Number(a.status==='playing')||Date.parse(b.updated_at)-Date.parse(a.updated_at)):[],notifications:[...notifications.values()].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)),liked:new Set(liked)}}
- return {sync,stop,observe,like,read,retry:retryNow,info,refreshDirectory,editProfile:(name,avatar)=>friendAction('edit_profile',{p_name:name,p_avatar:avatar}),addFriend:code=>friendAction('add_friend',{p_code:code}),removeFriend:id=>friendAction('remove_friend',{p_user:id}),rotateCode}
+ function info(){const now=Date.now();return {phase,profile,code,topReady,topEnabled,topChanging,tops:phase==='live'?topRows.filter(r=>people.get(r.user_id)?.is_friend):[],people:[...people.values()],friendsReady,activity:phase==='live'&&friendsReady?[...activities.values()].filter(r=>people.get(r.user_id)?.is_friend&&liveActivity(r,now)).sort((a,b)=>Number(b.status==='playing')-Number(a.status==='playing')||Date.parse(b.updated_at)-Date.parse(a.updated_at)):[],notifications:[...notifications.values()].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)),liked:new Set(liked)}}
+ return {sync,stop,observe,like,read,retry:retryNow,info,refreshDirectory,refreshTops,setTopSharing,editProfile:(name,avatar)=>friendAction('edit_profile',{p_name:name,p_avatar:avatar}),addFriend:code=>friendAction('add_friend',{p_code:code}),removeFriend:id=>friendAction('remove_friend',{p_user:id}),rotateCode}
 }
