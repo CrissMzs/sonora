@@ -952,3 +952,13 @@ body:not(.home-route) .sidebar .brand{display:none}
 .lyric-standalone-backing{font-size:.72em;font-weight:650}
 #lyrics-full .lyrics-lines p.current .lyric-backing.lyric-parallel{font-size:.76em}
 #car-mode .car-lyrics .lyrics-lines p.current .lyric-backing.lyric-parallel{font-size:.72em}
+
+/* Backing vocal lane: persistent word nodes, independent horizontal travel. */
+.lyric-independent-lane{display:block;width:100%;min-width:0;box-sizing:border-box;margin-top:.18em;white-space:normal;text-align:left;font-size:.54em;font-weight:650;line-height:1.2;letter-spacing:normal}
+.lyric-independent-row{display:block;width:100%;min-width:0;overflow:visible}
+.lyric-independent-ink{display:block;width:max-content;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;transform:translateX(var(--backing-x,0px));transition:transform .32s cubic-bezier(.22,.74,.25,1)}
+.lyric-independent-row.is-right .lyric-independent-ink{text-align:right}
+.lyric-independent-row.backing-instant .lyric-independent-ink{transition:none}
+#lyrics-full .lyrics-lines p.current .lyric-independent-lane{font-size:.53em}
+#car-mode .car-lyrics .lyrics-lines p.current .lyric-independent-lane{font-size:.57em;line-height:1.1;margin-top:3px}
+@media(prefers-reduced-motion:reduce){.lyric-independent-ink{transition:none}}
