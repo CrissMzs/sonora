@@ -1,28 +1,53 @@
-// Share one cover extraction between the artwork glow, lyrics and optional dynamic appearance.
-export function createCoverEffects(sheet,onPalette=()=>{}){
- let current='',generation=0;const palettes=new Map();const art=sheet.querySelector('#full-art'),space=sheet.querySelector('.now-art-space'),lyrics=sheet.querySelector('#lyrics-panel');
+// One readable image decode supplies the dynamic theme, artwork glow and lyrics.
+export function colorsFromPixels(pixels){
+ const bins=new Map(),sum=[0,0,0];let n=0;
+ for(let i=0;i<pixels.length;i+=4){const r=pixels[i],g=pixels[i+1],b=pixels[i+2];if(pixels[i+3]<200)continue;n++;sum[0]+=r;sum[1]+=g;sum[2]+=b;const max=Math.max(r,g,b),min=Math.min(r,g,b);if(max<28||min>235)continue;const key=[r>>5,g>>5,b>>5].join(','),x=bins.get(key)||{r:0,g:0,b:0,n:0,score:0};x.r+=r;x.g+=g;x.b+=b;x.n++;x.score+=.5+(max-min)/180;bins.set(key,x)}
+ const colors=[...bins.values()].sort((a,b)=>b.score-a.score).map(x=>[x.r/x.n,x.g/x.n,x.b/x.n].map(Math.round));
+ if(!colors.length){if(!n)return null;const gray=sum.map(v=>Math.round(v/n));return [gray,gray]}
+ const a=colors[0],b=colors.find(c=>Math.hypot(...c.map((v,i)=>v-a[i]))>75)||a;return [a,b]
+}
+async function readCoverPalette(src){
+ let objectURL=null;
+ try{
+  // Use explicit CORS fetch and a same-origin blob. Safari may reuse the
+  // previously displayed no-CORS image when decoding an Image with crossOrigin.
+  let url=src;
+  if(!/^(data:|blob:)/i.test(src)){
+   const response=await fetch(src,{mode:'cors',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(12000)});
+   if(!response.ok||response.type==='opaque')throw Error('Cover unavailable');
+   const blob=await response.blob();if(!/^image\//i.test(blob.type)||!blob.size||blob.size>8*1024*1024)throw Error('Invalid cover');
+   objectURL=URL.createObjectURL(blob);url=objectURL;
+  }
+  const image=new Image();
+  await new Promise((resolve,reject)=>{const done=error=>{clearTimeout(timer);image.onload=image.onerror=null;error?reject(error):resolve()};const timer=setTimeout(()=>done(Error('Cover decode timeout')),8000);image.onload=()=>done();image.onerror=()=>done(Error('Cover decode failed'));image.src=url});
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=24;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('Canvas unavailable');
+  ctx.drawImage(image,0,0,24,24);const colors=colorsFromPixels(ctx.getImageData(0,0,24,24).data);if(!colors)throw Error('No visible colors');return colors;
+ }finally{if(objectURL)URL.revokeObjectURL(objectURL)}
+}
+export function createCoverEffects(sheet,onPalette=()=>{},{readPalette=readCoverPalette,now=()=>Date.now()}={}){
+ let scope=null,current=null,generation=0,painted=null,inflight=null,retryAt=0,failures=0,lastSrc='';const palettes=new Map(),art=sheet.querySelector('#full-art'),space=sheet.querySelector('.now-art-space'),lyrics=sheet.querySelector('#lyrics-panel');
  if(!art||!space)return ()=>{};
- function reset(){onPalette(null);space.style.removeProperty('--art-glow-a');space.style.removeProperty('--art-glow-b');space.classList.remove('has-palette');lyrics?.style.removeProperty('--lyrics-a');lyrics?.style.removeProperty('--lyrics-b')}
- function paintColors(colors,gen){if(gen!==generation||!colors)return;const [a,b]=colors;space.style.setProperty('--art-glow-a','rgb('+a.join(',')+')');space.style.setProperty('--art-glow-b','rgb('+b.join(',')+')');space.classList.add('has-palette');lyrics?.style.setProperty('--lyrics-a','rgb('+a.join(',')+')');lyrics?.style.setProperty('--lyrics-b','rgb('+b.join(',')+')');onPalette(colors)}
- function remember(src,colors){palettes.set(src,colors);while(palettes.size>32)palettes.delete(palettes.keys().next().value);return colors}
- async function palette(src,gen){
+ function reset(){painted=null;onPalette(null);space.style.removeProperty('--art-glow-a');space.style.removeProperty('--art-glow-b');space.classList.remove('has-palette');lyrics?.style.removeProperty('--lyrics-a');lyrics?.style.removeProperty('--lyrics-b')}
+ function paintColors(colors,gen){if(gen!==generation||!colors||painted===colors)return;painted=colors;const [a,b]=colors;space.style.setProperty('--art-glow-a','rgb('+a.join(',')+')');space.style.setProperty('--art-glow-b','rgb('+b.join(',')+')');space.classList.add('has-palette');lyrics?.style.setProperty('--lyrics-a','rgb('+a.join(',')+')');lyrics?.style.setProperty('--lyrics-b','rgb('+b.join(',')+')');onPalette(colors)}
+ function remember(key,colors){palettes.set(key,colors);while(palettes.size>64)palettes.delete(palettes.keys().next().value);return colors}
+ async function extract(src,key,gen,refresh){
   try{
-   if(palettes.has(src)){paintColors(palettes.get(src),gen);return}
-   const image=new Image();if(!src.startsWith('data:')&&!src.startsWith('blob:'))image.crossOrigin='anonymous';
-   await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=src});
-   if(gen!==generation)return;
-   const canvas=document.createElement('canvas');canvas.width=24;canvas.height=24;
-   const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return;ctx.drawImage(image,0,0,24,24);
-   const pixels=ctx.getImageData(0,0,24,24).data,bins=new Map();
-   for(let i=0;i<pixels.length;i+=4){const r=pixels[i],g=pixels[i+1],b=pixels[i+2];if(pixels[i+3]<200)continue;const max=Math.max(r,g,b),min=Math.min(r,g,b);if(max<28||min>235)continue;const key=[r>>5,g>>5,b>>5].join(','),x=bins.get(key)||{r:0,g:0,b:0,n:0,score:0};x.r+=r;x.g+=g;x.b+=b;x.n++;x.score+=.5+(max-min)/180;bins.set(key,x)}
-   const colors=[...bins.values()].sort((a,b)=>b.score-a.score).map(x=>[x.r/x.n,x.g/x.n,x.b/x.n].map(Math.round));
-   if(!colors.length){const sum=[0,0,0];let n=0;for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]<200)continue;for(let j=0;j<3;j++)sum[j]+=pixels[i+j];n++}if(n&&gen===generation){const gray=sum.map(v=>Math.round(v/n));paintColors(remember(src,[gray,gray]),gen)}return;}const a=colors[0],b=colors.find(c=>Math.hypot(...c.map((v,i)=>v-a[i]))>75)||a;
-   paintColors(remember(src,[a,b]),gen);
-  }catch{/* A blocked or expired cover must never interrupt playback. */}
+   let colors;try{colors=await readPalette(src)}catch(e){if(gen!==generation||!refresh)throw e;const renewed=await refresh(src);if(gen!==generation||!renewed||renewed===src)throw e;colors=await readPalette(renewed)}
+   if(gen!==generation)return;failures=0;retryAt=0;paintColors(remember(key,colors),gen)
+  }catch{if(gen===generation){failures++;retryAt=now()+Math.min(60000,2000*2**Math.min(5,failures-1))}}
+  finally{if(gen===generation)inflight=null}
  }
- return (src,playing)=>{
+ return (src,playing,{key=src,account='',refresh=null}={})=>{
   art.classList.toggle('art-playing',!!playing);
-  if(src===current)return;current=src||'';const gen=++generation;reset();if(current)void palette(current,gen);
+  if(scope!==account){scope=account;current=null;generation++;palettes.clear();inflight=null;lastSrc='';reset()}
+  if(!src){if(current!==null){current=null;generation++;inflight=null;lastSrc='';reset()}return}
+  if(key!==current){current=key;generation++;inflight=null;retryAt=0;failures=0;lastSrc=''}
+  if(palettes.has(key)){paintColors(palettes.get(key),generation);return}
+  // A fresh URL for the same artwork may arrive from a catalog refresh.
+  if(src!==lastSrc){lastSrc=src;retryAt=0}
+  if(inflight||now()<retryAt)return;
+  const gen=generation;inflight=extract(src,key,gen,refresh);
  };
 }
 
