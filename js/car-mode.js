@@ -34,7 +34,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  const q=s=>root.querySelector(s);let active=false,view='player',entries=[],index=0,entry=null,rows=[],list=null,search='',gesture=null,suppress=0,titleKey='',artKey=null,highlightKey='',anim=null;
  const rail=q('#car-rail'),playerScreen=q('[data-car-view="player"]'),artButton=q('#car-art');let shake=null;let railPosition=0,railFrame=0,railCenter=null,railNodes=new Map(),railSpacing=1,motion=null,returnFlight=null;
  const screenFor=v=>q('[data-car-view="'+v+'"]');
- let clockTimer=0,globalQuery='',globalEntries=[],globalRows=[],globalList=null,globalFrom='carousel',globalDetail=false,recognition=null,searchTimer=0;
+ let clockTimer=0,globalQuery='',globalEntries=[],globalRows=[],globalList=null,globalFrom='carousel',globalOrigin=null,globalDetail=false,recognition=null,searchTimer=0;
  function paintClock(){const el=q('#car-clock');if(!el)return;const now=new Date();const hours=now.getHours(),minutes=String(now.getMinutes()).padStart(2,'0');const label=clock24()?String(hours).padStart(2,'0')+':'+minutes:(hours%12||12)+':'+minutes+(hours<12?' AM':' PM');if(el.textContent!==label){el.textContent=label;el.dateTime=now.toISOString()}}
  function stopVoice(){const old=recognition;recognition=null;if(old){try{old.abort()}catch{}}}
  function stopGlobal(){stopVoice();clearTimeout(searchTimer);globalList?.dispose();globalList=null}
@@ -103,8 +103,8 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
   rec.onend=()=>{if(recognition===rec){recognition=null;if(status.textContent==='Escuchando…')status.textContent=''}};
   try{rec.start()}catch{recognition=null;status.textContent='No se pudo iniciar el dictado.'}
  }
- function openGlobal(){globalDetail=false;globalFrom=view;globalQuery='';q('#car-global-input').value='';q('#car-voice-status').textContent='';show('global');paintGlobal(true);dictate()}
- function backGlobal(){globalDetail=false;stopGlobal();if(globalFrom==='detail'&&entry){show('detail');paintList(true)}else carousel()}
+ function openGlobal(){globalDetail=false;globalFrom=view;globalOrigin=entry;globalQuery='';q('#car-global-input').value='';q('#car-voice-status').textContent='';show('global');paintGlobal(true);dictate()}
+ function backGlobal(){globalDetail=false;stopGlobal();if(globalFrom==='detail'&&globalOrigin)detail(globalOrigin);else carousel()}
  q('#car-global-input').addEventListener('input',e=>{globalQuery=e.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>paintGlobal(true),150)});
  function detail(next,source=null,keep=null){
   stopRail();
