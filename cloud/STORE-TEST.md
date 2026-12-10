@@ -1,13 +1,13 @@
-# Tienda (Test) · Nøise — Cloudflare Containers
-No VPS externo ni URL de descargador. La PWA llama al Worker existente; el Worker verifica el propietario y la lista de IDs autorizados, y utiliza un único contenedor Linux privado administrado por Cloudflare con spotDL y FFmpeg. El MP3 permanece temporal; no se sube a R2 ni al catálogo automáticamente. spotDL intenta localizar audio equivalente de otra fuente, no descarga audio de Spotify. Solo autoriza grabaciones cuya fuente permite la descarga.
-## Despliegue
-1. Activa Workers Paid en Cloudflare (Containers no está disponible en Workers Free). Instala Node.js, Wrangler y Docker en el equipo desde el que despliegas; Docker solo se utiliza para construir y subir la imagen.
-2. Revisa cloud/wrangler.store.toml: name y bucket_name deben coincidir exactamente con los recursos existentes. Conserva los bindings y configuración adicionales de tu despliegue si los hubiera. keep_vars=true evita sobrescribir las variables del dashboard; no pegues credenciales en GitHub. La configuración original wrangler.toml sigue disponible para el Worker sin contenedor, pero no la uses para desplegar la tienda.
-3. Desde la raíz del repositorio, con Docker iniciado: `npx wrangler@latest login`, luego `npx wrangler@latest deploy --config cloud/wrangler.store.toml`.
-4. Configura la variable/secreto NOISE_STORE_ALLOWED_IDS con IDs de canciones Spotify autorizadas separados por comas (22 caracteres por ID), mediante `npx wrangler@latest secret put NOISE_STORE_ALLOWED_IDS --config cloud/wrangler.store.toml`. No uses URLs completas en esa variable. El contenedor no tiene un endpoint público ni necesita token propio.
-5. Comprueba /health en tu URL actual: storeTestVersion debe ser 2 y storeTestReady true. No indica que se haya probado la descarga. Cloudflare puede tardar en aprovisionar el contenedor.
-6. Actualiza la PWA, inicia sesión como propietario, abre Perfil → Pruebas → Tienda (Test) y pega un enlace permitido. Guarda el MP3 antes de cerrar la ventana.
+# Tienda (Test) · Nøise — Worker convencional
+Sin VPS, Docker, Containers, Python ni FFmpeg. La tienda consulta la API oficial de Jamendo y entrega el MP3 autorizado sin transcodificar. Solo el propietario puede solicitar descargas. El audio permanece temporal y no se sube a R2.
+## Configuración
+1. Obtén un Client ID de Jamendo en https://devportal.jamendo.com/ y revisa sus términos de uso.
+2. En el Worker existente, Settings → Variables and Secrets, añade JAMENDO_CLIENT_ID. Opcionalmente añade NOISE_STORE_TRACK_MAP, un objeto JSON cuyas claves son IDs de canciones de Spotify y valores son IDs numéricos de la misma grabación en Jamendo. Comprueba manualmente que cada par representa la misma grabación; no se hace una coincidencia automática.
+3. Reemplaza únicamente el código del Worker existente por cloud/worker.js; conserva los bindings de R2 y las variables/secrets existentes. También puedes desplegar con la configuración original cloud/wrangler.toml (verifica los valores antes). No se requieren bindings adicionales.
+4. /health devuelve storeTestVersion: 3 y storeTestReady: true si existe JAMENDO_CLIENT_ID. Actualiza la PWA, inicia sesión como propietario y abre Perfil → Pruebas → Tienda (Test).
+5. Pega el enlace de una canción de Jamendo que permita descarga, o un enlace de Spotify incluido en el mapa. Confirma los permisos, descarga y guarda el MP3 antes de cerrar la ventana.
 ## Límites
-Una descarga simultánea, límite de 25 MB, 85 s para el proceso de descarga y 45 s para el arranque del contenedor. Se solicita apagado tras dos minutos sin actividad. No se garantiza que spotDL encuentre la grabación correcta ni que el proveedor permita el acceso desde Cloudflare. Verifica permisos, coincidencia y disponibilidad. La imagen instala spotDL desde PyPI en cada build nuevo; revisa su versión antes de producción. No se incluyen cookies, secretos de Spotify ni métodos para evitar restricciones.
-## Pruebas
-`node --test tests/store-test.test.js`, `npm run check`, `node --check cloud/worker-container.js` y prueba real con una canción autorizada. Revisa los logs de Cloudflare si falla el arranque o el proveedor.
+No descarga directamente de Spotify ni puede descargar arbitrariamente su catálogo. La API de Jamendo debe devolver audiodownload_allowed=true para la grabación. Si no está en Jamendo o no tiene autorización, devuelve un error. MP3 en calidad original del proveedor (mp32, VBR); límite de 25 MB. No se inventan correspondencias ni se usan extractos como canciones completas.
+Documentación: https://developer.jamendo.com/v3.0/tracks y https://developer.jamendo.com/v3.0/tracks/file.
+## Verificación
+node --test tests/store-test.test.js; npm run check. Prueba también un ID sin permiso, cuenta no administradora, error de proveedor y descarga real. La compatibilidad con el servicio de Jamendo y el plan de Cloudflare debe comprobarse en el despliegue.
