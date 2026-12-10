@@ -155,7 +155,7 @@ function storageKey(scope,profile){return 'noise.spotify.likes.v1.'+encodeURICom
 function load(key,total){try{return likeCheckpoint(JSON.parse(localStorage.getItem(key)||'null'),total)}catch{return likeCheckpoint(null,total)}}
 function save(key,value){localStorage.setItem(key,JSON.stringify(value))}
 const uniqueTracks=rows=>[...new Map(rows.filter(t=>idOK(t?.id)&&t.name&&names(t).length).map(t=>[t.id,t])).values()];
-export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,playCatalogTrack,live,canRun,setActive,importLikedBatch,onSkipBatch=()=>{},onSelectTrack}){
+export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,playCatalogTrack,live,canRun,setActive,importLikedBatch,onSkipBatch=()=>{},onBatchComplete=()=>{},onSelectTrack}){
  const $=s=>host.querySelector(s),connectHost=$('[data-spotify-connect]'),tabs=$('[data-spotify-tabs]'),content=$('[data-spotify-content]'),downloads=$('[data-store-downloads]');
  let pendingBatch=null,token=null,profile=null,total=0,key='',checkpoint=likeCheckpoint(null,0),activeTab='recommendations',connecting=false,running=false,paused=false,disposed=false,revision=0,controller=null,modal=null,modalStatus=null,modalProgress=null,slider=null,start=null,pauseButton=null,retryButton=null,removeButton=null,playlistLink=null,rangeLabel=null,sizeSelect=null,anchorWarning=false,libraryOffset=0,top=[],recommendations=[],newReleases=[],discoverState='',libraryRows=[],libraryState='',libraryLoaded=false,topOffset=0,topTotal=0,topLoading=false,topLoaded=false,topState='',recPage=0,releasePage=0,discoveryArtists=[],discoveryLoading=false,discoverySeen=[],discoveryReady=false,releaseExpanded=false,recExpanded=false,featuredIndex=0,artistFilter='';
  let rangeBox=null,batchDetails=null,batchSummary=null,batchList=null,batchMeter=null,recheckButton=null,skipButton=null,rechecking=false,previewRows=[],previewKey='',previewStatus='',previewTimer=0,previewSerial=0,previousReference=null,previousKey='',previousLoading=false;
@@ -395,6 +395,7 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
    }
    remaining=batch.entries.filter(e=>!e.outcome);
    if(!remaining.length){
+    const detail=likeBatchDetail(batch.entries,checkpoint.offset);if(detail.counts.imported&&!batch.completionNotified){batch.completionNotified=true;persistBatch();onBatchComplete(batch,detail.counts.imported+' canciones subidas · '+detail.counts.duplicate+' existentes · '+detail.counts.missing+' no encontradas u omitidas. Tanda finalizada.')}
     if(batch.id){status('Retirando playlist temporal de Spotify…');await removeLikePlaylist(batch.id,token,fetch,controller.signal)}
     pendingBatch=null;invalidatePreview();persistBatch();
     status('Tanda finalizada · '+checkpoint.offset+' de '+total+' revisados.');
