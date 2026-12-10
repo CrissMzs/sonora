@@ -116,3 +116,13 @@ test('detects the specific playlist retrieval error without treating Finished or
  assert.equal(playlistLinkError('Could not retrieve playlist information. Please make sure this playlist is public and try again.'),true);
  assert.equal(playlistLinkError('Finished'),false);assert.equal(playlistLinkError('No alternatives found'),false);assert.equal(playlistLinkError('Total tracks: 50'),false);
 });
+
+import {collectLikeBatch} from '../js/spotify-store.js';
+test('batch skips catalog matches until it finds the requested number of new tracks',async()=>{
+ const items=Array.from({length:100},(_,i)=>({track:{id:String(i).padStart(22,'0'),type:'track',name:'Song '+i,artists:[{name:'Artist'}]}}));
+ const catalog=Array.from({length:30},(_,i)=>({id:'local'+i,title:'Song '+i,artist:'Artist'}));
+ const calls=[];const readPage=async(offset,limit)=>{calls.push(offset);return {items:items.slice(offset,offset+limit),total:items.length}};
+ const result=await collectLikeBatch({offset:0,target:50,catalog,readPage});assert.equal(result.entries.length,80);assert.equal(result.needed,50);assert.equal(result.entries[79].index,79);assert.deepEqual(calls,[0,50]);
+ assert.equal(result.entries.filter(e=>e.outcome==='duplicate').length,30);const confirmed=result.entries.map(e=>e.outcome?e:{...e,outcome:'imported'});const checkpoint=advanceLikeBatch(likeCheckpoint(null,100),confirmed);assert.equal(checkpoint.offset,80);assert.equal(checkpoint.duplicates,30);assert.equal(checkpoint.imported,50);
+ const tail=await collectLikeBatch({offset:95,target:50,catalog,readPage});assert.equal(tail.entries.length,5);assert.equal(tail.needed,5);
+});
