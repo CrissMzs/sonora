@@ -1,0 +1,12 @@
+# Nøise — instrucciones permanentes de versión
+
+Estas reglas son obligatorias para cualquier cambio del proyecto, en cualquier chat o sesión de desarrollo.
+
+- Mantener versión de tres componentes `MAJOR.MINOR.PATCH`.
+- Corrección de bugs, ajustes de UI o cambios pequeños: incrementar PATCH (X.X.ESTE).
+- Cambio grande o nueva funcionalidad importante: incrementar MINOR (X.ESTE.X) y poner PATCH en 0.
+- Incrementar MAJOR (ESTE.X.X) **solo cuando Criss lo indique explícitamente**. No decidirlo por cuenta propia.
+- Cada entrega que modifique código, incluso un hotfix, debe incluir incremento de versión y changelog concreto en español (máximo cuatro entradas cortas). No publicar dos entregas diferentes con la misma versión.
+- La versión y novedades del modal viven en `js/release.js` (fuente de verdad). Actualizar también `package.json` y encabezado de `README.md`. El Service Worker deriva su caché de release.js; no necesita un contador de caché independiente.
+- El modal de actualización se presenta al abrir o volver a la app cuando hay una actualización lista. El usuario confirma el reinicio; no recargar silenciosamente ni borrar datos locales. Si ya se instaló al cerrar todas las ventanas, mostrar el changelog una vez, sin exigir otro reinicio.
+- Guardar sesión, playlists, estadísticas, descargas e importaciones; no interrumpir tareas activas. Verificar el funcionamiento sin internet y con reconexión.
