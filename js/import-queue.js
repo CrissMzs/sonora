@@ -9,7 +9,7 @@ const hashBlob=async blob=>[...new Uint8Array(await crypto.subtle.digest('SHA-25
 const compare=(a,b)=>String(a.album||'Sencillos').localeCompare(String(b.album||'Sencillos'),'es',{sensitivity:'base'})||String(albumArtist(a)).localeCompare(String(albumArtist(b)),'es',{sensitivity:'base'})||albumSort(a,b)||a.order-b.order;
 export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTrack,onBlock=()=>{},onBatch,onUploadStart=()=>{},onUploadComplete=()=>{},notify,icon,esc,fmt,bytes,canStart}){
  const modal=document.getElementById('import-dialog'),body=modal.querySelector('.import-content'),top=document.querySelector('.upload-button');
- let externalDone=null;
+ let externalDone=null,externalDiscard=false;
  let rows=[],reading=false,running=false,reviewing=false,owner=null,message='',expanded=new Set(),generation=0,selectedCount=0,readCount=0,groupDirty=false,topActive=null,offered=false,page=0,large=false,lowMemory=false,blockNumber=0,blockTotal=0,paintTimer=0,readPaintTimer=0;
  const dirtyRows=new Map();
  const mobileMemory=()=>/iPhone|iPad|iPod/i.test(navigator.userAgent||'')||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
@@ -27,9 +27,9 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
   top.setAttribute('aria-label',text);top.title=text;top.setAttribute('aria-busy',String(active));
  }
  function visible(){return modal.open}
- function close(){if(visible())modal.close();if(!reading&&!running){dirtyRows.clear()}}
+ function close(){if(visible())modal.close();if(!reading&&!running){dirtyRows.clear();if(externalDone&&!reviewing)reset()}}
  function reset(){
-  externalDone=null;generation++;clearTimeout(paintTimer);clearTimeout(readPaintTimer);paintTimer=readPaintTimer=0;dirtyRows.clear();for(const r of rows)if(r.preview)URL.revokeObjectURL(r.preview);
+  externalDone=null;externalDiscard=false;generation++;clearTimeout(paintTimer);clearTimeout(readPaintTimer);paintTimer=readPaintTimer=0;dirtyRows.clear();for(const r of rows)if(r.preview)URL.revokeObjectURL(r.preview);
   rows=[];offered=false;page=0;large=false;lowMemory=false;blockNumber=blockTotal=0;expanded.clear();coverRefs.clear();legacyRefs.clear();coverTasks.clear();message='';owner=null;groupDirty=false;selectedCount=0;readCount=0;refreshTop();
  }
  function open(){
@@ -181,7 +181,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
    }
    const result=playlistImportResult(rows);message=result.uploaded+' subidas'+(rows.some(r=>r.pendingApproval)?' · '+rows.filter(r=>r.pendingApproval).length+' pendientes de aprobación':'')+' · '+result.duplicates+' duplicadas omitidas'+(result.invalid?' · '+result.invalid+' incompatibles':'')+(rows.some(r=>r.status==='error')?' · Hay errores pendientes de reintentar.':'');if(rows.some(r=>r.status==='error'))notify(message);
   }catch(e){message=e.message;notify(message)}
-  finally{try{await onBlock(owner)}catch(e){console.warn('Catalog refresh',e)}for(const r of todo)if(['checking','pending','decoding','decoded','encoding','cover','uploading'].includes(r.status)){r.status='error';r.detail='Pendiente · reintentar'}running=false;if(cloud.account()?.id===owner&&externalDone){try{externalDone(rows.filter(r=>r.status==='completed'||r.status==='duplicate').map(r=>r.order))}catch(e){console.warn('External import status',e)}}if(cloud.account()?.id===owner&&shouldRingUpload(todo)){try{onUploadComplete(todo.filter(r=>r.status==='completed').length)}catch(e){console.warn('Completion sound',e)}}if(!rows.some(r=>r.status==='error'))for(const r of rows)r.coverSource=null;clearTimeout(paintTimer);paintTimer=0;dirtyRows.clear();render();if(!offered&&rows.length>1&&!rows.some(r=>r.status==='error'||r.pendingApproval)&&cloud.account()?.id===owner){const result=playlistImportResult(rows);if(result.ids.length){offered=true;close();try{onBatch({...result,owner})}catch(e){console.warn('Playlist import',e)}}}}
+  finally{try{await onBlock(owner)}catch(e){console.warn('Catalog refresh',e)}for(const r of todo)if(['checking','pending','decoding','decoded','encoding','cover','uploading'].includes(r.status)){r.status='error';r.detail='Pendiente · reintentar'}running=false;if(cloud.account()?.id===owner&&externalDone){try{externalDone(rows.filter(r=>r.status==='completed'||r.status==='duplicate').map(r=>r.order))}catch(e){console.warn('External import status',e)}}if(cloud.account()?.id===owner&&shouldRingUpload(todo)){try{onUploadComplete(todo.filter(r=>r.status==='completed').length)}catch(e){console.warn('Completion sound',e)}}if(!rows.some(r=>r.status==='error'))for(const r of rows)r.coverSource=null;clearTimeout(paintTimer);paintTimer=0;dirtyRows.clear();render();if(!offered&&rows.length>1&&!rows.some(r=>r.status==='error'||r.pendingApproval)&&cloud.account()?.id===owner){const result=playlistImportResult(rows);if(result.ids.length){offered=true;close();try{onBatch({...result,owner})}catch(e){console.warn('Playlist import',e)}}}if(externalDiscard)reset()}
  }
  modal.addEventListener('change',e=>{if(e.target.id==='import-files'){const files=Array.from(e.target.files||[]);void select(files)}else if(e.target.matches('[data-import-page]')){page=Number(e.target.value);render()}});
  modal.addEventListener('input',e=>{const k=e.target.dataset.importField;if(!['title','artist','album','albumArtist','trackNumber','discNumber'].includes(k))return;const r=rows.find(x=>x.id===e.target.dataset.row);if(!r||!editable(r)||running||reading||reviewing)return;r[k]=['trackNumber','discNumber'].includes(k)?numberTag(e.target.value):e.target.value;if(k==='artist'){delete r.artists}if(['album','artist','albumArtist'].includes(k))groupDirty=true;const el=e.target.closest('[data-import-row]');if(el){el.querySelector('.import-row-copy strong').textContent=r.title||r.fileName;el.querySelector('.import-row-copy small').textContent=(r.artist||'Desconocido')+' · '+(r.duration?fmt(r.duration):'—')}});
@@ -190,6 +190,7 @@ export function createImporter({inspect,getCover,getCatalog,refreshCatalog,onTra
  modal.addEventListener('submit',e=>{e.preventDefault();e.stopPropagation()});
  refreshTop();
  const hasPending=()=>rows.some(r=>editable(r));
- async function importFiles(files,done){if(running||reading||reviewing||hasPending()||!files.length||!canStart())return false;if(!modal.open)modal.showModal();if(!await select(files,done))return false;onUploadStart();await start();return true}
- return {open,importFiles,hasPending,busy:()=>running||reading||reviewing,reset:()=>{if(!running&&!reading&&!reviewing)reset()}};
+ function discardExternal(){if(!externalDone)return;if(running||reading||reviewing){externalDiscard=true;return}reset();render()}
+ async function importFiles(files,done){if(running||reading||reviewing||hasPending()||!files.length||!canStart())return false;if(!modal.open)modal.showModal();if(!await select(files,done))return false;if(externalDiscard){reset();render();return false}onUploadStart();try{await start();return true}finally{if(externalDiscard&&!running&&!reading&&!reviewing){reset();render()}}}
+ return {open,importFiles,hasPending,discardExternal,busy:()=>running||reading||reviewing,reset:()=>{if(!running&&!reading&&!reviewing)reset()}};
 }

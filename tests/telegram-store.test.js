@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {spotifyTrackId,freshResponses,audioInfo,resolvedBotUser,resolveStorePeer,pageResults,eligibleUpload,pollFloor,sourceFromMessage,audioStages} from '../js/telegram-store.js';
+import {spotifyTrackId,spotifyStoreLink,sessionOnly,freshResponses,audioInfo,resolvedBotUser,resolveStorePeer,pageResults,eligibleUpload,pollFloor,sourceFromMessage,audioStages} from '../js/telegram-store.js';
 const id='1234567890123456789012';
 test('canonical Spotify track only',()=>{assert.equal(spotifyTrackId('https://open.spotify.com/intl-es/track/'+id+'?si=1'),id);assert.equal(spotifyTrackId('spotify:track:'+id),id);assert.equal(spotifyTrackId('https://evil.test/track/'+id),null);assert.equal(spotifyTrackId('https://open.spotify.com/playlist/'+id),null)});
 test('only fresh incoming responses',()=>assert.deepEqual(freshResponses([{id:3,out:true},{id:2},{id:5},{id:4}],2).map(x=>x.id),[4,5]));
@@ -23,3 +23,6 @@ test('polling retains overlap without rescanning the entire conversation',()=>{a
 
 test('source only displays actual trusted track URLs in bot messages',()=>{assert.equal(sourceFromMessage({message:'Track https://www.deezer.com/track/3591781112'}),'https://www.deezer.com/track/3591781112');assert.equal(sourceFromMessage({message:'https://example.com/track/12'}),'');assert.equal(sourceFromMessage({message:'hidden',entities:[{url:'https://open.spotify.com/track/'+id}]}),'https://open.spotify.com/track/'+id)});
 test('stage indicators do not falsely mark pending audio imported',()=>{assert.deepEqual(audioStages(),[true,false,false,false]);assert.deepEqual(audioStages({analyzed:true,downloaded:true}),[true,true,true,false]);assert.deepEqual(audioStages({imported:true}),[true,true,true,true])});
+
+test('store accepts collection links without converting them to tracks',()=>{for(const kind of ['playlist','album','track']){assert.deepEqual(spotifyStoreLink('https://open.spotify.com/intl-es/'+kind+'/'+id+'?si=abc'),{kind,id,url:'https://open.spotify.com/'+kind+'/'+id});assert.equal(spotifyStoreLink('spotify:'+kind+':'+id).kind,kind)}assert.equal(spotifyStoreLink('https://evil.test/playlist/'+id),null)});
+test('persistent storage contains session credentials only, not history',()=>{assert.deepEqual(sessionOnly({apiId:42,apiHash:'hash',session:'session',after:23,submitted:[1],files:['audio']}),{apiId:42,apiHash:'hash',session:'session'})});
