@@ -1,6 +1,6 @@
 // Reconcile the small mounted DOM, not the full catalog. Stable elements (and
 // especially decoded images) stay connected when metadata or list rows change.
-const identityAttrs=['id','data-track-row','data-car-track','data-job-id','data-queue-row','data-hero','data-nav','data-car-group','data-artist-photo','data-artist-photo-credit'];
+const identityAttrs=['id','data-social-user','data-friend-id','data-track-row','data-car-track','data-job-id','data-queue-row','data-hero','data-nav','data-car-group','data-artist-photo','data-artist-photo-credit'];
 export function nodeIdentity(node){
  if(node.nodeType!==1)return '#'+node.nodeType;
  const tag=node.namespaceURI+'|'+node.localName;
