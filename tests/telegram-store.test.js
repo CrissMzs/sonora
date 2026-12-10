@@ -38,3 +38,19 @@ import {spotifyIdentityMatch,spotifyExisting,likeCheckpoint,nextLikeCheckpoint,s
 test('Likes match by title and artist independent of album',()=>{const t={id:'local',title:'Canción',artist:'Artista',artists:['Artista'],album:'Other'};const s={id:'1234567890123456789012',name:'Cancion',artists:[{name:'Artista'}],album:{name:'Album'}};assert.equal(spotifyExisting(s,[t]),t);assert.equal(spotifyIdentityMatch(s,{title:'Cancion',artist:'Other'}),false);assert.equal(spotifyIdentityMatch(s,{title:'Cancion (Live)',artist:'Artista'}),false)});
 test('Likes only advance for confirmed results',()=>{const p=likeCheckpoint(null,100);const id='1234567890123456789012',item={track:{id,type:'track',name:'A',artists:[{name:'B'}]}};assert.equal(normalizeLike(item).id,id);const next=nextLikeCheckpoint(p,item,'duplicate');assert.equal(next.offset,1);assert.equal(next.duplicates,1);assert.equal(next.anchor,id);assert.throws(()=>nextLikeCheckpoint(next,item,'network-error'));assert.equal(nextLikeCheckpoint(next,item,'missing').offset,2)});
 test('saved track pages use official endpoint with bounded limit and offset',async()=>{const page=await savedTracksPage('token',25,50,async(url,opts)=>{assert.equal(url,'https://api.spotify.com/v1/me/tracks?limit=50&offset=25');assert.equal(opts.headers.Authorization,'Bearer token');return new Response(JSON.stringify({total:100,items:[]}))});assert.equal(page.total,100)});
+
+import {planLikeBatch,advanceLikeBatch,createLikePlaylist,fillLikePlaylist,removeLikePlaylist} from '../js/spotify-store.js';
+test('playlist batch skips existing songs and only advances contiguous confirmed outcomes',()=>{
+ const ids=['1234567890123456789012','2234567890123456789012','3234567890123456789012'];
+ const items=ids.map((id,i)=>({track:{id,type:'track',name:'Song '+i,artists:[{name:'Artist'}]}}));
+ const entries=planLikeBatch(items,0,[{id:'local',title:'Song 0',artist:'Artist',album:'Different'}]);assert.equal(entries[0].outcome,'duplicate');assert.equal(entries[1].outcome,null);
+ entries[2].outcome='imported';assert.equal(advanceLikeBatch(likeCheckpoint(null,3),entries).offset,1);
+ entries[1].outcome='missing';const done=advanceLikeBatch(likeCheckpoint(null,3),entries);assert.equal(done.offset,3);assert.equal(done.missing,1);assert.equal(done.imported,1);
+});
+test('temporary playlist uses current Spotify routes, private visibility and idempotent replacement',async()=>{
+ const id='1234567890123456789012',calls=[];const request=async(url,o)=>{calls.push([url,o]);return o.method==='DELETE'?new Response(null,{status:200}):new Response(JSON.stringify({id,snapshot_id:'s'}),{status:201})};
+ assert.equal(await createLikePlaylist('token',request),id);await fillLikePlaylist(id,[{id},{id}],'token',request);await removeLikePlaylist(id,'token',request);
+ assert.equal(calls[0][0],'https://api.spotify.com/v1/me/playlists');assert.equal(JSON.parse(calls[0][1].body).public,false);
+ assert.equal(calls[1][1].method,'PUT');assert.deepEqual(JSON.parse(calls[1][1].body).uris,['spotify:track:'+id]);
+ assert.equal(calls[2][0],'https://api.spotify.com/v1/me/library?uris='+encodeURIComponent('spotify:playlist:'+id));
+});

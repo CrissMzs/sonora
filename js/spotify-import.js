@@ -24,7 +24,7 @@ const pendingKey='sonora.spotify.pending.v1';
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 let cached=null;
-export const STORE_SPOTIFY_SCOPES='playlist-read-private playlist-read-collaborative user-library-read user-top-read';
+export const STORE_SPOTIFY_SCOPES='playlist-read-private playlist-read-collaborative user-library-read user-top-read playlist-modify-private playlist-modify-public';
 export function clearSpotifyAuthorization(){cached=null}
 export function spotifyStoreAuthorization(account){return cached?.account===account&&cached.expires>Date.now()+60000&&STORE_SPOTIFY_SCOPES.split(' ').every(s=>cached.scopes?.includes(s))?cached.token:null}
 export function spotifyCallbackPayload(url){

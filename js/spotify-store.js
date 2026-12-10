@@ -30,6 +30,33 @@ export async function spotifyGet(path,token,request=fetch,signal){
  if(r.status===429)throw Error('Spotify limitó las consultas. Reintenta después de '+(r.headers?.get('Retry-After')||'unos')+' segundos.');
  if(!r.ok)throw Error('Spotify HTTP '+r.status);return r.json();
 }
+export async function playlistWrite(path,token,method,body,request=fetch,signal){
+ const r=await request(API+path,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal});
+ if(r.status===401){clearSpotifyAuthorization();const e=Error('La sesión de Spotify expiró. Vuelve a conectar.');e.code='spotify_expired';throw e}
+ if(!r.ok)throw Error('Spotify no pudo modificar la playlist (HTTP '+r.status+').');
+ return method==='DELETE'||r.status===204?null:r.json()
+}
+export async function createLikePlaylist(token,request=fetch,signal){
+ const p=await playlistWrite('/me/playlists',token,'POST',{name:'Nøise · Importación temporal',description:'Tanda temporal de Likes de Nøise. No modifica tus Likes.',public:false,collaborative:false},request,signal);
+ if(!idOK(p?.id))throw Error('Spotify no devolvió un ID de playlist válido.');return p.id
+}
+export async function fillLikePlaylist(id,tracks,token,request=fetch,signal){
+ if(!idOK(id)||!tracks.length||tracks.length>50||tracks.some(t=>!idOK(t.id)))throw Error('Tanda de playlist inválida.');
+ // Replace, not append: retrying after a lost response cannot add duplicates.
+ return playlistWrite('/playlists/'+id+'/items',token,'PUT',{uris:[...new Set(tracks.map(t=>'spotify:track:'+t.id))]},request,signal)
+}
+export async function removeLikePlaylist(id,token,request=fetch,signal){
+ if(!idOK(id))throw Error('ID de playlist inválido.');
+ return playlistWrite('/me/library?uris='+encodeURIComponent('spotify:playlist:'+id),token,'DELETE',null,request,signal)
+}
+export function planLikeBatch(items,offset,catalog){
+ return items.map((item,i)=>{const t=normalizeLike(item);return {index:offset+i,anchor:likeAnchor(item),track:t?{id:t.id,name:t.name,artists:names(t)}:null,outcome:!t?'missing':spotifyExisting(t,catalog)?'duplicate':null}})
+}
+export function advanceLikeBatch(checkpoint,entries){
+ let next={...checkpoint};for(const e of entries){if(e.index<next.offset)continue;if(e.index!==next.offset||!['imported','duplicate','missing'].includes(e.outcome))break;
+  next={...next,offset:next.offset+1,anchor:e.anchor,imported:next.imported+(e.outcome==='imported'?1:0),duplicates:next.duplicates+(e.outcome==='duplicate'?1:0),missing:next.missing+(e.outcome==='missing'?1:0)}
+ }return next
+}
 export async function savedTracksPage(token,offset=0,limit=PAGE,request=fetch,signal){
  const data=await spotifyGet('/me/tracks?limit='+Math.max(1,Math.min(50,Math.floor(limit)))+'&offset='+Math.max(0,Math.floor(offset)),token,request,signal);
  if(!Array.isArray(data.items)||!Number.isFinite(data.total))throw Error('Respuesta de Likes inválida');return data
@@ -42,9 +69,9 @@ function storageKey(scope,profile){return 'noise.spotify.likes.v1.'+encodeURICom
 function load(key,total){try{return likeCheckpoint(JSON.parse(localStorage.getItem(key)||'null'),total)}catch{return likeCheckpoint(null,total)}}
 function save(key,value){localStorage.setItem(key,JSON.stringify(value))}
 const uniqueTracks=rows=>[...new Map(rows.filter(t=>idOK(t?.id)&&t.name&&names(t).length).map(t=>[t.id,t])).values()];
-export function mountSpotifyStore({host,account,scope,getCatalog,live,canRun,setActive,importLiked,onSelectTrack}){
+export function mountSpotifyStore({host,account,scope,getCatalog,live,canRun,setActive,importLikedBatch,onSelectTrack}){
  const $=s=>host.querySelector(s),connectHost=$('[data-spotify-connect]'),tabs=$('[data-spotify-tabs]'),content=$('[data-spotify-content]'),downloads=$('[data-store-downloads]');
- let token=null,profile=null,total=0,key='',checkpoint=likeCheckpoint(null,0),activeTab='recommendations',connecting=false,running=false,paused=false,disposed=false,revision=0,controller=null,modal=null,modalStatus=null,modalProgress=null,slider=null,start=null,pauseButton=null,rangeLabel=null,sizeSelect=null,anchorWarning=false,libraryOffset=0,top=[],recommendations=[],newReleases=[],discoverState='',libraryRows=[],libraryState='',libraryLoaded=false;
+ let pendingBatch=null,token=null,profile=null,total=0,key='',checkpoint=likeCheckpoint(null,0),activeTab='recommendations',connecting=false,running=false,paused=false,disposed=false,revision=0,controller=null,modal=null,modalStatus=null,modalProgress=null,slider=null,start=null,pauseButton=null,rangeLabel=null,sizeSelect=null,anchorWarning=false,libraryOffset=0,top=[],recommendations=[],newReleases=[],discoverState='',libraryRows=[],libraryState='',libraryLoaded=false;
  const alive=()=>!disposed&&live();
  connectHost.className='noise-spotify-connect';tabs.className='noise-store-chips';content.className='noise-store-content';
  const connect=button('Conectar Spotify','noise-spotify-button');connect.prepend(icon('spotify-mono'));
@@ -52,6 +79,8 @@ export function mountSpotifyStore({host,account,scope,getCatalog,live,canRun,set
  const disconnect=button('Desconectar'),persistentPause=button('Pausar Likes');const subtitle=el('small','Conecta para descubrir música y consultar tus Likes.','sub'),activity=el('small','','sub');activity.setAttribute('role','status');
  connectHost.append(connect,likes,disconnect,persistentPause,subtitle,activity);
  function controls(){connect.hidden=!!token;likes.hidden=!profile;likes.disabled=connecting||!profile;disconnect.hidden=!token;disconnect.disabled=running;connect.disabled=connecting;persistentPause.hidden=!running;persistentPause.disabled=paused;subtitle.textContent=profile?'Spotify · '+(profile.display_name||'Conectado')+' · '+total.toLocaleString('es-MX')+' Likes':connecting?'Conectando a Spotify…':'Conecta Spotify para personalizar la tienda.'}
+ function persistBatch(){if(!key)return;if(pendingBatch)localStorage.setItem(key+'.batch',JSON.stringify(pendingBatch));else localStorage.removeItem(key+'.batch')}
+ function commitProgress(){if(pendingBatch)checkpoint=advanceLikeBatch(checkpoint,pendingBatch.entries);save(key,checkpoint);if(slider)slider.value=String(checkpoint.offset);updateModal()}
  function status(s){if(modalStatus)modalStatus.textContent=s;activity.textContent=s}
  function expire(e){if(e?.code!=='spotify_expired')return false;token=null;profile=null;paused=true;controls();status(e.message+' Tu avance está guardado.');renderContent();return true}
  function selectTab(id){activeTab=id;downloads.hidden=id!=='downloads';content.hidden=id==='downloads';for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.tabid===id));renderContent();if(id==='library'&&profile&&!libraryLoaded)void loadLibrary(libraryOffset)}
@@ -73,34 +102,50 @@ export function mountSpotifyStore({host,account,scope,getCatalog,live,canRun,set
   if(!alive()||rev!==revision)return;const all=uniqueTracks(collected).filter(t=>!spotifyExisting(t,getCatalog()));recommendations=all.slice(0,12);const cutoff=Date.now()-90*86400000;newReleases=all.filter(t=>/^\d{4}-\d{2}-\d{2}$/.test(t.album?.release_date||'')&&Date.parse(t.album.release_date)>=cutoff&&Date.parse(t.album.release_date)<=Date.now()).sort((a,b)=>b.album.release_date.localeCompare(a.album.release_date)).slice(0,10);discoverState='';renderContent()
  }catch(e){if(alive()&&rev===revision){if(!expire(e)){discoverState=e.message;renderContent()}}}}
  async function accept(value){if(!alive()||!value||running)return;if(token===value&&profile)return;controller?.abort();controller=new AbortController();const rev=++revision;token=value;profile=null;connecting=true;controls();try{
-  const [p,page]=await Promise.all([spotifyGet('/me',token,fetch,controller.signal),savedTracksPage(token,0,1,fetch,controller.signal)]);if(!alive()||rev!==revision)return;const id=p.account_id||p.id;if(!id)throw Error('Spotify no devolvió el identificador de cuenta');profile=p;total=page.total;key=storageKey(scope,id);checkpoint=load(key,total);if(slider)slider.value=String(checkpoint.offset);anchorWarning=false;
+  const [p,page]=await Promise.all([spotifyGet('/me',token,fetch,controller.signal),savedTracksPage(token,0,1,fetch,controller.signal)]);if(!alive()||rev!==revision)return;const id=p.account_id||p.id;if(!id)throw Error('Spotify no devolvió el identificador de cuenta');profile=p;total=page.total;key=storageKey(scope,id);checkpoint=load(key,total);try{pendingBatch=JSON.parse(localStorage.getItem(key+'.batch')||'null');if(!Array.isArray(pendingBatch?.entries)||pendingBatch.id&&!idOK(pendingBatch.id))pendingBatch=null}catch{pendingBatch=null}if(slider)slider.value=String(checkpoint.offset);anchorWarning=false;
   if(checkpoint.offset>0&&checkpoint.anchor){const prior=await savedTracksPage(token,checkpoint.offset-1,1,fetch,controller.signal);if(!alive()||rev!==revision)return;anchorWarning=likeAnchor(prior.items[0])!==checkpoint.anchor}
   libraryLoaded=false;top=[];recommendations=[];newReleases=[];activity.textContent='';void discover(rev);if(activeTab==='library')void loadLibrary(0);
  }catch(e){if(alive()&&rev===revision){token=null;profile=null;status(e.message)}}finally{if(alive()&&rev===revision){connecting=false;controls();renderContent()}}}
  connect.onclick=async()=>{if(connecting||!alive()||!account())return;connecting=true;controls();try{const auth=await authorizeSpotify(SPOTIFY_CLIENT_ID,null,account(),null,false,{purpose:'store'});if(auth&&alive())await accept(auth.token)}catch(e){if(alive())status(e.message)}finally{connecting=false;controls()}};
- disconnect.onclick=()=>{if(running)return;controller?.abort();revision++;clearSpotifyAuthorization();if(key)try{localStorage.removeItem(key)}catch{}token=null;profile=null;key='';checkpoint=likeCheckpoint(null,0);top=[];recommendations=[];newReleases=[];libraryRows=[];libraryLoaded=false;modal?.remove();modal=null;modalStatus=null;activity.textContent='';controls();renderContent()};
- function updateModal(){if(!modal)return;slider.max=String(total);slider.disabled=running;sizeSelect.disabled=running;rangeLabel.textContent=(Number(slider.value)>=total?'Todos los Likes procesados':'Continuar desde Like '+(Number(slider.value)+1))+' · '+total.toLocaleString('es-MX')+' total';modalProgress.max=Math.max(1,total);modalProgress.value=checkpoint.offset;start.disabled=running||!token||!profile||Number(slider.value)>=total;pauseButton.hidden=!running;pauseButton.disabled=paused;pauseButton.textContent=paused?'Pausa solicitada':'Pausar';modal.querySelector('[data-likes-count]').textContent=checkpoint.imported+' importadas · '+checkpoint.duplicates+' existentes · '+checkpoint.missing+' no encontradas';}
+ disconnect.onclick=()=>{if(running)return;controller?.abort();revision++;clearSpotifyAuthorization();pendingBatch=null;token=null;profile=null;key='';checkpoint=likeCheckpoint(null,0);top=[];recommendations=[];newReleases=[];libraryRows=[];libraryLoaded=false;modal?.remove();modal=null;modalStatus=null;activity.textContent='';controls();renderContent()};
+ function updateModal(){if(!modal)return;slider.max=String(total);slider.disabled=running||!!pendingBatch;sizeSelect.disabled=running||!!pendingBatch;rangeLabel.textContent=(Number(slider.value)>=total?'Todos los Likes procesados':'Continuar desde Like '+(Number(slider.value)+1))+' · '+total.toLocaleString('es-MX')+' total';modalProgress.max=Math.max(1,total);modalProgress.value=checkpoint.offset;start.disabled=running||!token||!profile||(!pendingBatch&&Number(slider.value)>=total);start.textContent=pendingBatch?'Continuar tanda':'Continuar';pauseButton.hidden=!running;pauseButton.disabled=paused;pauseButton.textContent=paused?'Pausa solicitada':'Pausar';modal.querySelector('[data-likes-count]').textContent=checkpoint.imported+' importadas · '+checkpoint.duplicates+' existentes · '+checkpoint.missing+' no encontradas';}
  function openLikes(){if(!token||!profile||!alive())return;if(modal?.open)return;if(modal){modal.showModal();updateModal();return}
   modal=el('dialog',undefined,'noise-likes-dialog');modal.setAttribute('aria-label','Importar Likes de Spotify');const h=el('div',undefined,'dialog-header');h.append(el('h2','Tus Likes de Spotify'));const close=button('Cerrar');close.onclick=()=>{modal.close()};h.append(close);const body=el('div',undefined,'dialog-body');rangeLabel=el('strong');slider=el('input');slider.type='range';slider.min='0';slider.step='1';slider.max=String(total);slider.value=String(checkpoint.offset);slider.setAttribute('aria-label','Posición inicial de los Likes');slider.oninput=updateModal;
   sizeSelect=el('select',undefined,'field');for(const [n,label] of [[10,'10 canciones'],[25,'25 canciones'],[50,'50 canciones']]){const o=el('option',label);o.value=String(n);sizeSelect.append(o)}const label=el('label','Tamaño de esta tanda');label.append(sizeSelect);modalProgress=el('progress');const count=el('p',undefined,'sub');count.dataset.likesCount='';modalStatus=el('p',anchorWarning?'Tu lista cambió desde la última sesión. Elige de nuevo la posición inicial.':'Solo importa audios que tienes autorización para descargar.','sub');modalStatus.setAttribute('role','status');start=button('Continuar','primary');pauseButton=button('Pausar');pauseButton.onclick=pause;start.onclick=()=>void run();const actions=el('div',undefined,'dialog-actions');actions.append(pauseButton,start);body.append(rangeLabel,slider,label,modalProgress,count,modalStatus,actions);modal.append(h,body);document.body.append(modal);modal.showModal();updateModal();
  }
  function pause(){if(!running)return;paused=true;status('Pausa solicitada. No se enviarán más canciones; una subida activa puede terminar.');controls();updateModal()}
  persistentPause.onclick=pause;
- async function run(){if(running||!profile||!alive())return;if(!canRun()){status('Conecta Telegram y termina cualquier otra importación antes de continuar.');return}
+ async function run(){if(running||!profile||!alive())return;if(!canRun()&&!(pendingBatch&&pendingBatch.entries.every(e=>e.outcome))){status('Conecta Telegram y termina cualquier otra importación antes de continuar.');return}
   if(!confirm('¿Importar esta tanda de canciones para las que tienes autorización de descarga?'))return;
-  const from=Number(slider.value);if(from!==checkpoint.offset||anchorWarning){if(!confirm('¿Continuar desde la posición '+(from+1)+'? Se cambiará el punto de avance.'))return;checkpoint={...checkpoint,offset:from,anchor:''};anchorWarning=false}
+  const from=Number(slider.value);if(!pendingBatch&&(from!==checkpoint.offset||anchorWarning)){if(!confirm('¿Continuar desde la posición '+(from+1)+'? Se cambiará el punto de avance.'))return;checkpoint={...checkpoint,offset:from,anchor:''};anchorWarning=false}
   paused=false;running=true;setActive(true);controls();updateModal();const rev=revision,limit=Number(sizeSelect.value)||10;
-  try{const page=await savedTracksPage(token,from,limit,fetch,controller.signal);if(!alive()||rev!==revision)return;total=page.total;
-   // Check the boundary again to avoid skipping tracks if likes changed after connecting.
-   if(checkpoint.offset>0&&checkpoint.anchor){const prior=await savedTracksPage(token,checkpoint.offset-1,1,fetch,controller.signal);if(!alive()||rev!==revision)return;if(likeAnchor(prior.items[0])!==checkpoint.anchor){anchorWarning=true;throw Error('Los Likes cambiaron. Confirma de nuevo la posición antes de continuar.')}}
-   for(const item of page.items){if(paused||!alive()||rev!==revision)break;const t=normalizeLike(item);let outcome;
-    status('Like '+(checkpoint.offset+1)+' de '+total+(t?' · '+t.name:' · No disponible'));
-    if(!t)outcome='missing';else if(spotifyExisting(t,getCatalog()))outcome='duplicate';else{
-     if(modal?.open)modal.close();outcome=await importLiked(t,()=>paused);
-    }
-    if(!alive()||rev!==revision)return;if(outcome==='paused'){paused=true;break}checkpoint=nextLikeCheckpoint(checkpoint,item,outcome);save(key,checkpoint);slider.value=String(checkpoint.offset);updateModal();
+  try{
+   if(!pendingBatch){
+    if(checkpoint.offset>0&&checkpoint.anchor){const prior=await savedTracksPage(token,checkpoint.offset-1,1,fetch,controller.signal);if(!alive()||rev!==revision)return;if(likeAnchor(prior.items[0])!==checkpoint.anchor){anchorWarning=true;throw Error('Los Likes cambiaron. Confirma de nuevo la posición antes de continuar.')}}
+    const page=await savedTracksPage(token,from,limit,fetch,controller.signal);if(!alive()||rev!==revision)return;total=page.total;
+    pendingBatch={id:null,entries:planLikeBatch(page.items,from,getCatalog()),filled:false,boundary:null,clicked:false};persistBatch();commitProgress();
    }
-   status((paused?'En pausa':'Tanda finalizada')+' · '+checkpoint.offset+' de '+total+' revisados.');libraryLoaded=false;renderContent();
+   const batch=pendingBatch;
+   // Reconcile tracks imported before a reload, without re-downloading them.
+   for(const e of batch.entries)if(!e.outcome&&e.track&&spotifyExisting(e.track,getCatalog()))e.outcome='duplicate';
+   persistBatch();commitProgress();
+   let remaining=batch.entries.filter(e=>!e.outcome&&e.track);
+   if(remaining.length&&!paused){
+    if(!batch.id){status('Creando playlist temporal privada…');batch.id=await createLikePlaylist(token,fetch,controller.signal);persistBatch()}
+    if(!batch.filled){await fillLikePlaylist(batch.id,remaining.map(e=>e.track),token,fetch,controller.signal);batch.filled=true;persistBatch()}
+    if(!paused&&alive()&&rev===revision){
+     status('Playlist temporal lista · '+remaining.length+' canciones pendientes.');if(modal?.open)modal.close();
+     await importLikedBatch(batch,()=>paused,()=>{persistBatch();commitProgress()});
+     if(!alive()||rev!==revision)return;persistBatch();commitProgress();
+    }
+   }
+   remaining=batch.entries.filter(e=>!e.outcome);
+   if(!remaining.length){
+    if(batch.id){status('Retirando playlist temporal de Spotify…');await removeLikePlaylist(batch.id,token,fetch,controller.signal)}
+    pendingBatch=null;persistBatch();
+    status('Tanda finalizada · '+checkpoint.offset+' de '+total+' revisados.');
+   }else status((paused?'En pausa':'Tanda pendiente')+' · '+remaining.length+' sin confirmar. La playlist y el avance se conservan.');
+   libraryLoaded=false;renderContent();
   }catch(e){if(alive()&&rev===revision&&!expire(e))status(e.message+' · avance hasta '+checkpoint.offset+'.')}
   finally{running=false;setActive(false);if(alive()){controls();updateModal();if(modal?.open&&!token)modal.close();renderContent()}}
  }
