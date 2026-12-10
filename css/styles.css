@@ -962,3 +962,5 @@ body:not(.home-route) .sidebar .brand{display:none}
 #lyrics-full .lyrics-lines p.current .lyric-independent-lane{font-size:.53em}
 #car-mode .car-lyrics .lyrics-lines p.current .lyric-independent-lane{font-size:.57em;line-height:1.1;margin-top:3px}
 @media(prefers-reduced-motion:reduce){.lyric-independent-ink{transition:none}}
+
+#car-mode .car-lyrics .lyrics-lines p.current:has(.lyric-independent-lane){display:block;max-height:100%;overflow:hidden;white-space:normal;padding-block:3px;font-size:clamp(12px,min(4.8dvh,15cqh),33px)}
