@@ -1,4 +1,10 @@
-# Nøise 3.2.1
+# Nøise 3.3.0
+
+### Novedades de 3.3.0
+- Tienda: chips arriba del buscador y un único botón de subida.
+- Lanzamientos desde el inicio, cinco por página.
+- Playlists de Spotify en Biblioteca, con tandas de hasta 999 canciones nuevas sin repetir.
+- Comprobaciones de actualización con prueba ligera de latencia.
 
 ### Novedades de 3.2.1
 - Changelog independiente del intervalo de avisos, visible después de actualizar.

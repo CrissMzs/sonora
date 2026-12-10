@@ -11,6 +11,11 @@ export const UPDATE_INTERVAL=2*60*60*1000;
 export function updateDue(last,now=Date.now()){return !Number.isFinite(last)||last<=0||now<last||now-last>=UPDATE_INTERVAL}
 // Only an explicit connection type qualifies; speed and online status cannot identify Wi-Fi.
 export function confirmedWifi(nav){return nav?.onLine===true&&nav.connection?.type==='wifi'}
+export function slowConnection(nav){const c=nav?.connection;return !!(c&&(c.saveData||['slow-2g','2g'].includes(c.effectiveType)||(Number.isFinite(c.downlink)&&c.downlink<1)||(Number.isFinite(c.rtt)&&c.rtt>600)))}
+export async function quickNetworkProbe({request=fetch,now=()=>performance.now(),timeout=1800}={}){
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeout),start=now();
+ try{const r=await request('js/release.js?noise-network-probe='+Date.now(),{cache:'no-store',signal:c.signal});if(!r.ok)return false;await r.text();return now()-start<timeout}catch{return false}finally{clearTimeout(timer)}
+}
 export function shouldCheckUpdate({opening=false,wifi=false,last=0,now=Date.now()}={}){return opening?wifi:updateDue(last,now)}
 export function shouldShowUpdate(mode,seen,version,last,now=Date.now()){return mode==='installed'?seen!==version:updateDue(last,now)}
 function readTime(key){try{return Number(localStorage.getItem(key))||0}catch{return 0}}
@@ -19,7 +24,7 @@ function writeTime(key,now){try{localStorage.setItem(key,String(now))}catch{}}
 export function createUpdateNotice({release,dialog,canCheck,canRestart,beforeRestart}){
  if(!dialog||!validRelease(release)||!('serviceWorker'in navigator))return {start(){},ready(){},check(){}};
  const sw=navigator.serviceWorker,title=dialog.querySelector('[data-update-title]'),label=dialog.querySelector('[data-update-version]'),list=dialog.querySelector('[data-update-changes]'),description=dialog.querySelector('[data-update-description]'),later=dialog.querySelector('[data-update-later]'),restart=dialog.querySelector('[data-update-restart]'),status=dialog.querySelector('[data-update-status]');
- let reg=null,started=false,ready=false,checking=null,lastCheck=readTime(LAST_CHECK),lastNotice=readTime(LAST_NOTICE),pending=null,activating=false,timer=0,installedSeen=false;
+ let reg=null,started=false,ready=false,checking=null,lastCheck=readTime(LAST_CHECK),lastNotice=readTime(LAST_NOTICE),pending=null,activating=false,timer=0,installedSeen=false,probeAfter=0;
  const seen=()=>{try{return localStorage.getItem(SEEN)}catch{return null}};
  const legacySeen=()=>{try{return localStorage.getItem(LEGACY_SEEN)}catch{return null}};
  const mark=v=>{installedSeen=true;try{localStorage.setItem(SEEN,v)}catch{}};
@@ -53,6 +58,10 @@ export function createUpdateNotice({release,dialog,canCheck,canRestart,beforeRes
    if(!reg){reg=await sw.getRegistration();if(reg){reg.addEventListener('updatefound',()=>watch(reg.installing));watch(reg.installing)}}
    await discover();
    if(!canCheck()||!shouldCheckUpdate({opening,wifi:confirmedWifi(navigator),last:Math.max(lastCheck,readTime(LAST_CHECK))}))return;
+   if(Date.now()<probeAfter||slowConnection(navigator))return;
+   probeAfter=Date.now()+5*60*1000;
+   if(!await quickNetworkProbe()||!canCheck()||document.visibilityState!=='visible')return;
+   if(opening&&!confirmedWifi(navigator))return;
    lastCheck=Date.now();writeTime(LAST_CHECK,lastCheck);
    if(!reg){reg=await sw.register('service-worker.js',{updateViaCache:'none'});reg.addEventListener('updatefound',()=>watch(reg.installing));watch(reg.installing)}
    else await reg.update();

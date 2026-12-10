@@ -25,3 +25,11 @@ test('installed changelog ignores reminder cooldown but is shown only until ackn
  assert.equal(shouldShowUpdate('installed','3.2.1','3.2.1',last,now),false);
  assert.equal(shouldShowUpdate('restart','3.2.0','3.2.1',last,now),false);
 });
+
+import {slowConnection,quickNetworkProbe} from '../js/update-notice.js';
+test('slow network indicators and measured latency avoid expensive checks',async()=>{
+ assert.equal(slowConnection({connection:{effectiveType:'2g'}}),true);
+ assert.equal(slowConnection({connection:{downlink:5,rtt:50}}),false);
+ let t=0;assert.equal(await quickNetworkProbe({now:()=>t,request:async()=>({ok:true,text:async()=>{t=2000;return ''}})}),false);
+ t=0;assert.equal(await quickNetworkProbe({now:()=>t,request:async()=>({ok:true,text:async()=>{t=150;return ''}})}),true);
+});
