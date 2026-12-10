@@ -14,7 +14,7 @@ export function bindTimeline(root,{identity,duration,commit,paint}){
  root.addEventListener('keydown',e=>{if(keys.has(e.key))begin(slider(e),'key',e.key)},true);
  root.addEventListener('keyup',e=>{if(active?.kind==='key'&&active.id===e.key)finish()},true);
  root.addEventListener('input',e=>{const el=slider(e);if(!el)return;if(!active||active.el!==el)begin(el,'native',null);if(valid()){active.value=ratio(el);active.changed=true;paint()}},true);
- root.addEventListener('change',e=>{const el=slider(e);if(!el)return;if(active?.el===el){if(valid()){active.value=ratio(el);active.changed=true;if(active.kind==='native')finish()}else cancel();return}if(last?.el===el&&last.key===identity()){last=null;return}if(identity()&&duration()>0&&!el.disabled){commit(ratio(el)*duration());paint()}},true);
+ root.addEventListener('change',e=>{const el=slider(e);if(!el)return;if(active?.el===el){if(valid()){active.value=ratio(el);active.changed=true;if(active.kind==='native')finish()}else cancel();return}if(last?.el===el&&last.key===identity()&&(last.cancelled||last.value===ratio(el))){last=null;return}if(identity()&&duration()>0&&!el.disabled){commit(ratio(el)*duration());paint()}},true);
  root.addEventListener('focusout',e=>{if(active?.el===slider(e))cancel()},true);
  root.addEventListener('visibilitychange',()=>{if(root.hidden)cancel()});
  return {preview:()=>valid()?active.value:null,cancel};
