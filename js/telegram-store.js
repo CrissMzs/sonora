@@ -219,7 +219,7 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
   finally{polling=false;schedule()}
  }
  q('[data-tg-refresh]').onclick=()=>{if(!requested){note(job?'La consulta terminó o se detuvo. Envía otra solicitud.':'Envía un enlace o selecciona una canción primero.');return}void refresh()};
- function onVisible(){if(document.hidden){stopPoll();clearPreview()}else if(peer&&requested)void refresh()}
+ function onVisible(){if(document.hidden){stopPoll();clearPreview()}else if(peer){if(requested)void refresh();if(job&&!likesActive&&!likesPending)void autoUploadDirect(job)}}
  document.addEventListener('visibilitychange',onVisible);
  async function fileFrom(m,report){
   const info=audioInfo(m);if(!info||info.size>MAX)throw Error('Audio no válido o superior a 25 MB.');
@@ -279,17 +279,16 @@ export function mountTelegramStore({host,account,importFiles,getCatalog=()=>[],r
  async function autoUploadDirect(current){
   if(!current||job!==current||likesActive||likesPending||busy||directAutoTask||!live()||current.stopped||!canImport())return;
   const seen=current.autoSeen||=new Set();
-  directAutoTask=(async()=>{
-   try{
-    while(live()&&job===current&&!current.stopped&&!likesActive){
-     const candidates=autoCandidates(current).filter(m=>!seen.has(Number(m.id))&&eligibleUpload(audioInfo(m))&&!alreadyThere(Number(m.id)));
-     if(!candidates.length||!canImport())break;
-     const chunk=storeUploadChunks(candidates).slice(0,2).flat();for(const m of chunk)seen.add(Number(m.id));
-     if(!await upload(chunk,{shouldStop:()=>job!==current||current.stopped}))break;
-    }
-   }finally{directAutoTask=null}
+  const task=(async()=>{
+   while(live()&&job===current&&!current.stopped&&!likesActive){
+    const candidates=autoCandidates(current).filter(m=>!seen.has(Number(m.id))&&eligibleUpload(audioInfo(m))&&!alreadyThere(Number(m.id)));
+    if(!candidates.length||!canImport())break;
+    const chunk=storeUploadChunks(candidates).slice(0,2).flat();for(const m of chunk)seen.add(Number(m.id));
+    if(!await upload(chunk,{shouldStop:()=>job!==current||current.stopped}))break;
+   }
   })();
-  await directAutoTask;
+  directAutoTask=task;
+  try{await task}finally{if(directAutoTask===task)directAutoTask=null}
  }
  // Only early-upload an audio when it maps unambiguously to one requested recording.
  const allUploads=()=>void upload([...rows.values()].sort((a,b)=>Number(a.id)-Number(b.id)));
