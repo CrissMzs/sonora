@@ -13,10 +13,26 @@ export const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 // Velocity is in CSS pixels per millisecond; projection is deliberately short.
 export function railSnap(position,velocity,spacing){return Math.round(position+clamp(-velocity*125/Math.max(1,spacing),-.85,.85))}
 export function sheetCommit(distance,velocity,height){return distance>=Math.max(48,height*.22)||(distance>=22&&velocity>.55)}
-export function createCarMode({sheet,player,collections,origin,play,art,cover,artist,esc,icon,fmt,normalize,onMore,onChange}){
+// Lock gesture direction once deliberate movement is detected.
+export function carDragEdge(edge,dx,dy){
+ if(Math.max(Math.abs(dx),Math.abs(dy))<7)return null;
+ const horizontal=Math.abs(dx)>Math.abs(dy)*1.1,up=dy<0&&Math.abs(dy)>Math.abs(dx)*1.1,down=dy>0&&Math.abs(dy)>Math.abs(dx)*1.1;
+ if(edge==='art')return horizontal?'track':up?'bottom':null;
+ if(edge==='rail')return horizontal?'rail':null;
+ if(edge==='bottom')return up?'bottom':null;
+ if(edge==='top'||edge==='exit')return down?edge:null;
+ return null;
+}
+export function carTrackRelease(dx,velocity,width){
+ const limit=Math.max(38,Math.min(90,width*.24));
+ if(Math.abs(dx)>=limit||Math.abs(dx)>=20&&Math.abs(velocity)>.5&&Math.sign(velocity)===Math.sign(dx))return dx<0?'next':'prev';
+ return null;
+}
+export function carShake(dx){const d=Math.sign(dx);return [0,d*15,-d*5,d*3,0]}
+export function createCarMode({sheet,player,collections,origin,play,art,cover,artist,esc,icon,fmt,normalize,onMore,onChange,onExit}){
  const root=sheet.querySelector('#car-mode'),landscape=matchMedia('(orientation:landscape) and (any-pointer:coarse)'),reduced=matchMedia('(prefers-reduced-motion:reduce)');
  const q=s=>root.querySelector(s);let active=false,view='player',entries=[],index=0,entry=null,rows=[],list=null,search='',gesture=null,suppress=0,titleKey='',artKey=null,highlightKey='',anim=null;
- const rail=q('#car-rail'),playerScreen=q('[data-car-view="player"]');let railPosition=0,railFrame=0,railCenter=null,railNodes=new Map(),railSpacing=1,motion=null,returnFlight=null;
+ const rail=q('#car-rail'),playerScreen=q('[data-car-view="player"]'),artButton=q('#car-art');let shake=null;let railPosition=0,railFrame=0,railCenter=null,railNodes=new Map(),railSpacing=1,motion=null,returnFlight=null;
  const screenFor=v=>q('[data-car-view="'+v+'"]');
  function disposeList(){list?.dispose();list=null}
  function animate(el,frames,options){if(!reduced.matches&&el?.animate)return el.animate(frames,options)}
@@ -29,7 +45,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  function clearRail(){stopRail();railNodes.clear();rail.replaceChildren();railCenter=null}
  function clearReturn(){if(!returnFlight)return;const f=returnFlight;returnFlight=null;for(const a of f.animations)a?.cancel();f.clone?.remove();f.oldArt.style.visibility='';f.newArt.style.visibility='';f.oldScreen.style.zIndex='';f.newScreen.style.zIndex='';f.oldScreen.hidden=true}
  function resetMotion(){if(!motion)return;const m=motion;motion=null;m.animation?.cancel();m.screen.style.transform='';m.screen.style.zIndex='';delete root.dataset.carMotion;playerScreen.inert=view!=='player';if(view==='player')m.screen.hidden=true;else playerScreen.hidden=true}
- function resetInteractions(){gesture=null;stopRail();clearReturn();resetMotion()}
+ function resetInteractions(){gesture=null;shake?.cancel();shake=null;stopRail();clearReturn();resetMotion()}
 
  function refreshEntries(){const old=entries[index]?.key;entries=collections();const found=entries.findIndex(e=>e.key===old);index=found>=0?found:wrapIndex(index,entries.length);railPosition=index;clearRail()}
  function measureRail(){railSpacing=Math.max(1,Math.min(innerWidth*.173,innerHeight*.31))}
@@ -128,7 +144,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  function paintPlayer(){const t=player.track,k=(t?.id||'')+'|'+(t?.title||'')+'|'+(t?.artist||'');
    if(titleKey!==k||artKey===null){titleKey=k;q('#car-title').textContent=t?.title||'Tu música te espera';q('#car-artist').textContent=t?artist(t):'Nøise'}
    const src=cover(t);if(artKey!==src){artKey=src;q('#car-art').innerHTML=art(t)}
-   root.classList.toggle('car-playing',!!t&&!player.audio.paused&&!player.audio.ended);
+   const playing=!!t&&!player.audio.paused&&!player.audio.ended;root.classList.toggle('car-playing',playing);artButton.setAttribute('aria-label',(playing?'Pausar':'Reanudar')+'. Desliza a izquierda para siguiente, derecha para anterior, arriba para menú');artButton.setAttribute('aria-pressed',String(playing));
  }
  function update(){syncOrientation();if(!active)return;if(view==='player'||motion)paintPlayer();else if(view==='detail'){const k=player.track?.id||'';if(highlightKey!==k){highlightKey=k;highlight()}}}
  function refresh(){
@@ -142,13 +158,14 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
   if(b.hasAttribute('data-car-select')){const i=Number(b.dataset.carSelect);stopRail();index=i;railPosition=i;detail(entries[i],b.querySelector('.car-cover-image'));return}
   if(b.hasAttribute('data-car-play')){playSelection(b.dataset.carPlay);return}
   if(b.hasAttribute('data-car-more')){onMore?.(b.dataset.carMore,entry);return}
-  const cmd=b.dataset.car;if(cmd==='menu')openMenu();else if(cmd==='close')returnPlayer();else if(cmd==='browse')backToCarousel();else if(cmd==='prev')step(-1);else if(cmd==='next')step(1);else if(cmd==='play')playSelection(null,false);else if(cmd==='shuffle')playSelection(null,true);else if(cmd==='search'){const input=q('#car-search');input.hidden=!input.hidden;if(!input.hidden)input.focus();else{search='';input.value='';paintList(true)}}
+  const cmd=b.dataset.car;if(cmd==='toggle-art'){if(player.track)player.toggle()}else if(cmd==='menu')openMenu();else if(cmd==='close')returnPlayer();else if(cmd==='browse')backToCarousel();else if(cmd==='prev')step(-1);else if(cmd==='next')step(1);else if(cmd==='play')playSelection(null,false);else if(cmd==='shuffle')playSelection(null,true);else if(cmd==='search'){const input=q('#car-search');input.hidden=!input.hidden;if(!input.hidden)input.focus();else{search='';input.value='';paintList(true)}}
  });
  q('#car-search').addEventListener('input',e=>{search=e.target.value;paintList(true)});
  root.addEventListener('pointerdown',e=>{
-  if(!active||motion||returnFlight||!e.isPrimary||e.button!==0||e.target.closest('input,textarea,select'))return;
+  if(!active||motion||returnFlight||!e.isPrimary||e.button!==0||e.target.closest('input,textarea,select,a'))return;
   const region=e.target.closest('[data-car-edge]');if(!region)return;
-  const edge=region.dataset.carEdge;if(edge==='rail'&&view!=='carousel'||edge==='bottom'&&view!=='player'||edge==='top'&&view==='player')return;
+  const edge=region.dataset.carEdge;if(edge==='rail'&&view!=='carousel'||['bottom','art','exit'].includes(edge)&&view!=='player'||edge==='top'&&view==='player')return;
+  if(edge==='art'){shake?.cancel();shake=null}
   if(edge==='rail'){stopRail();measureRail()}
   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,edge,at:performance.now(),last:e.clientX,lastY:e.clientY,v:0,start:railPosition,dragging:false};
  });
@@ -157,27 +174,34 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
   const dx=e.clientX-g.x,dy=e.clientY-g.y,now=performance.now();
   if(!g.dragging){
    if(Math.max(Math.abs(dx),Math.abs(dy))<7)return;
-   const valid=g.edge==='rail'?Math.abs(dx)>Math.abs(dy)*1.1:g.edge==='bottom'?dy<0&&Math.abs(dy)>Math.abs(dx)*1.1:dy>0&&Math.abs(dy)>Math.abs(dx)*1.1;
-   if(!valid){gesture=null;return}
+   const edge=carDragEdge(g.edge,dx,dy);
+   if(!edge){if(Math.max(Math.abs(dx),Math.abs(dy))>15){gesture=null;suppress=performance.now()+350}return}
+   g.edge=edge;
    if(g.edge==='rail'&&entries.length<2){gesture=null;return}
-   if(g.edge!=='rail'&&!startMotion(g.edge==='bottom')){gesture=null;return}
+   if(['top','bottom'].includes(g.edge)&&!startMotion(g.edge==='bottom')){gesture=null;return}
    g.dragging=true;try{root.setPointerCapture(e.pointerId)}catch{}
   }
   if(e.cancelable)e.preventDefault();
-  const dt=Math.max(1,now-g.at),delta=g.edge==='rail'?e.clientX-g.last:e.clientY-g.lastY;g.v=g.v*.35+delta/dt*.65;g.at=now;g.last=e.clientX;g.lastY=e.clientY;
+  const dt=Math.max(1,now-g.at),delta=['rail','track'].includes(g.edge)?e.clientX-g.last:e.clientY-g.lastY;g.v=g.v*.35+delta/dt*.65;g.at=now;g.last=e.clientX;g.lastY=e.clientY;
   if(g.edge==='rail')paintRail(g.start-dx/railSpacing);
   else if(motion)paintMotion(g.edge==='bottom'?motion.height+dy:dy);
  },{passive:false});
  function endGesture(e,cancelled=false){
   const g=gesture;if(!g||g.id!==e.pointerId)return;gesture=null;
-  if(!g.dragging){if(g.edge==='rail'&&!cancelled&&Math.abs(railPosition-Math.round(railPosition))>.002)settleRail(Math.round(railPosition));return}suppress=performance.now()+350;
+  if(!g.dragging){if(g.edge==='rail'&&!cancelled&&Math.abs(railPosition-Math.round(railPosition))>.002)settleRail(Math.round(railPosition));if(g.edge==='art'&&(cancelled||Math.max(Math.abs(e.clientX-g.x),Math.abs(e.clientY-g.y))>10))suppress=performance.now()+350;return}suppress=performance.now()+350;
   try{if(root.hasPointerCapture(e.pointerId))root.releasePointerCapture(e.pointerId)}catch{}
   const velocity=performance.now()-g.at>90?0:g.v;
   if(g.edge==='rail'){settleRail(cancelled?Math.round(railPosition):railSnap(railPosition,velocity,railSpacing));return}
+  if(g.edge==='track'){
+   const dx=e.clientX-g.x,command=cancelled?null:carTrackRelease(dx,velocity,artButton.clientWidth);
+   if(command&&player.track){shake?.cancel();shake=animate(artButton,carShake(dx).map(x=>({transform:'translateX('+x+'px)'})),{duration:230,easing:'ease-out'});if(command==='prev')player.prev(true);else player.next()}return
+  }
+  if(g.edge==='exit'){if(!cancelled&&sheetCommit(e.clientY-g.y,velocity,root.clientHeight||innerHeight))onExit?.();return}
   if(!motion)return;const open=g.edge==='bottom',distance=open?motion.height-motion.y:motion.y;
   const commit=!cancelled&&sheetCommit(distance,open?-velocity:velocity,motion.height);settleMotion(open?commit:!commit);
  }
  window.addEventListener('pointerup',e=>endGesture(e));window.addEventListener('pointercancel',e=>endGesture(e,true));
+ artButton.addEventListener('keydown',e=>{if(view!=='player'||motion)return;const command={ArrowLeft:'next',ArrowRight:'prev',ArrowUp:'menu',Escape:'exit'}[e.key];if(!command)return;e.preventDefault();if(command==='menu')openMenu();else if(command==='exit')onExit?.();else if(player.track){if(command==='prev')player.prev(true);else player.next()}});
  q('#car-rail').addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1);q('#car-rail .selected')?.focus()}});
  landscape.addEventListener?.('change',update);window.addEventListener('resize',update,{passive:true});
  new MutationObserver(update).observe(sheet,{attributes:true,attributeFilter:['hidden','class']});

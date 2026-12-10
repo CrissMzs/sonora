@@ -48,7 +48,7 @@ function carPlay(entry,rows,id,shuffle){
  playbackOrigin=entry.playback||originForContext(entry.key,t);
  void player.load(t,availableRows);return true;
 }
-const carMode=createCarMode({sheet:$('#now-playing'),player,collections:carCollections,origin:carOrigin,play:carPlay,art,cover:coverOf,artist:displayArtists,esc,icon,fmt,normalize:nameKey,onChange:()=>lyrics.update(player.track,true),onMore:(id,entry)=>{
+const carMode=createCarMode({sheet:$('#now-playing'),player,collections:carCollections,origin:carOrigin,play:carPlay,art,cover:coverOf,artist:displayArtists,esc,icon,fmt,normalize:nameKey,onChange:()=>lyrics.update(player.track,true),onExit:()=>playerSheet.close(),onMore:(id,entry)=>{
  if(id){const t=track(id);if(t){if(offlineSearch())dialog(t.title,menu('heart','like','Favoritas',id)+menu('queue','enqueue','Agregar a la cola',id));else trackMenu(id)}}else dialog(entry?.label||'Canciones',menu('queue','queue','Cola de reproducción'));
 }});
 const playlistPicker=createPlaylistPicker({dialog:$('#playlist-picker'),getPlaylist:playlist,getPlaylists:()=>state.playlists,getCatalog:()=>catalog,getTrack:track,playlistArt,favoriteIds:()=>state.favorites,recentIds:()=>state.recent,artist:t=>displayArtists(t),art,esc,icon,normalize:nameKey,commit:addManyToPlaylist,notify});
