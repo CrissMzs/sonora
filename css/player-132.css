@@ -320,3 +320,6 @@ body:not(.settings-drawer-opened):has(dialog[open]) #settings-drawer,body:not(.s
 :root[data-disable-cover-motion=true] :is(#full-art,#car-art,#mini-art,#compact-art,.mini-art,.noise-cover-image,.cover-spin-face,.cover-spin-content,.cover-spin-pulse){transition:none!important;animation:none!important}
 :root[data-disable-general-motion=true] :where(body,body *,body *::before,body *::after):not(:is(.flow-art-aura,.flow-art-aura *, .flow-seek-effects,.flow-seek-effects *, .lyric-waves,.lyric-waves *,#full-art,#car-art,#mini-art,#compact-art,.mini-art,.noise-cover-image,.cover-spin-overlay,.cover-spin-overlay *,[class*="spinner"],[class*="spinner"] *)){animation-duration:.001ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:0ms!important;transition-delay:0ms!important;scroll-behavior:auto!important}
 :root[data-disable-general-motion=true] #noise-splash{display:none!important}
+
+/* The real seek waveform has a higher contrast than the ambient cover halo. */
+#now-playing.manual-flow:not(.car-active) .flow-seek-effects{height:44px;width:min(140px,max(0px,calc(100% - var(--flow-progress,0%) - 8px)))}
