@@ -18,11 +18,24 @@ export function applyEQ(bus,value,ctx){
  write(bus.master.gain,dbGain(v.enabled?v.master:0));
  v.bands.forEach((b,i)=>{const f=bus.filters[i];f.type=b.type;write(f.frequency,Math.min(b.frequency,ctx.sampleRate*.499));if(b.type==='peaking')write(f.Q,b.q);write(f.gain,v.enabled&&b.enabled?b.gain:0)});
 }
-export function createEQBus(ctx,value){
+// Nøise K: a local, continuously adjustable mid/side matrix. No inference,
+ // downloads or per-track processing. Not true instrument separation.
+export function noiseKMatrix(mode){
+ const m=mode==='vocals-off'?.18:1,s=mode==='music-off'?.12:1;
+ return [(m+s)/2,(m-s)/2,(m-s)/2,(m+s)/2];
+}
+export function normalizeNoiseK(value){return {enabled:value?.enabled===true,mode:['vocals-off','music-off'].includes(value?.mode)?value.mode:'off'}}
+export function applyNoiseK(bus,value,ctx){
+ if(!bus?.noiseK)return;
+ const v=normalizeNoiseK(value),coeff=noiseKMatrix(v.enabled?v.mode:'off'),at=ctx.currentTime;
+ bus.noiseK.forEach((node,i)=>{node.gain.cancelScheduledValues(at);node.gain.setTargetAtTime(coeff[i],at,.025)});
+}
+export function createEQBus(ctx,value,noiseK){
  const input=ctx.createGain(),master=ctx.createGain(),filters=EQ_FREQS.map(()=>ctx.createBiquadFilter()),analyser=ctx.createAnalyser();
  analyser.fftSize=2048;analyser.smoothingTimeConstant=.78;analyser.minDecibels=-95;analyser.maxDecibels=-15;
- let prev=input;for(const f of filters){prev.connect(f);prev=f}prev.connect(master);master.connect(analyser);analyser.connect(ctx.destination);
- const bus={input,master,filters,analyser};applyEQ(bus,value,ctx);return bus;
+ let prev=input;const split=ctx.createChannelSplitter(2),merge=ctx.createChannelMerger(2),matrix=[];input.channelCount=2;input.channelCountMode='explicit';input.channelInterpretation='speakers';input.connect(split);
+ for(let out=0;out<2;out++)for(let ch=0;ch<2;ch++){const g=ctx.createGain();g.gain.value=out===ch?1:0;split.connect(g,ch);g.connect(merge,0,out);matrix.push(g)}prev=merge;for(const f of filters){prev.connect(f);prev=f}prev.connect(master);master.connect(analyser);analyser.connect(ctx.destination);
+ const bus={input,master,filters,analyser,noiseK:matrix};applyEQ(bus,value,ctx);applyNoiseK(bus,noiseK,ctx);return bus;
 }
 // RBJ biquad coefficients; Web Audio shelves use fixed slope, not Q.
 export function bandResponse(b,f,sampleRate=48000){
