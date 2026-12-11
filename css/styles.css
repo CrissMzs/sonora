@@ -1189,3 +1189,13 @@ button.download-busy:disabled{opacity:1;cursor:default;color:var(--accent)}
 #lyrics-full .lyrics-full-controls .lyric-k-full svg{width:21px;height:21px;stroke-width:1.8}
 #lyrics-full .lyrics-full-controls .lyric-k-full.active{background:#ffffff55;color:#fff}
 #lyrics-full .lyrics-full-controls .lyric-k-full[hidden]{display:none!important}
+
+/* Long-press extension: visually joins the magic button while remaining
+   outside the clipped artwork / lyric card. No extra persistent UI. */
+button[data-action="noise-k-toggle"]{touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+button[data-action="noise-k-toggle"].k-voice-stretched{border-top-left-radius:0!important;border-top-right-radius:0!important;transition:border-radius .18s ease}
+.k-voice-slider{position:fixed;z-index:10000;isolation:isolate;overflow:hidden;pointer-events:none;transform:scaleY(.025);transform-origin:bottom;opacity:0;border-radius:var(--k-voice-radius,8px) var(--k-voice-radius,8px) 0 0;border:1px solid #ffffff30;border-bottom:0;background:color-mix(in srgb,var(--k-voice-bg,#29282d) 40%,#242329 60%);box-shadow:0 -4px 18px #0003;backdrop-filter:blur(16px);transition:transform .2s cubic-bezier(.2,.75,.25,1),opacity .15s ease}
+.k-voice-slider.open{opacity:1;transform:scaleY(1)}
+.k-voice-slider-fill{position:absolute;inset:auto 0 0;height:var(--k-voice-fill,0%);background:var(--k-voice-color,var(--accent,#fff));opacity:.9;transition:height .055s linear;pointer-events:none}
+.k-voice-slider output{position:absolute;top:5px;left:0;right:0;color:white;font:600 8px/1.2 system-ui,sans-serif;text-align:center;text-shadow:0 1px 3px #0008;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.k-voice-slider,.k-voice-slider-fill{transition:none}}
