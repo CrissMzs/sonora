@@ -4,7 +4,7 @@ const storageKey=scope=>'noise.ai.services.v1.'+encodeURIComponent(scope);
 export function readAI(scope){try{const v=JSON.parse(localStorage.getItem(storageKey(scope))||'{}');return {provider:Object.hasOwn(AI_PROVIDERS,v.provider)?v.provider:'openai',credentials:v.credentials&&typeof v.credentials==='object'?v.credentials:{}}}catch{return {provider:'openai',credentials:{}}}}
 export function saveAI(scope,value){localStorage.setItem(storageKey(scope),JSON.stringify(value))}
 export function createAIClient({scope,account,config,token,offline}){
- async function post(body,signal){if(offline())throw Error('Disponible al conectarte a internet');if(!account())throw Error('Inicia sesión para usar IA');const jwt=await token();const r=await fetch(config.supabaseUrl+'/functions/v1/noise-ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+jwt,apikey:config.supabaseKey},body:JSON.stringify(body),signal});if(!r.ok){let error;try{error=(await r.json()).error}catch{}throw Error(error||'No se pudo conectar con IA (HTTP '+r.status+')')}return r}
+ async function post(body,signal){if(offline())throw Error('Disponible al conectarte a internet');if(!account())throw Error('Inicia sesión para usar IA');const jwt=await token();const r=await fetch(config.supabaseUrl+'/functions/v1/noise-ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+jwt,apikey:config.supabaseKey},body:JSON.stringify(body),signal});if(!r.ok){let error;try{error=(await r.json()).error}catch{}const e=Error(error||'No se pudo conectar con IA (HTTP '+r.status+')');e.status=Number(String(error||'').match(/HTTP\s+(\d{3})/i)?.[1])||r.status;throw e}return r}
  return {
   async seal(provider,key,signal){const r=await post({action:'seal',provider,key},signal);const v=await r.json();if(typeof v.credential!=='string')throw Error('Credencial no guardada');return v.credential},
   async generate(kind,context,onText=()=>{},signal){const v=readAI(scope()),provider=v.provider,credential=v.credentials[provider];if(!credential)throw Error('Configura una API key en Ajustes > Servicios > IA');const r=await post({action:'generate',kind,context,provider,credential},signal);if(!r.body)throw Error('Respuesta vacía');const reader=r.body.getReader(),decoder=new TextDecoder();let pending='',result='',last=0,finished=false;
@@ -36,3 +36,9 @@ export function parseDJ(text,rows){const m=String(text).match(/(?:^|\n)\s*LISTA\
 export function completeDJBatch(selected,rows,prompt){const out=selected.slice(0,DJ_BATCH_SIZE),seen=new Set(out.map(t=>t.id));if(!out.length)return out;for(const t of rows){if(out.length>=DJ_BATCH_SIZE)break;if(!seen.has(t.id)&&namedMatch(t,prompt)){out.push(t);seen.add(t.id)}}return out}
 export function djMessage(text){return String(text).split(/(?:^|\n)\s*LISTA\s*:/i)[0].slice(0,2000).trim()}
 export function shouldRefillDJ({upcoming,remaining,ended=false,force=false,elapsed=0}){return force&&ended&&upcoming===0||upcoming<=1&&remaining<=60&&elapsed>=45}
+
+// The relay previously wrapped provider failures in HTTP 502. Preserve the
+// actual upstream status when available; never retry a paid request silently.
+export function aiTemporaryError(e){const status=Number(e?.status)||Number(String(e?.message||'').match(/HTTP\s+(\d{3})/i)?.[1]);return [429,502,503,504].includes(status)?status:0}
+export function djLocalSelection(rows,prompt){return rows.filter(t=>namedMatch(t,prompt)).slice(0,DJ_BATCH_SIZE)}
+export function djResolvePrompt(rows,prompt){const q=String(prompt||'');if(!/\balvarito\b/i.test(q))return q;const artists=rows.flatMap(names);return artists.some(a=>a==='alvarito')||!artists.includes('alvaro diaz')?q:q.replace(/\balvarito\b/gi,'Álvaro Díaz')}
