@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.13.0',changes:Object.freeze(['Nøise Flow: recomendaciones locales y cola continua.','Actividad musical en perfiles y marcadores con enlaces a momentos exactos.','Los likes conservan su toast sin notificación del sistema.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.13.1',changes:Object.freeze(["Marcadores musicales en la esquina superior izquierda de la carátula.","El botón acompaña la animación de la portada al pausar y reanudar."])});
