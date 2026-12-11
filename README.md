@@ -1,4 +1,9 @@
-# Nøise 3.15.5
+# Nøise 3.15.6
+
+### Novedades de 3.15.6
+- Ondas de Flow más suaves, con menor amplitud y brillo.
+- Flow respeta los temas Claro, Oscuro, OLED y Sistema y el acento seleccionado.
+- El modo carro conserva las ondas reactivas con el nuevo acabado.
 
 ### Novedades de 3.15.5
 - Ondas de carátula más amplias, vinculadas a la energía real de la música.
