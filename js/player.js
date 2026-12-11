@@ -51,11 +51,12 @@ export class Player extends EventTarget{
  async decodeClock(blob,track){const ctx=this.context;if(!ctx||!blob?.arrayBuffer||blob.size>FILE_LIMIT)return null;const expected=Number(track?.duration)||0;if(expected>0&&expected*ctx.sampleRate*8>PCM_LIMIT)return null;
   try{const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());if(decoded.length*decoded.numberOfChannels*4>PCM_LIMIT||!decoded.length)return null;return decoded}catch{return null}
  }
- useClock(buffer,src,position){const old=this.audio;this.nativeAudio=old;const a=new ClockAudio(this.context);a.volume=this.volume;a.setBuffer(buffer,src,position);this.audio=a;this.bindAudio(a);this.setActiveMedia(a);if(!this.graph(a)){a.close();this.audio=old;throw Error('Motor de audio no disponible')}this.emit('audiochange');return a}
+ useClock(buffer,src,position){const old=this.audio;this.nativeAudio=old;const a=new ClockAudio(this.context);a.volume=this.volume;a.setBuffer(buffer,src,position);this.audio=a;this.bindAudio(a);this.setActiveMedia(a);if(!this.graph(a)){a.close();this.audio=old;this.activeMedia=null;return null}this.emit('audiochange');return a}
+ closeClockGraph(a){const g=this.graphs.get(a);if(!g)return;for(const node of [g.source,g.dry,g.wet,g.meter,g.level,g.fade])try{node.disconnect()}catch{}this.graphs.delete(a)}
  leaveClockAudio(){
   const a=this.audio;if(!(a instanceof ClockAudio))return;
   const position=a.currentTime,src=a.src,playing=this.wantPlay,oldURL=this.url;
-  this.cancelNextPreload();this.activeMedia=null;a.close();this.audio=this.nativeAudio;this.pendingPosition=position;
+  this.cancelNextPreload();this.activeMedia=null;this.closeClockGraph(a);a.close();this.audio=this.nativeAudio;this.pendingPosition=position;
   this.audio.preload='auto';this.audio.crossOrigin='anonymous';this.audio.src=src;this.setActiveMedia();this.url=oldURL;this.bindAudio(this.audio);this.emit('audiochange');this.applyPosition();
   if(playing)void this.playSource();else this.syncMediaState();this.emit('update')
  }
@@ -128,7 +129,7 @@ export class Player extends EventTarget{
  resetNoiseK(){if(this.noiseK.mode!=='off')this.setNoiseK({...this.noiseK,mode:'off'})}
  repeatMode(){return this.repeat}
  noiseKActive(){return this.noiseK.enabled&&this.noiseK.mode!=='off'&&(this.neuralAllowed?.()??true)}
- setAudioEffects({normalization=false,crossfade=0,gapless=this.gapless}={},unlock=false){if(this.gapless!==(gapless===true)){this.cancelNextPreload();this.cancelCrossfade()}this.gapless=gapless===true;const next=Math.max(0,Math.min(12,Number(crossfade)||0));if(next!==this.crossfade){this.cancelNextPreload();this.cancelCrossfade()}this.crossfade=next;this.normalization=normalization===true;const g=this.graphs.get(this.audio);if(!this.normalization&&g?.level){g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setTargetAtTime(1,this.context.currentTime,.04);g.energy=0}if(this.audio instanceof ClockAudio&&!this.clockEligible())this.leaveClockAudio();if(unlock&&(this.normalization||this.crossfade||this.gapless)){this.unlockProcessing();if(this.audio.paused)this.primeCrossfade();this.tickEffects()}if(this.gapless)this.tickEffects()}
+ setAudioEffects({normalization=false,crossfade=0,gapless=this.gapless}={},unlock=false){if(this.gapless!==(gapless===true)){this.cancelNextPreload();this.cancelCrossfade()}this.gapless=gapless===true;const next=Math.max(0,Math.min(12,Number(crossfade)||0));if(next!==this.crossfade){this.cancelNextPreload();this.cancelCrossfade()}this.crossfade=next;this.normalization=normalization===true;const g=this.graphs.get(this.audio);if(!this.normalization&&g?.level){g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setTargetAtTime(1,this.context.currentTime,.04);g.energy=0}if(this.audio instanceof ClockAudio&&(!this.gapless||this.crossfade||this.shareBarrier||this.noiseKActive()))this.leaveClockAudio();if(unlock&&(this.normalization||this.crossfade||this.gapless)){this.unlockProcessing();if(this.audio.paused)this.primeCrossfade();this.tickEffects()}if(this.gapless)this.tickEffects()}
  setVolume(v){this.volume=Math.max(0,Math.min(1,Number(v)||0));if(this.bufferTail)this.stopBufferTail();for(const a of [this.audio,this.fadePending?.audio,this.fadeTail?.audio])if(a)try{a.volume=this.volume}catch{}this.neural.volumeChanged()}
  setEqualizer(value,unlock=false){this.eq=normalizeEQ(value);if(this.eqBus&&this.context)applyEQ(this.eqBus,this.eq,this.context);if(unlock)this.unlockProcessing()}
  resumeEQ(){try{if(this.context&&this.context.state!=='running'&&this.context.state!=='closed')void this.context.resume().catch(()=>{})}catch{}}
@@ -370,7 +371,7 @@ export class Player extends EventTarget{
  get position(){return this.pendingPosition!==null?this.pendingPosition:(Number.isFinite(this.audio.currentTime)?this.audio.currentTime:0)}
  get duration(){if(!this.track)return 0;return this.audio.getAttribute('src')&&this.audio.readyState>=1&&Number.isFinite(this.audio.duration)&&this.audio.duration>0?this.audio.duration:(Number(this.track.duration)||0)}
  emit(name,detail){if(name==='update')this.neural.sync();this.dispatchEvent(new CustomEvent(name,{detail}))}
- release(){this.clockFetch?.abort();this.clockFetch=null;this.activeMedia=null;this.cancelNextPreload();if(!this.shareBarrier)this.audio.preload='none';this.neural.stop();this.fadePrime?.cleanup();this.cancelCrossfade();this.sourceBlob=null;this.nativeSeekUntil=0;this.seekHoldUntil=0;this.fadeFailed='';const g=this.graphs.get(this.audio);if(g?.level&&this.context){g.energy=0;g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setValueAtTime(1,this.context.currentTime)}this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.audio instanceof ClockAudio){this.audio.close();this.audio=this.nativeAudio;this.emit('audiochange')}if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
+ release(){this.clockFetch?.abort();this.clockFetch=null;this.activeMedia=null;this.cancelNextPreload();if(!this.shareBarrier)this.audio.preload='none';this.neural.stop();this.fadePrime?.cleanup();this.cancelCrossfade();this.sourceBlob=null;this.nativeSeekUntil=0;this.seekHoldUntil=0;this.fadeFailed='';const g=this.graphs.get(this.audio);if(g?.level&&this.context){g.energy=0;g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setValueAtTime(1,this.context.currentTime)}this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.audio instanceof ClockAudio){this.closeClockGraph(this.audio);this.audio.close();this.audio=this.nativeAudio;this.emit('audiochange')}if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
  stop(){this.resetNoiseK();++this.generation;this.loading=false;this.wantPlay=false;this.coverDirection=null;this.track=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.pendingPosition=null;this.shufflePlan=null;this.shuffleHistory=[];this.sourceQuality='';this.release();this.media(null);this.syncMediaState();this.emit('stopped');this.emit('update')}
  suspend(){const pos=this.position;++this.generation;this.loading=false;this.wantPlay=false;this.pendingPosition=pos;this.sourceQuality='En pausa';this.release();this.syncMediaState();this.emit('update')}
  restore(track,queue,position=0,localQuality=null,shufflePlan=null,currentEntryId=null,shuffleHistory=[]){
@@ -404,7 +405,7 @@ export class Player extends EventTarget{
     if(blob&&!pcm)pcm=await this.decodeClock(blob,track);
     if(gen!==this.generation){this.disposePrepared(prepared);return}
     if(blob&&!this.sourceBlob){this.sourceBlob=blob;this.url=URL.createObjectURL(blob);src=this.url}
-    if(pcm&&this.clockEligible()&&this.wantPlay){this.disposePrepared(prepared,true);this.useClock(pcm,src,this.pendingPosition||0);this.pendingPosition=null;this.loading=false;
+    if(pcm&&this.clockEligible()&&this.wantPlay&&this.useClock(pcm,src,this.pendingPosition||0)){this.disposePrepared(prepared,true);this.pendingPosition=null;this.loading=false;
      const playback=this.playSource(gen);if(prepared){this.media(local?.track||track);if(record)this.emit('track',track);this.emit('update')}else if(local?.track)this.media(local.track);await playback;return}
    }
    if(prepared&&natural&&autoplay&&position===0&&prepared.audio?.readyState>=3&&!this.crossfade&&(!this.singleMedia||!document.hidden)){
