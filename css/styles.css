@@ -1128,3 +1128,16 @@ button.download-busy:disabled{opacity:1;cursor:default;color:var(--accent)}
 @media(prefers-reduced-motion:reduce){.noise-cover-art>img[data-noise-cover]{transition:none}}
 
 .noise-k-lab,.noise-k-results{display:grid;gap:12px;min-width:0}.noise-k-lab label{display:grid;gap:6px;font-size:13px}.noise-k-lab .settings-card{display:grid;gap:9px}.noise-k-lab input[type=file]{width:100%;font-size:12px}.noise-k-results audio{width:100%;max-width:100%;height:42px}.noise-k-results>strong{font-size:12px;color:var(--accent)}
+
+/* Neural controls share the native square checkbox styling used in Perfil. */
+#noise-k-button{width:28px;height:24px;border-radius:7px;padding:0;min-width:0;min-height:0}
+#noise-k-button svg{width:15px;height:15px}
+.noise-k-anchor[data-eq-near]{right:calc((100% - var(--cover-size,min(100cqw,100cqh,410px)))/2 + 86px)}
+.noise-k-tooltip{bottom:33px}
+.noise-k-setting.social-share,.noise-k-tooltip .social-share{margin:0;padding:0;border:0;background:none}
+.noise-k-model{display:grid;gap:8px}
+.noise-k-processing{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;gap:8px;padding:14px 18px;border-radius:16px;background:#17171bd9;color:#fff;pointer-events:none;backdrop-filter:blur(10px)}
+.noise-k-processing[hidden],.noise-k-model button[hidden]{display:none!important}
+.noise-k-spinner{width:30px;height:30px;border:3px solid #ffffff30;border-top-color:var(--accent);border-radius:50%;animation:noise-k-spin .8s linear infinite}
+.noise-k-processing small{font-size:11px;font-weight:600;white-space:nowrap}
+@keyframes noise-k-spin{to{transform:rotate(360deg)}}
