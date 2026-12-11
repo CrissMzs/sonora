@@ -78,10 +78,11 @@ export async function runImportPipeline(items,{decode,encode,upload,failed,decod
 
 // Independent Tienda stages. Manual imports retain runImportPipeline unchanged.
 export const STORE_READY_CAPACITY=25,STORE_RAW_BUDGET=67108864,STORE_COMPRESSED_BUDGET=50331648;
-export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024}){
+export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,preparedFor=()=>null}){
  const work=new Set(),raw=[],ready=[];
  let cursor=0,down=0,encoding=0,up=0,rawBytes=0,outputBytes=0,outputSlots=0;
- const max=STORE_IMPORT_CONCURRENCY;
+ const max=STORE_IMPORT_CONCURRENCY,remaining=[];
+ for(const item of items){const payload=preparedFor(item);if(payload){const output=Math.max(1,Number(payload.blob?.size)||1);ready.push({item,payload,output});outputSlots++;outputBytes+=output}else remaining.push(item)}
  function launch(item,action,finish){
   const task=Promise.resolve().then(action).catch(e=>failed(item,e)).finally(()=>{finish();work.delete(task)});
   work.add(task);
@@ -104,8 +105,8 @@ export async function runStoreStreamingPipeline(items,{download,prepare,upload,f
      outputBytes+=output-estimate;ready.push({item:entry.item,payload,output});queued=true;
     },()=>{entry.file=null;encoding--;rawBytes-=entry.bytes;if(!queued){outputSlots--;outputBytes-=estimate}});
    }
-   while(cursor<items.length&&down<max&&raw.length+down<max*2){
-    const item=items[cursor],bytes=Math.max(1,Number(sizeOf(item))||1);
+   while(cursor<remaining.length&&down<max&&raw.length+down<max*2&&!ready.length){
+    const item=remaining[cursor],bytes=Math.max(1,Number(sizeOf(item))||1);
     if(!room(rawBytes,bytes,STORE_RAW_BUDGET))break;
     cursor++;down++;rawBytes+=bytes;let queued=false;
     launch(item,async()=>{const file=await download(item);if(file){raw.push({item,file,bytes});queued=true}},()=>{down--;if(!queued)rawBytes-=bytes});
@@ -117,5 +118,5 @@ export async function runStoreStreamingPipeline(items,{download,prepare,upload,f
  // A pause does not start new jobs. Let already running work settle; release
  // unsubmitted buffers instead of carrying them into the next account/session.
  raw.length=0;ready.length=0;
- return {stopped:!canContinue(),scheduled:cursor};
+ return {stopped:!canContinue(),scheduled:cursor+items.length-remaining.length};
 }

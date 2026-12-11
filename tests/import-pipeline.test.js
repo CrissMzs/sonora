@@ -68,3 +68,5 @@ test('Tienda begins preparing an audio before slower downloads finish',async()=>
  const task=runStoreStreamingPipeline([0,1,2,3,4],{download:async i=>{if(i)await gate.promise;return i+1},prepare:async i=>{prepared.push(i);return {blob:{size:1}}},upload:async()=>{},sizeOf:()=>1,estimateOutput:()=>1});
  await spin(()=>prepared.length===1);assert.deepEqual(prepared,[0]);gate.resolve();await task;assert.equal(prepared.length,5);
 });
+
+test('compressed retries are dispatched before fresh downloads',async()=>{const events=[];await runStoreStreamingPipeline([1,2,3],{preparedFor:i=>i===2?{blob:{size:1}}:null,download:async i=>{events.push('download '+i);return i},prepare:async i=>({blob:{size:1}}),upload:async i=>{events.push('upload '+i)},sizeOf:()=>1,estimateOutput:()=>1});assert.equal(events[0],'upload 2');assert.ok(!events.includes('download 2'))});

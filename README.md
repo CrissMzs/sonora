@@ -1,4 +1,10 @@
-# Nøise 3.3.11
+# Nøise 3.4.0
+
+### Novedades de 3.4.0
+- Tanda completa con total fijo y resultados excluyentes: subidos, repetidos y conflictos.
+- Clasificación local antes de descargar, una sola cola por respuesta de playlist.
+- Prioridad de subida y reintento de comprimidos conservados en memoria (hasta 48 MiB o 25 archivos por sesión).
+- Importación manual sin cambios.
 
 ### Novedades de 3.3.11
 - Reintento de toda la tanda contra el catálogo local de la cuenta, sin recarga remota si ya está disponible.

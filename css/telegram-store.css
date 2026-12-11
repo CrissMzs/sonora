@@ -64,3 +64,15 @@
 
 /* Temporary duplicate notices, in the current palette; never accumulate a log. */
 .tg-duplicate-notices{display:grid;gap:4px;min-width:0}.tg-duplicate-notices:empty{display:none}.tg-duplicate-notice{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px;line-height:1.4;animation:tg-duplicate-fade 3.5s ease both;min-width:0}.tg-duplicate-notice svg{width:13px;height:13px;flex:none;color:var(--accent)}.tg-duplicate-notice span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@keyframes tg-duplicate-fade{0%{opacity:0;transform:translateY(-3px)}7%,80%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(-3px)}}@media(prefers-reduced-motion:reduce){.tg-duplicate-notice{animation:none}}
+
+/* Fixed batch ledger: 50/50 summary, compact mutually exclusive outcomes. */
+.tg-dashboard-wrap .tg-dashboard{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.tg-batch-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.tg-dashboard-wrap .tg-total-tile{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:8px;min-height:126px}
+.tg-dashboard-wrap .tg-total-tile .tg-stat-ring{width:58px;height:58px}.tg-total-tile .tg-stat-copy{align-items:center}
+.tg-batch-outcomes{display:grid;grid-template-rows:repeat(3,minmax(0,1fr));gap:5px}
+.tg-dashboard-wrap .tg-outcome-tile{display:grid;grid-template-columns:15px minmax(0,1fr) auto;align-items:center;gap:5px;padding:6px 8px;min-height:0;font-size:11px;text-align:left}
+.tg-outcome-tile>svg{width:15px;height:15px;color:var(--accent)}.tg-outcome-tile>strong{font-size:11px;overflow:hidden;text-overflow:ellipsis}.tg-outcome-tile .tg-stat-value{font-size:13px;font-weight:750;background:transparent;padding:0;font-variant-numeric:tabular-nums}
+.tg-batch-phases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.tg-dashboard-wrap .tg-batch-phases .tg-stat-tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;min-height:78px;padding:6px 3px}.tg-batch-phases .tg-stat-copy{align-items:center}.tg-batch-phases .tg-stat-ring{width:32px;height:32px}.tg-dashboard-wrap .tg-batch-phases .tg-stat-copy strong{font-size:10px}
+.tg-tech-outcome{display:grid;gap:2px;font-size:12px;padding:5px 0;border-bottom:1px solid var(--line)}.tg-tech-outcome small{font-size:11px}
