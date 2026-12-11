@@ -212,3 +212,5 @@
 .recent-search-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recent-search-row svg{width:19px;height:19px;color:var(--muted)}
 .recent-search-row:active{background:var(--accent-soft)}
+
+#queue-sheet .queue-flow-heading{display:flex;flex-direction:column;gap:3px;padding:14px 8px 8px;color:var(--accent);border-top:1px solid var(--line)}#queue-sheet .queue-flow-heading strong{font-size:14px}#queue-sheet .queue-flow-heading small{font-size:12px;color:var(--muted)}
