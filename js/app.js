@@ -1068,7 +1068,7 @@ function paintNoiseK(){const v=normalizeNeuralSettings(state.settings.noiseK),s=
  for(const input of panel.querySelectorAll('[data-noise-k-mode]')){input.checked=v.mode===input.dataset.noiseKMode;input.disabled=!kInstalled}
  const status=$('#noise-k-play-status');if(status)status.textContent=!kInstalled?'Instala MDX-Net en Ecualizador.':s.status==='processing'?s.message+' '+Math.round(s.progress*100)+'%':s.message||'Selecciona un filtro.';
  if(!show)closeNoiseK()}
-player.addEventListener('neuralchange',()=>{if(initialized)updatePlayer()});
+player.addEventListener('neuralchange',()=>{if(initialized){updatePlayer();const k=player.neural.info();if(k.status==='error')notify(k.message+' · Se conserva el audio original.')}});
 function updateEQBadge(){for(const sel of ['#full-art','#car-art'])$(sel)?.toggleAttribute('data-eq-active',!!player.track&&player.eq.enabled);paintNoiseK()}
 document.addEventListener('click',e=>{if(!e.target.closest?.('#noise-k-anchor'))closeNoiseK()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeNoiseK()});
