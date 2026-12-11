@@ -9,8 +9,8 @@ self.onmessage=async({data})=>{
    const t=new ort.Tensor('float32',input,shape);let outputs;
    try{outputs=await session.run({[session.inputNames[0]]:t});return {v:Float32Array.from(outputs[session.outputNames[0]].data)}}finally{t.dispose?.();if(outputs)for(const o of Object.values(outputs))o.dispose?.()}
   });
-  if(data.mode==='both'){const music=result.music.map(x=>x.slice(data.offset,data.offset+data.length)),vocals=result.vocals.map(x=>x.slice(data.offset,data.offset+data.length));self.postMessage({music,vocals},[...music,...vocals].map(x=>x.buffer));return}
-  const stem=data.mode==='vocals-off'?result.music:result.vocals;
+  // Vocal estimation is used only to subtract it from the mix. Never export a voice-only stem.
+  const stem=result.music;
   const channels=stem.map(x=>x.slice(data.offset,data.offset+data.length));
   self.postMessage({channels},channels.map(x=>x.buffer))
  }catch(e){self.postMessage({error:e.message||String(e)})}finally{busy=false}
