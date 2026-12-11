@@ -1,4 +1,10 @@
-# Nøise 3.8.0
+# Nøise 3.8.1
+
+### Novedades de 3.8.1
+- Laboratorio Neural opcional: prueba Spleeter INT8 (importa los dos ONNX del paquete oficial) y MDX-Net 9482 (descarga de 29.7 MB con SHA-256 verificado).
+- Compara 12 segundos de audio descargado o local, voz, instrumental, tiempo de inferencia y factor de velocidad. El Worker se cancela al cerrar. No activa separación durante la reproducción normal.
+- La caché de modelos se puede eliminar; el motor ONNX WASM se obtiene bajo demanda de jsDelivr. Sin nuevas peticiones a Supabase ni R2 para el laboratorio.
+- Fuente de modelos: https://k2-fsa.github.io/sherpa/onnx/source-separation/models.html .
 
 ### Novedades de 3.8.0
 - Carátula de respaldo dinámica con el símbolo original de Nøise y el color de acento, visible hasta que la imagen real cargue o si no existe.
