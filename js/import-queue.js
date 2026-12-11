@@ -201,7 +201,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
  function discardExternal(){if(!externalDone)return;if(running||reading||reviewing){externalDiscard=true;return}reset();render()}
  // Tienda only: downloaded originals immediately enter the encoder pool,
  // and encoded blobs enter an independent, bounded upload queue.
- async function importStoreStream(items,{download,onStage,onConfirmed,preflight=items=>items,localFirst=false,sourceScope='',shouldStop=()=>false,sizeOf,estimateOutput}){
+ async function importStoreStream(items,{download,onStage,onConfirmed,preflight=items=>items,localFirst=false,sourceScope='',shouldStop=()=>false,sizeOf,estimateOutput,pull=()=>[],keepOpen=()=>false}){
   if(running||reading||reviewing||hasPending()||!items.length||!canStart())return false;
   reset();externalManaged=true;externalStage=onStage;externalArtistPolicy={mode:'store-auto'};owner=cloud.account()?.id;const uid=owner,gen=generation;
   running=true;selectedCount=items.length;refreshTop();
@@ -224,7 +224,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
    function addPeer(row){if(row.album){const k=normalize(row.album);if(!albumPeers.has(k))albumPeers.set(k,[]);albumPeers.get(k).push(row)}}
    for(const row of fresh){addPeer(row);if(Array.isArray(row.artists)&&row.artists.length){const k=String(row.artist||'').trim();if(!artistKnowledge.has(k))artistKnowledge.set(k,row.artists);else if(JSON.stringify(artistKnowledge.get(k))!==JSON.stringify(row.artists))artistKnowledge.set(k,null)}}
    const result=await runStoreStreamingPipeline(pending,{
-    canContinue:connected,sizeOf,estimateOutput,
+    canContinue:connected,sizeOf,estimateOutput,pull,keepOpen,
     preparedFor:item=>{const cached=storeReady.get(sourceKey(item));if(!cached)return null;const r={...cached.r,order:item.order,transferBytes:0,transferTotal:0,fromPreparedCache:true};rows.push(r);byItem.set(item,r);report(r,'pending',100);return {r,blob:cached.blob}},
     download,
     prepare:async(item,file)=>{
@@ -265,7 +265,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
        if(candidates.length===1)coverKey=candidates[0];
       }
       const healthResult=await health;if(!healthResult.ok)throw healthResult.error;check();report(r,'uploading');
-      const track=await cloud.uploadAudio(blob,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),artists:JSON.stringify(r.artists),albumArtist:r.albumArtist,trackNumber:r.trackNumber,discNumber:r.discNumber,...(coverKey?{coverKey}:{})},(percent,transfer)=>{r.transferBytes=transfer?.loaded;r.transferTotal=transfer?.total;r.progress=percent??0;update(r)},inlineCover);
+      const track=await cloud.uploadAudio(blob,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),artists:JSON.stringify(r.artists),albumArtist:r.albumArtist,trackNumber:r.trackNumber,discNumber:r.discNumber,...(coverKey?{coverKey}:{})},(percent,transfer)=>{r.transferBytes=transfer?.loaded;r.transferTotal=transfer?.total;r.progress=percent??0;update(r)},inlineCover,{store:true});
       if(cloud.account()?.id!==uid)throw Error('La cuenta cambió');
       if(coverKey&&track.coverKey&&coverKey!==track.coverKey)legacyRefs.set(coverKey,track.coverKey);
       if(r.hash&&track.coverKey)coverRefs.set(r.hash,track.coverKey);

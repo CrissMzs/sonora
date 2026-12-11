@@ -1,4 +1,9 @@
-# Nøise 3.4.1
+# Nøise 3.4.2
+
+### Novedades de 3.4.2
+- La cola de Tienda incorpora audios nuevos mientras el bot responde, sin esperar Finished.
+- Los conflictos se registran por archivo; no se recarga el catálogo completo para diagnosticar una subida fallida.
+- Se conserva la prioridad de comprimidos y la importación manual no cambia.
 
 ### Novedades de 3.4.1
 - Los comprimidos de reintento se despachan primero sin frenar la preparación normal cuando las cinco subidas están ocupadas.

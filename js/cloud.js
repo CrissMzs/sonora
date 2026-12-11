@@ -92,9 +92,10 @@ export async function remoteCatalog(signal=AbortSignal.timeout(120000)){
   }while(cursor);
   const byId=new Map();for(const t of result){if(!byId.has(t.id)||t.quality==='128')byId.set(t.id,t)}return [...byId.values()].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
 }
-async function recoverUpload(id){
+async function recoverUpload(id,{store=false}={}){
   // A lost response does not necessarily mean the upload failed.
-  try{const r=await fetch(workerEndpoint('/submission?id='+encodeURIComponent(id)),{headers:{Authorization:'Bearer '+await token()},cache:'no-store'});if(r.ok)return await r.json()}catch{}
+  try{const r=await fetch(workerEndpoint('/submission?id='+encodeURIComponent(id)),{headers:{Authorization:'Bearer '+await token()},cache:'no-store',...(store?{signal:AbortSignal.timeout(5000)}:{})});if(r.ok)return await r.json()}catch{}
+  if(store)return null;
   try{const rows=await remoteCatalog();return rows.find(t=>t.id===id)||null}catch{return null}
 }
 async function diagnoseUpload(){
@@ -106,7 +107,7 @@ async function diagnoseUpload(){
     return 'El Worker responde, pero la subida falló. Consulta Observability → Logs y reintenta sin cambiar el archivo.';
   }catch{return 'No se pudo leer la respuesta de Cloudflare. Comprueba la URL del Worker, APP_ORIGIN y la conexión; abre /health en Safari.'}
 }
-export async function uploadAudio(file,metadata,onProgress,cover=null){
+export async function uploadAudio(file,metadata,onProgress,cover=null,{store=false}={}){
   const u=workerEndpoint('/upload');
   for(const [k,v] of Object.entries(metadata))u.searchParams.set(k,String(v));
   const access=await token();
@@ -116,7 +117,7 @@ export async function uploadAudio(file,metadata,onProgress,cover=null){
     const body=new FormData();body.append('audio',file,'audio.mp3');if(cover)body.append('cover',cover,'cover.jpg');
     xhr.upload.onprogress=e=>onProgress?.(e.lengthComputable?Math.round(e.loaded/e.total*100):null,{loaded:e.loaded,total:e.lengthComputable?e.total:null});
     xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){try{const t=JSON.parse(xhr.responseText);if(!t.id||!t.sources)throw Error('Respuesta inválida');resolve(t)}catch(e){reject(e)}}else reject(Error('Cloudflare: HTTP '+xhr.status+' · '+xhr.responseText.slice(0,180)))};
-    const lostResponse=async()=>{const existing=await recoverUpload(metadata.id);if(existing){resolve(existing);return}reject(Error(await diagnoseUpload()))};
+    const lostResponse=async()=>{const existing=await recoverUpload(metadata.id,{store});if(existing){resolve(existing);return}reject(Error(store?'No se confirmó la subida a R2. Reintentar.':await diagnoseUpload()))};
     xhr.onerror=lostResponse;
     xhr.onabort=()=>reject(Error('Subida cancelada'));xhr.ontimeout=lostResponse;
     xhr.timeout=180000;xhr.send(body);
