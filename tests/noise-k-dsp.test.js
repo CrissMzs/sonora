@@ -1,3 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {fft,reconstruct,wav} from '../js/noise-k-dsp.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {fft,reconstruct,wav,separatePCM,MDX_BLOCK,RATE} from '../js/noise-k-dsp.js';
 test('FFT roundtrip and stereo overlap-add preserve the source',()=>{const x=Float32Array.from({length:10000},(_,i)=>.4*Math.sin(i*.07));const y=reconstruct([x,x]);for(let i=0;i<x.length;i++)assert.ok(Math.abs(x[i]-y[0][i])<1e-5)});
 test('WAV uses 44.1kHz stereo PCM and exact sample count',()=>{const b=wav([new Float32Array(10),new Float32Array(10)]),d=new DataView(b);assert.equal(b.byteLength,84);assert.equal(d.getUint16(22,true),2);assert.equal(d.getUint32(24,true),44100);assert.equal(d.getUint32(40,true),40)});
+
+test('padded MDX block fits one inference and music-only matches the full output',async()=>{const x=Float32Array.from({length:MDX_BLOCK+RATE},(_,i)=>.2*Math.sin(i*.03));let calls=0;const run=async t=>{calls++;return {v:t.map(v=>v*.25)}};const both=await separatePCM([x,x],'mdx',run);assert.equal(calls,1);const single=await separatePCM([x,x],'mdx',run,undefined,true);assert.equal(calls,2);assert.equal(single.vocals,undefined);for(let i=0;i<x.length;i++)assert.ok(Math.abs(single.music[0][i]-both.music[0][i])<1e-6)});
