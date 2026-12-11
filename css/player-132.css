@@ -311,3 +311,12 @@ body:not(.settings-drawer-opened):has(dialog[open]) #settings-drawer,body:not(.s
 #now-playing.manual-flow.car-active .car-art-wrap{overflow:visible;position:relative;isolation:isolate}
 @keyframes noise-flow-seek{0%,100%{transform:scaleY(.45);opacity:.65}50%{transform:scaleY(.85);opacity:1}}
 @media(prefers-reduced-motion:reduce){#now-playing.manual-flow .flow-seek-wave{animation:none!important}#now-playing.manual-flow .flow-art-aura,#now-playing.manual-flow .flow-seek-effects{transition:none!important}}
+
+/* Independent performance preferences. Preserve essential progress indicators. */
+:root[data-disable-waves=true] :is(.lyric-waves,.flow-art-aura,.flow-seek-effects),
+:root:has(#now-playing .cover-spinning) :is(.lyric-waves,.flow-art-aura,.flow-seek-effects){display:none!important;animation:none!important}
+:root[data-disable-waves=true] :is(.lyric-waves,.flow-art-aura,.flow-seek-effects) *,
+:root:has(#now-playing .cover-spinning) :is(.lyric-waves,.flow-art-aura,.flow-seek-effects) *{animation:none!important}
+:root[data-disable-cover-motion=true] :is(#full-art,#car-art,#mini-art,#compact-art,.mini-art,.noise-cover-image,.cover-spin-face,.cover-spin-content,.cover-spin-pulse){transition:none!important;animation:none!important}
+:root[data-disable-general-motion=true] :where(body,body *,body *::before,body *::after):not(:is(.flow-art-aura,.flow-art-aura *, .flow-seek-effects,.flow-seek-effects *, .lyric-waves,.lyric-waves *,#full-art,#car-art,#mini-art,#compact-art,.mini-art,.noise-cover-image,.cover-spin-overlay,.cover-spin-overlay *,[class*="spinner"],[class*="spinner"] *)){animation-duration:.001ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:0ms!important;transition-delay:0ms!important;scroll-behavior:auto!important}
+:root[data-disable-general-motion=true] #noise-splash{display:none!important}
