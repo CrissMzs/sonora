@@ -245,6 +245,68 @@ async function karaokeRelay(req,env,u,actor,cors,json,reply){
  return reply('Unknown Nøise K operation',404);
 }
 
+
+// Private direct messages. One immutable R2 object per message; listing its
+// small metadata retrieves a page without N separate GETs. No Postgres history.
+const CHAT_ROOT='noise-chat/v1/',CHAT_PAGE=40,CHAT_MAX=600;
+const chatPrefix=(a,b)=>CHAT_ROOT+[a,b].sort().join('/')+'/';
+const chatRef=value=>{
+ if(value==null||value==='')return '';
+ if(typeof value!=='string'||value.length>128)return null;
+ const m=/^([PT])-(.+)$/i.exec(value);
+ if(m&&validId(m[2].toLowerCase()))return m[1].toUpperCase()+'-'+m[2].toLowerCase();
+ const code=shareToken(value);return /^SNR-/i.test(value)&&code?'SNR-'+code.match(/.{4}/g).join('-'):null
+};
+const chatRate=new Map();
+function chatAllowed(uid){
+ const now=Date.now(),old=chatRate.get(uid);
+ if(old&&now-old<350)return false;
+ for(const [k,t] of chatRate)if(now-t>60000)chatRate.delete(k);
+ if(chatRate.size>=256)chatRate.delete(chatRate.keys().next().value);
+ chatRate.set(uid,now);return true
+}
+async function chatActor(req,env,peer){
+ const auth=req.headers.get('Authorization');if(!auth?.startsWith('Bearer ')||auth.length>8192)return {status:401};
+ try{const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/rest/v1/rpc/noise_chat_peer',{method:'POST',headers:{apikey:env.SUPABASE_KEY,Authorization:auth,'Content-Type':'application/json'},body:JSON.stringify({p_peer:peer}),signal:AbortSignal.timeout(8000)});
+  if(!r.ok)return {status:r.status===401?401:r.status===403?403:503};
+  const id=await r.json();return validId(id)&&id!==peer?{status:200,id}:{status:403}
+ }catch{return {status:503}}
+}
+async function chatBroadcast(env,message){
+ const key=adminKey(env);if(!key)return false;
+ const headers={apikey:key,'Content-Type':'application/json'};if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key;
+ // Reuse the private per-account inbox that Nøise K already joins.
+ try{const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/realtime/v1/api/broadcast',{method:'POST',headers,body:JSON.stringify({messages:[message.from,message.to].map(uid=>({topic:'noise-k-v1:'+uid,event:'chat',private:true,payload:message}))}),signal:AbortSignal.timeout(5000)});return r.ok}catch{return false}
+}
+function chatRow(o,a,b){
+ try{const m=JSON.parse(o?.customMetadata?.message||'null');
+  return m&&validId(m.id)&&Number.isSafeInteger(m.ts)&&((m.from===a&&m.to===b)||(m.from===b&&m.to===a))&&typeof m.text==='string'&&enc.encode(m.text).length<=CHAT_MAX&&chatRef(m.ref)!==null?m:null
+ }catch{return null}
+}
+async function chatRequest(req,env,u,json,reply){
+ if(!env.CHAT)return reply('Chat storage not configured',503);
+ const peer=u.searchParams.get('peer')||'';if(!validId(peer))return reply('Invalid peer',400);
+ const actor=await chatActor(req,env,peer);if(actor.status!==200)return reply('Chat unavailable',actor.status);
+ const prefix=chatPrefix(actor.id,peer);
+ if(req.method==='GET'){
+  const cursor=u.searchParams.get('cursor')||undefined;if(cursor&&cursor.length>4096)return reply('Invalid cursor',400);
+  const page=await env.CHAT.list({prefix,limit:CHAT_PAGE,include:['customMetadata'],...(cursor?{cursor}:{})});
+  return json({messages:page.objects.map(o=>chatRow(o,actor.id,peer)).filter(Boolean),cursor:page.truncated?page.cursor:null})
+ }
+ if(req.method!=='POST')return reply('Method not allowed',405);
+ if(!chatAllowed(actor.id))return reply('Send messages more slowly',429);
+ if(!req.headers.get('Content-Type')?.toLowerCase().startsWith('application/json'))return reply('JSON required',415);
+ let input;try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await boundedBody(req,2048)))}catch{return reply('Invalid message',400)}
+ const id=input?.id,ts=input?.ts,body=typeof input?.text==='string'?input.text.trim():'',ref=chatRef(input?.ref);
+ if(!validId(id)||!Number.isSafeInteger(ts)||Math.abs(Date.now()-ts)>600000||ref===null||(!body&&!ref)||enc.encode(body).length>CHAT_MAX)return reply('Invalid message',400);
+ const message={id,ts,from:actor.id,to:peer,text:body,ref};
+ const key=prefix+String(9999999999999-ts).padStart(13,'0')+'-'+actor.id+'-'+id;
+ // A retried send with the same id and timestamp never creates another object.
+ const written=await env.CHAT.put(key,'',{storageClass:'Standard',onlyIf:{etagDoesNotMatch:'*'},customMetadata:{message:JSON.stringify(message)}});
+ if(!written){const prior=chatRow(await env.CHAT.head(key),actor.id,peer);if(!prior)return reply('Message conflict',409);return json({message:prior,realtime:false,duplicate:true})}
+ const realtime=await chatBroadcast(env,message);return json({message,realtime},201)
+}
+
 export default {async fetch(req,env){
 const u=new URL(req.url),origin=req.headers.get('Origin');
 const appOrigin=String(env.APP_ORIGIN||'').trim().replace(/\/+$/,'');
@@ -258,8 +320,9 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
+if(u.pathname==='/noise-chat'){stage='private chat';return chatRequest(req,env,u,json,reply)}
 if(u.pathname==='/noise-k-share'){
  stage='Nøise K relay authorization';const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
  stage='Nøise K relay';return karaokeRelay(req,env,u,actor,cors,json,reply);
