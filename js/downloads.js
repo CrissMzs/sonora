@@ -2,6 +2,8 @@ import {DownloadTransferLedger} from './transfer-progress.js';
 import {getAudio,putAudio,removeAudio,allAudioMetadata,clearAudio} from './database.js';
 import {audioURL} from './cloud.js';
 import {compressAudio,blobDataURL,QUALITIES} from './audio-processing.js';
+const OFFLINE_SOFT_BYTES=30*1024*1024;
+export function offlineHeavy(track,quality){const s=track.sources||{},q=s[quality]?quality:s['128']?'128':s.original?'original':Object.keys(s)[0];return Number(track.size)>OFFLINE_SOFT_BYTES||Number(track.duration)>1200||q!==quality&&Number(track.duration)>400}
 export class Downloads extends EventTarget{
  constructor(){super();this.transferLedger=new DownloadTransferLedger();this.items=new Map();this.metadataRevision=0;this.active=new Map();this.jobs=new Map();this.clearing=false;this.paused=false;this.offline=false;this.wifiOnly=false;this.running=0;this.limit=2;this.timer=0}
  async init(){this.items=new Map((await allAudioMetadata()).map(x=>[x.id,{id:x.id,size:x.size,quality:x.quality,track:x.track}]));this.metadataRevision++;this.changed()}
@@ -18,8 +20,8 @@ export class Downloads extends EventTarget{
   if(this.has(track.id)&&(!replaceExisting||this.items.get(track.id)?.quality===quality))return Promise.resolve();
   if(this.active.has(track.id))return this.active.get(track.id);
   let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});
-  this.transferLedger.begin(track.id,this.active.size>0);this.jobs.set(track.id,{track,quality,onProgress,replaceExisting,resolve,reject,state:hold?'paused':'queued',percent:0,label:hold?'En pausa':'En espera',attempt:0,retryAt:0,hold:!!hold,controller:null});
-  this.active.set(track.id,promise);this.changed();this.pump();return promise;
+  this.transferLedger.begin(track.id,this.active.size>0);this.jobs.set(track.id,{track,quality,onProgress,replaceExisting,resolve,reject,state:hold?'paused':'queued',percent:0,label:hold?'En pausa':'En espera',attempt:0,retryAt:0,hold:!!hold,controller:null,heavy:offlineHeavy(track,quality)});
+  this.active.set(track.id,promise);this.changed();queueMicrotask(()=>this.pump());return promise;
  }
  setPaused(value){this.paused=!!value;this.connectionChanged()}
  setWifi(value){this.wifiOnly=!!value&&this.wifiSupported;this.connectionChanged()}
@@ -30,41 +32,46 @@ export class Downloads extends EventTarget{
  finish(j,error,remove=false){const id=j.track.id;this.transferLedger.finish(id,{ok:!error,cancelled:!!remove});this.active.delete(id);if(!error||remove)this.jobs.delete(id);else{j.state='failed';j.label=error.message;j.percent=0}if(error)j.reject(error);else j.resolve();this.dispatchEvent(new CustomEvent('settled',{detail:{id,ok:!error,cancelled:!!remove}}));this.changed()}
  pump(){
   clearTimeout(this.timer);if(!this.allowed()||this.clearing)return;
-  let wait=Infinity;
-  for(const j of this.jobs.values()){
+  let wait=Infinity;const jobs=[...this.jobs.values()];if(jobs.some(j=>j.heavy&&j.controller))return;
+  const normal=jobs.filter(j=>!j.heavy&&!j.hold&&!j.cancelled&&j.state!=='failed');
+  const candidates=normal.length?normal:jobs.filter(j=>j.heavy&&!j.hold&&!j.cancelled&&j.state!=='failed');
+  for(const j of candidates){
    if(j.controller||j.hold||j.cancelled||j.state==='failed')continue;
    if(j.retryAt>Date.now()){wait=Math.min(wait,j.retryAt-Date.now());continue}
-   if(this.running>=this.limit)break;
-   void this.run(j);
+   if(this.running>=(j.heavy?1:this.limit))break;
+   void this.run(j);if(j.heavy)break;
   }
   if(Number.isFinite(wait))this.timer=setTimeout(()=>this.pump(),Math.max(100,wait));
  }
  async run(j){
   const c=new AbortController();j.controller=c;j.interrupted=false;this.running++;j.state='active';j.percent=0;j.phase='download';j.label='Preparando';this.progressChanged();
-  let timeout=setTimeout(()=>c.abort(),300000);
-  const progress=(p,label,phase)=>{j.percent=Math.max(0,Math.min(100,p));j.label=label;if(phase)j.phase=phase;try{j.onProgress(p,label)}catch{}this.progressChanged()};
+  let timeout;const arm=()=>{clearTimeout(timeout);timeout=setTimeout(()=>c.abort(),300000)};arm();
+  const progress=(p,label,phase)=>{if(j.heavy)arm();j.percent=Math.max(0,Math.min(100,p));j.label=label;if(phase)j.phase=phase;try{j.onProgress(p,label)}catch{}this.progressChanged()};
   try{
-   await this.fetch(j.track,j.quality,progress,c.signal);this.finish(j);
+   await this.fetch(j.track,j.quality,progress,c.signal,{heavy:j.heavy});this.finish(j);
   }catch(e){
    if(j.cancelled)this.finish(j,Error('Descarga cancelada'),true);
    else if(j.interrupted||j.hold||!this.allowed()){j.state=j.hold?'paused':'queued';j.label=j.hold?'En pausa':'En espera';j.percent=0;j.phase='download'}
+   else if(e?.code==='DEFER_HEAVY'){j.heavy=true;j.state='queued';j.label='Archivo grande · al final';j.percent=0;j.phase='download';j.retryAt=0}
    else if(j.attempt<2){j.attempt++;j.retryAt=Date.now()+j.attempt*2500;j.state='queued';j.label='Reintentando';j.percent=0;j.phase='download'}
    else this.finish(j,e instanceof Error?e:Error('No se pudo descargar'));
   }finally{clearTimeout(timeout);j.controller=null;this.running--;this.progressChanged();this.pump()}
  }
- async fetch(track,quality,onProgress,signal){
+ async fetch(track,quality,onProgress,signal,{heavy=false}={}){
   const check=()=>{if(signal.aborted)throw Error('Descarga interrumpida')};
   check();const sources=track.sources||{},q=sources[quality]?quality:sources['128']?'128':sources.original?'original':Object.keys(sources)[0];
   if(!q)throw Error('No hay archivo de audio');
   onProgress(0,'Descargando audio…','download');
   const response=await fetch(await audioURL(sources[q]),{cache:'no-store',signal});check();
   if(!response.ok||response.status===206)throw Error('Descarga incompleta: HTTP '+response.status);
-  const total=Number(response.headers.get('Content-Length')),reader=response.body?.getReader();let blob;
-  if(reader){const chunks=[];let length=0;try{while(true){const {value,done}=await reader.read();check();if(done)break;chunks.push(value);length+=value.byteLength;if(length>30*1024*1024)throw Error('Archivo demasiado grande');onProgress(total>0?Math.min(80,length/total*80):0,total>0?'Descargando audio…':'Descargando '+Math.round(length/1024)+' KB')}}finally{try{await reader.cancel()}catch{}}blob=new Blob(chunks,{type:response.headers.get('Content-Type')||'audio/mpeg'})}
+  const total=Number(response.headers.get('Content-Length')),reader=response.body?.getReader();let blob;const defer=()=>Object.assign(Error('Archivo grande · al final'),{code:'DEFER_HEAVY'});
+  if(!heavy&&total>OFFLINE_SOFT_BYTES){try{await reader?.cancel()}catch{}throw defer()}
+  if(reader){const chunks=[];let length=0;try{while(true){const {value,done}=await reader.read();check();if(done)break;chunks.push(value);length+=value.byteLength;if(!heavy&&length>OFFLINE_SOFT_BYTES)throw defer();onProgress(total>0?Math.min(80,length/total*80):0,total>0?'Descargando audio…':'Descargando '+Math.round(length/1024)+' KB')}}finally{try{await reader.cancel()}catch{}}blob=new Blob(chunks,{type:response.headers.get('Content-Type')||'audio/mpeg'})}
   else blob=await response.blob();
+  if(!heavy&&blob.size>OFFLINE_SOFT_BYTES)throw defer();
   check();if(!blob.size||blob.type.includes('text/html')||(total>0&&blob.size!==total))throw Error('Archivo de audio incompleto o no válido');
   onProgress(80,q!==quality?'Preparando audio…':'Audio obtenido','prepare');
-  if(q!==quality)blob=await compressAudio(blob,quality,(p,msg)=>onProgress(80+p*.15,msg,'prepare'),signal);
+  if(q!==quality)blob=await compressAudio(blob,quality,(p,msg)=>onProgress(80+p*.15,msg,'prepare'),signal,{extended:heavy});
   check();onProgress(96,'Guardando…','save');let savedTrack={...track};
   if(track.cover)try{const response=await fetch(track.cover,{cache:'no-store',signal});if(response.ok){const cover=await response.blob();if(cover.type.startsWith('image/')&&cover.size<=256*1024)savedTrack.cover=await blobDataURL(cover)}}catch{}
   check();const item={id:track.id,quality,track:savedTrack,size:blob.size,blob};

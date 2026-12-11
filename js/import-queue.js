@@ -213,7 +213,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
   const check=()=>{if(!connected())throw Error('Importación interrumpida · reintentar')};
   const byItem=new WeakMap(),claims=new Map(),deferredDuplicates=new Map();
   let fresh=[],labels,matchIndex,newUploads,completedSinceFlush=0,flushFlight=Promise.resolve(),decodeTail=Promise.resolve();
-  function decodeStore(file,r){const task=decodeTail.then(()=>{check();report(r,'decoding');return decodeAudio(file)});decodeTail=task.then(()=>{},()=>{});return task}
+  function decodeStore(file,r){const task=decodeTail.then(()=>{check();report(r,'decoding');return decodeAudio(file,undefined,undefined,{extended:true})});decodeTail=task.then(()=>{},()=>{});return task}
   const report=(r,status,progress=0)=>{r.status=status;r.progress=progress;update(r)};
   const done=(r,id,duplicate=false)=>{r.resultId=id;dropStoreReady(r.sourceKey);clearFailure(r.sourceKey);report(r,duplicate?'duplicate':'completed',100);release(r);onConfirmed(r.order,{duplicate,id});for(const follower of deferredDuplicates.get(r.id)||[]){follower.resultId=id;dropStoreReady(follower.sourceKey);clearFailure(follower.sourceKey);report(follower,'duplicate',100);release(follower);onConfirmed(follower.order,{duplicate:true,id})}deferredDuplicates.delete(r.id)};
   const flush=()=>{flushFlight=flushFlight.then(()=>onBlock(uid)).catch(e=>console.warn('Catalog refresh',e));return flushFlight};
@@ -247,7 +247,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
      report(r,'decode-wait');const pcm=await decodeStore(file,r);r.file=null;file=null;check();r.duration=pcm.pcm[0].length/pcm.rate;
      const existing=matchIndex.find(r)||newUploads.find(r);if(existing){done(r,existing,true);return null}
      report(r,'encoding');
-     const blob=await encodeAudio(pcm,CLOUD_QUALITY,(percent,message)=>{r.detail=message;r.progress=percent;update(r)});pcm.pcm.length=0;
+     const blob=await encodeAudio(pcm,CLOUD_QUALITY,(percent,message)=>{r.detail=message;r.progress=percent;update(r)},undefined,{extended:true});pcm.pcm.length=0;
      r.outputBytes=blob.size;r.file=null;rememberStoreReady(r.sourceKey,{r:{...r,file:null,preview:null},blob});report(r,'pending',100);return {r,blob};
      }catch(e){r.failedStage='compress';if(sameScope())await saveFailure(item,{kind:'original',file:original});throw e}
     },

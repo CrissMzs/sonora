@@ -89,11 +89,12 @@ export function estimateStorePcm(duration){
  const seconds=Number(duration);return seconds>0&&Number.isFinite(seconds)?Math.ceil(seconds*48000*2*4*1.25):192*MiB;
 }
 
-export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,estimatePcm=()=>0,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false,profile=storeDeviceProfile(),onQueue=()=>{}}){
- const work=new Set(),raw=[],ready=[],remaining=[];
+export function storeHeavyAudio(bytes,duration,profile=storeDeviceProfile()){return Number(bytes)>Math.min(25*MiB,profile.rawBudget)||Number(duration)>1200||estimateStorePcm(duration)>profile.pcmBudget}
+export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,estimatePcm=()=>0,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false,profile=storeDeviceProfile(),onQueue=()=>{},isHeavy=item=>storeHeavyAudio(sizeOf(item),item?.durationHint,profile)}){
+ const work=new Set(),raw=[],ready=[],remaining=[],heavy=[];let serialCount=0;
  let cursor=0,down=0,encoding=0,up=0,rawBytes=0,outputBytes=0,outputSlots=0,pcmBytes=0,cachedCount=0,wake=null,fatal=null;
  const {downloadLimit,encodeLimit,uploadLimit,rawBudget,compressedBudget,readyCapacity,pcmBudget}=profile;
- function append(incoming){for(const item of incoming){const payload=preparedFor(item);if(payload){const output=Math.max(1,Number(payload.blob?.size)||1);ready.push({item,payload,output,cached:true});outputSlots++;outputBytes+=output;cachedCount++}else remaining.push(item)}}
+ function append(incoming){for(const item of incoming){if(isHeavy(item)){heavy.push(item);continue}const payload=preparedFor(item);if(payload){const output=Math.max(1,Number(payload.blob?.size)||1);ready.push({item,payload,output,cached:true});outputSlots++;outputBytes+=output;cachedCount++}else remaining.push(item)}}
  append(items);
  // A single wake-up subscription, not Promise.race over the same unresolved
  // tasks on every poll. Long transfers must not accumulate promise reactions.
@@ -132,12 +133,20 @@ export async function runStoreStreamingPipeline(items,{download,prepare,upload,f
     launch(item,async()=>{const file=await download(item);if(file){const actual=Math.max(bytes,Number(file.size)||0);rawBytes+=actual-bytes;raw.push({item,file,bytes:actual});queued=true}},()=>{down--;if(!queued)rawBytes-=bytes});
    }
   }
-  const queued=remaining.length-cursor,blocked=queued>0&&down===0?(rawBytes>0?'memory':'scheduler'):'';
-  try{onQueue({queued,down,encoding,up,raw:raw.length,ready:ready.length,rawBytes,outputBytes,blocked})}catch{}
-  if(!work.size){if(fatal||!canContinue()||!keepOpen())break;await waitForChange(true);continue}
+  const queued=remaining.length-cursor,blocked=queued>0&&down===0?(rawBytes>0?'memory':'scheduler'):heavy.length&&!keepOpen()?'heavy':heavy.length?'deferred':'';
+  try{onQueue({queued:queued+heavy.length,down,encoding,up,raw:raw.length,ready:ready.length,rawBytes,outputBytes,blocked,deferred:heavy.length,serial:false})}catch{}
+  if(!work.size){
+   if(fatal||!canContinue())break;
+   if(!keepOpen()&&cursor===remaining.length&&!raw.length&&!ready.length&&heavy.length){
+    const item=heavy.shift();serialCount++;let file=null,payload=null;
+    const status=(stage)=>{try{onQueue({queued:heavy.length,down:stage==='download'?1:0,encoding:stage==='prepare'?1:0,up:stage==='upload'?1:0,raw:0,ready:0,rawBytes:file?.size||0,outputBytes:payload?.blob?.size||0,blocked:'heavy',deferred:heavy.length,serial:true})}catch{}};
+    try{payload=preparedFor(item);if(!payload){status('download');file=await download(item);if(file&&canContinue()){status('prepare');payload=await prepare(item,file);file=null}}if(payload&&canContinue()){status('upload');await upload(item,payload)}}catch(e){try{failed(item,e)}catch(err){fatal??=err}}finally{file=null;payload=null}continue;
+   }
+   if(!keepOpen())break;await waitForChange(true);continue
+  }
   await waitForChange(!fatal);
  }
- raw.length=0;ready.length=0;remaining.length=0;
+ raw.length=0;ready.length=0;remaining.length=0;heavy.length=0;
  if(fatal)throw fatal;
- return {stopped:!canContinue(),scheduled:cursor+cachedCount};
+ return {stopped:!canContinue(),scheduled:cursor+cachedCount+serialCount};
 }

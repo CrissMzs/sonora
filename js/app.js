@@ -1910,12 +1910,12 @@ function readDuration(file){
 
 async function inspectImport(file,{durationHint=0,store=false}={}){
  const ext=file.name.split('.').pop().toLowerCase();
- if(!['mp3','m4a','wav'].includes(ext)||!file.size||file.size>maxAudioBytes)throw Error('Selecciona un MP3, M4A o WAV de hasta 25 MiB');
+ if(!['mp3','m4a','wav'].includes(ext)||!file.size||(!store&&file.size>maxAudioBytes))throw Error(store?'Selecciona un MP3, M4A o WAV válido':'Selecciona un MP3, M4A o WAV de hasta 25 MiB');
  const hint=Number(durationHint),readBasic=()=> (ext==='mp3'?readMP3Tags(file):ext==='m4a'?readM4ATags(file):Promise.resolve({})).catch(()=>({}));
  let duration,basic,rich;
  if(store){duration=Number.isFinite(hint)&&hint>0?hint:0;rich=await extractTags(file,{store:true}).catch(()=>({}));basic=rich.title&&rich.artist&&rich.album&&rich.trackNumber?{}:await readBasic()}
  else [duration,basic,rich]=await Promise.all([readDuration(file),readBasic(),extractTags(file).catch(()=>({}))]);
- if(duration>1200)throw Error('El audio debe durar como máximo 20 minutos');
+ if(!store&&duration>1200)throw Error('El audio debe durar como máximo 20 minutos');
  const tags={...basic,...rich},stem=file.name.replace(/\.[^.]+$/,''),parts=stem.split(' - ');
  return {duration,title:(tags.title||(parts.length>1?parts.slice(1).join(' - '):stem)).slice(0,120),artist:(tags.artist||(parts.length>1?parts[0]:'')).slice(0,120),album:(tags.album||'').slice(0,120),albumArtist:tags.albumArtist||'',trackNumber:numberTag(tags.trackNumber||tags.track),discNumber:numberTag(tags.discNumber||tags.disc)||1,cover:tags.cover||null};
 }

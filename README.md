@@ -1,4 +1,8 @@
-# Nøise 3.7.1
+# Nøise 3.7.2
+
+### Novedades de 3.7.2
+- Tienda y descargas offline aplazan los archivos grandes o largos y los procesan uno por uno al terminar los normales. La duración y tamaño de origen ya no son un motivo automático de rechazo en Tienda.
+- Se mantienen límites físicos de memoria, formatos compatibles, almacenamiento y límite del Worker de subida (25 MiB por petición). La subida manual no cambia.
 
 ### Novedades de 3.7.1
 - Share: salida local inmediata sin conexión y limpieza de participantes por vigencia de 90 segundos, renovada cada 30 s; al quedar solo el anfitrión se usa escucha individual.
