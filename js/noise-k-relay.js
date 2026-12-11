@@ -6,8 +6,12 @@ let deviceId='';
 function device(){if(deviceId)return deviceId;let id=localStorage.getItem('noise-k-relay-device-v1');if(!UUID.test(id||'')){id=crypto.randomUUID();localStorage.setItem('noise-k-relay-device-v1',id)}return deviceId=id}
 export const relayTrackId=id=>typeof id==='string'&&UUID.test(id);
 const sleep=(ms,signal)=>new Promise((resolve,reject)=>{if(signal?.aborted)return reject(Error('Cancelado'));const stop=()=>{clearTimeout(t);reject(Error('Cancelado'))},t=setTimeout(()=>{signal?.removeEventListener('abort',stop);resolve()},ms);signal?.addEventListener('abort',stop,{once:true})});
-export function createKaraokeRelay({getScope,canUse,canShare,onStatus=()=>{}}){
+export function createKaraokeRelay({getScope,canUse,canShare,onStatus=()=>{},onTransfer=()=>{},onStart=()=>{}}){
  let health=null,manifestKey='',manifestCount=0,dirty=true,timer=0,busy=false,stopped=false,revision=0,scheduled=false,lastPoll=0,capabilityScope='';
+ const transfers=new Map();
+ const deliveryInfo=()=>{const rows=[...transfers.values()].filter(t=>t.scope===getScope()),pending=rows.filter(t=>['uploading','waiting','cleanup'].includes(t.stage)),recent=rows.filter(t=>Date.now()-t.updatedAt<6000);return {rows:rows.slice().reverse(),active:pending.length>0,recent:recent.length>0,total:rows.length,percent:pending.length?pending.reduce((n,t)=>n+t.progress,0)/pending.length:rows.length&&rows[rows.length-1].stage==='done'?100:0}};
+ function change(t,patch){Object.assign(t,patch,{updatedAt:Date.now()});onTransfer(deliveryInfo())}
+ function start(c,item,size){const t={id:item.id,track:item.track,scope:c.scope,requester:item.requester,requesterName:item.requesterName||'Usuario',size,loaded:0,progress:0,stage:'uploading',expires:item.expires,updatedAt:Date.now()};transfers.set(t.id,t);for(const [id,old] of transfers)if(transfers.size>20&&!['uploading','waiting','cleanup'].includes(old.stage))transfers.delete(id);onStart(t);onTransfer(deliveryInfo());return t}
  function context(){const uid=cloud.account()?.id,url=config.workerUrl,scope=getScope();if(!uid||!url)throw Error('Sin sesión');return {uid,url,scope,device:device()}}
  const valid=c=>canUse()&&cloud.account()?.id===c.uid&&config.workerUrl===c.url&&getScope()===c.scope;
  async function request(c,op,{method='GET',params={},body,signal}={}){
@@ -18,8 +22,17 @@ export function createKaraokeRelay({getScope,canUse,canShare,onStatus=()=>{}}){
   const res=await fetch(u,{method,headers:{Authorization:'Bearer '+access,...(body instanceof Blob?{'Content-Type':'audio/mpeg'}:body?{'Content-Type':'application/json'}:{})},...(body?{body:body instanceof Blob?body:JSON.stringify(body)}:{}),signal:combined,cache:'no-store'});
   if(!valid(c))throw Error('La sesión cambió');if(!res.ok){const e=Error('Copia no disponible ('+res.status+')');e.status=res.status;throw e}return op==='download'?res:res.json();
  }
+ async function uploadWithProgress(c,item,blob,t){
+  const u=new URL(c.url.replace(/\/$/,'')+'/noise-k-share');for(const [k,v] of Object.entries({device:c.device,op:'upload',id:item.id}))u.searchParams.set(k,v);const access=await cloud.token();if(!valid(c)||!canShare())throw Error('Compartir desactivado');
+  await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('PUT',u.href);xhr.timeout=45000;xhr.setRequestHeader('Authorization','Bearer '+access);xhr.setRequestHeader('Content-Type','audio/mpeg');xhr.upload.onprogress=e=>{if(!valid(c)||!canShare()){xhr.abort();return}const loaded=Math.min(blob.size,e.loaded);change(t,{loaded,progress:Math.min(75,75*loaded/blob.size)})};xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){try{if(JSON.parse(xhr.responseText).ok)return resolve()}catch{}}reject(Error('Subida no confirmada ('+xhr.status+')'))};xhr.onerror=xhr.ontimeout=xhr.onabort=()=>reject(Error('Subida interrumpida'));xhr.send(blob)});
+  change(t,{stage:'waiting',loaded:blob.size,progress:80});
+ }
+ async function refreshDeliveries(c){const pending=[...transfers.values()].filter(t=>t.scope===c.scope&&['waiting','cleanup'].includes(t.stage));if(!pending.length)return;
+  if(health?.version<2){for(const t of pending)if(Date.now()>t.expires)change(t,{stage:'unconfirmed',error:'El servidor no confirmó la eliminación'});return}
+  for(let i=0;i<pending.length;i+=4){const group=pending.slice(i,i+4);try{const r=await request(c,'sent',{params:{ids:group.map(t=>t.id).join(',')}});for(const t of group){const d=(r.deliveries||[]).find(x=>x.id===t.id);if(d?.saved&&d.deleted)change(t,{stage:'done',progress:100,deletedAt:d.deletedAt});else if(d?.saved)change(t,{stage:'cleanup',progress:95});else if(d?.expired||Date.now()>t.expires+10000)change(t,{stage:'unconfirmed',error:'No se confirmó la recepción; limpieza automática de respaldo'})}}catch(e){for(const t of group)if(Date.now()>t.expires+10000)change(t,{stage:'unconfirmed',error:'No se pudo verificar la eliminación'})}}
+ }
  async function supported(c){if(!valid(c))return false;const key=c.url+'|'+c.uid;if(health?.key===key&&health.until>Date.now())return health.value;
-  try{const r=await fetch(c.url.replace(/\/$/,'')+'/health',{cache:'no-store',signal:AbortSignal.timeout(8000)}),v=r.ok&&Number((await r.json()).karaokeShareVersion)>=1;health={key,value:v,until:Date.now()+(v?600000:60000)};return v}catch{return false}
+  try{const r=await fetch(c.url.replace(/\/$/,'')+'/health',{cache:'no-store',signal:AbortSignal.timeout(8000)}),version=r.ok?Number((await r.json()).karaokeShareVersion)||0:0,v=version>=1;health={key,value:v,version,until:Date.now()+(v?600000:60000)};return v}catch{return false}
  }
  function schedule(delay=250){if(stopped)return;clearTimeout(timer);timer=setTimeout(()=>void tick(),delay)}
  function markDirty(){dirty=true;revision++;schedule()}
@@ -30,20 +43,22 @@ export function createKaraokeRelay({getScope,canUse,canShare,onStatus=()=>{}}){
  async function tick(){if(busy||stopped)return;if(!canUse()||document.visibilityState!=='visible')return;
   let c;try{c=context()}catch{return}
   if(capabilityScope!==c.scope){capabilityScope=c.scope;manifestKey='';manifestCount=0;dirty=true;lastPoll=0}
-  if(!canShare()&&!manifestKey&&!localStorage.getItem('noise-k-relay-published:'+c.scope))return;busy=true;let succeeded=false;
+  if(!canShare()&&!manifestKey&&!localStorage.getItem('noise-k-relay-published:'+c.scope)&&!deliveryInfo().active)return;busy=true;let succeeded=false;
   try{if(!await supported(c)){onStatus('El servicio de intercambio aún no está disponible.');return}
    if(dirty)await publish(c);succeeded=true;
+   await refreshDeliveries(c);
    if(!valid(c)||!canShare()||!manifestCount)return;
    if(Date.now()-lastPoll<INTERVAL-1000)return;lastPoll=Date.now();
    const {requests}=await request(c,'inbox');
    for(const item of (requests||[]).slice(0,4)){if(!valid(c)||!canShare()||document.visibilityState!=='visible')break;if(item.expires<=Date.now()||!relayTrackId(item.track))continue;
     const blob=await getNeuralStem(c.scope,item.track,'vocals-off');if(!blob||!valid(c)||!canShare()||blob.size>MAX)continue;
-    await request(c,'upload',{method:'PUT',params:{id:item.id},body:new Blob([blob],{type:'audio/mpeg'})}).catch(()=>{});
+    if(transfers.has(item.id)&&transfers.get(item.id).stage!=='error')continue;
+    const t=start(c,item,blob.size);try{await uploadWithProgress(c,item,new Blob([blob],{type:'audio/mpeg'}),t)}catch(e){change(t,{stage:'error',error:e.message})}
    }
    onStatus('Referencias sincronizadas · '+manifestCount+' pistas');
-  }catch(e){onStatus(e.message)}finally{busy=false;if(!stopped&&canUse()&&document.visibilityState==='visible'&&(canShare()||dirty&&(manifestKey||localStorage.getItem('noise-k-relay-published:'+c.scope))))schedule(succeeded&&dirty?1000:INTERVAL)}
+  }catch(e){onStatus(e.message)}finally{busy=false;if(!stopped&&canUse()&&document.visibilityState==='visible'&&(canShare()||deliveryInfo().active||dirty&&(manifestKey||localStorage.getItem('noise-k-relay-published:'+c.scope))))schedule(deliveryInfo().active?4000:succeeded&&dirty?1000:INTERVAL)}
  }
- function wake(){if(stopped)return;if(canShare()||manifestKey||localStorage.getItem('noise-k-relay-published:'+getScope()))schedule(100)}
+ function wake(){if(stopped)return;if(canShare()||deliveryInfo().active||manifestKey||localStorage.getItem('noise-k-relay-published:'+getScope()))schedule(100)}
  function pause(){clearTimeout(timer);timer=0}
  async function lookup(track){if(!canUse()||!relayTrackId(track))return null;const c=context();if(!await supported(c)||!valid(c))return null;const r=await request(c,'lookup',{params:{track}});return {c,providers:(r.providers||[]).filter(p=>relayTrackId(p.uid)&&relayTrackId(p.device)).slice(0,2)}}
  async function receive(found,track,{signal,onSave}){const {c,providers}=found;for(const provider of providers){if(signal?.aborted||!valid(c))throw Error('Cancelado');const id=crypto.randomUUID(),params={uid:provider.uid,donor:provider.device,id};let received=false;
@@ -57,5 +72,5 @@ export function createKaraokeRelay({getScope,canUse,canShare,onStatus=()=>{}}){
    }catch(e){if(received)return true;if(signal?.aborted)throw e}
   }return false
  }
- return {lookup,receive,markDirty,wake,pause,stop(){stopped=true;pause()},async revoke(){if(!canUse())return false;const c=context();if(!await supported(c))return false;await request(c,'manifest',{method:'PUT',body:{share:false,tracks:[]}});manifestKey=JSON.stringify([c.scope,c.device,false,[]]);manifestCount=0;dirty=false;localStorage.removeItem('noise-k-relay-published:'+c.scope);return true}};
+ return {deliveryInfo,lookup,receive,markDirty,wake,pause,stop(){stopped=true;pause()},async revoke(){if(!canUse())return false;const c=context();if(!await supported(c))return false;await request(c,'manifest',{method:'PUT',body:{share:false,tracks:[]}});manifestKey=JSON.stringify([c.scope,c.device,false,[]]);manifestCount=0;dirty=false;localStorage.removeItem('noise-k-relay-published:'+c.scope);return true}};
 }
