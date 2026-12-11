@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.16.2',changes:Object.freeze(["Se restaura el crossfade con superposición de audio en iOS, como en Nøise 3.15.8.","Se evita la decodificación simultánea de varias pistas y se conservan las mejoras de Media Session."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.16.3',changes:Object.freeze(["Corregido un error de Nøise Data que impedía completar el inicio y conectar la actividad de amigos.","La carga de descargas y la conexión social continúan aunque falle una vista inicial."])});
