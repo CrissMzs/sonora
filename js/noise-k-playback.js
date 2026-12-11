@@ -52,7 +52,7 @@ export function createNeuralPlayback(player){
   try{
    if(player.duration>MAX_DURATION)throw Error('Neural admite canciones de hasta 6 minutos en esta beta.');
    const model=await readModel();if(!valid())return;
-   const blob=await source(j);if(!valid())return;if(blob.size>MAX_BYTES)throw Error('Audio demasiado grande para Neural');
+   const blob=await source(j);if(!valid())return;if(blob.size>MAX_BYTES)throw Error('Audio demasiado grande para Neural');player.sourceBlob??=blob;
    const O=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!O)throw Error('Web Audio no disponible');
    const decoder=new O(2,1,RATE),pcm=await decoder.decodeAudioData(await blob.arrayBuffer());if(!valid())return;
    if(pcm.duration>MAX_DURATION||pcm.duration<.5)throw Error('Duración fuera del límite de Neural.');
