@@ -1,5 +1,5 @@
 // The origin belongs to the playback queue, not the currently displayed screen.
-const fixed={search:'Búsqueda',favorites:'Favoritos',songs:'Música',all:'Biblioteca',downloads:'Descargadas',recent:'Recientes',wrapped:'Resumen mensual',flow:'Nøise Flow',bookmarks:'Marcadores'};
+const fixed={search:'Búsqueda',favorites:'Favoritos',songs:'Música',all:'Biblioteca',downloads:'Descargadas',recent:'Recientes',wrapped:'Resumen mensual',flow:'Nøise Flow',dj:'Nøise DJ',bookmarks:'Marcadores'};
 const decode=v=>{try{return decodeURIComponent(v)}catch{return ''}};
 export function createPlaybackOrigin(context,{title='',fromSearch=false}={}){
  if(typeof context!=='string')return null;
