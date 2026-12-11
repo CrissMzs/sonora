@@ -95,7 +95,7 @@ export function createLyricWaves(panel,player){
    envelope as the lyric visualizer. No audio graph or network of their own. */
 export function coverWaveShape(phase,energy=0,layer=0){
  const e=clamp(Number.isFinite(energy)?energy:0),p=Number.isFinite(phase)?phase:0,n=64,points=[],power=5.2;
- const amplitude=3+e*(layer?23:29),radius=153+layer*7+e*5;
+ const amplitude=2+e*(layer?12:15),radius=165+layer*6+e*2;
  for(let i=0;i<n;i++){
   const a=i/n*Math.PI*2,c=Math.cos(a),s=Math.sin(a);
   const base=radius/Math.pow(Math.pow(Math.abs(c),power)+Math.pow(Math.abs(s),power),1/power);
@@ -114,7 +114,7 @@ export function createFlowCoverWaves(sheet,player){
   if(sheet.classList.contains('car-active'))return carRoot&&!carRoot.hidden&&carRoot.dataset.view==='player'?car:null;
   return sheet.classList.contains('now-compact')?null:normal
  }
- function draw(el,e){if(!el)return;const a=coverWaveShape(phase,e,0),b=coverWaveShape(phase*.84+.6,e,1);for(const path of el.querySelectorAll('[data-flow-ring]'))path.setAttribute('d',path.dataset.flowRing==='a'?a:b);el.style.setProperty('--flow-energy',e.toFixed(3));el.style.setProperty('--flow-wave-opacity',String(.50+e*.48))}
+ function draw(el,e){if(!el)return;const a=coverWaveShape(phase,e,0),b=coverWaveShape(phase*.84+.6,e,1);for(const path of el.querySelectorAll('[data-flow-ring]'))path.setAttribute('d',path.dataset.flowRing==='a'?a:b);el.style.setProperty('--flow-energy',e.toFixed(3));el.style.setProperty('--flow-wave-opacity',String(.46+e*.30))}
  function reset(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;if(source)player.releaseVisualAnalyser?.(source,owner);source=null;samples=null;key='';level=0;envelope=createMusicEnvelope();if(target)draw(target,0);painted=false}
  function live(){return !!target&&!reduced.matches&&!!player.track&&!player.audio.paused&&!player.audio.ended&&!player.loading}
  function step(now){
@@ -126,7 +126,7 @@ export function createFlowCoverWaves(sheet,player){
    if(a&&typeof a.getFloatTimeDomainData==='function'){
     const id=String(player.generation??'')+'|'+String(player.track?.id??'');
     if(a!==source||key!==id){if(source&&source!==a)player.releaseVisualAnalyser?.(source,owner);source=a;samples=new Float32Array(a.fftSize);key=id;envelope=createMusicEnvelope();level=0}
-    a.getFloatTimeDomainData(samples);level=envelope.update(musicEnergy(samples),dt);phase=(phase+dt*RHYTHM_GAIN*(.0009*level+.0031*level*level))%(Math.PI*200);
+    a.getFloatTimeDomainData(samples);level=envelope.update(musicEnergy(samples),dt);phase=(phase+dt*RHYTHM_GAIN*(.00065*level+.0019*level*level))%(Math.PI*200);
     draw(target,level);painted=true
    }else if(painted||source){reset();draw(target,0)}
   }
