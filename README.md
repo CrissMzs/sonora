@@ -1,4 +1,10 @@
-# Nøise 3.9.1
+# Nøise 3.9.2
+
+### Novedades de 3.9.2
+- Nøise K comparte el WebSocket existente de Nøise Social, con un canal Broadcast privado por cuenta. El Worker emite avisos de solicitud, disponibilidad y eliminación confirmada. Sin sondeo periódico de R2, ni WebSocket adicional.
+- Solo se comprueba la bandeja al recibir una solicitud, reconectar o volver al primer plano. Las referencias se sincronizan al cambiar; se permite una comprobación final al vencer una transferencia para recuperar avisos perdidos. Sin conexión Realtime, se mantiene la conversión local.
+- R2 conserva el audio temporal, autorización, recibos y caducidad. Supabase transmite exclusivamente identificadores y estados, nunca música.
+
 
 ### Novedades de 3.9.1
 - Toast de envío con nombre de solicitante y progreso de bytes reales en el indicador superior de subidas. Si hay otra importación activa, el envío de Nøise K tiene un indicador adicional junto al mismo grupo.
