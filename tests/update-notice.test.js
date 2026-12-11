@@ -10,12 +10,12 @@ import {UPDATE_INTERVAL,updateDue} from '../js/update-notice.js';
 test('update checks and reminders use a two-hour cooldown',()=>{const last=100000;assert.equal(UPDATE_INTERVAL,7200000);assert.equal(updateDue(0,last),true);assert.equal(updateDue(last,last+UPDATE_INTERVAL-1),false);assert.equal(updateDue(last,last+UPDATE_INTERVAL),true);assert.equal(updateDue(last,last-1),true)});
 
 import {confirmedWifi,shouldCheckUpdate,shouldShowUpdate} from '../js/update-notice.js';
-test('only confirmed Wi-Fi bypasses periodic check on opening',()=>{
+test('opening without confirmed Wi-Fi still checks when the two-hour interval has elapsed',()=>{
  const now=100000,last=now-100;
  assert.equal(confirmedWifi({onLine:true,connection:{type:'wifi'}}),true);
  for(const nav of [{onLine:true},{onLine:true,connection:{type:'cellular'}},{onLine:true,connection:{effectiveType:'4g'}},{onLine:false,connection:{type:'wifi'}}])assert.equal(confirmedWifi(nav),false);
  assert.equal(shouldCheckUpdate({opening:true,wifi:true,last,now}),true);
- assert.equal(shouldCheckUpdate({opening:true,wifi:false,last:0,now}),false);
+ assert.equal(shouldCheckUpdate({opening:true,wifi:false,last:0,now}),true);assert.equal(shouldCheckUpdate({opening:true,wifi:false,last,now}),false);
  assert.equal(shouldCheckUpdate({last,now}),false);
  assert.equal(shouldCheckUpdate({last,now:last+UPDATE_INTERVAL}),true);
 });
@@ -23,7 +23,7 @@ test('installed changelog ignores reminder cooldown but is shown only until ackn
  const now=100000,last=now-100;
  assert.equal(shouldShowUpdate('installed','3.2.0','3.2.1',last,now),true);
  assert.equal(shouldShowUpdate('installed','3.2.1','3.2.1',last,now),false);
- assert.equal(shouldShowUpdate('restart','3.2.0','3.2.1',last,now),false);
+ assert.equal(shouldShowUpdate('restart','3.2.0','3.2.1',last,now),false);assert.equal(shouldShowUpdate('restart','3.2.0','3.2.1',last,now,true),true);
 });
 
 import {slowConnection,quickNetworkProbe} from '../js/update-notice.js';
