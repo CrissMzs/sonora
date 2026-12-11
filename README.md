@@ -1,4 +1,9 @@
-# Nøise 3.10.5
+# Nøise 3.10.6
+
+### Novedades de 3.10.6
+- Media Session: duración finita del buffer nativo, restauración de los controles al volver a la aplicación y posición relativa de la canción al arrastrar el control del sistema. Si WebKit no ofrece un intervalo desplazable, se conserva el elemento de audio y se usa el archivo comprimido directamente.
+- Ecualizador, normalización y Nøise K: se evita la incompatibilidad de MediaSource con Web Audio en WebKit ([bug 266922](https://bugs.webkit.org/show_bug.cgi?id=266922)). Cuando los efectos están activos, Safari utiliza el archivo comprimido en el mismo elemento nativo, conserva la precarga y puede tener una breve pausa entre pistas. En motores compatibles se mantiene MediaSource.
+- La pista instrumental usa el tiempo relativo de cada canción, vuelve a sincronizarse después de buscar y programa hasta cuatro bloques; se evita duplicar en memoria toda la pista decodificada. Pruebas simuladas: `npm run test:gapless`.
 
 ### Novedades de 3.10.5
 - Un solo elemento de audio nativo durante toda la sesión. Se elimina el motor alternativo de PCM completo y el reproductor de reserva. La reproducción continua utiliza MediaSource/ManagedMediaSource si el navegador acepta MPEG audio, mantiene la pista actual y la siguiente comprimidas, y elimina el audio anterior del buffer. Media Session recibe la posición y duración relativas de cada canción, incluido el avance desde los controles del sistema. Si el formato o la API no están disponibles, se usa el mismo elemento nativo con precarga de archivo, sin garantía de continuidad exacta. Crossfade usa una cola corta de Web Audio con límite de memoria. No se añaden servicios ni sondeos.
