@@ -191,7 +191,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   const center=Math.max(0,i),wanted=new Set();
   for(let j=Math.max(0,center-3);j<=Math.min(displayLines.length-1,center+3);j++)wanted.add(j);
   for(const [j,p] of v.nodes)if(!wanted.has(j)){p.remove();v.nodes.delete(j)}
-  const instant=force||v.last<0||Math.abs(i-v.last)>2||reduced.matches;
+  const instant=force||v.last<0||Math.abs(i-v.last)>2||reduced.matches||document.documentElement.dataset.disableGeneralMotion==='true';
   v.content.classList.toggle('lyrics-instant',instant);
   const rows=[];
   for(const j of wanted){
@@ -211,7 +211,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
  }
  function paintFull(v,i,force){
   const previous=v.last,content=v.content,old=previous>=0?content.children[previous]:null,oldTop=old?.offsetTop;
-  const animate=!force&&previous>=0&&Math.abs(i-previous)<=2&&!reduced.matches;
+  const animate=!force&&previous>=0&&Math.abs(i-previous)<=2&&!reduced.matches&&document.documentElement.dataset.disableGeneralMotion!=='true';
   content.classList.toggle('lyrics-full-instant',!animate);
   for(const item of content.querySelectorAll('.current,.near,.sung'))item.classList.remove('current','near','sung');
   if(i>=0){
@@ -245,7 +245,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
  }
  function paintCar(v,i,force){
   const lines=displayLines,wanted=carLyricWindow(i,lines.length),previous=v.last;
-  const animated=!force&&!reduced.matches&&previous>=0&&Math.abs(i-previous)===1&&typeof v.content.animate==='function';
+  const animated=!force&&!reduced.matches&&document.documentElement.dataset.disableGeneralMotion!=='true'&&previous>=0&&Math.abs(i-previous)===1&&typeof v.content.animate==='function';
   const old=new Map();
   if(animated)for(const [j,p] of v.nodes){old.set(j,{rect:p.getBoundingClientRect(),opacity:getComputedStyle(p).opacity})}
   stopCarLyrics(v);
@@ -326,7 +326,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
    if(!item){const row=document.createElement('span'),ink=document.createElement('span');row.className='lyric-independent-row';ink.className='lyric-independent-ink';row.append(ink);const words=wordSpans(ink,entry.voice);if(!words.length)ink.textContent=entry.voice.text;item={row,ink,words,right:null};nodes.set(entry.key,item);lane.append(row);changed=true}
    const was=item.right;item.right=entry.right;
    item.row.classList.toggle('is-right',entry.right);
-   item.row.classList.toggle('backing-instant',instant||reduced.matches||was===null);
+   item.row.classList.toggle('backing-instant',instant||reduced.matches||document.documentElement.dataset.disableGeneralMotion==='true'||was===null);
    // Keep this independent of the parent row scale. Only measure when the
    // destination changes, the lane changes parent, or the view is resized.
    if(was!==entry.right||changed||instant||item.width!==item.row.clientWidth){
@@ -388,7 +388,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
  }
  document.addEventListener('visibilitychange',checkViewport);
  // A gesture can unlock a neutral analyser even with EQ disabled. No audio is loaded here.
- sheet?.addEventListener('touchend',()=>{if(inViewport()&&!reduced.matches){player.prepareVisualAudio?.();checkViewport()}},{passive:true});
+ sheet?.addEventListener('touchend',()=>{if(inViewport()&&!reduced.matches&&document.documentElement.dataset.disableWaves!=='true'){player.prepareVisualAudio?.();checkViewport()}},{passive:true});
  function open(){if(!full||!player.track)return;player.prepareVisualAudio?.();if(!full.open)full.showModal();update(player.track,true);requestAnimationFrame(()=>{sync();if(expanded)updateLine(expanded,true)})}
  panel.addEventListener('click',e=>{if(!e.target.closest('a,button'))open()});
  panel.addEventListener('keydown',e=>{if(e.target===panel&&['Enter',' '].includes(e.key)){e.preventDefault();open()}});
