@@ -1,4 +1,8 @@
-# Nøise 3.14.1
+# Nøise 3.14.2
+
+### Novedades de 3.14.2
+- Búsquedas recientes: muestra hasta cinco entradas y permite retirar cada una.
+- Botón Limpiar para borrar todo el historial de búsqueda.
 
 ### Novedades de 3.14.1
 - Animación de arrastre y reordenamiento en la cola de reproducción.
