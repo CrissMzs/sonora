@@ -5,6 +5,8 @@ import {RATE} from './noise-k-dsp.js';
 
 export function nextNeuralBlock(done,count,position,realtime){const first=realtime?Math.min(count-1,Math.max(0,Math.floor(position*RATE/BLOCK))):0;for(let i=0;i<count;i++){const k=(first+i)%count;if(!done.has(k))return k}return -1}
 export function voiceBlend(value,volume=1){const dry=Math.max(0,Math.min(1,Number(value)||0));return {dry,wet:(1-dry)*volume}}
+// The native timeline may span multiple songs. Stems are always track-local.
+export function neuralPosition(player){return Math.max(0,Number(player.position)||0)}
 export function createNeuralPlayback(player){
  let job=null,failed='',status='idle',message='',progress=0,nodes=new Map(),graph=null,anchor=null,timer=0;
  const active=()=>player.noiseK?.enabled&&player.noiseK.mode!=='off'&&(player.neuralAllowed?.()??true);
@@ -14,7 +16,7 @@ export function createNeuralPlayback(player){
  function report(s,m='',p=progress){if(s===status&&m===message&&p===progress)return;status=s;message=m;progress=p;player.emit('neuralchange')}
  function unmute(){if(graph&&player.context){const at=player.context.currentTime;for(const [param,value] of [[graph.dry.gain,1],[graph.wet.gain,0]])try{param.cancelScheduledValues(at);param.setValueAtTime(value,at)}catch{}}}
  function clearAudio(){unmute();for(const n of nodes.values())try{n.node.onended=null;n.node.stop();n.node.disconnect()}catch{}nodes.clear();graph=null;anchor=null}
- function stop(resetFailure=true){const old=job;job=null;clearInterval(timer);timer=0;clearAudio();if(old)old.chunks.clear();if(resetFailure)failed='';report('idle','',0)}
+ function stop(resetFailure=true){const old=job;job=null;clearInterval(timer);timer=0;clearAudio();if(old){old.chunks.clear();old.savedPCM=null}if(resetFailure)failed='';report('idle','',0)}
  function invalidate(){clearAudio()}
  function gate(ctx,g){
   const now=ctx.currentTime,spans=[...nodes.values()].map(n=>[Math.max(now,n.start),n.end]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]),merged=[];
@@ -27,17 +29,17 @@ export function createNeuralPlayback(player){
   }
  }
  function schedule(){
-  const j=job,ctx=player.context,a=player.audio;if(!j||!active()||(!j.realtime&&!j.complete)||!ctx||ctx.state!=='running'||a.paused||a.ended||a.seeking||a.readyState<3||!player.wantPlay){if(nodes.size)clearAudio();return}
+  const j=job,ctx=player.context,a=player.audio;if(!j||!active()||(!j.realtime&&!j.complete)||!ctx||ctx.state!=='running'||a.paused||a.ended||a.seeking||a.readyState<3||player.pendingPosition!==null||!player.wantPlay||!player.mediaMatches?.(a)){if(nodes.size)clearAudio();return}
   const g=player.graphs.get(a);if(!g?.dry||!g?.wet)return;
-  const rate=a.playbackRate||1,now=ctx.currentTime,pos=a.currentTime;
-  if(graph!==g||!anchor||anchor.rate!==rate||Math.abs(pos-(anchor.pos+(now-anchor.at)*rate))>.16){clearAudio();graph=g;anchor={pos,at:now,rate}}
+  const rate=a.playbackRate||1,now=ctx.currentTime,pos=neuralPosition(player);
+  if(graph!==g||!anchor||anchor.rate!==rate||Math.abs(pos-(anchor.pos+(now-anchor.at)*rate))>.10){clearAudio();graph=g;anchor={pos,at:now,rate}}
   let changed=false;for(const [i,n] of nodes)if(n.end<=now){nodes.delete(i);try{n.node.disconnect()}catch{}}
-  const current=Math.max(0,Math.floor(pos*RATE/BLOCK)),last=j.realtime&&!j.complete?Math.min(j.count-1,current+2):j.count-1;
+  const current=Math.max(0,Math.floor(pos*RATE/BLOCK)),last=Math.min(j.count-1,current+3);
   // Anchor the whole schedule to one clock; never wait for a JS timer at a boundary.
   for(let i=current;i<=last;i++){
-   if(nodes.has(i)||!j.chunks.has(i))continue;
-   const pcm=j.chunks.get(i),from=i*BLOCK/RATE,to=from+pcm.length/RATE,raw=anchor.at+(from-anchor.pos)/rate,start=Math.max(now+.025,raw),offset=Math.max(0,(start-raw)*rate),end=raw+(to-from)/rate;if(end<=start+.015)continue;
-   const node=ctx.createBufferSource();node.buffer=pcm;node.playbackRate.value=rate;node.connect(g.wet);try{node.start(start,offset);nodes.set(i,{node,start,end});changed=true}catch{node.disconnect()}
+   if(nodes.has(i)||(!j.savedPCM&&!j.chunks.has(i)))continue;
+   const pcm=j.savedPCM||j.chunks.get(i),from=i*BLOCK/RATE,base=j.savedPCM?from:0,length=j.savedPCM?Math.min(BLOCK,pcm.length-i*BLOCK)/RATE:pcm.length/RATE,raw=anchor.at+(from-anchor.pos)/rate,start=Math.max(now+.025,raw),offset=Math.max(0,(start-raw)*rate),end=raw+length/rate;if(end<=start+.015||length<=offset)continue;
+   const node=ctx.createBufferSource();node.buffer=pcm;node.playbackRate.value=rate;node.connect(g.wet);try{node.start(start,base+offset,length-offset);nodes.set(i,{node,start,end});changed=true}catch{node.disconnect()}
   }
   if(changed)gate(ctx,g)
  }
@@ -46,8 +48,7 @@ export function createNeuralPlayback(player){
   try{const blob=await queue.get(j.id,j.mode);if(!valid())return false;if(!blob)return false;
    const O=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!O)throw Error('Web Audio no disponible');
    const pcm=await new O(2,1,RATE).decodeAudioData(await blob.arrayBuffer());if(!valid())return false;
-   clearAudio();j.chunks.clear();j.count=Math.ceil(pcm.length/BLOCK);
-   for(let i=0;i<j.count;i++){const start=i*BLOCK,end=Math.min(pcm.length,start+BLOCK),audio=player.context.createBuffer(2,end-start,RATE);for(let c=0;c<2;c++)audio.copyToChannel(pcm.getChannelData(Math.min(c,pcm.numberOfChannels-1)).subarray(start,end),c);j.chunks.set(i,audio)}
+   clearAudio();j.chunks.clear();j.savedPCM=pcm;j.count=Math.ceil(pcm.length/BLOCK);
    j.complete=true;report('ready','Filtro guardado en este dispositivo',1);schedule();return true
   }catch(e){if(valid()){failed=j.key;report('error',e.message,0)}return false}finally{j.reading=false}
  }
@@ -58,9 +59,9 @@ export function createNeuralPlayback(player){
  function sync(){
   queue.checkScope();if(!active()||!player.track){if(job||status!=='idle')stop();return}
   const key=identity();if(job&&job.key!==key)stop();
-  if(!job&&failed!==key&&!player.loading&&player.audio.getAttribute('src')){
+  if(!job&&failed!==key&&!player.loading&&player.pendingPosition===null&&player.audio.readyState>=2&&player.audio.getAttribute('src')&&player.mediaMatches?.(player.audio)){
    if(!player.context||!player.graphs.has(player.audio)){player.unlockProcessing();if(!player.graphs.has(player.audio)){failed=key;report('error','No se pudo iniciar Web Audio',0);return}}
-   const j={key,id:player.track.id,track:player.track,blob:player.sourceBlob,src:player.audio.getAttribute('src'),mode:player.noiseK.mode,realtime:player.noiseK.realtime,chunks:new Map(),count:0,complete:false,request:false,reading:false};job=j;report('processing','Buscando pista guardada…',0);timer=setInterval(schedule,200);void attach(j)
+   const j={key,id:player.track.id,track:player.track,blob:player.sourceBlob,src:player.url||player.audio.getAttribute('src'),mode:player.noiseK.mode,realtime:player.noiseK.realtime,chunks:new Map(),savedPCM:null,count:0,complete:false,request:false,reading:false};job=j;report('processing','Buscando pista guardada…',0);timer=setInterval(schedule,200);void attach(j)
   }else if(job)schedule()
  }
  return {sync,stop,invalidate,info,queue,volumeChanged:()=>{if(graph&&nodes.size)gate(player.context,graph)}}
