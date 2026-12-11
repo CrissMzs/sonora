@@ -6,48 +6,48 @@ export function colorsFromPixels(pixels){
  if(!colors.length){if(!n)return null;const gray=sum.map(v=>Math.round(v/n));return [gray,gray]}
  const a=colors[0],b=colors.find(c=>Math.hypot(...c.map((v,i)=>v-a[i]))>75)||a;return [a,b]
 }
-async function readCoverPalette(src){
- let objectURL=null;
+async function readCoverPalette(src,signal){
+ let objectURL=null,image=null,canvas=null;
  try{
   // Use explicit CORS fetch and a same-origin blob. Safari may reuse the
   // previously displayed no-CORS image when decoding an Image with crossOrigin.
   let url=src;
   if(!/^(data:|blob:)/i.test(src)){
-   const response=await fetch(src,{mode:'cors',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(12000)});
+   const response=await fetch(src,{mode:'cors',credentials:'omit',cache:'no-store',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(12000)]):AbortSignal.timeout(12000)});
    if(!response.ok||response.type==='opaque')throw Error('Cover unavailable');
    const blob=await response.blob();if(!/^image\//i.test(blob.type)||!blob.size||blob.size>8*1024*1024)throw Error('Invalid cover');
    objectURL=URL.createObjectURL(blob);url=objectURL;
   }
-  const image=new Image();
+  image=new Image();
   await new Promise((resolve,reject)=>{const done=error=>{clearTimeout(timer);image.onload=image.onerror=null;error?reject(error):resolve()};const timer=setTimeout(()=>done(Error('Cover decode timeout')),8000);image.onload=()=>done();image.onerror=()=>done(Error('Cover decode failed'));image.src=url});
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=24;
+  if(signal?.aborted)throw Error('Cancelled');canvas=document.createElement('canvas');canvas.width=canvas.height=24;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('Canvas unavailable');
   ctx.drawImage(image,0,0,24,24);const colors=colorsFromPixels(ctx.getImageData(0,0,24,24).data);if(!colors)throw Error('No visible colors');return colors;
- }finally{if(objectURL)URL.revokeObjectURL(objectURL)}
+ }finally{if(image){image.onload=image.onerror=null;image.removeAttribute('src')}if(canvas){canvas.width=0;canvas.height=0}if(objectURL)URL.revokeObjectURL(objectURL)}
 }
 export function createCoverEffects(sheet,onPalette=()=>{},{readPalette=readCoverPalette,now=()=>Date.now()}={}){
- let scope=null,current=null,generation=0,painted=null,inflight=null,retryAt=0,failures=0,lastSrc='';const palettes=new Map(),art=sheet.querySelector('#full-art'),space=sheet.querySelector('.now-art-space'),lyrics=sheet.querySelector('#lyrics-panel');
+ let scope=null,current=null,generation=0,painted=null,inflight=null,retryAt=0,failures=0,lastSrc='',controller=null;const palettes=new Map(),art=sheet.querySelector('#full-art'),space=sheet.querySelector('.now-art-space'),lyrics=sheet.querySelector('#lyrics-panel');
  if(!art||!space)return ()=>{};
  function reset(){painted=null;onPalette(null);space.style.removeProperty('--art-glow-a');space.style.removeProperty('--art-glow-b');space.classList.remove('has-palette');lyrics?.style.removeProperty('--lyrics-a');lyrics?.style.removeProperty('--lyrics-b')}
  function paintColors(colors,gen){if(gen!==generation||!colors||painted===colors)return;painted=colors;const [a,b]=colors;space.style.setProperty('--art-glow-a','rgb('+a.join(',')+')');space.style.setProperty('--art-glow-b','rgb('+b.join(',')+')');space.classList.add('has-palette');lyrics?.style.setProperty('--lyrics-a','rgb('+a.join(',')+')');lyrics?.style.setProperty('--lyrics-b','rgb('+b.join(',')+')');onPalette(colors)}
  function remember(key,colors){palettes.set(key,colors);while(palettes.size>64)palettes.delete(palettes.keys().next().value);return colors}
- async function extract(src,key,gen,refresh){
+ async function extract(src,key,gen,refresh,signal){
   try{
-   let colors;try{colors=await readPalette(src)}catch(e){if(gen!==generation||!refresh)throw e;const renewed=await refresh(src);if(gen!==generation||!renewed||renewed===src)throw e;colors=await readPalette(renewed)}
+   let colors;try{colors=await readPalette(src,signal)}catch(e){if(signal.aborted||gen!==generation||!refresh)throw e;const renewed=await refresh(src);if(gen!==generation||!renewed||renewed===src)throw e;colors=await readPalette(renewed,signal)}
    if(gen!==generation)return;failures=0;retryAt=0;paintColors(remember(key,colors),gen)
   }catch{if(gen===generation){failures++;retryAt=now()+Math.min(60000,2000*2**Math.min(5,failures-1))}}
   finally{if(gen===generation)inflight=null}
  }
  return (src,playing,{key=src,account='',refresh=null}={})=>{
   art.classList.toggle('art-playing',!!playing);
-  if(scope!==account){scope=account;current=null;generation++;palettes.clear();inflight=null;lastSrc='';reset()}
-  if(!src){if(current!==null){current=null;generation++;inflight=null;lastSrc='';reset()}return}
-  if(key!==current){current=key;generation++;inflight=null;retryAt=0;failures=0;lastSrc=''}
+  if(scope!==account){scope=account;current=null;generation++;controller?.abort();palettes.clear();inflight=null;lastSrc='';reset()}
+  if(!src){if(current!==null){current=null;generation++;controller?.abort();inflight=null;lastSrc='';reset()}return}
+  if(key!==current){current=key;generation++;controller?.abort();inflight=null;retryAt=0;failures=0;lastSrc=''}
   if(palettes.has(key)){paintColors(palettes.get(key),generation);return}
   // A fresh URL for the same artwork may arrive from a catalog refresh.
   if(src!==lastSrc){lastSrc=src;retryAt=0}
   if(inflight||now()<retryAt)return;
-  const gen=generation;inflight=extract(src,key,gen,refresh);
+  const gen=generation;controller=new AbortController();inflight=extract(src,key,gen,refresh,controller.signal);
  };
 }
 
@@ -97,7 +97,7 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
   }catch{/* Cross-origin artwork: CSS accent fallback, no network request. */}
  }
  function start(f,ms,direction){
-  if(flight!==f||f.started)return;f.started=true;clearTimeout(f.timer);preparePulse(f);
+  if(flight!==f||f.started)return;clearTimeout(f.timer);const wait=20-(performance.now()-f.hiddenAt);if(wait>0){f.timer=setTimeout(()=>start(f,ms,direction),wait);return}f.started=true;preparePulse(f);
   try{
    const options={duration:ms,easing:'linear',fill:'both'};
    const sign=direction==='back'?1:-1,mid=.42;
@@ -129,7 +129,7 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
     {offset:0,opacity:0},{offset:mid,opacity:0},{offset:.54,opacity:.22,easing:soft},
     {offset:.84,opacity:0},{offset:1,opacity:0}
    ],options));
-   incoming.onfinish=()=>{if(flight===f)finish()};incoming.oncancel=()=>{if(flight===f)finish()};
+   f.timer=setTimeout(()=>{if(flight===f)finish()},ms+100);incoming.onfinish=()=>{if(flight===f)finish()};incoming.oncancel=()=>{if(flight===f)finish()};
   }catch{finish()}
  }
  const spin=(host,id,patch,visible=true,direction='forward')=>{
@@ -146,7 +146,7 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
   const old=face(host,'cover-spin-old',[...host.childNodes]);patch();
   const fresh=face(host,'cover-spin-new',[...host.childNodes]);
   const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay';overlay.setAttribute('aria-hidden','true');overlay.append(old.el,fresh.el);host.append(overlay);host.classList.add('cover-spinning');
-  const f={host,overlay,old,fresh,effects:[],timer:null,started:false,afterPatch:null};flight=f;host.ownerDocument.dispatchEvent(new Event('noise:cover-spin'));
+  const f={host,overlay,old,fresh,effects:[],timer:null,started:false,afterPatch:null,hiddenAt:performance.now()};flight=f;host.ownerDocument.dispatchEvent(new Event('noise:cover-spin'));
   const img=fresh.content.querySelector?.('img');
   // Decode the real incoming image before turning when possible. Keep the
   // outgoing face visible during this brief bounded readiness wait.
