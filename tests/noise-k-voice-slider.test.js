@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {voiceLevelAt} from '../js/noise-k-voice-slider.js';
+test('voice slider fills from the top edge of its original button up to the maximum',()=>{assert.equal(voiceLevelAt(210,200,100),0);assert.equal(voiceLevelAt(200,200,100),0);assert.equal(voiceLevelAt(150,200,100),.5);assert.equal(voiceLevelAt(100,200,100),1);assert.equal(voiceLevelAt(70,200,100),1)});
