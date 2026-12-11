@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.10.7',changes:Object.freeze(['Restauración del reproductor anterior a los cambios de reproducción sin pausas.','Se conserva el botón Borrar tareas de la tienda.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.11.0',changes:Object.freeze(['Perfiles musicales, propietarios de playlists y referencias compartibles.','Mensajes privados por Realtime con historial en R2.','Regresa Buscar actualización; se conserva el reproductor restaurado y Borrar tareas.'])});
