@@ -1,8 +1,8 @@
 import {readModel,createModelWorker,createStemEncoder} from './noise-k-model.js';
-import {RATE} from './noise-k-dsp.js';
+import {RATE,MDX_BLOCK} from './noise-k-dsp.js';
 import {getAudio,getNeuralStem,putNeuralStems,listNeuralStems,removeNeuralStem} from './database.js';
 import {audioURL} from './cloud.js';
-export const BLOCK=6*RATE;
+export const BLOCK=MDX_BLOCK;
 const PAD=RATE/2,MAX_DURATION=360,MAX_BYTES=15*1024*1024,MODES=['vocals-off'];
 const key=(scope,id)=>JSON.stringify([scope,String(id)]);
 export function groupNeuralStorage(rows){const groups=new Map();for(const row of rows){let g=groups.get(row.id);if(!g){g={id:row.id,track:row.track,size:0,stems:[]};groups.set(row.id,g)}g.size+=row.size||0;g.stems.push(row)}return [...groups.values()].sort((a,b)=>b.size-a.size||String(a.track?.title||'').localeCompare(String(b.track?.title||'')))}
