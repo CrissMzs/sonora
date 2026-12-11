@@ -115,7 +115,7 @@ function shareToken(value){
 }
 function shareSnapshot(v){
  if(!v||typeof v.name!=='string'||!v.name.trim()||v.name.length>70||typeof v.description!=='string'||v.description.length>200||!Array.isArray(v.tracks)||v.tracks.length>50000||v.tracks.some(id=>typeof id!=='string'||!id.length||id.length>150||/[\u0000-\u001f\u007f]/.test(id)))throw Error('Invalid playlist snapshot');
- if(v.cover!==undefined&&(typeof v.cover!=='string'||v.cover.length>32791||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v.cover)||!v.cover.startsWith('data:image/jpeg;base64,/9j/')))throw Error('Invalid playlist cover');
+ if(v.cover!==undefined&&!PERSONAL_COVER.test(v.cover)&&(typeof v.cover!=='string'||v.cover.length>32791||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v.cover)||!v.cover.startsWith('data:image/jpeg;base64,/9j/')))throw Error('Invalid playlist cover');
  if(v.spotifyCover!==undefined&&!/^[A-Za-z0-9]{22}$/.test(v.spotifyCover?.id||''))throw Error('Invalid Spotify provenance');
  return {name:v.name,description:v.description,tracks:[...v.tracks],...(v.cover?{cover:v.cover}:{}),...(v.spotifyCover?{spotifyCover:{id:v.spotifyCover.id}}:{})};
 }
@@ -307,6 +307,39 @@ async function chatRequest(req,env,u,json,reply){
  const realtime=await chatBroadcast(env,message);return json({message,realtime},201)
 }
 
+
+const PERSONAL_COVER=/^r2j:([a-f0-9]{64})$/;
+const dataKey=uid=>'stats/v1/'+uid+'.json';
+const personalKey=hash=>'art/v1/'+hash+'.jpg';
+function statRows(rows,max=250){if(!Array.isArray(rows)||rows.length>max||rows.some(r=>!r||typeof r.device!=='string'||r.device.length<1||r.device.length>150||typeof r.id!=='string'||r.id.length<1||r.id.length>150||!/^\d{4}-\d{2}-\d{2}$/.test(r.day||'')||!Number.isFinite(r.seconds)||r.seconds<0||r.seconds>86400||!Number.isFinite(r.local)||r.local<0||r.local>r.seconds||!Number.isFinite(r.plays)||r.plays<0||r.plays>86400))throw Error('Invalid stats');return rows}
+function combineStats(a,b){const m=new Map();for(const r of [...a,...b]){const key=JSON.stringify([r.device,r.day,r.id]),old=m.get(key);m.set(key,{device:r.device,day:r.day,id:r.id,title:String(r.title||'').slice(0,120),artist:String(r.artist||'').slice(0,120),...(Array.isArray(r.artists)?{artists:r.artists.slice(0,20).map(x=>String(x).slice(0,120))}:old?.artists?{artists:old.artists}:{}),seconds:Math.max(old?.seconds||0,r.seconds),local:Math.max(old?.local||0,r.local),plays:Math.max(old?.plays||0,r.plays),loopMax:Math.min(86400,Math.max(Number(old?.loopMax)||0,Number(r.loopMax)||0))})}return [...m.values()].sort((a,b)=>a.day.localeCompare(b.day)||a.device.localeCompare(b.device)||a.id.localeCompare(b.id))}
+async function personalData(req,env,u,json,reply){
+ if(!env.PERSONAL)return reply('Personal storage unavailable',503);
+ const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
+ if(u.pathname==='/personal-cover'){
+  if(req.method==='GET'){const hash=u.searchParams.get('hash')||'';if(!/^[a-f0-9]{64}$/.test(hash))return reply('Invalid cover',400);const o=await env.PERSONAL.get(personalKey(hash));if(!o)return reply('Not found',404);return new Response(o.body,{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, max-age=86400','Access-Control-Allow-Origin':env.APP_ORIGIN,'Vary':'Origin','X-Content-Type-Options':'nosniff'}})}
+  if(req.method!=='PUT')return reply('Method not allowed',405);
+  const bytes=await boundedBody(req,24*1024);if(bytes.length<4||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return reply('Invalid JPEG',400);const hash=await coverHash(bytes),key=personalKey(hash);
+  await env.PERSONAL.put(key,bytes,{httpMetadata:{contentType:'image/jpeg'},onlyIf:{etagDoesNotMatch:'*'}});return json({ref:'r2j:'+hash})
+ }
+ if(u.pathname!=='/personal-stats'||req.method!=='POST')return reply('Method not allowed',405);
+ let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBody(req,512*1024)));statRows(input.rows)}catch{return reply('Invalid stats',400)}
+ const key=dataKey(actor.id),old=await env.PERSONAL.get(key);let rows=[],version=old?.etag||null;
+ if(old){if(old.size>16*1024*1024)return reply('Stats too large',413);rows=JSON.parse(await old.text());if(!Array.isArray(rows))return reply('Invalid stats storage',502)}
+ else{
+  // Bootstrap from the existing private library, once per account.
+  const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/rest/v1/sonora_library?select=data&user_id=eq.'+actor.id,{headers:{apikey:env.SUPABASE_KEY,Authorization:req.headers.get('Authorization')},signal:AbortSignal.timeout(10000)});
+  if(!r.ok)return reply('Legacy stats unavailable',503);const data=(await r.json())[0]?.data;rows=Array.isArray(data?.wrapped)?data.wrapped:[];
+  const created=await env.PERSONAL.put(key,JSON.stringify(rows),{onlyIf:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'application/json'}});
+  if(!created)return reply('Concurrent sync; retry',409);version=created.etag;
+ }
+ if(input.version!==version)return json({version,snapshot:rows});
+ if(!input.rows.length)return json({version});
+ const next=combineStats(rows,input.rows),payload=JSON.stringify(next);if(enc.encode(payload).length>16*1024*1024)return reply('Stats too large',413);
+ const written=await env.PERSONAL.put(key,payload,{onlyIf:{etagMatches:version},httpMetadata:{contentType:'application/json'}});
+ if(!written)return reply('Concurrent sync; retry',409);return json({version:written.etag})
+}
+
 export default {async fetch(req,env){
 const u=new URL(req.url),origin=req.headers.get('Origin');
 const appOrigin=String(env.APP_ORIGIN||'').trim().replace(/\/+$/,'');
@@ -322,6 +355,7 @@ if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
 if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
+if(['/personal-cover','/personal-stats'].includes(u.pathname)){stage='personal storage';return personalData(req,env,u,json,reply)}
 if(u.pathname==='/noise-chat'){stage='private chat';return chatRequest(req,env,u,json,reply)}
 if(u.pathname==='/noise-k-share'){
  stage='Nøise K relay authorization';const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
