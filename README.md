@@ -1,4 +1,7 @@
-# Nøise 3.10.2
+# Nøise 3.10.3
+
+### Novedades de 3.10.3
+- Buscar actualización manual debajo de la versión en Perfil y Acerca de. Omite el intervalo automático, la detección Wi-Fi y la espera entre avisos; muestra Actualización necesaria cuando el nuevo shell está listo. La comprobación automática conserva el intervalo de dos horas y ya no depende de la carga del catálogo.
 
 ### Novedades de 3.10.2
 - Corrige el salto de pistas: se elimina el puente de audio con silenciamiento y búsqueda automática; solo se avanza si el evento de finalización corresponde a la fuente activa y no se ha procesado antes. La siguiente pista se precarga desde IndexedDB si existe, o desde el archivo temporal de streaming, y se prepara un reproductor de reserva. Si no está listo o el navegador bloquea la reproducción, se usa el reproductor original sin cambiar de entrada. En iOS en segundo plano se conserva la ruta nativa; no se garantiza continuidad de muestras en todos los navegadores. Pruebas de regresión: `npm run test:gapless`.
