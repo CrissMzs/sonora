@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.8.7',changes:Object.freeze(['Las conversiones ya no activan la repetición temporal.','Botón Nøise K en ambas vistas de letras cuando el instrumental está guardado.','Estado del filtro sincronizado entre reproductor y letras.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.8.8',changes:Object.freeze(['Control vertical de voz con pulsación prolongada en todos los botones de Nøise K.','Mezcla de 0% instrumental a 100% original, sin volver a convertir; desactivación al llegar al máximo.'])});
