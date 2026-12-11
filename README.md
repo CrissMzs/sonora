@@ -1,4 +1,10 @@
-# Nøise 3.8.5
+# Nøise 3.8.6
+
+### Novedades de 3.8.6
+- Eliminado el spinner central de la carátula en ambos modos; se conserva el indicador pequeño y su tooltip.
+- Bloques MDX de 184 saltos con contexto que caben en una sola inferencia por bloque; se omiten FFT de marcos vacíos y se reutiliza el búfer de reconstrucción instrumental.
+- Solo se comprime y guarda el instrumental. La velocidad real depende del dispositivo; se mantiene el bucle temporal y el EQ.
+
 
 ### Novedades de 3.8.5
 - Nøise K funciona con un toque: quita la voz y genera únicamente la pista instrumental MP3 de 96 kbps. Un segundo toque restaura la mezcla original.
