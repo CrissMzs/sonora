@@ -313,3 +313,15 @@ body:not(.settings-drawer-opened):has(dialog[open]) #settings-drawer,body:not(.s
 @keyframes noise-flow-drift-b{0%,100%{transform:rotate(3deg) scale(.98,1.015)}50%{transform:rotate(-4deg) scale(1.015,.985)}}
 @keyframes noise-flow-seek{0%,100%{transform:scaleY(.48);opacity:.68}50%{transform:scaleY(1.12);opacity:1}}
 @media(prefers-reduced-motion:reduce){#now-playing.manual-flow .flow-aura-ring,#now-playing.manual-flow .flow-seek-wave{animation:none!important}#now-playing.manual-flow .flow-art-aura,#now-playing.manual-flow .flow-seek-effects{transition:none!important}}
+
+/* Audio-reactive Flow ribbons — shared RMS, exaggerated but bounded waves. */
+#now-playing.manual-flow{--flow-a:var(--flow-color-a,#397c98);--flow-b:var(--flow-color-b,#7763a7);--flow-light-a:color-mix(in srgb,var(--flow-a) 58%,#dbeeff);--flow-light-b:color-mix(in srgb,var(--flow-b) 56%,#e1d9ff);--flow-border:color-mix(in srgb,var(--flow-light-a) 36%,transparent)}
+#now-playing.manual-flow:not(.car-active) .flow-art-aura{width:calc(var(--cover-size,min(100cqw,100cqh,410px)) * 1.38);opacity:.92}
+#now-playing.manual-flow:not(.car-active) .flow-art-aura::before{inset:10%;filter:blur(19px);opacity:calc(.5 + var(--flow-energy,0) * .5)}
+#now-playing.manual-flow:not(.car-active) .flow-art-aura>svg{filter:drop-shadow(0 0 7px var(--flow-light-a)) drop-shadow(0 0 11px var(--flow-light-b));opacity:var(--flow-wave-opacity,.5)}
+#now-playing.manual-flow:not(.car-active) .flow-art-aura .flow-aura-live{animation:none}
+#now-playing.manual-flow.car-active #car-art{position:relative;isolation:isolate;overflow:visible;box-shadow:0 0 23px color-mix(in srgb,var(--flow-a) 45%,transparent)}
+#now-playing.manual-flow.car-active #car-art>.flow-art-aura{display:block;position:absolute;left:50%;top:50%;width:133%;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;z-index:-1}
+#now-playing.manual-flow.car-active #car-art>.flow-art-aura>svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 5px var(--flow-light-a)) drop-shadow(0 0 8px var(--flow-light-b));opacity:var(--flow-wave-opacity,.5)}
+#now-playing.manual-flow.car-active #car-art-image{position:relative;z-index:1}
+#now-playing.manual-flow.car-active .car-art-wrap{overflow:visible;position:relative;isolation:isolate}
