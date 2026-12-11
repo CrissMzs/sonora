@@ -1,4 +1,9 @@
-# Nøise 3.16.5
+# Nøise 3.16.6
+
+### Novedades de 3.16.6
+- Manejo de errores temporales de IA con reintento manual y sin consultas duplicadas.
+- El DJ ofrece una selección local de artistas si Gemini no está disponible.
+- Reconocimiento de Álvarito como Álvaro Díaz cuando no existe un artista con ese nombre en el catálogo.
 
 ### Novedades de 3.16.5
 - El DJ evita consultar nuevamente cuando se agotan las canciones de los artistas solicitados.
