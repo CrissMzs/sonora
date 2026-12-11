@@ -419,3 +419,10 @@ export async function followPlaylists(action='list',owner=null,id=null){
  let access=await token(),r=await send(access);if(r.status===401&&account()?.id===uid){access=await token(access);r=await send(access)}
  if(account()?.id!==uid)throw Error('La cuenta cambió');if(!r.ok)throw Error('No se pudo consultar o guardar la playlist vinculada');return r.json()
 }
+
+export async function livePlaylist(action,value){
+ const uid=account()?.id;if(!uid)throw Error('Inicia sesión');
+ const send=access=>fetch(base()+'/rest/v1/rpc/noise_live_playlist',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({p_action:action,p_value:value}),cache:'no-store',signal:AbortSignal.timeout(15000)});
+ let access=await token(),r=await send(access);if(r.status===401&&account()?.id===uid){access=await token(access);r=await send(access)}
+ if(account()?.id!==uid)throw Error('La cuenta cambió');if(!r.ok)throw Error('No se pudo abrir o compartir la playlist original');return r.json()
+}
