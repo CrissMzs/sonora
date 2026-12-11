@@ -7,11 +7,11 @@ const PAD=RATE/2,MAX_DURATION=360,MAX_BYTES=15*1024*1024,MODES=['vocals-off'];
 const key=(scope,id)=>JSON.stringify([scope,String(id)]);
 export function groupNeuralStorage(rows){const groups=new Map();for(const row of rows){let g=groups.get(row.id);if(!g){g={id:row.id,track:row.track,size:0,stems:[]};groups.set(row.id,g)}g.size+=row.size||0;g.stems.push(row)}return [...groups.values()].sort((a,b)=>b.size-a.size||String(a.track?.title||'').localeCompare(String(b.track?.title||'')))}
 export function createNeuralQueue({onChange=()=>{},onChunk=()=>{},getScope=()=> 'local'}={}){
- const jobs=new Map();let running=null,scope=null,revision=0;
+ const jobs=new Map();let running=null,scope=null,revision=0,storageRevision=0;
  const notify=()=>{revision++;onChange()};
  function checkScope(){const next=getScope();if(next===scope)return;scope=next;for(const j of jobs.values()){j.cancelled=true;j.abort?.abort();j.worker?.close();j.encoder?.close()}jobs.clear();notify()}
  function rows(){return [...jobs.values()].map(({id,track,status,stage,progress,error})=>({id,track,status,stage,progress,error}))}
- function info(){const all=rows(),complete=all.filter(j=>j.status==='done').length,failed=all.filter(j=>j.status==='error').length,cancelled=all.filter(j=>j.status==='cancelled').length,pending=all.length-complete-failed-cancelled;return {rows:all,total:all.length,complete,failed,cancelled,pending,active:pending>0,percent:all.length?all.reduce((a,j)=>a+(j.status==='done'?100:j.progress||0),0)/all.length:0,obtained:all.filter(j=>['separate','encode','save','done'].includes(j.stage)).length,separated:all.filter(j=>['encode','save','done'].includes(j.stage)).length,saved:complete,revision}}
+ function info(){const all=rows(),complete=all.filter(j=>j.status==='done').length,failed=all.filter(j=>j.status==='error').length,cancelled=all.filter(j=>j.status==='cancelled').length,pending=all.length-complete-failed-cancelled;return {rows:all,total:all.length,complete,failed,cancelled,pending,active:pending>0,percent:all.length?all.reduce((a,j)=>a+(j.status==='done'?100:j.progress||0),0)/all.length:0,obtained:all.filter(j=>['separate','encode','save','done'].includes(j.stage)).length,separated:all.filter(j=>['encode','save','done'].includes(j.stage)).length,saved:complete,revision,storageRevision}}
  function lookup(id){return jobs.get(key(scope,id))}
  function ensure(track,mode,blob=null,src=null){checkScope();const k=key(scope,track.id);let j=jobs.get(k);
   if(j&&['queued','running'].includes(j.status))return j;
@@ -37,13 +37,13 @@ export function createNeuralQueue({onChange=()=>{},onChunk=()=>{},getScope=()=> 
     const result=await j.worker.process(channels,'vocals-off',start-from,end-start);guard();onChunk(j,i,result);await j.encoder.push(result.channels);guard();stage('separate',12+78*(i+1)/j.count)
    }
    j.worker.close();j.worker=null;stage('encode',90);const {blobs}=await j.encoder.finish();guard();j.encoder.close();j.encoder=null;stage('save',96);
-   await putNeuralStems(j.scope,MODES.filter((m,i)=>!existing[i]).map(m=>({id:j.id,mode:m,track:j.track,blob:blobs[m],duration:pcm.duration,quality:96,savedAt:Date.now()})));guard();j.status='done';stage('done',100)
+   await putNeuralStems(j.scope,MODES.filter((m,i)=>!existing[i]).map(m=>({id:j.id,mode:m,track:j.track,blob:blobs[m],duration:pcm.duration,quality:96,savedAt:Date.now()})));storageRevision++;guard();j.status='done';stage('done',100)
   }catch(e){j.status=j.cancelled?'cancelled':'error';j.error=j.cancelled?'Cancelado':e.message||'No se pudo procesar';if(scope===j.scope)notify()}finally{j.worker?.close();j.encoder?.close();j.worker=j.encoder=j.abort=j.blob=j.src=null}
  }
  async function drain(){if(running)return;const j=[...jobs.values()].find(x=>x.status==='queued');if(!j)return;running=j;try{await run(j)}finally{running=null;void drain()}}
  function cancel(id){const j=lookup(id);if(!j||!['queued','running'].includes(j.status))return;if(j.stage==='save')throw Error('La pista ya se está guardando.');j.cancelled=true;j.status='cancelled';j.abort?.abort();j.worker?.close();j.encoder?.close();j.blob=null;j.src=null;notify()}
  function retry(id){const j=lookup(id);if(!j||!['error','cancelled'].includes(j.status))return;if(running===j)throw Error('Espera a que termine la cancelación.');j.cancelled=false;j.status='queued';j.stage='queued';j.progress=0;j.error='';notify();void drain()}
  function forget(id){const j=lookup(id);if(j&&['done','error','cancelled'].includes(j.status)){jobs.delete(j.key);notify()}}
- async function remove(id,mode){checkScope();if(running?.id===id||['queued','running'].includes(lookup(id)?.status))throw Error('Cancela la conversión antes de borrar esta pista.');await removeNeuralStem(scope,id,mode);forget(id);notify()}
+ async function remove(id,mode){checkScope();if(running?.id===id||['queued','running'].includes(lookup(id)?.status))throw Error('Cancela la conversión antes de borrar esta pista.');await removeNeuralStem(scope,id,mode);storageRevision++;forget(id);notify()}
  return {ensure,lookup,info,cancel,retry,forget,remove,checkScope,list:()=>listNeuralStems(getScope()),get:(id,mode)=>getNeuralStem(getScope(),id,mode),cancelAll:()=>{for(const j of jobs.values())if(j.stage!=='save')cancel(j.id)}}
 }
