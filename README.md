@@ -1,4 +1,9 @@
-# Nøise 3.8.7
+# Nøise 3.8.8
+
+### Novedades de 3.8.8
+- Mantén presionado cualquier botón de magia para desplegar una barra vertical de voz. La barra va de instrumental (0%) a mezcla original (100%); al soltar en 100% se desactiva el filtro.
+- Mezcla local de la pista instrumental y la original, sin otra inferencia ni archivos adicionales. El ajuste es temporal por canción y no altera el ecualizador ni el volumen general.
+
 
 ### Novedades de 3.8.7
 - La conversión en segundo plano ya no fuerza la repetición de canción ni bloquea el control de repetición.
