@@ -59,6 +59,7 @@ const neuralPrefix='noise-k:stem:v1:',neuralMetaPrefix='noise-k:meta:v1:';
 const neuralKey=(prefix,scope,id,mode)=>prefix+JSON.stringify([scope,String(id),mode]);
 const neuralRange=scope=>{const p=neuralMetaPrefix+JSON.stringify([scope]).slice(0,-1)+',';return IDBKeyRange.bound(p,p+'\uffff')};
 export const getNeuralStem=(scope,id,mode)=>tx('state','readonly',s=>s.get(neuralKey(neuralPrefix,scope,id,mode)));
+export const hasNeuralStem=(scope,id,mode)=>tx('state','readonly',s=>s.getKey(neuralKey(neuralPrefix,scope,id,mode))).then(k=>k!==undefined);
 export const listNeuralStems=scope=>tx('state','readonly',s=>s.getAll(neuralRange(scope)));
 export async function putNeuralStems(scope,rows){
  const d=await db;return new Promise((resolve,reject)=>{const t=d.transaction('state','readwrite'),s=t.objectStore('state');
