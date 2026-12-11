@@ -412,3 +412,10 @@ export async function libraryDelta(uid,version,stats,library){
 }
 
 export async function personalUsage(kind,cursor){const q=new URLSearchParams({kind});if(cursor)q.set('cursor',cursor);return (await personalRequest('/personal-usage?'+q,'GET',null,null)).json()}
+
+export async function followPlaylists(action='list',owner=null,id=null){
+ const uid=account()?.id;if(!uid)throw Error('Inicia sesión');
+ const send=access=>fetch(base()+'/rest/v1/rpc/noise_follow_list',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({p_action:action,p_owner:owner,p_playlist:id}),cache:'no-store',signal:AbortSignal.timeout(15000)});
+ let access=await token(),r=await send(access);if(r.status===401&&account()?.id===uid){access=await token(access);r=await send(access)}
+ if(account()?.id!==uid)throw Error('La cuenta cambió');if(!r.ok)throw Error('No se pudo consultar o guardar la playlist vinculada');return r.json()
+}
