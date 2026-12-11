@@ -1,4 +1,9 @@
-# Nøise 3.16.6
+# Nøise 3.17.0
+
+### Novedades de 3.17.0
+- Nøise DJ con conversación, colecciones desplegables y compositor junto al reproductor.
+- Logo Nøise animado mientras piensa y responde, respetando rendimiento y temas.
+- Una nueva petición o reproducción manual cancela la sesión anterior y descarta respuestas obsoletas.
 
 ### Novedades de 3.16.6
 - Manejo de errores temporales de IA con reintento manual y sin consultas duplicadas.
