@@ -130,7 +130,7 @@ export async function deleteTrack(id){const u=workerEndpoint('/delete');u.search
 // Optimistic concurrency: never replace a row that changed since it was read.
 // Version-checked delta RPC. A stale device receives a snapshot once; normal
 // cycles send only changed counters and receive only the new version.
-export async function libraryDelta(uid,version,stats,library){
+async function legacyLibraryDelta(uid,version,stats,library){
  const request=access=>fetch(base()+'/rest/v1/rpc/noise_library_sync',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({p_version:version??null,p_stats:stats,p_library:library??null}),cache:'no-store',signal:AbortSignal.timeout(20000)});
  let access=await token();if(account()?.id!==uid)throw Error('La cuenta cambió');
  let r=await request(access);
@@ -373,3 +373,40 @@ async function chatRequest(peer,method,body,cursor,signal){
 }
 export const chatHistory=(peer,cursor,signal)=>chatRequest(peer,'GET',null,cursor,signal);
 export const chatSend=(peer,message,signal)=>chatRequest(peer,'POST',message,null,signal);
+
+const personalRef=/^r2j:[a-f0-9]{64}$/;
+async function personalRequest(path,method,body,type,signal=AbortSignal.timeout(20000)){
+ const uid=account()?.id,scope=config.workerUrl;if(!uid)throw Error('Inicia sesión');
+ const u=workerEndpoint(path),send=access=>fetch(u,{method,headers:{Authorization:'Bearer '+access,...(type?{'Content-Type':type}:{})},...(body!=null?{body}:{}),cache:method==='GET'?'force-cache':'no-store',signal});
+ let access=await token(),r=await send(access);if(r.status===401&&account()?.id===uid&&config.workerUrl===scope){access=await token(access);r=await send(access)}
+ if(account()?.id!==uid||config.workerUrl!==scope)throw Error('La cuenta cambió');
+ if(!r.ok)throw await workerFailure(r);return r
+}
+const personalUploads=new Map();
+export async function personalCoverRef(value){
+ if(value==null||value==='')return null;if(personalRef.test(value))return value;
+ if(typeof value!=='string'||value.length>32791||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(value))throw Error('Portada no válida');
+ const bytes=Uint8Array.from(atob(value.split(',')[1]),c=>c.charCodeAt(0)),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join(''),key=JSON.stringify([config.workerUrl,account()?.id,hash]);
+ if(personalUploads.has(key))return personalUploads.get(key);
+ const task=(async()=>{const r=await personalRequest('/personal-cover','PUT',bytes,'image/jpeg'),data=await r.json();if(data.ref!=='r2j:'+hash)throw Error('Portada no confirmada');return data.ref})();
+ personalUploads.set(key,task);try{const ref=await task;while(personalUploads.size>100)personalUploads.delete(personalUploads.keys().next().value);return ref}catch(e){personalUploads.delete(key);throw e}
+}
+export async function personalCoverBlob(ref){if(!personalRef.test(ref))throw Error('Referencia inválida');const r=await personalRequest('/personal-cover?hash='+ref.slice(4),'GET');const blob=await r.blob();if(blob.type!=='image/jpeg'||blob.size>24*1024||!blob.size)throw Error('Portada inválida');return blob}
+export async function libraryDelta(uid,version,stats,library){
+ let v={library:typeof version==='string'?version:null,stats:null};
+ if(typeof version==='string'&&version.startsWith('r2v1:')){try{v=JSON.parse(version.slice(5))}catch{v={library:null,stats:null}}}
+ const changes=[],next=library?{...library,playlists:await Promise.all(library.playlists.map(async p=>{
+  if(!p.cover||personalRef.test(p.cover))return p;
+  const ref=await personalCoverRef(p.cover);changes.push({id:p.id,previous:p.cover,ref});return {...p,cover:ref}
+ }))}:null;
+ if(account()?.id!==uid)throw Error('La cuenta cambió');
+ // Stats are never sent to Postgres by this client. Independent versions avoid
+ // overwriting playlist edits when another device updates listening counters.
+ const sr=await personalRequest('/personal-stats','POST',JSON.stringify({version:v.stats??null,rows:stats}),'application/json'),st=await sr.json();
+ const db=await legacyLibraryDelta(uid,v.library??null,[],next);
+ const out={version:'r2v1:'+JSON.stringify({library:db.version,stats:st.version}),coverChanges:changes},snapshot={};
+ if(Object.hasOwn(db,'snapshot')){const {wrapped,...lib}=db.snapshot||{};Object.assign(snapshot,lib);snapshot.playlists=Array.isArray(lib.playlists)?lib.playlists:[];snapshot.favorites=Array.isArray(lib.favorites)?lib.favorites:[]}
+ if(Object.hasOwn(st,'snapshot'))snapshot.wrapped=st.snapshot;
+ if(Object.keys(snapshot).length)out.snapshot=snapshot;
+ return out
+}
