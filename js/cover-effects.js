@@ -75,7 +75,7 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
  function face(host,cls,nodes){
   const el=host.ownerDocument.createElement('span');el.className='cover-spin-face '+cls;
   const content=host.ownerDocument.createElement('span');content.className='cover-spin-content';
-  for(const node of nodes){if(node.nodeType===1&&node.localName==='img')node.loading='eager';content.append(node)}
+  for(const node of nodes){if(node.nodeType===1){if(node.localName==='img')node.loading='eager';for(const img of node.querySelectorAll('img'))img.loading='eager'}content.append(node)}
   const pulse=host.ownerDocument.createElement('span');pulse.className='cover-spin-pulse';el.append(content,pulse);
   return {el,content,pulse}
  }
