@@ -1,4 +1,9 @@
-# Nøise 3.8.8
+# Nøise 3.8.9
+
+### Novedades de 3.8.9
+- El control de voz de Nøise K usa desplazamiento relativo desde el nivel actual y el punto donde se mantiene presionado el dedo. Subir o bajar modifica el nivel gradualmente, sin saltar a cero al comenzar desde el máximo.
+- Los extremos no acumulan desplazamiento fuera del rango; invertir el gesto responde inmediatamente. Se conserva el toque rápido y la desactivación al soltar en 100%.
+
 
 ### Novedades de 3.8.8
 - Mantén presionado cualquier botón de magia para desplegar una barra vertical de voz. La barra va de instrumental (0%) a mezcla original (100%); al soltar en 100% se desactiva el filtro.
