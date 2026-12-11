@@ -4,6 +4,7 @@ import {createNeuralQueue,BLOCK} from './noise-k-queue.js';
 import {RATE} from './noise-k-dsp.js';
 
 export function nextNeuralBlock(done,count,position,realtime){const first=realtime?Math.min(count-1,Math.max(0,Math.floor(position*RATE/BLOCK))):0;for(let i=0;i<count;i++){const k=(first+i)%count;if(!done.has(k))return k}return -1}
+export function voiceBlend(value,volume=1){const dry=Math.max(0,Math.min(1,Number(value)||0));return {dry,wet:(1-dry)*volume}}
 export function createNeuralPlayback(player){
  let job=null,failed='',status='idle',message='',progress=0,nodes=new Map(),graph=null,anchor=null,timer=0;
  const active=()=>player.noiseK?.enabled&&player.noiseK.mode!=='off'&&(player.neuralAllowed?.()??true);
@@ -18,11 +19,11 @@ export function createNeuralPlayback(player){
  function gate(ctx,g){
   const now=ctx.currentTime,spans=[...nodes.values()].map(n=>[Math.max(now,n.start),n.end]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]),merged=[];
   for(const [a,b] of spans){const last=merged.at(-1);if(last&&a<=last[1]+.006)last[1]=Math.max(last[1],b);else merged.push([a,b])}
-  const dry=g.dry.gain,wet=g.wet.gain,volume=player.volume;
-  const covering=merged.some(([a,b])=>a<=now+.001&&b>now+.015);for(const [p,v] of [[dry,covering?0:1],[wet,covering?volume:0]]){p.cancelScheduledValues(now);p.setValueAtTime(v,now)}
+  const dry=g.dry.gain,wet=g.wet.gain,blend=voiceBlend(player.voiceMix,player.volume);
+  const covering=merged.some(([a,b])=>a<=now+.001&&b>now+.015);for(const [p,v] of [[dry,covering?blend.dry:1],[wet,covering?blend.wet:0]]){const current=p.value;p.cancelScheduledValues(now);p.setValueAtTime(current,now);p.linearRampToValueAtTime(v,now+.008)}
   for(const [start,end] of merged){const a=Math.max(now,start),b=Math.max(a,end);if(b-a<.015)continue;const f=Math.min(.008,(b-a)/3);
-   if(a>now+.001||!covering){dry.setValueAtTime(1,a);wet.setValueAtTime(0,a);dry.linearRampToValueAtTime(0,a+f);wet.linearRampToValueAtTime(volume,a+f)}
-   dry.setValueAtTime(0,b-f);wet.setValueAtTime(volume,b-f);dry.linearRampToValueAtTime(1,b);wet.linearRampToValueAtTime(0,b)
+   if(a>now+.001||!covering){dry.setValueAtTime(1,a);wet.setValueAtTime(0,a);dry.linearRampToValueAtTime(blend.dry,a+f);wet.linearRampToValueAtTime(blend.wet,a+f)}
+   dry.setValueAtTime(blend.dry,b-f);wet.setValueAtTime(blend.wet,b-f);dry.linearRampToValueAtTime(1,b);wet.linearRampToValueAtTime(0,b)
   }
  }
  function schedule(){
