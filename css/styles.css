@@ -1199,3 +1199,13 @@ button[data-action="noise-k-toggle"].k-voice-stretched{border-top-left-radius:0!
 .k-voice-slider-fill{position:absolute;inset:auto 0 0;height:var(--k-voice-fill,0%);background:var(--k-voice-color,var(--accent,#fff));opacity:.9;transition:height .055s linear;pointer-events:none}
 .k-voice-slider output{position:absolute;top:5px;left:0;right:0;color:white;font:600 8px/1.2 system-ui,sans-serif;text-align:center;text-shadow:0 1px 3px #0008;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.k-voice-slider,.k-voice-slider-fill{transition:none}}
+
+#noise-k-send-transfer-button[hidden]{display:none!important}
+#noise-k-send-transfer-button{width:38px;height:38px;padding:3px;color:var(--accent);flex:none}
+#noise-k-sent-list{display:grid;gap:8px;margin-top:10px}
+.k-send-steps{display:grid;gap:10px;padding:10px 3px 3px}
+.k-send-step{display:flex;align-items:center;gap:9px;min-width:0}
+.k-send-step>span:first-child{width:26px;height:26px;display:grid;place-items:center;flex:none;border-radius:50%;color:var(--accent);background:var(--panel)}
+.k-send-step>span:first-child svg{width:15px!important;height:15px!important;flex:none}
+.k-send-step>span:last-child{display:grid;gap:3px;min-width:0}
+.k-send-step strong{font-size:12px}.k-send-step small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
