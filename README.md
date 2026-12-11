@@ -1,4 +1,9 @@
-# Nøise 3.14.0
+# Nøise 3.14.1
+
+### Novedades de 3.14.1
+- Animación de arrastre y reordenamiento en la cola de reproducción.
+- Desliza hacia la izquierda para quitar una canción sin borrarla de la biblioteca.
+- Flow evita volver a añadir las canciones retiradas de la cola actual.
 
 ### Novedades de 3.14.0
 - Nøise Flow automático al finalizar cualquier cola, solo sin repetición.
