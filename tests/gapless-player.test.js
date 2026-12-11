@@ -35,8 +35,8 @@ function setup(mode){
   async play(){Object.assign(this,{paused:false,ended:false,readyState:4});this.fire('playing')}
   end(){Object.assign(this,{currentTime:this.duration,ended:true,paused:true});this.fire('ended')}
  }
- const win=new Target();if(mode==='continuous')win.ManagedMediaSource=MSE;
- const navigator={onLine:mode!=='offline',mediaSession:{setPositionState(s){positions.push(s)},setActionHandler(k,f){handlers[k]=f}}};
+ const win=new Target();if(mode==='continuous'||mode==='webkit')win.ManagedMediaSource=MSE;
+ const navigator={userAgent:mode==='webkit'?'iPhone AppleWebKit Safari':'',onLine:mode!=='offline',mediaSession:{setPositionState(s){positions.push(s)},setActionHandler(k,f){handlers[k]=f}}};
  const globals={EventTarget:Target,CustomEvent:class{constructor(type,{detail}={}){this.type=type;this.detail=detail}},Audio,document:Object.assign(new Target(),{hidden:false}),window:win,navigator,crypto:{randomUUID:()=>String(++seq)},URL:{createObjectURL:o=>{const u='blob:mock-'+(++seq);urls.set(u,o);return u},revokeObjectURL:u=>urls.delete(u)},AbortController,decodeTail(){},getAudio:async id=>{reads.push(id);return {blob:{size:180,type:'audio/mpeg',arrayBuffer:async()=>new ArrayBuffer(180)},quality:'128'}},audioURL:async()=>{throw Error('Unexpected network')},defaultEQ:()=>({enabled:false}),normalizeEQ:v=>v,normalizeNeuralSettings:()=>({enabled:false,mode:'off'}),createNeuralPlayback:()=>({sync(){},stop(){},invalidate(){}}),createEQBus(){},applyEQ(){}};
  const Player=new Function(...Object.keys(globals),source+'\nreturn Player;')(...Object.values(globals));
  const player=new Player();player.gapless=true;player.offline=mode==='offline';
@@ -76,4 +76,24 @@ test('native continuous fallback keeps player and logical position',async()=>{
  const {player:p,instances}=setup('continuous');await p.load(tracks[0],tracks);await flush();
  const audio=p.audio;audio.currentTime=42;p.setAudioEffects({gapless:false});await flush();
  assert.equal(p.audio,audio);assert.equal(p.position,42);assert.equal(instances(),1);assert.equal(p.continuous,null);p.stop();
+});
+
+test('WebKit EQ fallback preserves current song, next compressed file and player identity',async()=>{
+ const {player:p,instances,reads}=setup('webkit');await p.load(tracks[0],tracks);await flush();
+ const a=p.audio,prepared=p.nextPreload;a.currentTime=42;
+ p.setEqualizer({enabled:true});await flush();
+ assert.equal(p.audio,a);assert.equal(instances(),1);assert.equal(p.position,42);
+ assert.equal(p.continuous,null);assert.equal(p.gapless,true);assert.equal(p.nextPreload,prepared);
+ assert.deepEqual(reads,[1,2]);p.stop();
+});
+test('WebKit non-seekable stream falls back without replacing player',async()=>{
+ const {player:p,instances,handlers,positions}=setup('webkit');await p.load(tracks[0],tracks);await flush();
+ const a=p.audio;a.currentTime=18;a.seekable={length:0};p.seekabilitySince=Date.now()-3000;
+ p.checkContinuousSeekable();await flush();
+ assert.equal(p.continuous,null);assert.equal(p.audio,a);assert.equal(instances(),1);assert.equal(p.position,18);
+ handlers.seekto({seekTime:60});assert.equal(p.position,60);assert.equal(positions.at(-1).position,60);p.stop()
+});
+test('continuous media source reports a finite native duration',async()=>{
+ const {player:p}=setup('continuous');await p.load(tracks[0],tracks);await flush();
+ assert.equal(p.continuous.ms.duration,360);p.stop()
 });
