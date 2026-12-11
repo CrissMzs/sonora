@@ -4,7 +4,7 @@ export function createPlayerSheet(sheet){
  let gesture=null,closingTimer=0,suppressUntil=0;
  // All views follow the device orientation; no portrait lock on close.
  try{screen.orientation?.unlock?.()}catch{}
- const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const reduced=()=>document.documentElement.dataset.disableGeneralMotion==='true'||window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  const offset=y=>sheet.style.setProperty('--sheet-y',Math.max(0,y)+'px');
  const artSpace=sheet.querySelector('.now-art-space'),meta=sheet.querySelector('.now-meta'),header=sheet.querySelector('.now-header'),handle=sheet.querySelector('.now-primary .sheet-handle'),compactHeader=sheet.querySelector('.now-fixed-header'),fullArt=sheet.querySelector('#full-art'),compactArt=sheet.querySelector('#compact-art'),fullCopy=meta?.querySelector('.now-title-wrap'),compactCopy=compactHeader?.querySelector('.now-title-wrap'),timeline=sheet.querySelector('.full-timeline');
  let threshold=null,scrollFrame=0,compact=false,animations=[];
@@ -61,9 +61,9 @@ export function createPlayerSheet(sheet){
  window.visualViewport?.addEventListener('resize',syncViewport);
  if(artSpace&&typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(sizeCover);observer.observe(artSpace);if(meta)observer.observe(meta);if(compactHeader)observer.observe(compactHeader)}
  function reset(){sheet.classList.remove('sheet-dragging','sheet-closing');offset(0)}
- function open(){
+ function open(immediate=false){
   clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();setCompact(false,false);cancelAnimations();sheet.scrollTop=0;syncViewport();paintCompact();
-  if(!reduced()){sheet.classList.add('sheet-dragging');offset(sheet.clientHeight||window.innerHeight);sheet.getBoundingClientRect();sheet.classList.remove('sheet-dragging');offset(0)}
+  if(!immediate&&!reduced()){sheet.classList.add('sheet-dragging');offset(sheet.clientHeight||window.innerHeight);sheet.getBoundingClientRect();sheet.classList.remove('sheet-dragging');offset(0)}
  }
  function close(immediate=false){
   clearTimeout(closingTimer);gesture=null;sheet.classList.remove('sheet-dragging');
