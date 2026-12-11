@@ -17,13 +17,14 @@ async function auth(path,body){if(!enabled())throw Error('Configura Credenciales
 export async function signIn(email,password){
  const next=await auth('token?grant_type=password',{email,password});
  // Confirm SONORA membership before installing a new local session.
- const response=await fetch(workerEndpoint('/me'),{headers:{Authorization:'Bearer '+next.access_token},cache:'no-store'});
+ const response=await fetch(workerEndpoint('/me'),{headers:{Authorization:'Bearer '+next.access_token},cache:'no-store',signal:AbortSignal.timeout(12000)});
  if(!response.ok)throw Error(response.status===403?'Esta cuenta no tiene acceso a Nøise.':'No se pudo verificar el acceso a Nøise.');
  const me=await response.json();if(me.id!==next.user?.id)throw Error('Respuesta de autorización inválida');
  return save(next);
 }
 let refreshTask=null;
 export async function token(rejectedAccess=null){
+ if(!navigator.onLine)throw Error('Sin conexión');
  if(!session)throw Error('Inicia sesión primero');
  if(!session.expires_at||session.expires_at<Date.now()/1000+60||(rejectedAccess&&session.access_token===rejectedAccess)){
   const original=session;
