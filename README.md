@@ -1,4 +1,9 @@
-# Nøise 3.15.4
+# Nøise 3.15.5
+
+### Novedades de 3.15.5
+- Ondas de carátula más amplias, vinculadas a la energía real de la música.
+- Ondas de Nøise Flow también en la carátula del modo carro.
+- Analizador compartido con las letras; se detiene cuando no hay una vista visible.
 
 ### Novedades de 3.15.4
 - Identidad visual exclusiva de Nøise Flow iniciado desde su botón.
