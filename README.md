@@ -1,4 +1,9 @@
-# Nøise 3.15.6
+# Nøise 3.15.7
+
+### Novedades de 3.15.7
+- Las ondas se suspenden durante la animación de cambio de portada.
+- Tres controles independientes en Apariencia > Rendimiento.
+- Nøise Flow abre inmediatamente el reproductor completo al iniciarlo.
 
 ### Novedades de 3.15.6
 - Ondas de Flow más suaves, con menor amplitud y brillo.
