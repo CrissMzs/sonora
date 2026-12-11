@@ -69,3 +69,8 @@ export async function putNeuralStems(scope,rows){
 export async function removeNeuralStem(scope,id,mode){
  const d=await db;return new Promise((resolve,reject)=>{const t=d.transaction('state','readwrite'),s=t.objectStore('state');s.delete(neuralKey(neuralPrefix,scope,id,mode));s.delete(neuralKey(neuralMetaPrefix,scope,id,mode));t.oncomplete=()=>resolve();t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})
 }
+
+// Generated descriptions are private to this browser/account, not synced.
+const noiseDataKey=(scope,kind,id)=>'noise-data:v1:'+JSON.stringify([scope,kind,String(id)]);
+export const getNoiseData=(scope,kind,id)=>tx('state','readonly',s=>s.get(noiseDataKey(scope,kind,id)));
+export const putNoiseData=(scope,kind,id,value)=>tx('state','readwrite',s=>s.put({text:String(value.text).slice(0,1200),provider:value.provider,at:Date.now()},noiseDataKey(scope,kind,id)));
