@@ -1,4 +1,9 @@
-# Nøise 3.14.2
+# Nøise 3.15.0
+
+### Novedades de 3.15.0
+- Tres pestañas: Inicio, Buscar y Biblioteca; Ajustes se abre desde el lateral derecho.
+- Panel de Ajustes con perfil, amigos, actividad y preferencias.
+- Tutorial de arrastre inicial que desaparece definitivamente al abrir el panel.
 
 ### Novedades de 3.14.2
 - Búsquedas recientes: muestra hasta cinco entradas y permite retirar cada una.
