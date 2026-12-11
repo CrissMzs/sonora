@@ -15,8 +15,11 @@ function isMountedVirtual(node,next,preserveVirtual){
  return preserveVirtual&&node.nodeType===1&&virtualHosts.has(node.id)&&node.id===next.id&&node.classList.contains('virtual-track-list')&&node.children.length===3&&node.children[1].classList.contains('virtual-rows');
 }
 function syncAttributes(node,next){
- const sameCover=node.localName==='img'&&node.hasAttribute('data-noise-cover')&&next.hasAttribute('data-noise-cover')&&node.getAttribute('src')===next.getAttribute('src');
- for(const attr of [...node.attributes])if(!next.hasAttributeNS(attr.namespaceURI,attr.localName)&&!(sameCover&&attr.name==='data-cover-ready'))node.removeAttributeNS(attr.namespaceURI,attr.localName);
+ const ref=node.getAttribute('data-personal-image');
+ // Private images are hydrated with blob URLs outside the template.
+ const samePersonal=node.localName==='img'&&!!ref&&ref===next.getAttribute('data-personal-image')&&ref===node.getAttribute('data-loaded-personal-ref')&&!!node.getAttribute('src')&&!next.hasAttribute('src');
+ const sameCover=node.localName==='img'&&node.hasAttribute('data-noise-cover')&&next.hasAttribute('data-noise-cover')&&(samePersonal||node.getAttribute('src')===next.getAttribute('src'));
+ for(const attr of [...node.attributes])if(!next.hasAttributeNS(attr.namespaceURI,attr.localName)&&!(sameCover&&attr.name==='data-cover-ready')&&!(samePersonal&&['src','data-loaded-personal-ref'].includes(attr.name)))node.removeAttributeNS(attr.namespaceURI,attr.localName);
  for(const attr of next.attributes)if(node.getAttributeNS(attr.namespaceURI,attr.localName)!==attr.value)node.setAttributeNS(attr.namespaceURI,attr.name,attr.value);
  // Updating the content attribute alone does not update a dirty checkbox.
  if(node.localName==='input'&&['checkbox','radio'].includes(node.type)&&node.checked!==next.checked)node.checked=next.checked;
