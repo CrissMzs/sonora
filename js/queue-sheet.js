@@ -22,7 +22,7 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
   if(!dialog.open||closing)return;
   closing=true;sheetDrag=null;dialog.classList.remove('queue-dragging','queue-settling');dialog.classList.add('queue-closing');
   setY(dialog.getBoundingClientRect().height+40);
-  if(matchMedia('(prefers-reduced-motion:reduce)').matches){dialog.close();resetSheet();return}
+  if((document.documentElement.dataset.disableGeneralMotion==='true'||matchMedia('(prefers-reduced-motion:reduce)').matches)){dialog.close();resetSheet();return}
   closeTimer=setTimeout(()=>{if(dialog.open)dialog.close();resetSheet()},270);
  }
  function open(){if(closing)return;signature=null;page=0;if(!dialog.open){resetSheet();dialog.showModal()}render(true);list.scrollTop=0}
@@ -62,7 +62,7 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
   else if(t)player.toggle();
  });
  dialog.querySelector('[data-queue-close]').addEventListener('click',close);
- const reduced=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+ const reduced=()=>(document.documentElement.dataset.disableGeneralMotion==='true'||matchMedia('(prefers-reduced-motion:reduce)').matches);
  const shells=()=>[...list.querySelectorAll('[data-queue-row]')];
  const upcomingShells=()=>shells().filter(row=>!row.classList.contains('queue-current-shell'));
  const suppressClick=()=>{suppress=true;clearTimeout(suppressTimer)};
