@@ -1,4 +1,9 @@
-# Nøise 3.15.0
+# Nøise 3.15.1
+
+### Novedades de 3.15.1
+- Vuelve el tutorial de Ajustes hasta que abras el panel una vez.
+- Abre Ajustes deslizando desde cualquier altura del borde derecho.
+- Gestos más robustos: cancelación, cambio de orientación y protección del desplazamiento vertical.
 
 ### Novedades de 3.15.0
 - Tres pestañas: Inicio, Buscar y Biblioteca; Ajustes se abre desde el lateral derecho.
