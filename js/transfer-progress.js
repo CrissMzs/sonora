@@ -68,7 +68,7 @@ export function patchTransferDashboard(host,markup){
 }
 
 export function karaokeSendDashboard(s,{icon}){
- const rows=s.rows||[],n=rows.length,uploaded=rows.filter(t=>['waiting','cleanup','done','unconfirmed'].includes(t.stage)).length,saved=rows.filter(t=>['cleanup','done'].includes(t.stage)).length,deleted=rows.filter(t=>t.stage==='done').length;
+ const rows=s.batchRows||s.rows||[],n=rows.length,uploaded=rows.filter(t=>['waiting','cleanup','done','unconfirmed'].includes(t.stage)).length,saved=rows.filter(t=>t.received||['cleanup','done'].includes(t.stage)).length,deleted=rows.filter(t=>t.stage==='done').length;
  const uploadRatio=n?rows.reduce((sum,t)=>sum+(t.size?Math.min(1,t.loaded/t.size):0),0)*100/n:0;
  const tile=(name,key,value,percent,ico)=>'<div class="transfer-phase" data-transfer-phase="'+key+'">'+circle(percent,icon(ico))+'<strong>'+name+'</strong><small>'+value+' de '+n+' ('+Math.round(percent)+'%)</small></div>';
  const ratio=x=>n?100*x/n:0;
