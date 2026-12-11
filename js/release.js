@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.8.6',changes:Object.freeze(['Conversión instrumental optimizada: menos inferencias MDX y menos memoria temporal.','Eliminado el spinner grande de la carátula; se conserva el indicador pequeño de conversiones.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.8.7',changes:Object.freeze(['Las conversiones ya no activan la repetición temporal.','Botón Nøise K en ambas vistas de letras cuando el instrumental está guardado.','Estado del filtro sincronizado entre reproductor y letras.'])});
