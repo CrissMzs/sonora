@@ -1,4 +1,7 @@
-# Nøise 3.10.1
+# Nøise 3.10.2
+
+### Novedades de 3.10.2
+- Corrige el salto de pistas: se elimina el puente de audio con silenciamiento y búsqueda automática; solo se avanza si el evento de finalización corresponde a la fuente activa y no se ha procesado antes. La siguiente pista se precarga desde IndexedDB si existe, o desde el archivo temporal de streaming, y se prepara un reproductor de reserva. Si no está listo o el navegador bloquea la reproducción, se usa el reproductor original sin cambiar de entrada. En iOS en segundo plano se conserva la ruta nativa; no se garantiza continuidad de muestras en todos los navegadores. Pruebas de regresión: `npm run test:gapless`.
 
 ### Novedades de 3.10.1
 - Reproducción sin silencios: precarga anticipada desde descargas locales o streaming temporal; prepara hasta seis segundos decodificados y programa el inicio de la siguiente pista antes del final de la actual. Reutiliza un único reproductor nativo y evita reinicializarlo si ya existe audio preparado. El puente Web Audio funciona en primer plano cuando el contexto está activo; en segundo plano, si el navegador lo suspende, se usa la precarga nativa. No añade almacenamiento persistente ni consultas periódicas.
