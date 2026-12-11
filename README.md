@@ -1,4 +1,9 @@
-# Nøise 3.4.6
+# Nøise 3.5.0
+
+### Novedades de 3.5.0
+- Mosaicos de estado para importación manual y descargas locales; pestañas Descargas y Subidas.
+- Indicadores superiores independientes de avance animado, con acceso al centro o a Tienda.
+- Se conserva la lógica de importación, almacenamiento y gestión de descargas.
 
 ### Novedades de 3.4.6
 - Botón Reintentar junto a Sin respuesta: revisa el historial de la tanda y recupera audios nuevos sin reenviar la playlist ni reiniciar contadores.

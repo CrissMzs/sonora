@@ -1,4 +1,5 @@
 import {shouldRingUpload} from './completion-chime.js';
+import {importTransferSummary,transferDashboard,patchTransferDashboard} from './transfer-progress.js';
 import * as cloud from './cloud.js';import {runImportPipeline,runStoreStreamingPipeline,storeDeviceProfile,estimateStorePcm,UPLOAD_CONCURRENCY,STORE_IMPORT_CONCURRENCY,readMetadataPool,runImportBlocks,IMPORT_BLOCK_SIZE,importPage} from './import-pipeline.js';import {planImport,playlistImportResult,createImportMatchIndex} from './import-dedup.js';
 import {decodeAudio,encodeAudio,CLOUD_QUALITY} from './audio-processing.js';import {reviewArtists,fillAlbumArtists,albumSort,albumArtist,numberTag,nameKey,canonicalNames,canonicalFields} from './music-metadata.js';
 
@@ -7,8 +8,8 @@ const normalize=nameKey;
 const albumKey=r=>normalize(r.album)&&normalize(r.album)!=='sencillos'?JSON.stringify([normalize(albumArtist(r)),normalize(r.album)]):'';
 const hashBlob=async blob=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const compare=(a,b)=>String(a.album||'Sencillos').localeCompare(String(b.album||'Sencillos'),'es',{sensitivity:'base'})||String(albumArtist(a)).localeCompare(String(albumArtist(b)),'es',{sensitivity:'base'})||albumSort(a,b)||a.order-b.order;
-export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>null,refreshCatalog,onTrack,onBlock=()=>{},onBatch,onUploadStart=()=>{},onUploadComplete=()=>{},notify,icon,esc,fmt,bytes,canStart}){
- const modal=document.getElementById('import-dialog'),body=modal.querySelector('.import-content'),top=document.querySelector('.upload-button');
+export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>null,refreshCatalog,onTrack,onBlock=()=>{},onBatch,onUploadStart=()=>{},onUploadComplete=()=>{},onProgress=()=>{},notify,icon,esc,fmt,bytes,canStart}){
+ const modal=document.getElementById('import-dialog'),body=modal.querySelector('.import-content');
  const storeReady=new Map();let storeReadyScope='',storeReadyBytes=0;
  function storeReadySize(payload){return payload.blob.size+(payload.r.cover?.size||0)}
  function dropStoreReady(key){const old=storeReady.get(key);if(old){storeReadyBytes-=storeReadySize(old);storeReady.delete(key)}}
@@ -23,13 +24,9 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
  const complete=()=>rows.filter(r=>r.status==='completed'||r.status==='duplicate').length;
  const activeUploads=()=>rows.filter(r=>r.status==='uploading').length;
  const activeStages=()=>rows.filter(r=>r.status==='decoding').length+' decodificando · '+rows.filter(r=>r.status==='encoding').length+' comprimiendo · '+activeUploads()+' de '+(externalManaged?STORE_IMPORT_CONCURRENCY:lowMemory?2:UPLOAD_CONCURRENCY)+' subiendo';
- function refreshTop(){
-  const active=running||reading,failed=rows.some(r=>r.status==='error'||r.status==='invalid');
-  top.classList.toggle('import-busy',active);top.classList.toggle('import-attention',!active&&failed);
-  const text=active?(reading?'Leyendo archivos':'Importando '+complete()+' de '+rows.length+' · '+activeUploads()+' subidas activas'):'Importar música';
-  if(topActive!==active){top.innerHTML=active?'<span class="import-spinner" aria-hidden="true"></span>':icon('plus');topActive=active}
-  top.setAttribute('aria-label',text);top.title=text;top.setAttribute('aria-busy',String(active));
- }
+ function progressSummary(){return importTransferSummary(rows,{reading,running,reviewing,selectedCount,readCount})}
+ function refreshTop(){if(!externalManaged)onProgress(progressSummary());}
+ function paintManualDashboard(){const s=progressSummary();if(!externalManaged)patchTransferDashboard(body.querySelector('[data-manual-transfer]'),transferDashboard(s,{icon}));}
  function visible(){return modal.open}
  function close(){if(visible())modal.close();if(!reading&&!running)dirtyRows.clear()}
  function reset(){
@@ -62,12 +59,11 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
   modal.querySelector('h2').textContent=rows.length>1?'Importar canciones':'Importar canción';
   let html='<p class="import-description">3 lecturas simultáneas de metadatos · bloques de '+IMPORT_BLOCK_SIZE+' canciones · MP3 de 128 kbps.</p>';
   if(!running&&!reading&&!reviewing&&(!rows.length||!rows.some(r=>['completed','duplicate'].includes(r.status))))html+='<label class="import-file-label">Archivos de audio<input class="field" type="file" id="import-files" accept="'+accept+'" multiple></label><small class="import-info">MP3, M4A o WAV · hasta 25 MiB y 20 minutos por canción</small>';
-  if(reading)html+='<p role="status">Leyendo metadatos… '+readCount+' / '+selectedCount+'</p><progress max="'+selectedCount+'" value="'+readCount+'"></progress>';
+  if(!externalManaged)html+='<div data-manual-transfer>'+transferDashboard(progressSummary(),{icon})+'</div>';
   if(running&&blockTotal)html+='<p class="import-block-status" role="status">Bloque '+blockNumber+' de '+blockTotal+' · '+(externalManaged?STORE_IMPORT_CONCURRENCY+' compresiones / '+STORE_IMPORT_CONCURRENCY+' subidas':lowMemory?'1 compresión / 2 subidas':'2 compresiones / 3 subidas')+'</p>';
   if(rows.length===1)html+=rowMarkup(rows[0],true);
   else if(rows.length>1){const view=importPage([...rows].sort(reading?(a,b)=>a.order-b.order:compare),page);page=view.index;const pager='<div class="import-pagination"><button type="button" class="secondary" data-import-command="prev-page"'+(!page?' disabled':'')+'>'+icon('arrow')+' Anterior</button><label><span class="sub">Página</span><select class="field" data-import-page aria-label="Página de importación">'+Array.from({length:view.total},(_,i)=>'<option value="'+i+'"'+(i===page?' selected':'')+'>'+(i+1)+' / '+view.total+'</option>').join('')+'</select></label><button type="button" class="secondary" data-import-command="next-page"'+(page+1>=view.total?' disabled':'')+'>Siguiente '+icon('chevron')+'</button></div>';html+=(view.total>1?pager:'')+'<div class="import-list">'+grouped(view.items).map(group=>'<section class="import-album"><h3>'+esc(group[0].album||'Sencillos')+'</h3><p>'+esc(albumArtist(group[0]))+' · '+group.length+' canciones</p>'+group.map(r=>rowMarkup(r,false)).join('')+'</section>').join('')+'</div>'+(view.total>1?'<p class="sub import-page-range">'+(page*25+1)+'–'+Math.min(rows.length,(page+1)*25)+' de '+rows.length+' archivos</p>':'');}
   if(running)html+='<p id="import-active-count" class="import-info" role="status">'+esc(activeStages())+'</p>';
-  if(running||done||rows.length>1)html+='<div class="import-total"><strong id="import-total-text">'+done+' de '+rows.length+' procesadas</strong><progress id="import-total-progress" max="'+Math.max(1,rows.length)+'" value="'+done+'"></progress></div>';
   html+='<p id="import-message" role="status" aria-live="polite">'+esc(message)+'</p>';
   html+='<div class="dialog-actions import-actions"><button type="button" class="secondary" data-import-command="close">'+(running||reading?'Minimizar':done?'Cerrar':'Cancelar')+'</button>';
   if(!running&&!reading&&!reviewing&&ready)html+='<button type="button" class="primary" data-import-command="start">'+icon('cloud')+(rows.some(r=>r.status==='error')?'Reintentar / continuar':rows.length===1?'Subir canción':'Subir '+ready+' canciones')+'</button>';
@@ -79,7 +75,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
   const el=body.querySelector('[data-import-row="'+r.id+'"]');
   if(el){el.className='import-row '+(rows.length===1?'import-single ':'')+r.status;const status=el.querySelector('.import-row-status');status.textContent=r.detail||label(r);const progress=el.querySelector('.import-row-progress');progress.hidden=!['decoding','encoding','cover','uploading'].includes(r.status);progress.value=Number(r.progress)||0;el.querySelector('.import-row-state').innerHTML=['completed','duplicate'].includes(r.status)?icon('check'):['decoding','encoding','cover','uploading'].includes(r.status)?'<span class="import-small-spinner active"></span>':icon('down')}
  }
- function flushUpdates(){clearTimeout(paintTimer);paintTimer=0;refreshTop();if(!visible()){dirtyRows.clear();return}for(const r of dirtyRows.values())paintRow(r);dirtyRows.clear();
+ function flushUpdates(){clearTimeout(paintTimer);paintTimer=0;refreshTop();if(!visible()){dirtyRows.clear();return}for(const r of dirtyRows.values())paintRow(r);dirtyRows.clear();paintManualDashboard();
   const active=body.querySelector('#import-active-count');if(active)active.textContent=activeStages();
   const total=body.querySelector('#import-total-text');if(total)total.textContent=complete()+' de '+rows.length+' procesadas';const meter=body.querySelector('#import-total-progress');if(meter)meter.value=complete();
  }
@@ -125,8 +121,8 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
   if(cloud.account()?.id!==owner){notify('La cuenta cambió. Selecciona los archivos otra vez.');return}
   const todo=rows.filter(editable).sort(compare);if(!todo.length)return;
   if(todo.some(r=>!r.title.trim())){notify('Todos los archivos necesitan un título.');return}
-  reviewing=true;
-  try{if(!await reviewArtists(todo,{uid:owner,catalog:getCatalog(),esc,batchChoice:true,batchPolicy:externalArtistPolicy}))return}finally{reviewing=false}
+  reviewing=true;refreshTop();
+  try{if(!await reviewArtists(todo,{uid:owner,catalog:getCatalog(),esc,batchChoice:true,batchPolicy:externalArtistPolicy}))return}finally{reviewing=false;refreshTop()}
   if(externalDiscard||cloud.account()?.id!==owner||!canStart())return;
   const all=[...rows.filter(r=>r.status==='completed'),...todo],albumIndex=new Map();
   for(const x of [...all,...getCatalog()])if(x.album){const key=normalize(x.album);if(!albumIndex.has(key))albumIndex.set(key,[]);albumIndex.get(key).push(x)}
@@ -294,5 +290,5 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
    if((managed||externalDiscard)&&!running&&!reading&&!reviewing){reset();if(managed&&modal.open)modal.close();render()}
   }
  }
- return {open,importFiles,importStoreStream,hasPending,discardExternal,busy:()=>running||reading||reviewing,reset:()=>{if(!running&&!reading&&!reviewing)reset()}};
+ return {open,progressSummary,importFiles,importStoreStream,hasPending,discardExternal,busy:()=>running||reading||reviewing,reset:()=>{if(!running&&!reading&&!reviewing)reset()}};
 }

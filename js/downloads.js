@@ -1,11 +1,13 @@
+import {DownloadTransferLedger} from './transfer-progress.js';
 import {getAudio,putAudio,removeAudio,allAudioMetadata,clearAudio} from './database.js';
 import {audioURL} from './cloud.js';
 import {compressAudio,blobDataURL,QUALITIES} from './audio-processing.js';
 export class Downloads extends EventTarget{
- constructor(){super();this.items=new Map();this.metadataRevision=0;this.active=new Map();this.jobs=new Map();this.clearing=false;this.paused=false;this.offline=false;this.wifiOnly=false;this.running=0;this.limit=2;this.timer=0}
+ constructor(){super();this.transferLedger=new DownloadTransferLedger();this.items=new Map();this.metadataRevision=0;this.active=new Map();this.jobs=new Map();this.clearing=false;this.paused=false;this.offline=false;this.wifiOnly=false;this.running=0;this.limit=2;this.timer=0}
  async init(){this.items=new Map((await allAudioMetadata()).map(x=>[x.id,{id:x.id,size:x.size,quality:x.quality,track:x.track}]));this.metadataRevision++;this.changed()}
  changed(){this.dispatchEvent(new Event('change'))}
  progressChanged(){this.dispatchEvent(new Event('progress'))}
+ transferSummary(){return this.transferLedger.summary(this.jobs)}
  has(id){return this.items.has(id)}
  bytes(){return [...this.items.values()].reduce((n,x)=>n+x.size,0)}
  get wifiSupported(){return typeof navigator.connection?.type==='string'&&navigator.connection.type!=='unknown'}
@@ -16,7 +18,7 @@ export class Downloads extends EventTarget{
   if(this.has(track.id)&&(!replaceExisting||this.items.get(track.id)?.quality===quality))return Promise.resolve();
   if(this.active.has(track.id))return this.active.get(track.id);
   let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});
-  this.jobs.set(track.id,{track,quality,onProgress,replaceExisting,resolve,reject,state:hold?'paused':'queued',percent:0,label:hold?'En pausa':'En espera',attempt:0,retryAt:0,hold:!!hold,controller:null});
+  this.transferLedger.begin(track.id,this.active.size>0);this.jobs.set(track.id,{track,quality,onProgress,replaceExisting,resolve,reject,state:hold?'paused':'queued',percent:0,label:hold?'En pausa':'En espera',attempt:0,retryAt:0,hold:!!hold,controller:null});
   this.active.set(track.id,promise);this.changed();this.pump();return promise;
  }
  setPaused(value){this.paused=!!value;this.connectionChanged()}
@@ -25,7 +27,7 @@ export class Downloads extends EventTarget{
  pauseJob(id){const j=this.jobs.get(id);if(!j||j.state==='failed')return;j.hold=!j.hold;if(j.hold){if(j.controller)j.interrupted=true;j.controller?.abort();if(!j.controller){j.state='paused';j.label='En pausa'}}else if(!j.controller){j.state='queued';j.label='En espera'}this.progressChanged();this.pump()}
  cancelJob(id){const j=this.jobs.get(id);if(!j)return;j.cancelled=true;j.controller?.abort();if(!j.controller)this.finish(j,Error('Descarga cancelada'),true);this.progressChanged();this.pump()}
  retryJob(id){const j=this.jobs.get(id);if(j?.state==='failed'){this.jobs.delete(id);this.add(j.track,j.quality,()=>{},j.replaceExisting).catch(()=>{})}}
- finish(j,error,remove=false){const id=j.track.id;this.active.delete(id);if(!error||remove)this.jobs.delete(id);else{j.state='failed';j.label=error.message;j.percent=0}if(error)j.reject(error);else j.resolve();this.dispatchEvent(new CustomEvent('settled',{detail:{id,ok:!error,cancelled:!!remove}}));this.changed()}
+ finish(j,error,remove=false){const id=j.track.id;this.transferLedger.finish(id,{ok:!error,cancelled:!!remove});this.active.delete(id);if(!error||remove)this.jobs.delete(id);else{j.state='failed';j.label=error.message;j.percent=0}if(error)j.reject(error);else j.resolve();this.dispatchEvent(new CustomEvent('settled',{detail:{id,ok:!error,cancelled:!!remove}}));this.changed()}
  pump(){
   clearTimeout(this.timer);if(!this.allowed()||this.clearing)return;
   let wait=Infinity;
