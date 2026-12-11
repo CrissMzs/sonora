@@ -1176,3 +1176,7 @@ button.download-busy:disabled{opacity:1;cursor:default;color:var(--accent)}
 #car-mode #car-art-image{cursor:pointer;-webkit-tap-highlight-color:transparent}
 #car-mode .noise-cover-controls .noise-k-tooltip{width:min(248px,calc(100vw - 80px));max-height:min(48dvh,240px)}
 #car-mode .noise-cover-controls .noise-k-tooltip .download-job-art{width:36px;height:36px}
+
+/* Match the previous cover-flip silhouette, without rotating the controls. */
+#now-playing #full-art:has(#full-art-image.cover-spinning),#car-mode #car-art:has(#car-art-image.cover-spinning){background:none!important;box-shadow:none!important}
+#now-playing #full-art:has(#full-art-image.cover-spinning) .noise-k-processing,#car-mode #car-art:has(#car-art-image.cover-spinning) .noise-k-processing{visibility:hidden}
