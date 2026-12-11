@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.12.2',changes:Object.freeze(['Confirmaciones más breves y naturales.','Mapa de calor de Wrapped alineado al calendario, con colores y detalle por día.','Nøise K: sincronización con la posición nativa y listener exclusivo de la canción activa.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.13.0',changes:Object.freeze(['Nøise Flow: recomendaciones locales y cola continua.','Actividad musical en perfiles y marcadores con enlaces a momentos exactos.','Los likes conservan su toast sin notificación del sistema.'])});
