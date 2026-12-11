@@ -190,8 +190,7 @@ async function karaokeRelay(req,env,u,actor,cors,json,reply){
    const receiptKey=kReceipt(uid,device,id),audioKey=kAudio(uid,device,id),receipt=await kRead(b,receiptKey);
    if(receipt?.savedAt){
     // The receiver has committed the local file. Finish any interrupted ACK.
-    if(await b.head(audioKey))await b.delete(audioKey);
-    const deleted=!await b.head(audioKey);
+    let deleted=false;try{if(await b.head(audioKey))await b.delete(audioKey);deleted=!await b.head(audioKey)}catch{}
     if(deleted&&!receipt.deletedAt){receipt.deletedAt=Date.now();await putJson(receiptKey,receipt)}
     deliveries.push({id,saved:true,deleted,deletedAt:receipt.deletedAt||null});continue;
    }
@@ -217,6 +216,7 @@ async function karaokeRelay(req,env,u,actor,cors,json,reply){
   if(op==='ack'&&req.method==='POST'){
    const prior=await kRead(b,receiptKey),authorized=prior||t;
    if(!authorized||authorized.requester!==uid||authorized.requesterDevice!==device)return reply('Copy unavailable',404);
+   if(!prior&&!await b.head(audioKey))return reply('Copy not uploaded',409);
    // Write acknowledgement before deleting so a retry cannot lose proof of delivery.
    const receipt=prior||{requester:uid,requesterDevice:device,track:t.track,savedAt:now};
    if(!prior)await putJson(receiptKey,receipt,{onlyIf:{etagDoesNotMatch:'*'}});
