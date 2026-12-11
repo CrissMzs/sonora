@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.10.3',changes:Object.freeze(['Botón Buscar actualización debajo del número de versión.','Corrección de detección de actualizaciones en iOS y aviso manual sin esperar dos horas.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.10.4',changes:Object.freeze(['Nuevo motor de reproducción continua mediante el reloj de Web Audio.','Precarga y decodificación anticipada de la pista siguiente, priorizando descargas locales.'])});
