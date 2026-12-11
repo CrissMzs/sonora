@@ -1141,3 +1141,18 @@ button.download-busy:disabled{opacity:1;cursor:default;color:var(--accent)}
 .noise-k-spinner{width:30px;height:30px;border:3px solid #ffffff30;border-top-color:var(--accent);border-radius:50%;animation:noise-k-spin .8s linear infinite}
 .noise-k-processing small{font-size:11px;font-weight:600;white-space:nowrap}
 @keyframes noise-k-spin{to{transform:rotate(360deg)}}
+
+/* Local Neural conversion center and per-song storage. */
+#noise-k-transfer-button[hidden],.noise-k-convert-anchor[hidden]{display:none!important}
+#noise-k-transfer-button{width:38px;height:38px;padding:3px;color:var(--accent);flex:none}
+.noise-k-convert-anchor{position:absolute;z-index:9;right:calc((100% - var(--cover-size,min(100cqw,100cqh,410px)))/2 + 9px);bottom:calc((100% - var(--cover-size,min(100cqw,100cqh,410px)))/2 + 42px)}
+#noise-k-convert-button{width:28px;height:28px;border:1px solid #ffffff24;border-radius:7px;background:#201f23e0;color:var(--accent);display:grid;place-items:center;padding:0;min-width:0;min-height:0}
+#noise-k-convert-button .transfer-ring{width:23px;height:23px}#noise-k-convert-button .transfer-ring-icon svg{width:11px;height:11px}
+#noise-k-convert-tooltip{width:min(290px,calc(100vw - 56px));max-height:min(46dvh,350px);overflow:auto}
+#noise-k-convert-list{display:grid;gap:7px}.k-conversion-row,.k-storage-row{border:1px solid var(--line);border-radius:13px;padding:9px;background:var(--panel);min-width:0}
+.k-conversion-row summary,.k-storage-row summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;min-width:0}.k-conversion-row summary::-webkit-details-marker,.k-storage-row summary::-webkit-details-marker{display:none}
+.k-conversion-row summary::after,.k-storage-row summary::after{content:'›';font-size:18px;color:var(--muted);margin-left:2px;transition:transform .2s}
+.k-conversion-row[open] summary::after,.k-storage-row[open] summary::after{transform:rotate(90deg)}
+.k-storage-row summary>strong{font-size:12px;white-space:nowrap}
+.k-row-actions,.k-stems{padding-top:10px;display:grid;gap:8px}.k-stem{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:8px 0 0 42px}.k-stem span{display:grid;gap:3px}.k-stem strong{font-size:12px}.k-stem small{font-size:11px;color:var(--muted)}
+#noise-k-storage-list,#noise-k-conversion-list{display:grid;gap:9px}.k-conversion-row .download-job-copy,.k-storage-row .download-job-copy{flex:1;min-width:0}
