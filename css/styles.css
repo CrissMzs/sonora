@@ -1114,9 +1114,9 @@ button.download-busy:disabled{opacity:1;cursor:default;color:var(--accent)}
 .noise-k-anchor{position:absolute;z-index:8;right:calc((100% - var(--cover-size, min(100cqw,100cqh,410px)))/2 + 9px);bottom:calc((100% - var(--cover-size, min(100cqw,100cqh,410px)))/2 + 9px)}
 .noise-k-anchor[data-eq-near]{right:calc((100% - var(--cover-size, min(100cqw,100cqh,410px)))/2 + 89px)}
 .noise-k-anchor[hidden],.noise-k-tooltip[hidden]{display:none!important}
-#noise-k-button{display:grid;place-items:center;width:32px;height:30px;border-radius:8px;background:rgba(32,31,35,.88);color:#fff;border:1px solid #ffffff24;backdrop-filter:blur(10px);box-shadow:0 2px 8px #0003}
-#noise-k-button svg{width:19px;height:19px}
-#noise-k-button.active{background:var(--accent);color:var(--on-accent,#fff)}
+:is(#noise-k-button,#car-noise-k-button){display:grid;place-items:center;width:32px;height:30px;border-radius:8px;background:rgba(32,31,35,.88);color:#fff;border:1px solid #ffffff24;backdrop-filter:blur(10px);box-shadow:0 2px 8px #0003}
+:is(#noise-k-button,#car-noise-k-button) svg{width:19px;height:19px}
+:is(#noise-k-button,#car-noise-k-button).active{background:var(--accent);color:var(--on-accent,#fff)}
 .noise-k-tooltip{position:absolute;bottom:40px;right:0;width:min(248px,calc(100vw - 56px));padding:13px;border-radius:17px;background:var(--raised,var(--panel));border:1px solid var(--line);color:var(--text);box-shadow:0 10px 32px #0004;display:grid;gap:12px;text-align:left}
 .noise-k-title{display:flex;align-items:center;gap:8px}.noise-k-title span{font-size:9px;letter-spacing:.08em;color:var(--muted)}
 .noise-k-tooltip label,.noise-k-setting{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -1130,8 +1130,8 @@ button.download-busy:disabled{opacity:1;cursor:default;color:var(--accent)}
 .noise-k-lab,.noise-k-results{display:grid;gap:12px;min-width:0}.noise-k-lab label{display:grid;gap:6px;font-size:13px}.noise-k-lab .settings-card{display:grid;gap:9px}.noise-k-lab input[type=file]{width:100%;font-size:12px}.noise-k-results audio{width:100%;max-width:100%;height:42px}.noise-k-results>strong{font-size:12px;color:var(--accent)}
 
 /* Neural controls share the native square checkbox styling used in Perfil. */
-#noise-k-button{width:28px;height:24px;border-radius:7px;padding:0;min-width:0;min-height:0}
-#noise-k-button svg{width:15px;height:15px}
+:is(#noise-k-button,#car-noise-k-button){width:28px;height:24px;border-radius:7px;padding:0;min-width:0;min-height:0}
+:is(#noise-k-button,#car-noise-k-button) svg{width:15px;height:15px}
 .noise-k-anchor[data-eq-near]{right:calc((100% - var(--cover-size,min(100cqw,100cqh,410px)))/2 + 86px)}
 .noise-k-tooltip{bottom:33px}
 .noise-k-setting.social-share,.noise-k-tooltip .social-share{margin:0;padding:0;border:0;background:none}
@@ -1146,13 +1146,33 @@ button.download-busy:disabled{opacity:1;cursor:default;color:var(--accent)}
 #noise-k-transfer-button[hidden],.noise-k-convert-anchor[hidden]{display:none!important}
 #noise-k-transfer-button{width:38px;height:38px;padding:3px;color:var(--accent);flex:none}
 .noise-k-convert-anchor{position:absolute;z-index:9;right:calc((100% - var(--cover-size,min(100cqw,100cqh,410px)))/2 + 9px);bottom:calc((100% - var(--cover-size,min(100cqw,100cqh,410px)))/2 + 42px)}
-#noise-k-convert-button{width:28px;height:28px;border:1px solid #ffffff24;border-radius:7px;background:#201f23e0;color:var(--accent);display:grid;place-items:center;padding:0;min-width:0;min-height:0}
-#noise-k-convert-button .transfer-ring{width:23px;height:23px}#noise-k-convert-button .transfer-ring-icon svg{width:11px;height:11px}
-#noise-k-convert-tooltip{width:min(290px,calc(100vw - 56px));max-height:min(46dvh,350px);overflow:auto}
-#noise-k-convert-list{display:grid;gap:7px}.k-conversion-row,.k-storage-row{border:1px solid var(--line);border-radius:13px;padding:9px;background:var(--panel);min-width:0}
+:is(#noise-k-convert-button,#car-noise-k-convert-button){width:28px;height:28px;border:1px solid #ffffff24;border-radius:7px;background:#201f23e0;color:var(--accent);display:grid;place-items:center;padding:0;min-width:0;min-height:0}
+:is(#noise-k-convert-button,#car-noise-k-convert-button) .transfer-ring{width:23px;height:23px}:is(#noise-k-convert-button,#car-noise-k-convert-button) .transfer-ring-icon svg{width:11px;height:11px}
+:is(#noise-k-convert-tooltip,#car-noise-k-convert-tooltip){width:min(290px,calc(100vw - 56px));max-height:min(46dvh,350px);overflow:auto}
+.noise-k-convert-list{display:grid;gap:7px}.k-conversion-row,.k-storage-row{border:1px solid var(--line);border-radius:13px;padding:9px;background:var(--panel);min-width:0}
 .k-conversion-row summary,.k-storage-row summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;min-width:0}.k-conversion-row summary::-webkit-details-marker,.k-storage-row summary::-webkit-details-marker{display:none}
 .k-conversion-row summary::after,.k-storage-row summary::after{content:'›';font-size:18px;color:var(--muted);margin-left:2px;transition:transform .2s}
 .k-conversion-row[open] summary::after,.k-storage-row[open] summary::after{transform:rotate(90deg)}
 .k-storage-row summary>strong{font-size:12px;white-space:nowrap}
 .k-row-actions,.k-stems{padding-top:10px;display:grid;gap:8px}.k-stem{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:8px 0 0 42px}.k-stem span{display:grid;gap:3px}.k-stem strong{font-size:12px}.k-stem small{font-size:11px;color:var(--muted)}
 #noise-k-storage-list,#noise-k-conversion-list{display:grid;gap:9px}.k-conversion-row .download-job-copy,.k-storage-row .download-job-copy{flex:1;min-width:0}
+
+/* Both badges and the conversion indicator are inside the transformed artwork.
+   The artwork-only layer is patched/rotated; persistent controls are never moved. */
+#now-playing #full-art,#car-mode #car-art{overflow:visible;position:relative;isolation:isolate}
+#full-art-image,#car-art-image{position:absolute;inset:0;display:grid;place-items:center;width:100%;height:100%;border-radius:inherit;overflow:hidden;padding:0;border:0;background:transparent;min-width:0;min-height:0}
+#full-art-image.cover-spinning,#car-art-image.cover-spinning{overflow:visible;background:none!important}
+.noise-cover-controls{position:absolute;z-index:8;right:9px;bottom:9px;display:flex;flex-direction:column;align-items:flex-end;gap:5px;touch-action:manipulation}
+.noise-cover-badges{display:flex;align-items:center;justify-content:flex-end;gap:5px}
+.noise-cover-badges:empty{display:none}
+.noise-cover-controls .noise-k-anchor,.noise-cover-controls .noise-k-convert-anchor{position:static;right:auto;bottom:auto;z-index:auto}
+.noise-cover-controls .noise-k-anchor[hidden],.noise-cover-controls .noise-k-convert-anchor[hidden]{display:none!important}
+.noise-eq-badge{display:none;padding:5px 9px;border-radius:7px;background:rgba(32,31,35,.88);color:#f7f7f8;border:1px solid #ffffff24;box-shadow:0 2px 8px #0003;backdrop-filter:blur(10px);font:750 10px/1.25 system-ui,sans-serif;letter-spacing:.055em;pointer-events:none;white-space:nowrap}
+[data-eq-active]>.noise-cover-controls .noise-eq-badge{display:block}
+.noise-cover-controls .noise-k-tooltip{position:absolute;right:0;bottom:calc(100% + 6px);z-index:12;max-height:min(48dvh,310px);overflow:auto;touch-action:pan-y;overscroll-behavior:contain}
+.noise-cover-controls:has(.noise-k-tooltip:not([hidden])){z-index:12}
+.noise-cover-controls .noise-k-tooltip[hidden]{display:none!important}
+#full-art:has(#full-art-image.cover-spinning)>.noise-cover-controls,#car-art:has(#car-art-image.cover-spinning)>.noise-cover-controls{visibility:hidden;pointer-events:none}
+#car-mode #car-art-image{cursor:pointer;-webkit-tap-highlight-color:transparent}
+#car-mode .noise-cover-controls .noise-k-tooltip{width:min(248px,calc(100vw - 80px));max-height:min(48dvh,240px)}
+#car-mode .noise-cover-controls .noise-k-tooltip .download-job-art{width:36px;height:36px}
