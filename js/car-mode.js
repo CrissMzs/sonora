@@ -35,7 +35,7 @@ export function carShake(dx){const d=Math.sign(dx);return [0,d*24,-d*9,d*5,0]}
 export function createCarMode({sheet,player,collections,origin,play,art,cover,artist,esc,icon,fmt,normalize,onMore,onChange,onExit,globalSearch=()=>({entries:[],rows:[]}),clock24=()=>true,coverDuration}){
  const root=sheet.querySelector('#car-mode'),landscape=matchMedia('(orientation:landscape) and (any-pointer:coarse)'),reduced=matchMedia('(prefers-reduced-motion:reduce)');
  const q=s=>root.querySelector(s);let active=false,view='player',entries=[],index=0,entry=null,rows=[],list=null,search='',gesture=null,suppress=0,titleKey='',artKey=null,highlightKey='',anim=null;
- const rail=q('#car-rail'),playerScreen=q('[data-car-view="player"]'),artButton=q('#car-art'),spinCover=createCoverSpin({reduced:()=>reduced.matches,duration:coverDuration});let artTrack=null;let shake=null;let railPosition=0,railFrame=0,railCenter=null,railNodes=new Map(),railSpacing=1,motion=null,returnFlight=null;
+ const rail=q('#car-rail'),playerScreen=q('[data-car-view="player"]'),artFrame=q('#car-art'),artButton=q('#car-art-image'),spinCover=createCoverSpin({reduced:()=>reduced.matches,duration:coverDuration});let artTrack=null;let shake=null;let railPosition=0,railFrame=0,railCenter=null,railNodes=new Map(),railSpacing=1,motion=null,returnFlight=null;
  const screenFor=v=>q('[data-car-view="'+v+'"]');
  let clockTimer=0,globalQuery='',globalEntries=[],globalRows=[],globalList=null,globalFrom='carousel',globalOrigin=null,globalDetail=false,recognition=null,searchTimer=0;
  function paintClock(){const el=q('#car-clock');if(!el)return;const now=new Date();const hours=now.getHours(),minutes=String(now.getMinutes()).padStart(2,'0');const label=clock24()?String(hours).padStart(2,'0')+':'+minutes:(hours%12||12)+':'+minutes+(hours<12?' AM':' PM');if(el.textContent!==label){el.textContent=label;el.dateTime=now.toISOString()}}
@@ -170,12 +170,12 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  function playSelection(id,shuffle=null){if(entry&&play(entry,rows,id,shuffle))returnPlayer()}
  function syncOrientation(){
   const next=!sheet.hidden&&landscape.matches;
-  if(next===active)return;resetInteractions();active=next;sheet.classList.toggle('car-active',next);root.hidden=!next;
+  if(next===active)return;for(const panel of sheet.querySelectorAll('.noise-cover-controls .noise-k-tooltip'))panel.hidden=true;for(const button of sheet.querySelectorAll('.noise-cover-controls [aria-expanded]'))button.setAttribute('aria-expanded','false');resetInteractions();active=next;sheet.classList.toggle('car-active',next);root.hidden=!next;
   if(next){sheet.scrollTop=0;show('player');paintPlayer(false);paintClock();clockTimer=setInterval(paintClock,1000)}else{clearInterval(clockTimer);clockTimer=0;stopGlobal();disposeList();entry=null;rows=[];anim?.cancel();view='player';onChange?.()}
  }
  function paintPlayer(animateChange=true){const t=player.track,k=(t?.id||'')+'|'+(t?.title||'')+'|'+(t?.artist||'');
    if(titleKey!==k||artKey===null){titleKey=k;q('#car-title').textContent=t?.title||'Tu música te espera';q('#car-artist').textContent=t?artist(t):'Nøise'}
-   const src=cover(t),id=t?.id||'';if(artKey!==src||artTrack!==id){artKey=src;artTrack=id;spinCover(artButton,id,()=>patchMarkup(artButton,art(t)),animateChange&&active&&!playerScreen.hidden,player.coverDirection)}artButton.toggleAttribute('data-eq-active',!!t&&!!player.eq?.enabled);
+   const src=cover(t),id=t?.id||'';if(artKey!==src||artTrack!==id){artKey=src;artTrack=id;spinCover(artButton,id,()=>patchMarkup(artButton,art(t)),animateChange&&active&&!playerScreen.hidden,player.coverDirection)}artFrame.toggleAttribute('data-eq-active',!!t&&!!player.eq?.enabled);
    const playing=!!t&&!player.audio.paused&&!player.audio.ended;root.classList.toggle('car-playing',playing);root.classList.toggle('car-paused',!!t&&player.audio.paused&&!player.wantPlay);artButton.setAttribute('aria-label',(playing?'Pausar':'Reanudar')+'. Desliza a izquierda para siguiente, derecha para anterior, arriba para menú, abajo para minimizar');artButton.setAttribute('aria-pressed',String(playing));
  }
  function update(){syncOrientation();if(!active)return;paintClock();if(view==='player'||motion)paintPlayer();else if(view==='detail'){const k=player.track?.id||'';if(highlightKey!==k){highlightKey=k;highlight()}}}
@@ -197,7 +197,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  });
  q('#car-search').addEventListener('input',e=>{search=e.target.value;paintList(true)});
  root.addEventListener('pointerdown',e=>{
-  if(!active||motion||returnFlight||!e.isPrimary||e.button!==0||e.target.closest('input,textarea,select,a'))return;
+  if(!active||motion||returnFlight||!e.isPrimary||e.button!==0||e.target.closest('input,textarea,select,a,.noise-cover-controls'))return;
   const region=e.target.closest('[data-car-edge]');if(!region)return;
   const edge=region.dataset.carEdge;if(edge==='rail'&&view!=='carousel'||['bottom','art','exit'].includes(edge)&&view!=='player'||edge==='top'&&view==='player'||edge==='detail-art'&&view!=='detail')return;
   if(edge==='art'){shake?.cancel();shake=null}
