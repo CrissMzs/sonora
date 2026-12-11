@@ -1,4 +1,8 @@
-# Nøise 3.16.1
+# Nøise 3.16.2
+
+### Novedades de 3.16.2
+- Se restaura el crossfade con superposición de audio en iOS, como en Nøise 3.15.8.
+- Se evita la decodificación simultánea de varias pistas y se conservan las mejoras de Media Session.
 
 ### Novedades de 3.16.1
 - Cancelación inmediata de imágenes pendientes y menos redibujados durante la reproducción.
