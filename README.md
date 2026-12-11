@@ -1,4 +1,9 @@
-# Nøise 3.7.3
+# Nøise 3.7.4
+
+### Novedades de 3.7.4
+- Corrige los controles de reproducción y descarga que intentaban iterar un elemento DOM individual, causando errores al inicializar Social o cerrar sesión.
+- Consulta amistades por REST bajo demanda, independientemente de Realtime; conserva Share y las amistades existentes.
+- Aísla la limpieza de sesión y permite reintentar la consulta de amistades.
 
 ### Novedades de 3.7.3
 - La subida en Tienda se vigila por ausencia de avance durante tres minutos, sin límite fijo de tiempo total.
