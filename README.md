@@ -1,4 +1,9 @@
-# Nøise 3.5.3
+# Nøise 3.6.0
+
+### Novedades de 3.6.0
+- Nøise Share: invitaciones a amigos, participantes con avatar y transporte dirigido por el anfitrión (hasta 8 personas contando al anfitrión).
+- Cada dispositivo reproduce su audio del catálogo; se sincronizan canción, posición y estado mediante consultas periódicas. iOS puede requerir pulsar Sincronizar audio.
+- Instalación del backend: aplicar `cloud/noise-share.sql` después de las migraciones social y de amigos. No modifica la biblioteca.
 
 ### Novedades de 3.5.3
 - Recuperación de conflictos conservando originales o comprimidos fallidos incluso ante pérdida de conexión, con ID estable entre los dos intentos.
