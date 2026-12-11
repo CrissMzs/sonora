@@ -1,29 +1,8 @@
-# Nøise 3.10.6
+# Nøise 3.10.7
 
-### Novedades de 3.10.6
-- Media Session: duración finita del buffer nativo, restauración de los controles al volver a la aplicación y posición relativa de la canción al arrastrar el control del sistema. Si WebKit no ofrece un intervalo desplazable, se conserva el elemento de audio y se usa el archivo comprimido directamente.
-- Ecualizador, normalización y Nøise K: se evita la incompatibilidad de MediaSource con Web Audio en WebKit ([bug 266922](https://bugs.webkit.org/show_bug.cgi?id=266922)). Cuando los efectos están activos, Safari utiliza el archivo comprimido en el mismo elemento nativo, conserva la precarga y puede tener una breve pausa entre pistas. En motores compatibles se mantiene MediaSource.
-- La pista instrumental usa el tiempo relativo de cada canción, vuelve a sincronizarse después de buscar y programa hasta cuatro bloques; se evita duplicar en memoria toda la pista decodificada. Pruebas simuladas: `npm run test:gapless`.
-
-### Novedades de 3.10.5
-- Un solo elemento de audio nativo durante toda la sesión. Se elimina el motor alternativo de PCM completo y el reproductor de reserva. La reproducción continua utiliza MediaSource/ManagedMediaSource si el navegador acepta MPEG audio, mantiene la pista actual y la siguiente comprimidas, y elimina el audio anterior del buffer. Media Session recibe la posición y duración relativas de cada canción, incluido el avance desde los controles del sistema. Si el formato o la API no están disponibles, se usa el mismo elemento nativo con precarga de archivo, sin garantía de continuidad exacta. Crossfade usa una cola corta de Web Audio con límite de memoria. No se añaden servicios ni sondeos.
-
-### Novedades de 3.10.4
-- Motor continuo de Web Audio: decodifica el audio actual y el siguiente (priorizando descargas), programa ambos en el mismo reloj de audio y cambia la información de la pista sin depender de `ended` para iniciar el sonido. Hasta dos pistas decodificadas, con límites de memoria por archivo; no guarda copias permanentes ni añade consultas periódicas. El motor se usa con Reproducción sin silencios activa y crossfade desactivado. En iOS al pasar a segundo plano, en sesiones compartidas y al activar Nøise K se conserva la ruta de reproducción nativa. El silencio codificado en los archivos no se recorta. Pruebas: `npm run test:gapless`.
-
-### Novedades de 3.10.3
-- Buscar actualización manual debajo de la versión en Perfil y Acerca de. Omite el intervalo automático, la detección Wi-Fi y la espera entre avisos; muestra Actualización necesaria cuando el nuevo shell está listo. La comprobación automática conserva el intervalo de dos horas y ya no depende de la carga del catálogo.
-
-### Novedades de 3.10.2
-- Corrige el salto de pistas: se elimina el puente de audio con silenciamiento y búsqueda automática; solo se avanza si el evento de finalización corresponde a la fuente activa y no se ha procesado antes. La siguiente pista se precarga desde IndexedDB si existe, o desde el archivo temporal de streaming, y se prepara un reproductor de reserva. Si no está listo o el navegador bloquea la reproducción, se usa el reproductor original sin cambiar de entrada. En iOS en segundo plano se conserva la ruta nativa; no se garantiza continuidad de muestras en todos los navegadores. Pruebas de regresión: `npm run test:gapless`.
-
-### Novedades de 3.10.1
-- Reproducción sin silencios: precarga anticipada desde descargas locales o streaming temporal; prepara hasta seis segundos decodificados y programa el inicio de la siguiente pista antes del final de la actual. Reutiliza un único reproductor nativo y evita reinicializarlo si ya existe audio preparado. El puente Web Audio funciona en primer plano cuando el contexto está activo; en segundo plano, si el navegador lo suspende, se usa la precarga nativa. No añade almacenamiento persistente ni consultas periódicas.
-
-### Novedades de 3.10.0
-- Tienda: Borrar tareas debajo de Subir audios; descarta colas y resultados locales, sin borrar canciones importadas, descargas, ni avance confirmado. Si hay una subida activa, primero debe finalizar o pausarse. No cancela el trabajo remoto del bot ni elimina playlists de Spotify.
-- Ajustes > Audio y descargas > Reproducción sin silencios (opcional, independiente del crossfade). Precarga un único audio siguiente, prioriza descargas existentes y mantiene un archivo comprimido temporal en memoria, máximo 16 MiB para streaming. Reutiliza la copia al avanzar y libera la anterior; no añade consultas periódicas ni escrituras a R2. Se suspende en escucha sincronizada en ambos dispositivos. En iOS se conserva un solo elemento de audio; la transición sin latencia de red no garantiza continuidad exacta de muestras ni elimina silencios grabados en el archivo.
-
+### Novedades de 3.10.7
+- Se restaura el reproductor anterior a los cambios de reproducción sin pausas.
+- Se conserva el botón Borrar tareas de la tienda, sin eliminar canciones ni el avance confirmado.
 
 ### Novedades de 3.9.2
 - Nøise K comparte el WebSocket existente de Nøise Social, con un canal Broadcast privado por cuenta. El Worker emite avisos de solicitud, disponibilidad y eliminación confirmada. Sin sondeo periódico de R2, ni WebSocket adicional.
