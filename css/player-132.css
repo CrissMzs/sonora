@@ -359,3 +359,10 @@ body.dj-route .main{display:flex;flex-direction:column;overflow:hidden}body.dj-r
 
 /* DJ perpetual mode, above the message composer. */
 .dj-perpetual-option{display:flex;align-items:center;gap:8px;min-height:30px;padding:2px 5px;color:var(--text);font-size:12px;font-weight:650;cursor:pointer}.dj-perpetual-option input{width:17px;height:17px;flex:none;accent-color:var(--accent);margin:0}.dj-perpetual-option small{margin-left:auto;color:var(--muted);font-size:10px;font-weight:400;text-align:right}.dj-perpetual-option:has(input:checked)>span{color:var(--accent)}
+
+/* Nøise DJ transport: preserve the centered play button, remove loop controls. */
+.dj-playback [data-action="repeat"][hidden]{display:none!important}
+.dj-playback #now-playing .full-controls [data-action="repeat"][hidden]{display:block!important;visibility:hidden;pointer-events:none}
+[data-dj-player]>.dj-brand-wave{display:block;flex:none;width:28px;height:28px;color:var(--accent);fill:currentColor;stroke:none;overflow:visible}
+[data-dj-player]>.dj-brand-wave rect{fill:currentColor;stroke:none;transform-box:fill-box;transform-origin:center}
+#queue-sheet [data-dj-player]>.dj-brand-wave,.car-controls [data-dj-player]>.dj-brand-wave{width:20px;height:20px}

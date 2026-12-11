@@ -1,4 +1,9 @@
-# Nøise 3.17.2
+# Nøise 3.17.3
+
+### Novedades de 3.17.3
+- El modo perpetuo solicita la siguiente colección al quedar dos canciones, con continuación en el chat y sin repetir.
+- Reintentos automáticos limitados ante fallos temporales de IA y recuperación de conexión.
+- Logo animado del DJ en el reproductor; abre el chat y sustituye aleatorio y repetición.
 
 ### Novedades de 3.17.2
 - Modo perpetuo opcional en Nøise DJ, junto a las sugerencias.
