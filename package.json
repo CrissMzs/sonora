@@ -1,6 +1,6 @@
 {
   "name": "noise",
-  "version": "3.7.4",
+  "version": "3.8.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -19,7 +19,8 @@
     "test:playlist-cover": "node --test tests/playlist-cover.test.js",
     "build:telegram": "esbuild tools/telegram-browser-entry.js --bundle --platform=browser --format=esm --target=es2022 --minify --outfile=vendor/telegram-browser.mjs",
     "test:telegram": "node --test tests/telegram-store.test.js",
-    "test:update": "node --test tests/update-notice.test.js"
+    "test:update": "node --test tests/update-notice.test.js",
+    "test:noise-k": "node --test tests/noise-k.test.js"
   },
   "devDependencies": {
     "teleproto": "1.236.0",
