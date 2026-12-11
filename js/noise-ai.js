@@ -31,11 +31,11 @@ export function djCandidates(rows,prompt,excluded=[],limit=200,random=Math.rando
  const source=hasNamed?matches:ranked.slice(0,limit);
  const out=[];let chars=0;for(const x of source){const n=rowLine(x.t,out.length).length+1;if(chars+n>56000)break;out.push(x.t);chars+=n}return out
 }
-export function djContext(prompt,rows,continuation=false){return (continuation?'Continúa esta sesión sin repetir los temas anteriores. ':'')+'Petición: '+String(prompt).slice(0,1000)+'\nObjetivo: selecciona exactamente '+Math.min(DJ_BATCH_SIZE,rows.length)+' canciones relevantes si existen. Catálogo disponible (número | título | todos los artistas | álbum | género):\n'+rows.map(rowLine).join('\n')}
+export function djContext(prompt,rows,continuation=false,part=2,previous=[]){return (continuation?'Prepara la parte '+part+' de esta colección. Mantén la misma temática, ambiente y artistas solicitados. El catálogo siguiente excluye las canciones anteriores: selecciona únicamente canciones nuevas. Responde con una frase de continuación. '+(previous.length?'Colección anterior: '+previous.slice(0,15).map(t=>[safe(t.title),safe(t.artist),safe(t.genre)].filter(Boolean).join(' / ')).join('; ')+'. ':''):'')+'Petición: '+String(prompt).slice(0,1000)+'\nObjetivo: selecciona exactamente '+Math.min(DJ_BATCH_SIZE,rows.length)+' canciones relevantes si existen. Catálogo disponible (número | título | todos los artistas | álbum | género):\n'+rows.map(rowLine).join('\n')}
 export function parseDJ(text,rows){const m=String(text).match(/(?:^|\n)\s*LISTA\s*:\s*([\d,\s]*)/i);if(!m)throw Error('La IA no devolvió una selección válida');const ids=[...new Set((m[1].match(/\d+/g)||[]).map(Number))].filter(n=>n>=1&&n<=rows.length).slice(0,DJ_BATCH_SIZE);return {message:String(text).slice(0,m.index).trim(),tracks:ids.map(n=>rows[n-1])}}
 export function completeDJBatch(selected,rows,prompt){const out=selected.slice(0,DJ_BATCH_SIZE),seen=new Set(out.map(t=>t.id));if(!out.length)return out;for(const t of rows){if(out.length>=DJ_BATCH_SIZE)break;if(!seen.has(t.id)&&namedMatch(t,prompt)){out.push(t);seen.add(t.id)}}return out}
 export function djMessage(text){return String(text).split(/(?:^|\n)\s*LISTA\s*:/i)[0].slice(0,2000).trim()}
-export function shouldRefillDJ({upcoming,remaining,ended=false,force=false,elapsed=0}){return force&&ended&&upcoming===0||upcoming<=1&&remaining<=60&&elapsed>=45}
+export function shouldRefillDJ({upcoming,ended=false,force=false,elapsed=0}){return force&&ended&&upcoming===0||upcoming<=2&&elapsed>=45}
 
 // The relay previously wrapped provider failures in HTTP 502. Preserve the
 // actual upstream status when available; never retry a paid request silently.
