@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.10.0',changes:Object.freeze(['Borrar tareas de descargas masivas sin eliminar música.','Reproducción sin silencios opcional: precarga temporal de la siguiente canción, compatible con crossfade.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.10.1',changes:Object.freeze(['Reproducción sin silencios mejorada: prioridad local, precarga anticipada y puente de audio decodificado.','Cambio de pista sin reiniciar innecesariamente el reproductor.'])});
