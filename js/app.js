@@ -94,7 +94,8 @@ const player=new Player(),downloads=new Downloads(),playerSheet=createPlayerShee
  // Horizontal swipes use the same direction lock and release threshold as car mode.
  // Vertical movements remain available for scrolling/dismissing the player sheet.
  function bindTrackSwipe(el,available){
-  if(!el)return;let g=null,suppress=0,feedback=null;
+  if(!el)return;let g=null,suppress=0,feedback=null;const clickScope=el.closest('.mini-track')||el;
+  clickScope.addEventListener('pointerdown',()=>{suppress=0},true);
   el.addEventListener('pointerdown',e=>{
    if(!available()||!player.track||!e.isPrimary||e.button!==0||e.target.closest('button,a,input,textarea,.noise-cover-controls'))return;
    feedback?.cancel();g={id:e.pointerId,x:e.clientX,y:e.clientY,last:e.clientX,at:performance.now(),v:0,locked:false,key:player.generation+'|'+player.currentEntryId};
@@ -113,7 +114,7 @@ const player=new Player(),downloads=new Downloads(),playerSheet=createPlayerShee
    else if(Math.abs(dx)>12&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&el.animate)feedback=el.animate(carShake(dx).map(x=>({translate:x+'px 0'})),{duration:210,easing:'ease-out'});
   }
   window.addEventListener('pointerup',e=>end(e));window.addEventListener('pointercancel',e=>end(e,true));
-  el.addEventListener('click',e=>{if(performance.now()<suppress){e.preventDefault();e.stopImmediatePropagation()}},true);
+  clickScope.addEventListener('click',e=>{if(performance.now()<suppress){e.preventDefault();e.stopImmediatePropagation()}},true);
  }
  bindTrackSwipe($('#full-art-image'),()=>!$('#now-playing').hidden&&!$('#now-playing').classList.contains('car-active')&&!$('#now-playing').classList.contains('now-compact'));
  bindTrackSwipe($('.mini-meta'),()=>$('#now-playing').hidden);
@@ -641,7 +642,7 @@ function clearMainSearch(){const input=$('#search-input');if(!input)return;remem
 function refreshSearch(){clearTimeout(searchTimer);searchTimer=0;const el=$('#search-results');if(!el||route!=='search')return;patchMarkup(el,searchResults());selection.refresh()}
 function searchResults(){
  const q=nameKey(query),ts=filter==='playlists'?[]:matchingTracks(),localOnly=offlineSearch();
- if(filter!=='playlists'&&catalogLoading&&!localOnly&&!ts.length)return ghostRows();
+ if((q||filter!=='all')&&filter!=='playlists'&&catalogLoading&&!localOnly&&!ts.length)return ghostRows();
  const limited=ts.slice(0,searchLimit),more=ts.length>searchLimit?'<button class="secondary search-more" data-action="search-more">Mostrar más · '+ts.length+' resultados</button>':'';
 
  const ps=filter==='all'||filter==='playlists'?state.playlists.filter(p=>nameKey(p.name).includes(q)&&(!localOnly||p.tracks.some(id=>has(id)))):[];
@@ -658,7 +659,7 @@ function searchResults(){
  const extra=filter==='playlists'?ps.length:filter==='albums'?groupCount('album',ts):filter==='artists'?groupCount('artist',ts):filter==='all'?Math.max(ts.length,ps.length,groupCount('album',ts),groupCount('artist',ts)):ts.length;return (out||empty('search','Sin resultados',localOnly?'Busca entre tus descargas.':'Prueba con otro nombre.'))+(filter!=='songs'&&extra>searchLimit?'<button class="secondary search-more" data-action="search-more">Mostrar más</button>':'');
 }
 function chips(options){return `<div class="chips">${options.map(([id,n,i])=>`<button class="chip ${filter===id?'active':''}" data-action="filter" data-id="${id}">${i?icon(i):''}${n}</button>`).join('')}</div>`}
-function search(){return heading('','Buscar',offlineSearch()?'Buscando únicamente en descargas':'')+`<div class="search-box main-search-box">${icon('search')}<input id="search-input" type="search" placeholder="Canción, artista, álbum o playlist" value="${esc(query)}" autocomplete="off" aria-label="Buscar música"><button type="button" class="search-clear" data-action="search-clear" aria-label="Limpiar búsqueda" title="Limpiar búsqueda" ${query?'':'hidden'}>${icon('close')}</button></div>`+chips([['all','Todo'],['songs','Canciones','music'],['artists','Artistas','user'],['albums','Álbumes','disc'],['playlists','Playlists','queue']])+`<div id="search-results">${searchResults()}</div>`}
+function search(){if(query&&searchQueryScope!==recentSearchKey()){query='';filter='all';searchLimit=40}return heading('','Buscar',offlineSearch()?'Buscando únicamente en descargas':'')+`<div class="search-box main-search-box">${icon('search')}<input id="search-input" type="search" placeholder="Canción, artista, álbum o playlist" value="${esc(query)}" autocomplete="off" aria-label="Buscar música"><button type="button" class="search-clear" data-action="search-clear" aria-label="Limpiar búsqueda" title="Limpiar búsqueda" ${query?'':'hidden'}>${icon('close')}</button></div>`+chips([['all','Todo'],['songs','Canciones','music'],['artists','Artistas','user'],['albums','Álbumes','disc'],['playlists','Playlists','queue']])+`<div id="search-results">${searchResults()}</div>`}
 function hubRow(r,i,title,sub){return `<button class="hub-row" data-nav="${r}"><span class="hub-icon">${icon(i)}</span><span class="hub-copy"><strong>${esc(title)}</strong><small>${esc(sub)}</small></span>${icon('chevron')}</button>`}
 function library(){return heading('','Biblioteca','Tu música, en un solo lugar')+'<div class="library-overview">'+`<div class="library-hub">${hubRow('songs','music','Música',available().length+' canciones')}${hubRow('playlists','queue','Playlists',(state.playlists.length+linkedRows().length)+' playlists')}${hubRow('albums','disc','Álbumes',groupCount('album')+' álbumes')}${hubRow('artists','user','Artistas',groupCount('artist')+' artistas')}${hubRow('downloads','download','Música descargada',downloads.items.size+' canciones')}${hubRow('favorites','heart','Favoritos',tracks(state.favorites).length+' canciones')}</div>`+(catalog.length?section('Añadido recientemente',horizontal(recentAdded().slice(0,10)),'songs'):'')+'</div>'+section('Tus playlists',state.playlists.length?playlistRows(state.playlists):empty('queue','Tu primera playlist','Organiza las canciones que más te gustan.'),'playlists')+linkedMarkup()+`<div class="inline-buttons">${primary('plus','new-playlist','Nueva playlist')}</div>`}
 function backTo(r,label){return `<button class="back-link" data-back="${r}">${icon('arrow')}${esc(previousLabel(r,label))}</button>`}
