@@ -1,4 +1,9 @@
-# Nøise 3.17.0
+# Nøise 3.17.1
+
+### Novedades de 3.17.1
+- Logo original de cinco barras de Nøise, animado al pensar y responder.
+- Las tandas sucesivas aparecen como nuevos mensajes con sus propias colecciones desplegables.
+- El historial conserva hasta seis tandas anteriores sin consultas de IA adicionales.
 
 ### Novedades de 3.17.0
 - Nøise DJ con conversación, colecciones desplegables y compositor junto al reproductor.
