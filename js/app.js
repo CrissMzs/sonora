@@ -1472,7 +1472,7 @@ function paintTimeline(){
  const t=player.track,dur=Math.max(0,player.duration||0);
  const preview=timeline.preview(),pos=preview===null?Math.max(0,Math.min(noiseShare.position()||0,dur||Infinity)):preview*dur,ratio=dur?Math.min(1,pos/dur):0;
  $('#player').style.setProperty('--played',(ratio*100)+'%');
- const flowSheet=$('#now-playing');if(flowSheet.classList.contains('manual-flow')&&!flowSheet.hidden)flowSheet.style.setProperty('--flow-progress',(Math.max(0,Math.min(1,ratio))*100)+'%');
+ const flowSheet=$('#now-playing');if(flowSheet.classList.contains('manual-flow')&&!flowSheet.hidden){const p=Math.max(0,Math.min(1,ratio));flowSheet.style.setProperty('--flow-progress',(p*100)+'%');flowSheet.style.setProperty('--flow-thumb-offset',(p*16)+'px')}
  for(const el of document.querySelectorAll('.elapsed'))el.textContent=fmt(pos);
  for(const el of document.querySelectorAll('.duration'))el.textContent=fmt(dur);
  for(const el of document.querySelectorAll('.seek')){const value=String(Math.round(ratio*1000));if(el.value!==value)el.value=value;el.disabled=!t||!dur;el.style.setProperty('--seek-progress',(ratio*100)+'%')}
