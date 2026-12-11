@@ -1,4 +1,10 @@
-# Nøise 3.15.8
+# Nøise 3.16.0
+
+### Novedades de 3.16.0
+- Reproducción más ligera en iOS, precarga de una pista y suspensión anticipada de ondas.
+- Servicios: credenciales de Telegram, Client ID de Spotify y selección de IA.
+- Nøise Data: descripciones bajo demanda guardadas en IndexedDB.
+- Nøise DJ: crea y continúa colas de tu biblioteca mediante IA con respuesta progresiva.
 
 ### Novedades de 3.15.8
 - Ondas más visibles en la barra de progreso de Nøise Flow, ancladas al indicador de reproducción.
