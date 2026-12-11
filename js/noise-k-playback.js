@@ -75,10 +75,10 @@ export function createNeuralPlayback(player){
   const ended=()=>{if(job===j){clearAudio();stopClock()}};
   const reset=()=>{if(valid()){clearAudio();schedule()}};
   audio.addEventListener('timeupdate',tick);
-  audio.addEventListener('ended',ended);
+  audio.addEventListener('ended',ended,true);
   // Seeking is invalidated by Player; on seeked use actual currentTime.
-  audio.addEventListener('seeked',reset);
-  clockCleanup=()=>{audio.removeEventListener('timeupdate',tick);audio.removeEventListener('ended',ended);audio.removeEventListener('seeked',reset)};
+  audio.addEventListener('seeked',reset,true);
+  clockCleanup=()=>{audio.removeEventListener('timeupdate',tick);audio.removeEventListener('ended',ended,true);audio.removeEventListener('seeked',reset,true)};
  }
  function sync(){
   queue.checkScope();if(!active()||!player.track){if(job||status!=='idle')stop();return}
