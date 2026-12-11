@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.10.6',changes:Object.freeze(['Correcciones de la barra de progreso del sistema y del ecualizador en Safari.','Sincronización de la pista instrumental con la canción actual y menor uso de memoria.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.10.7',changes:Object.freeze(['Restauración del reproductor anterior a los cambios de reproducción sin pausas.','Se conserva el botón Borrar tareas de la tienda.'])});
