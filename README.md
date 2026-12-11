@@ -1,4 +1,8 @@
-# Nøise 3.7.0
+# Nøise 3.7.1
+
+### Novedades de 3.7.1
+- Share: salida local inmediata sin conexión y limpieza de participantes por vigencia de 90 segundos, renovada cada 30 s; al quedar solo el anfitrión se usa escucha individual.
+- Selección remota desde biblioteca, confirmación de cambios y spinner de espera en reproducción. Migración `cloud/noise-share-v3.sql`.
 
 ### Novedades de 3.7.0
 - Nøise Share: modo anfitrión (ambos controlan un dispositivo) o ambos (barrera de preparación y confirmación de inicio).

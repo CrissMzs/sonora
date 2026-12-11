@@ -8,15 +8,19 @@ export function shareNeedsPublish(next,last,now=Date.now(),force=false){
  const expected=last.position+(last.playing?Math.max(0,(now-last.at)/1000):0);
  return Math.abs(next.position-expected)>1.5;
 }
-export function shareFallback(active,live){return live?120000:active?15000:120000}
+export function shareFallback(active,live){return active?30000:120000}
+export const SHARE_LEASE_MS=90000;
+export function shareWaiting(room,pending=false){return !!(pending||room?.mode==='both'&&(room.phase==='preparing'||room.phase==='scheduled'&&room.started_count<room.joined_count))}
 export function shareTransportChanged(next,last,now,seek=false){return !last||next.track!==last.track||next.entry!==last.entry||next.playing!==last.playing||seek&&shareNeedsPublish(next,last,now)}
 export function createNoiseShare({config,account,token,allowed,player,track,shareable,realtime=()=>false,onChange=()=>{},onInvite=()=>{},onNotice=()=>{}}){
- let room=null,members=[],invites=[],roster='',uid=null,epoch=0,timer=0,flight=false,dirty=false,work=[],last=null,error='',phase='idle',preferred='both',notified=new Set(),receivedAt=0,serverMs=0,leaseAt=0,readyKey='',startedKey='',loadingKey='',startTimer=0,startedAt=0,appliedEntry='',commandId='',blockedKey='',internal=0,guestUnlocked=false,observing=false,gestureRequired=false,uiBusy=false,retryAfter=0;
+ let room=null,members=[],invites=[],roster='',uid=null,epoch=0,timer=0,flight=false,dirty=false,work=[],last=null,error='',phase='idle',preferred='both',notified=new Set(),receivedAt=0,serverMs=0,leaseAt=0,readyKey='',startedKey='',loadingKey='',startTimer=0,startedAt=0,appliedEntry='',commandId='',blockedKey='',internal=0,guestUnlocked=false,observing=false,gestureRequired=false,uiBusy=false,retryAfter=0,pendingRemote=null,remoteTimer=0,commandRunning=false,abandoned=null;
  const permitted=()=>!!account()?.id&&allowed(),host=()=>!!room&&room.host===uid,guest=()=>!!room&&!host(),both=()=>room?.mode==='both';
- const info=()=>({room,members,invites,host:host(),phase,error,busy:uiBusy,mode:room?.mode||preferred,needsPlay:!!room&&both()&&(!guestUnlocked&&guest()||gestureRequired)});
+ const info=()=>({room,members,invites,host:host(),phase,error,busy:uiBusy,waiting:shareWaiting(room,!!pendingRemote),mode:room?.mode||preferred,needsPlay:!!room&&both()&&(!guestUnlocked&&guest()||gestureRequired)});
  const emit=()=>onChange();
  const run=fn=>{internal++;try{return fn()}finally{internal--}};
- function clear(){clearTimeout(timer);clearTimeout(startTimer);timer=startTimer=0;epoch++;if(guest()||both())run(()=>player.pause());room=null;members=[];invites=[];roster='';for(const item of work)item.reject(Error('Sesión interrumpida'));work=[];flight=dirty=false;last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';error='';phase='idle';notified.clear();guestUnlocked=gestureRequired=uiBusy=false;retryAfter=0;uid=account()?.id||null;player.shareBarrier=false;player.audio.preload='none';emit()}
+ function clear(){clearTimeout(remoteTimer);pendingRemote=null;commandRunning=false;clearTimeout(timer);clearTimeout(startTimer);timer=startTimer=0;epoch++;if(guest()||both())run(()=>player.pause());room=null;members=[];invites=[];roster='';for(const item of work)item.reject(Error('Sesión interrumpida'));work=[];flight=dirty=false;last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';error='';phase='idle';notified.clear();guestUnlocked=gestureRequired=uiBusy=false;retryAfter=0;uid=account()?.id||null;player.shareBarrier=false;player.audio.preload='none';emit()}
+ const abandonKey=()=> 'noise.share.abandon.'+(account()?.id||uid||'local');
+ function disconnect(){if(room){abandoned={room:room.id,uid};try{localStorage.setItem(abandonKey(),JSON.stringify(abandoned))}catch{};run(()=>player.pause());onNotice(host()?'Nøise Share finalizado por falta de conexión.':'Saliste de Nøise Share por falta de conexión.')}clear()}
  function schedule(ms){clearTimeout(timer);timer=0;if(permitted())timer=setTimeout(()=>{timer=0;dirty=true;void drain()},ms)}
  async function rpc(action,args,g){
   const who=uid,body={p_action:action,p_roster:roster,...args};
@@ -36,21 +40,23 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   const old=room,oldKey=key();room=data.room||null;receivedAt=Date.now();serverMs=Number(data.server_ms)||receivedAt;
   if(data.roster!==roster){roster=data.roster||'';members=Array.isArray(data.members)?data.members:[]}
   invites=Array.isArray(data.invites)?data.invites:[];phase='live';retryAfter=0;error='';
-  if(old?.id!==room?.id){last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';if(old&&!room){if(old.host!==uid||old.mode==='both')run(()=>player.pause());guestUnlocked=gestureRequired=false;onNotice('Terminó tu sesión de Nøise Share.')}}
+  if(old?.id!==room?.id){clearTimeout(remoteTimer);pendingRemote=null;last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';if(old&&!room){if(old.host!==uid||old.mode==='both')run(()=>player.pause());guestUnlocked=gestureRequired=false;onNotice('Terminó tu sesión de Nøise Share.')}}
   if(oldKey!==key()){clearTimeout(startTimer);startTimer=0;readyKey=startedKey=blockedKey=''}
   player.shareBarrier=both();player.audio.preload=both()?'auto':'none';if(both()&&(old?.mode!=='both'||oldKey!==key()))player.cancelCrossfade();
   for(const i of invites)if(!notified.has(i.id)){notified.add(i.id);onInvite(i)}const current=new Set(invites.map(i=>i.id));for(const i of notified)if(!current.has(i))notified.delete(i);
-  if(host()&&room.command&&room.command.id!==commandId){const c=room.command;commandId=c.id;queueMicrotask(()=>{if(host()&&room?.command?.id===c.id){if(serverMs-c.at<30000)control(c.type,c.position);send('ack',{p_room:room.id,p_command:c.id})}})}
+  if(pendingRemote?.id&&room?.command_result?.id===pendingRemote.id){if(!room.command_result.ok)onNotice('El anfitrión no pudo completar el cambio.');clearTimeout(remoteTimer);pendingRemote=null}
+  if(host()&&room.command&&room.command.id!==commandId){const c=room.command;commandId=c.id;queueMicrotask(()=>void executeCommand(c))}
   emit();void reconcile();
  }
  async function drain(){
   if(!permitted()||flight)return;
   if(uid!==account()?.id)clear();flight=true;clearTimeout(timer);const g=epoch;
   try{
-   while(g===epoch&&permitted()&&(work.length||dirty)){
-    let item=work.shift();if(!item){dirty=false;if(host()&&Date.now()-leaseAt>=240000)item={action:'heartbeat',args:{p_room:room.id},resolve:()=>{},reject:()=>{}}}
+   while(g===epoch&&permitted()&&(work.length||dirty||abandoned?.uid===uid)){
+    if(abandoned?.uid===uid){const leave=abandoned;try{const data=await rpc('abandon',{p_room:leave.room},g);abandoned=null;try{localStorage.removeItem(abandonKey())}catch{};merge(data)}catch(e){phase='offline';error=e.message;break}continue}
+    let item=work.shift();if(!item){dirty=false;if(room)item={action:'heartbeat',args:{p_room:room.id},resolve:()=>{},reject:()=>{}}}
     try{const data=await rpc(item?.action||'snapshot',item?.args||{},g);merge(data);if(['heartbeat','publish','prepare','create'].includes(item?.action))leaseAt=Date.now();item?.resolve(data)}
-    catch(e){if(g!==epoch){item?.reject(e);break}phase='offline';retryAfter=Date.now()+15000;error=e.message;if(item?.action==='publish')last=null;item?.reject(e);emit();if(!item)break}
+    catch(e){if(g!==epoch){item?.reject(e);break}phase='offline';retryAfter=Date.now()+15000;error=e.message;if(room&&Date.now()-receivedAt>=SHARE_LEASE_MS){item?.reject(e);disconnect();break}if(item?.action==='publish')last=null;item?.reject(e);emit();if(!item)break}
    }
   }finally{if(g===epoch){flight=false;emit();schedule(shareFallback(!!room,realtime()));if(work.length||dirty)queueMicrotask(()=>void drain())}}
  }
@@ -97,16 +103,33 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
  function observe(seek=false){
   if(!room||!permitted()||internal||observing||Date.now()<retryAfter)return;
   observing=true;try{
-   if(host()&&room.mode==='single'&&!player.loading&&room.phase!=='preparing'){const next=transport(),now=Date.now();if(shareTransportChanged(next,last,now,seek)){last={...next,at:now};send('publish',argsFor(next),true)}}
-   if(host()&&Date.now()-leaseAt>=240000){leaseAt=Date.now();send('heartbeat',{p_room:room.id},true)}
+   if(host()&&room.mode==='single'&&!commandRunning&&!player.loading&&room.phase!=='preparing'){const next=transport(),now=Date.now();if(shareTransportChanged(next,last,now,seek)){last={...next,at:now};send('publish',argsFor(next),true)}}
+   // Active leases are renewed by the fallback timer, not audio timeupdates.
    if(host()&&both()&&room.phase==='scheduled'&&player.audio.ended&&player.track?.id===room.track_id&&!player.wantPlay&&blockedKey!==key()){blockedKey=key();send('publish',argsFor(transport(false)),true)}
    if(both()&&room.phase==='scheduled'&&startedKey===key()&&Date.now()-startedAt>15000&&room.started_count<room.joined_count&&blockedKey!==key()){blockedKey=key();run(()=>player.pause());send('blocked',{p_room:room.id,p_generation:room.generation})}
    if(both()&&room.phase==='preparing')void reconcile();
   }finally{observing=false}
  }
+ async function remoteCommand(type,position,selected){
+  if(!guest()||pendingRemote)return;
+  const rid=room.id,show=type==='next'||type==='prev'||type==='seek'||type==='select'||type==='toggle'||type==='play'||type==='pause';
+  if(show){pendingRemote={id:null};emit();remoteTimer=setTimeout(()=>{pendingRemote=null;emit();signal();onNotice('El anfitrión no confirmó el cambio.')},20000)}
+  try{const d=await enqueue('command',{p_room:rid,p_command:type,p_position:Number(position)||0,p_track:selected?.id||null});if(room?.id!==rid)return;const id=d?.room?.pending_command;if(pendingRemote){pendingRemote.id=id;if(!id||d?.room?.command_result?.id===id){clearTimeout(remoteTimer);pendingRemote=null;emit()}}}catch(e){clearTimeout(remoteTimer);pendingRemote=null;error=e.message;emit();onNotice(e.message)}
+ }
+ async function executeCommand(c){
+  if(!host()||room?.command?.id!==c.id||commandRunning)return;const rid=room.id,g=epoch;commandRunning=true;let ok=false;
+  try{if(serverMs-c.at>30000)throw Error('Comando caducado');const before=player.track?.id;
+   if(c.type==='select'){const t=track(c.track);if(!t||!shareable(t))throw Error('Canción no disponible en el anfitrión');await player.load(t,null,true,0)}
+   else if(c.type==='next')await player.next();else if(c.type==='prev')await player.prev();else if(c.type==='seek'){player.seek(c.position);if(!both()&&player.audio.seeking)await new Promise(resolve=>{let tm;const finish=()=>{clearTimeout(tm);player.audio.removeEventListener('seeked',finish);resolve()};player.audio.addEventListener('seeked',finish,{once:true});tm=setTimeout(finish,5000)})}
+   else if(c.type==='pause'||c.type==='toggle'&&(player.wantPlay||room.phase==='preparing'))player.pause();else if(c.type==='play'||c.type==='toggle')await player.resume();
+   if(g!==epoch||room?.id!==rid)return;
+   if(!both()){const t=transport();last={...t,at:Date.now()};await enqueue('publish',argsFor(t),true)}
+   ok=c.type==='select'?player.track?.id===c.track:!!player.track;
+  }catch(e){error=e.message;onNotice(e.message)}finally{commandRunning=false;if(g===epoch&&room?.id===rid)send('ack',{p_room:rid,p_command:c.id,p_playing:ok});emit()}
+ }
  function control(type,position){
   if(!room)return false;
-  if(guest()){if(type==='toggle'&&both()&&(!guestUnlocked||gestureRequired)){void unlock();return true}send('command',{p_room:room.id,p_command:type,p_position:Number(position)||0},type==='seek');return true}
+  if(guest()){if(type==='toggle'&&both()&&(!guestUnlocked||gestureRequired)){void unlock();return true}void remoteCommand(type,position);return true}
   if(type==='toggle'){if(player.wantPlay||room.phase==='preparing')player.pause();else void player.resume()}
   else if(type==='play')void player.resume();else if(type==='pause')player.pause();else if(type==='next')void player.next();else if(type==='prev')void player.prev();else if(type==='seek')player.seek(position);return true
  }
@@ -114,7 +137,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   if(internal||!room)return false;
   if(guest()){
    if(type==='ended'||type==='playSource')return true;
-   if(type==='load'){onNotice('Elige la canción desde el dispositivo anfitrión.');return true}
+   if(type==='load'){if(shareable(value))void remoteCommand('select',0,value);else onNotice('Esta canción no está disponible para compartir.');return true}
    return control(type,value)
   }
   if(!both())return false;
@@ -125,7 +148,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   return false
  }
  player.shareGate=gate;
- function sync(){if(!permitted()){if(room||uid!==account()?.id)clear();return}if(uid!==account()?.id)clear();if(!timer&&!flight)signal()}
+ function sync(){if(!permitted()){if(room)disconnect();else if(uid!==account()?.id)clear();return}if(uid!==account()?.id)clear();try{const saved=JSON.parse(localStorage.getItem(abandonKey())||'null');if(saved?.uid===uid)abandoned=saved}catch{}if(!timer&&!flight)signal()}
  async function action(a,id){
   if(!permitted())throw Error('Conecta tu cuenta para usar Nøise Share.');if(uid!==account()?.id)clear();if(uiBusy)return;
   uiBusy=true;emit();const g=epoch;
@@ -138,5 +161,5 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   }finally{if(g===epoch){uiBusy=false;emit()}}
  }
  async function unlock(){guestUnlocked=true;gestureRequired=false;player.unlockProcessing();emit();if(room&&both()&&room.phase==='paused'){if(host())prepareHost();else send('command',{p_room:room.id,p_command:'play'})}else await reconcile()}
- return {info,sync,signal,observe,action,unlock,stop:clear,guest,control,position:()=>guest()&&!both()&&room?sharePosition(room,serverMs,receivedAt):player.position};
+ return {info,sync,signal,observe,action,unlock,disconnect,stop:clear,guest,control,position:()=>guest()&&!both()&&room?sharePosition(room,serverMs,receivedAt):player.position};
 }
