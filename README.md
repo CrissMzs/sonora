@@ -1,4 +1,9 @@
-# Nøise 3.7.4
+# Nøise 3.8.0
+
+### Novedades de 3.8.0
+- Carátula de respaldo dinámica con el símbolo original de Nøise y el color de acento, visible hasta que la imagen real cargue o si no existe.
+- Nøise K (Beta), desactivado por defecto: atenuación local del centro o los lados estéreo mediante Web Audio. No es separación de instrumentos por IA y no requiere servicios externos.
+- Menú de filtros junto a Nøise EQ, con selección exclusiva y bypass de audio original.
 
 ### Novedades de 3.7.4
 - Corrige los controles de reproducción y descarga que intentaban iterar un elemento DOM individual, causando errores al inicializar Social o cerrar sesión.
