@@ -15,7 +15,7 @@ export function windowRange(scroll,height,count){
 export function createPlaylistReorder({dialog,getPlaylist,getTrack,getAccount,art,artist,esc,icon,fmt,commit,notify}){
  const list=dialog.querySelector('.reorder-list'),canvas=dialog.querySelector('.reorder-canvas'),title=dialog.querySelector('[data-reorder-title]'),count=dialog.querySelector('[data-reorder-count]'),status=dialog.querySelector('[data-reorder-status]'),save=dialog.querySelector('[data-reorder-save]'),cancel=dialog.querySelector('[data-reorder-cancel]'),closeButton=dialog.querySelector('[data-reorder-close]');
  let session=null,drag=null,frame=0,closing=false,timer=0;
- const nodes=new Map(),reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const nodes=new Map(),reduced=()=>document.documentElement.dataset.disableGeneralMotion==='true'||matchMedia('(prefers-reduced-motion: reduce)').matches;
  function makeNode(entry){
   const t=getTrack(entry.id),row=document.createElement('div');row.className='queue-row reorder-row';row.dataset.reorderRow=String(entry.key);
   row.innerHTML='<span class="reorder-position"></span><div class="queue-track"><span class="queue-art">'+art(t)+'</span><span class="queue-copy"><strong>'+esc(t?.title||'Canción no disponible')+'</strong><small>'+esc(t?artist(t):'Referencia conservada')+'</small></span>'+(t?'<span class="queue-duration">'+fmt(t.duration)+'</span>':'')+'</div><button type="button" class="queue-drag" data-reorder-drag="'+entry.key+'" aria-label="Reordenar '+esc(t?.title||'canción no disponible')+'; usa las flechas arriba y abajo">'+icon('grip')+'</button>';
