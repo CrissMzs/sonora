@@ -1,4 +1,9 @@
-# Nøise 3.17.1
+# Nøise 3.17.2
+
+### Novedades de 3.17.2
+- Modo perpetuo opcional en Nøise DJ, junto a las sugerencias.
+- Solicita una nueva colección cuando quedan dos canciones en cola y la añade sin reiniciar la reproducción.
+- Continuaciones con la misma temática, sin repetir canciones de la sesión; desactivar cancela la consulta pendiente.
 
 ### Novedades de 3.17.1
 - Logo original de cinco barras de Nøise, animado al pensar y responder.
