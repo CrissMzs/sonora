@@ -97,3 +97,19 @@ test('continuous media source reports a finite native duration',async()=>{
  const {player:p}=setup('continuous');await p.load(tracks[0],tracks);await flush();
  assert.equal(p.continuous.ms.duration,360);p.stop()
 });
+
+test('instrumental uses current-track clock rather than accumulated MediaSource time',async()=>{
+ const code=readFileSync(new URL('../js/noise-k-playback.js',import.meta.url),'utf8').replace(/^import .*;$/gm,'').replace(/^export /gm,'');
+ const started=[],stopped=[];const param=()=>({value:1,cancelScheduledValues(){},setValueAtTime(v){this.value=v},linearRampToValueAtTime(v){this.value=v}});
+ const graph={dry:{gain:param()},wet:{gain:param()}};
+ const audio={currentTime:210,playbackRate:1,paused:false,ended:false,seeking:false,readyState:4,getAttribute:()=> 'blob:timeline'};
+ const ctx={state:'running',currentTime:5,createBufferSource(){return {playbackRate:{value:1},connect(){},disconnect(){},start(...args){started.push(args)},stop(){stopped.push(true)}}}};
+ const player={position:30,pendingPosition:null,generation:2,currentEntryId:'b',track:{id:'b'},sourceBlob:{},url:'blob:song-b',audio,context:ctx,graphs:new Map([[audio,graph]]),noiseK:{enabled:true,mode:'vocals-off',realtime:false},voiceMix:0,volume:1,wantPlay:true,loading:false,mediaMatches:()=>true,emit(){}};
+ const queue={checkScope(){},get:async()=>({arrayBuffer:async()=>new ArrayBuffer(1)})};
+ const win={OfflineAudioContext:class{async decodeAudioData(){return {length:1800,numberOfChannels:2}}}};
+ const build=new Function('createNeuralQueue','BLOCK','RATE','window','setInterval','clearInterval',code+'\nreturn createNeuralPlayback;')(()=>queue,100,10,win,()=>1,()=>{});
+ const engine=build(player);engine.sync();await flush();
+ assert.equal(started.length,4);assert.equal(Math.abs(started[0][1]-30.025)<1e-8,true);
+ player.position=75;audio.currentTime=255;engine.invalidate();engine.sync();assert.equal(Math.abs(started[4][1]-75.025)<1e-8,true);
+ assert.equal(stopped.length,4);engine.stop();
+});
