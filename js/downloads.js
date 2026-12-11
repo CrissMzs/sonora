@@ -40,15 +40,15 @@ export class Downloads extends EventTarget{
   if(Number.isFinite(wait))this.timer=setTimeout(()=>this.pump(),Math.max(100,wait));
  }
  async run(j){
-  const c=new AbortController();j.controller=c;j.interrupted=false;this.running++;j.state='active';j.percent=0;j.label='Preparando';this.progressChanged();
+  const c=new AbortController();j.controller=c;j.interrupted=false;this.running++;j.state='active';j.percent=0;j.phase='download';j.label='Preparando';this.progressChanged();
   let timeout=setTimeout(()=>c.abort(),300000);
-  const progress=(p,label)=>{j.percent=Math.max(0,Math.min(100,p));j.label=label;try{j.onProgress(p,label)}catch{}this.progressChanged()};
+  const progress=(p,label,phase)=>{j.percent=Math.max(0,Math.min(100,p));j.label=label;if(phase)j.phase=phase;try{j.onProgress(p,label)}catch{}this.progressChanged()};
   try{
    await this.fetch(j.track,j.quality,progress,c.signal);this.finish(j);
   }catch(e){
    if(j.cancelled)this.finish(j,Error('Descarga cancelada'),true);
-   else if(j.interrupted||j.hold||!this.allowed()){j.state=j.hold?'paused':'queued';j.label=j.hold?'En pausa':'En espera';j.percent=0}
-   else if(j.attempt<2){j.attempt++;j.retryAt=Date.now()+j.attempt*2500;j.state='queued';j.label='Reintentando';j.percent=0}
+   else if(j.interrupted||j.hold||!this.allowed()){j.state=j.hold?'paused':'queued';j.label=j.hold?'En pausa':'En espera';j.percent=0;j.phase='download'}
+   else if(j.attempt<2){j.attempt++;j.retryAt=Date.now()+j.attempt*2500;j.state='queued';j.label='Reintentando';j.percent=0;j.phase='download'}
    else this.finish(j,e instanceof Error?e:Error('No se pudo descargar'));
   }finally{clearTimeout(timeout);j.controller=null;this.running--;this.progressChanged();this.pump()}
  }
@@ -56,18 +56,19 @@ export class Downloads extends EventTarget{
   const check=()=>{if(signal.aborted)throw Error('Descarga interrumpida')};
   check();const sources=track.sources||{},q=sources[quality]?quality:sources['128']?'128':sources.original?'original':Object.keys(sources)[0];
   if(!q)throw Error('No hay archivo de audio');
-  onProgress(0,'Descargando audio…');
+  onProgress(0,'Descargando audio…','download');
   const response=await fetch(await audioURL(sources[q]),{cache:'no-store',signal});check();
   if(!response.ok||response.status===206)throw Error('Descarga incompleta: HTTP '+response.status);
   const total=Number(response.headers.get('Content-Length')),reader=response.body?.getReader();let blob;
   if(reader){const chunks=[];let length=0;try{while(true){const {value,done}=await reader.read();check();if(done)break;chunks.push(value);length+=value.byteLength;if(length>30*1024*1024)throw Error('Archivo demasiado grande');onProgress(total>0?Math.min(80,length/total*80):0,total>0?'Descargando audio…':'Descargando '+Math.round(length/1024)+' KB')}}finally{try{await reader.cancel()}catch{}}blob=new Blob(chunks,{type:response.headers.get('Content-Type')||'audio/mpeg'})}
   else blob=await response.blob();
   check();if(!blob.size||blob.type.includes('text/html')||(total>0&&blob.size!==total))throw Error('Archivo de audio incompleto o no válido');
-  if(q!==quality)blob=await compressAudio(blob,quality,(p,msg)=>onProgress(80+p*.15,msg),signal);
-  check();onProgress(96,'Guardando…');let savedTrack={...track};
+  onProgress(80,q!==quality?'Preparando audio…':'Audio obtenido','prepare');
+  if(q!==quality)blob=await compressAudio(blob,quality,(p,msg)=>onProgress(80+p*.15,msg,'prepare'),signal);
+  check();onProgress(96,'Guardando…','save');let savedTrack={...track};
   if(track.cover)try{const response=await fetch(track.cover,{cache:'no-store',signal});if(response.ok){const cover=await response.blob();if(cover.type.startsWith('image/')&&cover.size<=256*1024)savedTrack.cover=await blobDataURL(cover)}}catch{}
   check();const item={id:track.id,quality,track:savedTrack,size:blob.size,blob};
-  await putAudio(item);this.items.set(track.id,{id:track.id,quality,track:savedTrack,size:blob.size});this.metadataRevision++;onProgress(100,'Guardada');
+  await putAudio(item);this.items.set(track.id,{id:track.id,quality,track:savedTrack,size:blob.size});this.metadataRevision++;onProgress(100,'Guardada','save');
  }
  async updateMetadata(track,coverBlob=null,{signal,current=()=>true}={}){
   if(signal?.aborted||!current())return;

@@ -679,14 +679,17 @@ function downloadCenter(){
  }).join('')+'</div>':'<div class="download-empty">'+icon('download')+'<strong>Nada descargando</strong><small>Las próximas descargas aparecerán aquí.</small></div>')+
  '<div class="download-center-total"><span>Espacio ocupado</span><strong>'+bytes(downloads.bytes())+'</strong></div><div class="download-center-total"><span>Canciones descargadas</span><strong>'+downloads.items.size+' / '+new Set([...catalog.map(t=>t.id),...downloads.items.keys()]).size+'</strong></div>';
 }
-let centerFrame=0,centerSignature='',centerTab='downloads',manualTransfer={total:0,complete:0,percent:0,active:false},storeTransfer={total:0,complete:0,percent:0,active:false},headerCompletionTimer=0,downloadHeaderWasActive=false;
+let centerFrame=0,centerSignature='',centerTab='downloads',manualTransfer={total:0,complete:0,percent:0,active:false},storeTransfer={total:0,complete:0,percent:0,active:false},headerCompletionTimer=0,downloadHeaderWasActive=false,uploadCompletionTimer=0,lastUploadMode='',finishedUpload=null;
 function paintTransferHeader(){
  const down=downloads.transferSummary(),downloadButton=$('#download-transfer-button'),uploadButton=$('.upload-button:not(.transfer-download-button)');
  if(down.active){clearTimeout(headerCompletionTimer);downloadHeaderWasActive=true;downloadButton.hidden=false}
  else if(downloadHeaderWasActive){downloadHeaderWasActive=false;clearTimeout(headerCompletionTimer);headerCompletionTimer=setTimeout(()=>{if(!downloads.transferSummary().active){downloadButton.hidden=true}},1300)}
  if(!downloadButton.hidden)transferHeader(downloadButton,{percent:down.percent,active:true,label:'Descargas · '+Math.round(down.percent)+'%',icon:icon('download'),action:'transfer-downloads'});
- const selected=storeTransfer.active?storeTransfer:manualTransfer;
- transferHeader(uploadButton,{percent:selected.percent,active:selected.active,label:selected.active?(storeTransfer.active?'Tienda':'Subidas')+' · '+Math.round(selected.percent)+'%':'Importar música',icon:icon(selected.active?'cloud':'plus'),action:storeTransfer.active?'transfer-store':manualTransfer.active?'transfer-uploads':'upload-music'});
+ const mode=storeTransfer.active?'store':manualTransfer.active?'manual':'',selected=mode==='store'?storeTransfer:manualTransfer;
+ if(mode){clearTimeout(uploadCompletionTimer);finishedUpload=null;lastUploadMode=mode}
+ else if(lastUploadMode){const ended=lastUploadMode==='store'?storeTransfer:manualTransfer;if(ended.total&&ended.complete===ended.total){finishedUpload={mode:lastUploadMode,percent:100};clearTimeout(uploadCompletionTimer);uploadCompletionTimer=setTimeout(()=>{finishedUpload=null;paintTransferHeader()},1300)}lastUploadMode=''}
+ const shownMode=mode||finishedUpload?.mode||'',showRing=!!shownMode,percent=mode?selected.percent:finishedUpload?.percent||0;
+ transferHeader(uploadButton,{percent,active:showRing,label:showRing?(shownMode==='store'?'Tienda':'Subidas')+' · '+Math.round(percent)+'%':'Importar música',icon:icon(showRing?'cloud':'plus'),action:shownMode==='store'?'transfer-store':shownMode==='manual'?'transfer-uploads':'upload-music'});
 }
 function updateManualTransfer(s){manualTransfer=s;paintTransferHeader();const host=$('#manual-center-progress');if(host)patchTransferDashboard(host,transferDashboard(s,{icon}));}
 function updateStoreTransfer(s){storeTransfer=s;paintTransferHeader()}

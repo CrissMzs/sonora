@@ -24,10 +24,10 @@ export class DownloadTransferLedger{
  begin(id,hasActive){if(!hasActive)this.entries.clear();this.entries.set(id,{status:'pending'})}
  finish(id,{ok=false,cancelled=false}={}){if(this.entries.has(id))this.entries.set(id,{status:ok?'uploaded':cancelled?'skipped':'failed'})}
  summary(jobs){
-  const s={total:this.entries.size,complete:0,uploaded:0,skipped:0,failed:0,pending:0,active:false,percent:0};let effort=0;
+  const s={total:this.entries.size,complete:0,uploaded:0,skipped:0,failed:0,pending:0,active:false,percent:0,obtained:0,prepared:0};let effort=0;
   for(const [id,entry] of this.entries){const state=entry.status;
-   if(state==='pending'){s.pending++;s.active=true;effort+=clamp(jobs.get(id)?.percent)}
-   else {s[state]++;s.complete++;effort+=100}
+   if(state==='pending'){const j=jobs.get(id);s.pending++;s.active=true;effort+=clamp(j?.percent);if(j?.phase==='prepare'||j?.phase==='save')s.obtained++;if(j?.phase==='save')s.prepared++}
+   else {s[state]++;s.complete++;effort+=100;if(state==='uploaded'){s.obtained++;s.prepared++}}
   }
   s.percent=s.total?clamp(effort/s.total):0;return s;
  }
@@ -45,7 +45,7 @@ export function transferDashboard(s,{icon,mode='upload'}){
  const ratio=(x,total)=>total?Math.min(100,100*x/total):0;
  const tile=(name,key,value,total,ico)=>'<div class="transfer-phase" data-transfer-phase="'+key+'">'+circle(ratio(value,total),icon(ico))+'<strong>'+name+'</strong><small>'+value+' de '+total+' ('+Math.round(ratio(value,total))+'%)</small></div>';
  const outcome=(label,value,ico)=>'<div class="transfer-outcome">'+icon(ico)+'<span>'+label+'</span><strong>'+value+'</strong></div>';
- return '<div class="transfer-dashboard" aria-label="Estado de '+(down?'descargas':'subidas')+'"><div class="transfer-summary"><div class="transfer-total">'+circle(s.percent,icon(down?'download':'cloud'))+'<strong>Total</strong><small>'+s.complete+' de '+n+' ('+Math.round(s.percent)+'%)</small><small>'+s.pending+' pendientes</small></div><div class="transfer-outcomes">'+outcome(down?'Guardadas':'Subidas',s.uploaded,'check')+outcome(down?'Canceladas':'Repetidas',s.skipped,down?'close':'copy')+outcome('Conflictos',s.failed,'info')+'</div></div>'+(!down?'<div class="transfer-phases">'+tile('Archivos leídos','read',s.read,n,'music')+tile('Compresión','compressed',s.compressed,work,'library')+tile('Subida','uploaded',s.uploaded,work,'cloud')+'</div>':'')+'</div>';
+ return '<div class="transfer-dashboard" aria-label="Estado de '+(down?'descargas':'subidas')+'"><div class="transfer-summary"><div class="transfer-total">'+circle(s.percent,icon(down?'download':'cloud'))+'<strong>Total</strong><small>'+s.complete+' de '+n+' procesadas</small><small>'+Math.round(s.percent)+'% · '+s.pending+' pendientes</small></div><div class="transfer-outcomes">'+outcome(down?'Guardadas':'Subidas',s.uploaded,'check')+outcome(down?'Canceladas':'Repetidas',s.skipped,down?'close':'copy')+outcome('Conflictos',s.failed,'info')+'</div></div>'+'<div class="transfer-phases">'+(down?tile('Audio obtenido','obtained',s.obtained||0,work,'download')+tile('Preparación','prepared',s.prepared||0,work,'library')+tile('Guardadas','uploaded',s.uploaded,work,'check'):tile('Archivos leídos','read',s.read,n,'music')+tile('Compresión','compressed',s.compressed,work,'library')+tile('Subida','uploaded',s.uploaded,work,'cloud'))+'</div>'+'</div>';
 }
 // Preserve existing ring nodes so changing percentages animate rather than
 // resetting the SVG. Update only text and CSS values.

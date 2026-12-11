@@ -1,4 +1,8 @@
-# Nøise 3.5.0
+# Nøise 3.5.1
+
+### Novedades de 3.5.1
+- Las descargas locales distinguen audio obtenido, preparación y guardado; los círculos de subida conservan brevemente el 100 % al finalizar.
+- Centro de descargas con pestañas y mosaicos de subida manual.
 
 ### Novedades de 3.5.0
 - Mosaicos de estado para importación manual y descargas locales; pestañas Descargas y Subidas.
