@@ -97,13 +97,22 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
      const result=await remoteSync(myUid,version,patch,library);
      if(!current())return false;
      capture();
+     let artChanged=false;
+     for(const c of result.coverChanges||[]){
+      const p=j.view.playlists.find(p=>p.id===c.id);if(p?.cover===c.previous){p.cover=c.ref;artChanged=true}
+      for(const op of j.pending)if(op.kind==='p'&&op.id===c.id&&op.value?.cover===c.previous)op.value={...op.value,cover:c.ref};
+     }
+     if(artChanged)applyLibrary(copy(j.view));
      if(own(result,'snapshot')){
-      const remote=obj(result.snapshot),remoteRows=mergeStats([],remote.wrapped);
-      const remoteByKey=new Map(remoteRows.map(r=>[statKey(r),r]));
-      j.stats=mergeStats(remoteRows,j.stats);reindex();
-      // A lost HTTP response is harmless: only still-unmerged rows are sent.
-      dirty=new Set(j.stats.filter(r=>!same(remoteByKey.get(statKey(r)),r)).map(statKey));
-      j.view=apply(normalized(remote),j.pending);j.version=result.version;applyLibrary(copy(j.view));persist();continue;
+      const remote=obj(result.snapshot);
+      if(own(remote,'wrapped')){
+       const remoteRows=mergeStats([],remote.wrapped),remoteByKey=new Map(remoteRows.map(r=>[statKey(r),r]));
+       j.stats=mergeStats(remoteRows,j.stats);reindex();
+       dirty=new Set(j.stats.filter(r=>!same(remoteByKey.get(statKey(r)),r)).map(statKey));
+      }
+      if(own(remote,'playlists')||own(remote,'favorites'))j.view=apply(normalized(remote),j.pending);
+      for(const p of j.view.playlists)if(typeof p.cover==='string'&&p.cover.startsWith('data:image/jpeg;')&&!j.pending.some(op=>op.kind==='p'&&op.id===p.id))j.pending.push({kind:'p',id:p.id,value:copy(p),rev:crypto.randomUUID()});
+      j.version=result.version;applyLibrary(copy(j.view));persist();continue;
      }
      const ack=new Set(sent.map(op=>op.rev));j.pending=j.pending.filter(op=>!ack.has(op.rev));
      // Playback may have added more seconds while the request was in flight.
