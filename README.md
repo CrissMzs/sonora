@@ -1,4 +1,7 @@
-# Nøise 3.16.4
+# Nøise 3.16.5
+
+### Novedades de 3.16.5
+- El DJ evita consultar nuevamente cuando se agotan las canciones de los artistas solicitados.
 
 ### Novedades de 3.16.4
 - Nøise DJ prepara tandas de 15 canciones con una sola consulta.
