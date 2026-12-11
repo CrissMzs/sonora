@@ -24,15 +24,15 @@ export function createKaraokeRelay({getScope,canUse,canShare,onStatus=()=>{}}){
  function schedule(delay=250){if(stopped)return;clearTimeout(timer);timer=setTimeout(()=>void tick(),delay)}
  function markDirty(){dirty=true;revision++;schedule()}
  async function publish(c){const rev=revision,share=canShare(),rows=share?await listNeuralStems(c.scope):[],tracks=[...new Set(rows.filter(x=>x.mode==='vocals-off'&&relayTrackId(x.id)).map(x=>x.id))].sort();if(!valid(c)||share!==canShare())return;
-  const key=JSON.stringify([c.scope,c.device,share,tracks]);if(key!==manifestKey){await request(c,'manifest',{method:'PUT',body:{share,tracks}});manifestKey=key;manifestCount=tracks.length}
+  const key=JSON.stringify([c.scope,c.device,share,tracks]);if(key!==manifestKey){await request(c,'manifest',{method:'PUT',body:{share,tracks}});manifestKey=key;manifestCount=tracks.length;if(share)localStorage.setItem('noise-k-relay-published:'+c.scope,'1');else localStorage.removeItem('noise-k-relay-published:'+c.scope)}
   if(rev===revision)dirty=false;
  }
  async function tick(){if(busy||stopped)return;if(!canUse()||document.visibilityState!=='visible')return;
   let c;try{c=context()}catch{return}
   if(capabilityScope!==c.scope){capabilityScope=c.scope;manifestKey='';manifestCount=0;dirty=true;lastPoll=0}
-  if(!canShare()&&!manifestKey)return;busy=true;
+  if(!canShare()&&!manifestKey&&!localStorage.getItem('noise-k-relay-published:'+c.scope))return;busy=true;let succeeded=false;
   try{if(!await supported(c)){onStatus('El servicio de intercambio aún no está disponible.');return}
-   if(dirty)await publish(c);
+   if(dirty)await publish(c);succeeded=true;
    if(!valid(c)||!canShare()||!manifestCount)return;
    if(Date.now()-lastPoll<INTERVAL-1000)return;lastPoll=Date.now();
    const {requests}=await request(c,'inbox');
@@ -41,9 +41,9 @@ export function createKaraokeRelay({getScope,canUse,canShare,onStatus=()=>{}}){
     await request(c,'upload',{method:'PUT',params:{id:item.id},body:new Blob([blob],{type:'audio/mpeg'})}).catch(()=>{});
    }
    onStatus('Referencias sincronizadas · '+manifestCount+' pistas');
-  }catch(e){onStatus(e.message)}finally{busy=false;if(!stopped&&canUse()&&document.visibilityState==='visible'&&(canShare()||dirty&&manifestKey))schedule(dirty?1000:INTERVAL)}
+  }catch(e){onStatus(e.message)}finally{busy=false;if(!stopped&&canUse()&&document.visibilityState==='visible'&&(canShare()||dirty&&(manifestKey||localStorage.getItem('noise-k-relay-published:'+c.scope))))schedule(succeeded&&dirty?1000:INTERVAL)}
  }
- function wake(){if(stopped)return;if(canShare()||manifestKey)schedule(100)}
+ function wake(){if(stopped)return;if(canShare()||manifestKey||localStorage.getItem('noise-k-relay-published:'+getScope()))schedule(100)}
  function pause(){clearTimeout(timer);timer=0}
  async function lookup(track){if(!canUse()||!relayTrackId(track))return null;const c=context();if(!await supported(c)||!valid(c))return null;const r=await request(c,'lookup',{params:{track}});return {c,providers:(r.providers||[]).filter(p=>relayTrackId(p.uid)&&relayTrackId(p.device)).slice(0,2)}}
  async function receive(found,track,{signal,onSave}){const {c,providers}=found;for(const provider of providers){if(signal?.aborted||!valid(c))throw Error('Cancelado');const id=crypto.randomUUID(),params={uid:provider.uid,donor:provider.device,id};let received=false;
@@ -57,5 +57,5 @@ export function createKaraokeRelay({getScope,canUse,canShare,onStatus=()=>{}}){
    }catch(e){if(received)return true;if(signal?.aborted)throw e}
   }return false
  }
- return {lookup,receive,markDirty,wake,pause,stop(){stopped=true;pause()},async revoke(){if(!canUse())return false;const c=context();if(!await supported(c))return false;await request(c,'manifest',{method:'PUT',body:{share:false,tracks:[]}});manifestKey=JSON.stringify([c.scope,c.device,false,[]]);manifestCount=0;dirty=false;return true}};
+ return {lookup,receive,markDirty,wake,pause,stop(){stopped=true;pause()},async revoke(){if(!canUse())return false;const c=context();if(!await supported(c))return false;await request(c,'manifest',{method:'PUT',body:{share:false,tracks:[]}});manifestKey=JSON.stringify([c.scope,c.device,false,[]]);manifestCount=0;dirty=false;localStorage.removeItem('noise-k-relay-published:'+c.scope);return true}};
 }
