@@ -1,4 +1,10 @@
-# Nøise 3.8.6
+# Nøise 3.8.7
+
+### Novedades de 3.8.7
+- La conversión en segundo plano ya no fuerza la repetición de canción ni bloquea el control de repetición.
+- Acceso de Nøise K en la tarjeta de letras y en letras a pantalla completa, visible solo si existe el instrumental local. Ambos botones reflejan el filtro actual y conservan el estilo de letras.
+- Comprobación local de existencia por clave, sin descargar audio ni consultar servidores; se actualiza al guardar o eliminar una pista.
+
 
 ### Novedades de 3.8.6
 - Eliminado el spinner central de la carátula en ambos modos; se conserva el indicador pequeño y su tooltip.
