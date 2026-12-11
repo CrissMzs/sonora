@@ -34,7 +34,7 @@ export class Player extends EventTarget{
   };
   for(const [name,fn] of Object.entries(actions))try{session.setActionHandler(name,fn)}catch{}
  }
- refreshNativeSeek(){this.bindMediaActions(true)}
+ refreshNativeSeek(){if(Date.now()>=this.nativeSeekUntil)this.bindMediaActions(true)}
  nativeSeek(d){if(!Number.isFinite(d?.seekTime))return;clearTimeout(this.nativeSeekTimer);this.nativeSeekUntil=Date.now()+(d.fastSeek?500:0);this.seek(d.seekTime,{native:true,fast:!!d.fastSeek});if(d.fastSeek)this.nativeSeekTimer=setTimeout(()=>{this.nativeSeekUntil=0;this.syncMediaPosition(true)},550)}
  syncMediaState(){
   const session=navigator.mediaSession;if(!session)return;
@@ -62,7 +62,7 @@ export class Player extends EventTarget{
   if(this.boundAudio.has(audio))return;this.boundAudio.add(audio);
   audio.addEventListener('ended',()=>this.handleEnded(audio));
   audio.addEventListener('loadedmetadata',()=>{if(audio===this.audio){this.applyPosition();this.bindMediaActions();this.syncMediaState()}});
-  audio.addEventListener('seeked',()=>{if(audio===this.audio){this.neural.invalidate();if(Date.now()>=this.nativeSeekUntil)this.syncMediaPosition(true);this.tickEffects()}});
+  audio.addEventListener('seeked',()=>{if(audio===this.audio){const c=this.continuous?.current;if(c&&audio.currentTime<c.start-.025){try{audio.currentTime=c.start}catch{}return}this.neural.invalidate();if(Date.now()>=this.nativeSeekUntil)this.syncMediaPosition(true);this.tickEffects()}});
   audio.addEventListener('canplay',()=>{if(audio===this.audio){this.applyPosition();this.refreshNativeSeek();this.syncMediaPosition(true);this.tickEffects()}});
   for(const event of ['play','playing','pause','timeupdate','loadedmetadata','durationchange','waiting','canplay','seeking','seeked','ratechange','ended']){
    audio.addEventListener(event,()=>{if(audio!==this.audio)return;if(['pause','seeking','waiting','ratechange','ended'].includes(event))this.neural.invalidate();if(event==='playing'){this.armMedia(audio);this.resumeEQ();this.tickEffects()}if(['play','playing','pause','ended'].includes(event))this.syncMediaState();else if(event!=='seeking'&&event!=='waiting')this.syncMediaPosition(event!=='timeupdate');this.emit('update')});
@@ -341,7 +341,7 @@ export class Player extends EventTarget{
    if(local){this.url=prepared?.url||URL.createObjectURL(local.blob);src=this.url;this.sourceQuality=local.warm?local.quality:(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado'}
    else{if(this.offline||!navigator.onLine)throw Error('Esta canción no está descargada');const variants=track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('Audio no disponible');src=await audioURL(variants[q]);if(gen!==this.generation)return;this.sourceQuality=(q==='original'?'Original':q+' kbps')+' · Streaming'}
    if(gen!==this.generation){this.disposePrepared(prepared);return}this.sourceBlob=local?.blob||null;
-   if(autoplay&&this.canContinuous()&&!this.sourceBlob){
+   if(autoplay&&this.gapless&&!this.shareBarrier&&!this.sourceBlob&&(this.canContinuous()||this.webKitMediaSource())){
     const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),12000);this.continuousFetch=abort;
     try{const blob=await readCompressed(src,abort.signal);if(gen===this.generation){this.sourceBlob=blob;this.url=URL.createObjectURL(blob);src=this.url}}catch{}finally{clearTimeout(timer);if(this.continuousFetch===abort)this.continuousFetch=null}
    }
