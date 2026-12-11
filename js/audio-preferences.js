@@ -1,5 +1,5 @@
-export function audioPreferences(value={}){return {crossfade:Math.max(0,Math.min(12,Math.round(Number(value.crossfade)||0))),normalization:value.normalization===true,gapless:value.gapless===true}}
-export function restoreAudioPreferences(settings,storage){try{const raw=storage.getItem('noise.audio-preferences.v1');if(raw){const v=JSON.parse(raw);if(v&&typeof v==='object'&&Number.isFinite(v.crossfade)&&typeof v.normalization==='boolean')return audioPreferences({...settings,...v})}}catch{}return audioPreferences(settings)}
+export function audioPreferences(value={}){return {crossfade:Math.max(0,Math.min(12,Math.round(Number(value.crossfade)||0))),normalization:value.normalization===true}}
+export function restoreAudioPreferences(settings,storage){try{const raw=storage.getItem('noise.audio-preferences.v1');if(raw){const v=JSON.parse(raw);if(v&&typeof v==='object'&&Number.isFinite(v.crossfade)&&typeof v.normalization==='boolean')return audioPreferences(v)}}catch{}return audioPreferences(settings)}
 export function persistAudioPreferences(settings,storage){const v=audioPreferences(settings);try{storage.setItem('noise.audio-preferences.v1',JSON.stringify(v))}catch{}return v}
 export function singleMediaPlatform(nav){return /iPhone|iPad|iPod/i.test(nav.userAgent||'')||(/Mac/i.test(nav.platform||'')&&(nav.maxTouchPoints||0)>1)}
 // Decode at most one bounded file, and retain only its final few seconds.
