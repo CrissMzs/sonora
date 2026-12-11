@@ -8,6 +8,9 @@ bucket_name = "sonora-music"
 [[r2_buckets]]
 binding = "KARAOKE"
 bucket_name = "noise-k-relay"
+[[r2_buckets]]
+binding = "CHAT"
+bucket_name = "noise-chat"
 [vars]
 APP_ORIGIN = "https://YOUR_SITE.example"
 SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
