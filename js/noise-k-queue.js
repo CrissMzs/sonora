@@ -28,11 +28,11 @@ export function createNeuralQueue({onChange=()=>{},onChunk=()=>{},getScope=()=> 
  }
  async function run(j){const abort=new AbortController();j.abort=abort;const valid=()=>!j.cancelled&&scope===j.scope&&!abort.signal.aborted;
   const guard=()=>{if(!valid())throw Error('Cancelado')};const stage=(s,p)=>{j.stage=s;j.progress=p;notify()};j.status='running';stage('obtain',0);
-  try{const existing=await Promise.all(MODES.map(m=>getNeuralStem(j.scope,j.id,m)));guard();if(existing.every(Boolean)){j.status='done';stage('done',100);return}
+  try{const existing=await Promise.all(MODES.map(m=>getNeuralStem(j.scope,j.id,m))).then(rows=>rows.map(Boolean));guard();if(existing.every(Boolean)){j.status='done';stage('done',100);return}
    if(Number(j.track.duration)>MAX_DURATION)throw Error('Máximo 6 minutos en esta beta');
-   const blob=await obtain(j,abort.signal);guard();j.blob=null;j.src=null;if(blob.size>MAX_BYTES)throw Error('Máximo 15 MiB');
+   const model=await readModel();guard();const blob=await obtain(j,abort.signal);guard();j.blob=null;j.src=null;if(blob.size>MAX_BYTES)throw Error('Máximo 15 MiB');
    const O=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!O)throw Error('Web Audio no disponible');const pcm=await new O(2,1,RATE).decodeAudioData(await blob.arrayBuffer());guard();if(pcm.duration>MAX_DURATION||pcm.duration<.5)throw Error('Duración fuera del límite');
-   j.count=Math.ceil(pcm.length/BLOCK);stage('separate',12);const model=await readModel();guard();j.worker=createModelWorker();j.encoder=createStemEncoder();await j.worker.init(model);await j.encoder.init();guard();
+   j.count=Math.ceil(pcm.length/BLOCK);stage('separate',12);guard();j.worker=createModelWorker();j.encoder=createStemEncoder();await j.worker.init(model);await j.encoder.init();guard();
    for(let i=0;i<j.count;i++){const start=i*BLOCK,end=Math.min(pcm.length,start+BLOCK),from=Math.max(0,start-PAD),to=Math.min(pcm.length,end+PAD),channels=[0,1].map(c=>pcm.getChannelData(Math.min(c,pcm.numberOfChannels-1)).slice(from,to));
     const result=await j.worker.process(channels,'both',start-from,end-start);guard();onChunk(j,i,result);await j.encoder.push(result.music,result.vocals);guard();stage('separate',12+78*(i+1)/j.count)
    }
@@ -41,9 +41,9 @@ export function createNeuralQueue({onChange=()=>{},onChunk=()=>{},getScope=()=> 
   }catch(e){j.status=j.cancelled?'cancelled':'error';j.error=j.cancelled?'Cancelado':e.message||'No se pudo procesar';if(scope===j.scope)notify()}finally{j.worker?.close();j.encoder?.close();j.worker=j.encoder=j.abort=j.blob=j.src=null}
  }
  async function drain(){if(running)return;const j=[...jobs.values()].find(x=>x.status==='queued');if(!j)return;running=j;try{await run(j)}finally{running=null;void drain()}}
- function cancel(id){const j=lookup(id);if(!j||!['queued','running'].includes(j.status))return;j.cancelled=true;j.status='cancelled';j.abort?.abort();j.worker?.close();j.encoder?.close();j.blob=null;j.src=null;notify()}
- function retry(id){const j=lookup(id);if(!j||!['error','cancelled'].includes(j.status))return;j.cancelled=false;j.status='queued';j.stage='queued';j.progress=0;j.error='';notify();void drain()}
+ function cancel(id){const j=lookup(id);if(!j||!['queued','running'].includes(j.status))return;if(j.stage==='save')throw Error('La pista ya se está guardando.');j.cancelled=true;j.status='cancelled';j.abort?.abort();j.worker?.close();j.encoder?.close();j.blob=null;j.src=null;notify()}
+ function retry(id){const j=lookup(id);if(!j||!['error','cancelled'].includes(j.status))return;if(running===j)throw Error('Espera a que termine la cancelación.');j.cancelled=false;j.status='queued';j.stage='queued';j.progress=0;j.error='';notify();void drain()}
  function forget(id){const j=lookup(id);if(j&&['done','error','cancelled'].includes(j.status)){jobs.delete(j.key);notify()}}
- async function remove(id,mode){checkScope();if(['queued','running'].includes(lookup(id)?.status))throw Error('Cancela la conversión antes de borrar esta pista.');await removeNeuralStem(scope,id,mode);forget(id);notify()}
- return {ensure,lookup,info,cancel,retry,forget,remove,checkScope,list:()=>listNeuralStems(getScope()),get:(id,mode)=>getNeuralStem(getScope(),id,mode),cancelAll:()=>{for(const j of jobs.values())cancel(j.id)}}
+ async function remove(id,mode){checkScope();if(running?.id===id||['queued','running'].includes(lookup(id)?.status))throw Error('Cancela la conversión antes de borrar esta pista.');await removeNeuralStem(scope,id,mode);forget(id);notify()}
+ return {ensure,lookup,info,cancel,retry,forget,remove,checkScope,list:()=>listNeuralStems(getScope()),get:(id,mode)=>getNeuralStem(getScope(),id,mode),cancelAll:()=>{for(const j of jobs.values())if(j.stage!=='save')cancel(j.id)}}
 }
