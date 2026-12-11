@@ -15,7 +15,8 @@ function isMountedVirtual(node,next,preserveVirtual){
  return preserveVirtual&&node.nodeType===1&&virtualHosts.has(node.id)&&node.id===next.id&&node.classList.contains('virtual-track-list')&&node.children.length===3&&node.children[1].classList.contains('virtual-rows');
 }
 function syncAttributes(node,next){
- for(const attr of [...node.attributes])if(!next.hasAttributeNS(attr.namespaceURI,attr.localName))node.removeAttributeNS(attr.namespaceURI,attr.localName);
+ const sameCover=node.localName==='img'&&node.hasAttribute('data-noise-cover')&&next.hasAttribute('data-noise-cover')&&node.getAttribute('src')===next.getAttribute('src');
+ for(const attr of [...node.attributes])if(!next.hasAttributeNS(attr.namespaceURI,attr.localName)&&!(sameCover&&attr.name==='data-cover-ready'))node.removeAttributeNS(attr.namespaceURI,attr.localName);
  for(const attr of next.attributes)if(node.getAttributeNS(attr.namespaceURI,attr.localName)!==attr.value)node.setAttributeNS(attr.namespaceURI,attr.name,attr.value);
  // Updating the content attribute alone does not update a dirty checkbox.
  if(node.localName==='input'&&['checkbox','radio'].includes(node.type)&&node.checked!==next.checked)node.checked=next.checked;
