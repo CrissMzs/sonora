@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.8.8',changes:Object.freeze(['Control vertical de voz con pulsación prolongada en todos los botones de Nøise K.','Mezcla de 0% instrumental a 100% original, sin volver a convertir; desactivación al llegar al máximo.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.8.9',changes:Object.freeze(['Control de voz relativo al punto de pulsación, sin saltos de volumen.','Deslizamiento gradual y respuesta inmediata al invertir el gesto en los extremos.'])});
