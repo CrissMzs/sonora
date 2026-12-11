@@ -1,4 +1,11 @@
-# Nøise 3.8.2
+# Nøise 3.8.3
+
+### Novedades de 3.8.3
+- Cola de conversiones MDX independiente del reproductor; cambiar de canción no cancela los trabajos.
+- Separa voz e instrumental en una sola inferencia y guarda ambos MP3 de 96 kbps en IndexedDB, vinculados por canción y cuenta.
+- Administración de almacenamiento ordenada por tamaño, carátulas, acordeones y borrado individual de stems.
+- Mosaicos de conversión y acceso desde encabezado y reproductor. La cola funciona mientras la PWA permanece ejecutándose; iOS puede suspenderla al cerrar o bloquear la app.
+
 
 ### Novedades de 3.8.2
 - MDX-Net 9482 como único motor visible, con instalación opcional y checks nativos.
