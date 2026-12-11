@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.15.1',changes:Object.freeze(["Vuelve el tutorial de Ajustes hasta que abras el panel una vez.","Abre Ajustes deslizando desde cualquier altura del borde derecho.","Gestos más robustos: cancelación, cambio de orientación y protección del desplazamiento vertical."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.15.2',changes:Object.freeze(["Se conservan las fotos de perfil y amigos al actualizar Ajustes.","Carga de fotos pendientes al abrir el panel, con caché y reintentos controlados."])});
