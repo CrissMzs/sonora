@@ -1,4 +1,7 @@
-# Nøise 3.10.3
+# Nøise 3.10.4
+
+### Novedades de 3.10.4
+- Motor continuo de Web Audio: decodifica el audio actual y el siguiente (priorizando descargas), programa ambos en el mismo reloj de audio y cambia la información de la pista sin depender de `ended` para iniciar el sonido. Hasta dos pistas decodificadas, con límites de memoria por archivo; no guarda copias permanentes ni añade consultas periódicas. El motor se usa con Reproducción sin silencios activa y crossfade desactivado. En iOS al pasar a segundo plano, en sesiones compartidas y al activar Nøise K se conserva la ruta de reproducción nativa. El silencio codificado en los archivos no se recorta. Pruebas: `npm run test:gapless`.
 
 ### Novedades de 3.10.3
 - Buscar actualización manual debajo de la versión en Perfil y Acerca de. Omite el intervalo automático, la detección Wi-Fi y la espera entre avisos; muestra Actualización necesaria cuando el nuevo shell está listo. La comprobación automática conserva el intervalo de dos horas y ya no depende de la carga del catálogo.
