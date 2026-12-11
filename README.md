@@ -1,4 +1,11 @@
-# Nøise 3.8.4
+# Nøise 3.8.5
+
+### Novedades de 3.8.5
+- Nøise K funciona con un toque: quita la voz y genera únicamente la pista instrumental MP3 de 96 kbps. Un segundo toque restaura la mezcla original.
+- El filtro se desactiva al cambiar de canción, sin cancelar conversiones solicitadas. No se inicia ninguna conversión automáticamente en la canción siguiente.
+- Se retira el tooltip del botón de magia y se desactiva permanentemente el modo tiempo real experimental. Se mantiene el tooltip de progreso y la cola independiente.
+- Botones Cancelar y Reintentar compactos, con iconos de tamaño fijo. Se conservan los archivos de voz aislada de versiones anteriores para que puedan borrarse manualmente desde almacenamiento.
+
 
 ### Novedades de 3.8.4
 - Nøise K, conversiones y Nøise EQ comparten la carátula y su escala de pausa, tanto en el reproductor vertical como en modo carro.
