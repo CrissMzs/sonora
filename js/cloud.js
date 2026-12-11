@@ -351,3 +351,13 @@ async function playlistShareRequest(method,code,snapshot,signal){
 }
 export const publishPlaylistShare=(snapshot,signal)=>playlistShareRequest('POST','',snapshot,signal);
 export const fetchPlaylistShare=(code,signal)=>playlistShareRequest('GET',code,null,signal);
+
+ // Profiles return only a scoped projection of the existing library.
+ export async function socialProfile(uid,playlistId=null,offset=0,signal){
+  const me=account()?.id;if(!me)throw Error('Inicia sesión para ver perfiles.');
+  const send=access=>fetch(base()+'/rest/v1/rpc/noise_profile_view',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({p_user:uid,p_playlist:playlistId,p_offset:offset}),signal,cache:'no-store'});
+  let access=await token(),r=await send(access);if(r.status===401&&account()?.id===me){access=await token(access);r=await send(access)}
+  if(account()?.id!==me)throw Error('La sesión cambió');
+  if(!r.ok)throw Error(r.status===403?'Perfil no disponible.':r.status===404?'Actualiza la configuración de perfiles en Supabase.':'No se pudo abrir el perfil.');
+  return r.json()
+ }
