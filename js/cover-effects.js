@@ -149,7 +149,8 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
   const img=fresh.content.querySelector?.('img');
   // Decode the real incoming image before turning when possible. Keep the
   // outgoing face visible during this brief bounded readiness wait.
-  if(img&&(!img.complete||!img.naturalWidth)&&typeof img.decode==='function'){
+  if(img?.hasAttribute('data-noise-cover')){if(img.complete&&img.naturalWidth)img.setAttribute('data-cover-ready','');start(f,ms,direction)}
+  else if(img&&(!img.complete||!img.naturalWidth)&&typeof img.decode==='function'){
    f.timer=setTimeout(()=>start(f,ms,direction),250);
    Promise.resolve().then(()=>img.decode()).catch(()=>{}).then(()=>start(f,ms,direction))
   }else start(f,ms,direction)
