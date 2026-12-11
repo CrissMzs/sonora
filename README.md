@@ -1,4 +1,7 @@
-# Nøise 3.10.0
+# Nøise 3.10.1
+
+### Novedades de 3.10.1
+- Reproducción sin silencios: precarga anticipada desde descargas locales o streaming temporal; prepara hasta seis segundos decodificados y programa el inicio de la siguiente pista antes del final de la actual. Reutiliza un único reproductor nativo y evita reinicializarlo si ya existe audio preparado. El puente Web Audio funciona en primer plano cuando el contexto está activo; en segundo plano, si el navegador lo suspende, se usa la precarga nativa. No añade almacenamiento persistente ni consultas periódicas.
 
 ### Novedades de 3.10.0
 - Tienda: Borrar tareas debajo de Subir audios; descarta colas y resultados locales, sin borrar canciones importadas, descargas, ni avance confirmado. Si hay una subida activa, primero debe finalizar o pausarse. No cancela el trabajo remoto del bot ni elimina playlists de Spotify.
