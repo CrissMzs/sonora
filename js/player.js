@@ -139,7 +139,7 @@ export class Player extends EventTarget{
    this.audio=a;this.gapStandby=old;this.bindAudio(a);this.setActiveMedia(a);this.emit('audiochange');
    const graph=this.graphs.get(a);if(graph&&this.context){const at=this.context.currentTime;graph.fade.gain.cancelScheduledValues(at);graph.fade.gain.setValueAtTime(1,at);graph.level.gain.setValueAtTime(1,at);graph.energy=0}
    if(this.eq.enabled||this.normalization){this.unlockProcessing();this.graph(a)}
-   await Promise.race([a.play(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Standby not playing')),800)})]);
+   await Promise.race([a.play(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Standby not playing')),350)})]);
    if(gen!==this.generation||this.audio!==a)return true;
    if(!this.wantPlay)a.pause();this.armMedia(a);this.syncMediaState();this.tickEffects();return true
   }catch{
@@ -148,16 +148,16 @@ export class Player extends EventTarget{
    this.audio=old;this.gapStandby=a;this.emit('audiochange');return false
   }finally{clearTimeout(timer)}
  }
- preparedFor(track){const item=this.nextPreload;return item?.generation===this.generation&&item.track.queueId===track?.queueId&&item.track.id===track?.id&&(!(this.offline||!navigator.onLine)||item.local)?item:null}
+ preparedFor(track){const item=this.nextPreload;return item?.generation===this.generation&&item.track.queueId===track?.queueId&&item.track.id===track?.id&&(!(this.offline||!navigator.onLine)||item.local!==false)?item:null}
  takePrepared(track){const item=this.preparedFor(track);if(!item?.blob)return null;this.nextPreload=null;return item}
  async prepareNextFile(track){
-  const item={track,generation:this.generation,abort:new AbortController(),local:false,blob:null,failed:false};this.nextPreload=item;
+  const item={track,generation:this.generation,abort:new AbortController(),local:null,blob:null,failed:false};this.nextPreload=item;
   const valid=()=>this.nextPreload===item&&this.generation===item.generation&&!item.abort.signal.aborted;
   try{
    const local=await getAudio(track.id);if(!valid())return;
    if(local?.blob){item.local=true;item.blob=local.blob;item.quality=(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado';item.metadata=local.track||track}
    else{
-    if(this.offline||!navigator.onLine)throw Error('Sin conexión');
+    item.local=false;if(this.offline||!navigator.onLine)throw Error('Sin conexión');
     const variants=track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('Sin audio');
     const src=await audioURL(variants[q]);if(!valid())return;
     const timeout=setTimeout(()=>item.abort.abort(),45000);
