@@ -19,7 +19,7 @@ async function readCoverPalette(src,signal){
    objectURL=URL.createObjectURL(blob);url=objectURL;
   }
   image=new Image();
-  await new Promise((resolve,reject)=>{const done=error=>{clearTimeout(timer);image.onload=image.onerror=null;error?reject(error):resolve()};const timer=setTimeout(()=>done(Error('Cover decode timeout')),8000);image.onload=()=>done();image.onerror=()=>done(Error('Cover decode failed'));image.src=url});
+  await new Promise((resolve,reject)=>{let settled=false;const abort=()=>done(Error('Cancelled'));const done=error=>{if(settled)return;settled=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);image.onload=image.onerror=null;error?reject(error):resolve()};const timer=setTimeout(()=>done(Error('Cover decode timeout')),8000);image.onload=()=>done();image.onerror=()=>done(Error('Cover decode failed'));if(signal?.aborted){abort();return}signal?.addEventListener('abort',abort,{once:true});image.src=url});
   if(signal?.aborted)throw Error('Cancelled');canvas=document.createElement('canvas');canvas.width=canvas.height=24;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('Canvas unavailable');
   ctx.drawImage(image,0,0,24,24);const colors=colorsFromPixels(ctx.getImageData(0,0,24,24).data);if(!colors)throw Error('No visible colors');return colors;
