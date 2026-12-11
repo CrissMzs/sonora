@@ -1,4 +1,9 @@
-# Nøise 3.15.3
+# Nøise 3.15.4
+
+### Novedades de 3.15.4
+- Identidad visual exclusiva de Nøise Flow iniciado desde su botón.
+- Aurora de colores de la carátula, ondas en la barra y controles translúcidos.
+- Animaciones suaves que se atenúan al pausar; la continuación automática conserva su diseño normal.
 
 ### Novedades de 3.15.3
 - Indicador Sin conexión debajo de las pestañas y etiquetas Modo local.
