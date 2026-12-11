@@ -9,13 +9,14 @@ export function shareNeedsPublish(next,last,now=Date.now(),force=false){
  return Math.abs(next.position-expected)>1.5;
 }
 export function shareFallback(active,live){return live?120000:active?15000:120000}
+export function shareTransportChanged(next,last,now,seek=false){return !last||next.track!==last.track||next.entry!==last.entry||next.playing!==last.playing||seek&&shareNeedsPublish(next,last,now)}
 export function createNoiseShare({config,account,token,allowed,player,track,shareable,realtime=()=>false,onChange=()=>{},onInvite=()=>{},onNotice=()=>{}}){
- let room=null,members=[],invites=[],roster='',uid=null,epoch=0,timer=0,flight=false,dirty=false,work=[],last=null,error='',phase='idle',preferred='both',notified=new Set(),receivedAt=0,serverMs=0,leaseAt=0,readyKey='',startedKey='',loadingKey='',startTimer=0,startedAt=0,appliedEntry='',commandId='',blockedKey='',internal=0,guestUnlocked=false,observing=false,gestureRequired=false;
+ let room=null,members=[],invites=[],roster='',uid=null,epoch=0,timer=0,flight=false,dirty=false,work=[],last=null,error='',phase='idle',preferred='both',notified=new Set(),receivedAt=0,serverMs=0,leaseAt=0,readyKey='',startedKey='',loadingKey='',startTimer=0,startedAt=0,appliedEntry='',commandId='',blockedKey='',internal=0,guestUnlocked=false,observing=false,gestureRequired=false,uiBusy=false,retryAfter=0;
  const permitted=()=>!!account()?.id&&allowed(),host=()=>!!room&&room.host===uid,guest=()=>!!room&&!host(),both=()=>room?.mode==='both';
- const info=()=>({room,members,invites,host:host(),phase,error,busy:work.length>0,mode:room?.mode||preferred,needsPlay:!!room&&both()&&(!guestUnlocked&&guest()||gestureRequired)});
+ const info=()=>({room,members,invites,host:host(),phase,error,busy:uiBusy,mode:room?.mode||preferred,needsPlay:!!room&&both()&&(!guestUnlocked&&guest()||gestureRequired)});
  const emit=()=>onChange();
  const run=fn=>{internal++;try{return fn()}finally{internal--}};
- function clear(){clearTimeout(timer);clearTimeout(startTimer);timer=startTimer=0;epoch++;if(guest()||both())run(()=>player.pause());room=null;members=[];invites=[];roster='';for(const item of work)item.reject(Error('Sesión interrumpida'));work=[];flight=dirty=false;last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';error='';phase='idle';notified.clear();guestUnlocked=gestureRequired=false;uid=account()?.id||null;player.shareBarrier=false;player.audio.preload='none';emit()}
+ function clear(){clearTimeout(timer);clearTimeout(startTimer);timer=startTimer=0;epoch++;if(guest()||both())run(()=>player.pause());room=null;members=[];invites=[];roster='';for(const item of work)item.reject(Error('Sesión interrumpida'));work=[];flight=dirty=false;last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';error='';phase='idle';notified.clear();guestUnlocked=gestureRequired=uiBusy=false;retryAfter=0;uid=account()?.id||null;player.shareBarrier=false;player.audio.preload='none';emit()}
  function schedule(ms){clearTimeout(timer);timer=0;if(permitted())timer=setTimeout(()=>{timer=0;dirty=true;void drain()},ms)}
  async function rpc(action,args,g){
   const who=uid,body={p_action:action,p_roster:roster,...args};
@@ -34,7 +35,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
  function merge(data){
   const old=room,oldKey=key();room=data.room||null;receivedAt=Date.now();serverMs=Number(data.server_ms)||receivedAt;
   if(data.roster!==roster){roster=data.roster||'';members=Array.isArray(data.members)?data.members:[]}
-  invites=Array.isArray(data.invites)?data.invites:[];phase='live';error='';
+  invites=Array.isArray(data.invites)?data.invites:[];phase='live';retryAfter=0;error='';
   if(old?.id!==room?.id){last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';if(old&&!room){if(old.host!==uid||old.mode==='both')run(()=>player.pause());guestUnlocked=gestureRequired=false;onNotice('Terminó tu sesión de Nøise Share.')}}
   if(oldKey!==key()){clearTimeout(startTimer);startTimer=0;readyKey=startedKey=blockedKey=''}
   player.shareBarrier=both();player.audio.preload=both()?'auto':'none';if(both()&&(old?.mode!=='both'||oldKey!==key()))player.cancelCrossfade();
@@ -49,7 +50,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
    while(g===epoch&&permitted()&&(work.length||dirty)){
     let item=work.shift();if(!item){dirty=false;if(host()&&Date.now()-leaseAt>=240000)item={action:'heartbeat',args:{p_room:room.id},resolve:()=>{},reject:()=>{}}}
     try{const data=await rpc(item?.action||'snapshot',item?.args||{},g);merge(data);if(['heartbeat','publish','prepare','create'].includes(item?.action))leaseAt=Date.now();item?.resolve(data)}
-    catch(e){if(g!==epoch){item?.reject(e);break}phase='offline';error=e.message;item?.reject(e);emit();if(!item)break}
+    catch(e){if(g!==epoch){item?.reject(e);break}phase='offline';retryAfter=Date.now()+15000;error=e.message;if(item?.action==='publish')last=null;item?.reject(e);emit();if(!item)break}
    }
   }finally{if(g===epoch){flight=false;emit();schedule(shareFallback(!!room,realtime()));if(work.length||dirty)queueMicrotask(()=>void drain())}}
  }
@@ -64,7 +65,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   if(r.mode==='single'){
    if(guest()){
     if(player.wantPlay||!player.audio.paused)run(()=>player.pause());
-    const t=track(r.track_id);if(t&&(player.track?.id!==t.id||appliedEntry!==r.entry_id)){appliedEntry=r.entry_id;run(()=>player.restore(t,[t],r.position))}
+    const t=track(r.track_id);if(t&&(player.track?.id!==t.id||appliedEntry!==r.entry_id||player.audio.getAttribute('src'))){appliedEntry=r.entry_id;run(()=>player.restore(t,[t],r.position))}
     return
    }
    if(r.phase==='preparing'&&blockedKey!==k){blockedKey=k;run(()=>player.seek(r.position));void run(()=>player.resume()).then(()=>{if(key()===k){const t=transport();last={...t,at:Date.now()};send('publish',argsFor(t),true)}})}
@@ -83,18 +84,22 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
    return
   }
   if(r.phase==='scheduled'){
+   if(host()&&player.track?.id!==r.track_id)return;
    if(readyKey!==k&&startedKey!==k){if(host())prepareHost(sharePosition(r,serverMs,receivedAt));else if(blockedKey!==k){blockedKey=k;send('blocked',{p_room:r.id,p_generation:r.generation})}return}
    if(startedKey===k){if(!player.loading&&!player.audio.paused&&Math.abs(player.position-sharePosition(r,serverMs,receivedAt))>2.5)run(()=>player.seek(sharePosition(r,serverMs,receivedAt)));return}
    if(startTimer)return;
-   const delay=Math.max(0,Number(r.start_ms)-serverMs-(Date.now()-receivedAt));
-   startTimer=setTimeout(async()=>{startTimer=0;if(key()!==k||room.phase!=='scheduled'||!permitted())return;startedKey=k;startedAt=Date.now();await run(()=>player.resume());if(key()!==k)return;if(player.audio.paused||!player.wantPlay){gestureRequired=true;guestUnlocked=false;blockedKey=k;send('blocked',{p_room:r.id,p_generation:r.generation});error='Pulsa Sincronizar audio para volver a preparar la sesión.';emit()}else send('started',{p_room:r.id,p_generation:r.generation})},delay)
+   const remaining=Number(r.start_ms)-serverMs-(Date.now()-receivedAt);
+   if(remaining<-2000){if(blockedKey!==k){blockedKey=k;send('blocked',{p_room:r.id,p_generation:r.generation})}return}
+   const delay=Math.max(0,remaining);
+   startTimer=setTimeout(async()=>{startTimer=0;if(key()!==k||room.phase!=='scheduled'||!permitted())return;if(!localReady(room)){blockedKey=k;send('blocked',{p_room:r.id,p_generation:r.generation});return}startedKey=k;startedAt=Date.now();await run(()=>player.resume());if(key()!==k)return;if(player.audio.paused||!player.wantPlay){gestureRequired=true;guestUnlocked=false;blockedKey=k;send('blocked',{p_room:r.id,p_generation:r.generation});error='Pulsa Sincronizar audio para volver a preparar la sesión.';emit()}else send('started',{p_room:r.id,p_generation:r.generation})},delay)
   }
  }
  function observe(seek=false){
-  if(!room||!permitted()||internal||observing)return;
+  if(!room||!permitted()||internal||observing||Date.now()<retryAfter)return;
   observing=true;try{
-   if(host()&&room.mode==='single'&&!player.loading&&room.phase!=='preparing'){const next=transport(),now=Date.now();if(shareNeedsPublish(next,last,now,seek)){last={...next,at:now};send('publish',argsFor(next),true)}}
+   if(host()&&room.mode==='single'&&!player.loading&&room.phase!=='preparing'){const next=transport(),now=Date.now();if(shareTransportChanged(next,last,now,seek)){last={...next,at:now};send('publish',argsFor(next),true)}}
    if(host()&&Date.now()-leaseAt>=240000){leaseAt=Date.now();send('heartbeat',{p_room:room.id},true)}
+   if(host()&&both()&&room.phase==='scheduled'&&player.audio.ended&&player.track?.id===room.track_id&&!player.wantPlay&&blockedKey!==key()){blockedKey=key();send('publish',argsFor(transport(false)),true)}
    if(both()&&room.phase==='scheduled'&&startedKey===key()&&Date.now()-startedAt>15000&&room.started_count<room.joined_count&&blockedKey!==key()){blockedKey=key();run(()=>player.pause());send('blocked',{p_room:room.id,p_generation:room.generation})}
    if(both()&&room.phase==='preparing')void reconcile();
   }finally{observing=false}
@@ -122,12 +127,15 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
  player.shareGate=gate;
  function sync(){if(!permitted()){if(room||uid!==account()?.id)clear();return}if(uid!==account()?.id)clear();if(!timer&&!flight)signal()}
  async function action(a,id){
-  if(!permitted())throw Error('Conecta tu cuenta para usar Nøise Share.');if(uid!==account()?.id)clear();
+  if(!permitted())throw Error('Conecta tu cuenta para usar Nøise Share.');if(uid!==account()?.id)clear();if(uiBusy)return;
+  uiBusy=true;emit();const g=epoch;
+  try{
   if(a==='mode'&&!room){preferred=id;emit();return}
   if(a==='invite'&&!room){const t=transport();if(!t.track)throw Error('Elige una canción de tu catálogo.');await enqueue('create',{p_mode:preferred});if(both()){run(()=>player.pause());if(t.playing)await enqueue('prepare',argsFor({...t,playing:true}));else await enqueue('publish',argsFor(t))}else{last={...t,at:Date.now()};await enqueue('publish',argsFor(t))}}
   if(a==='accept'){guestUnlocked=true;run(()=>player.pause())}
   if(a==='mode'&&host()){if(id===room.mode)return;run(()=>player.pause());await enqueue('mode',{p_room:room.id,p_mode:id});return}
   await enqueue(a,{p_room:['accept','decline'].includes(a)?id:room?.id,p_user:['invite','remove'].includes(a)?id:null});
+  }finally{if(g===epoch){uiBusy=false;emit()}}
  }
  async function unlock(){guestUnlocked=true;gestureRequired=false;player.unlockProcessing();emit();if(room&&both()&&room.phase==='paused'){if(host())prepareHost();else send('command',{p_room:room.id,p_command:'play'})}else await reconcile()}
  return {info,sync,signal,observe,action,unlock,stop:clear,guest,control,position:()=>guest()&&!both()&&room?sharePosition(room,serverMs,receivedAt):player.position};

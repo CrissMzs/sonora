@@ -16,7 +16,7 @@ export function createSocial({config,account,token,allowed,sharing,playback,getT
  let profile=null,code='',people=new Map(),friendsReady=false,directoryTimer=0,directoryBusy=false,directoryAgain=false,directoryRevision=0,friendBusy=false;
  let uid=null,ws=null,epoch=0,phase='idle',retry=0,blocked=false,reconnect=0,beat=0,joinTimer=0,expireTimer=0,serial=0,joinRef=null,beatRef=null,access=null,controller=null,published=null,desired=null,publishTimer=0,publishing=false,forcePublish=false;
  const emit=()=>onChange?.(),permitted=()=>!!account()?.id&&allowed(),current=g=>g===epoch&&uid===account()?.id&&permitted();
- function state(next){if(phase!==next){phase=next;emit()}}
+ function state(next){if(phase!==next){phase=next;emit();if(next==='connecting'||next==='setup')onShareSignal()}}
  function clearTransport(){
   clearInterval(topTimer);topTimer=0;topRows=[];topEnabled=topReady=topBusy=topChanging=false;topSignature='';topRevision++;
   ++epoch;clearTimeout(reconnect);clearInterval(beat);clearTimeout(joinTimer);clearTimeout(publishTimer);clearTimeout(expireTimer);clearTimeout(directoryTimer);directoryTimer=0;directoryBusy=directoryAgain=friendBusy=false;directoryRevision++;reconnect=beat=joinTimer=publishTimer=expireTimer=0;

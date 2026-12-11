@@ -745,12 +745,13 @@ function paintNoiseShare(){
  if(heading.textContent!==label)heading.textContent=label;heading.classList.toggle('share-now-active',!!s.room);
  plus.classList.toggle('active',!!s.room);plus.setAttribute('aria-label',s.invites.length?'Nøise Share · invitaciones pendientes':'Nøise Share · '+others.length+' participantes');
  const key=JSON.stringify(others.map(p=>[p.user_id,p.avatar,p.display_name]));if(plus.dataset.shareKey!==key){plus.dataset.shareKey=key;plus.querySelector('.share-combined-content').innerHTML=(others.length?'<span class="share-avatar-stack">'+others.slice(0,3).map(shareAvatar).join('')+(others.length>3?'<span class="share-avatar share-more">+'+(others.length-3)+'</span>':'')+'</span>':'')+'<span class="share-plus-icon">'+icon('plus')+'</span>'}
- plus.querySelector('.share-invite-dot').hidden=!s.invites.length;plus.classList.toggle('share-has-people',!!others.length);if(initialized&&noiseShare.guest()&&s.room?.mode==='single')updatePlayer();
+ plus.querySelector('.share-invite-dot').hidden=!s.invites.length;plus.classList.toggle('share-has-people',!!others.length);const remote=noiseShare.guest()&&s.room?.mode==='single';shareClock(remote&&s.room.playing);if(initialized&&remote){updatePlayer();$('#now-quality').textContent='Control remoto · anfitrión'}
  const inbox=$('.social-inbox');if(inbox){const count=social.info().notifications.filter(n=>!n.read_at).length+s.invites.length;let badge=inbox.querySelector('.social-count');if(count&&!badge){badge=document.createElement('span');badge.className='social-count';inbox.append(badge)}if(badge){badge.textContent=String(Math.min(99,count));badge.hidden=!count}}
  const panel=$('#noise-share-content');if(panel){const markup=shareMenuMarkup();if(shareViewSignature!==markup){shareViewSignature=markup;patchMarkup(panel,markup)}}
 }
-let shareLocalClock=setInterval(()=>{if(noiseShare.guest()&&noiseShare.info().room?.mode==='single'&&!document.hidden)paintTimeline()},500);
-function openNoiseShare(){shareViewSignature='';dialog('Nøise Share','<div id="noise-share-content">'+shareMenuMarkup()+'</div>');social.refreshDirectory();noiseShare.sync();paintNoiseShare()}
+let shareLocalClock=0;
+function shareClock(active){if(active&&!shareLocalClock)shareLocalClock=setInterval(()=>{if(!document.hidden)paintTimeline()},500);else if(!active&&shareLocalClock){clearInterval(shareLocalClock);shareLocalClock=0}}
+function openNoiseShare(){shareViewSignature='';dialog('Nøise Share','<div id="noise-share-content">'+shareMenuMarkup()+'</div>');social.refreshDirectory();noiseShare.signal();paintNoiseShare()}
 async function noiseShareAction(a,id){if(a==='share-open'){openNoiseShare();return}try{if(a==='share-unlock')await noiseShare.unlock();else await noiseShare.action(a.slice(6),id)}catch(e){notify(e.message)}paintNoiseShare()}
 function profilePhoto(person){return validPlaylistCover(person?.avatar)?'<img src="'+esc(person.avatar)+'" alt="" decoding="async">':icon('user')}
 function profileIdentityMarkup(){
