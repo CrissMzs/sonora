@@ -410,3 +410,5 @@ export async function libraryDelta(uid,version,stats,library){
  if(Object.keys(snapshot).length)out.snapshot=snapshot;
  return out
 }
+
+export async function personalUsage(kind,cursor){const q=new URLSearchParams({kind});if(cursor)q.set('cursor',cursor);return (await personalRequest('/personal-usage?'+q,'GET',null,null)).json()}
