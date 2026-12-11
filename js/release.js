@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.15.7',changes:Object.freeze(["Las ondas se suspenden durante la animación de cambio de portada.","Tres controles independientes en Apariencia > Rendimiento.","Nøise Flow abre inmediatamente el reproductor completo al iniciarlo."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.15.8',changes:Object.freeze(["Ondas más visibles en la barra de progreso de Nøise Flow, ancladas al indicador de reproducción.","Dos curvas luminosas que reaccionan al sonido y se desvanecen sobre la barra."])});
