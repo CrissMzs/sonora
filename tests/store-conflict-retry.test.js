@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {runConflictRetry} from '../js/telegram-store.js';
+test('successful stage recovery does not restart the track',async()=>{const steps=[];const r=await runConflictRetry({attempt:async mode=>{steps.push(mode);return true}});assert.deepEqual(steps,['stage']);assert.equal(r.ok,true)});
+test('a failed stage retries the whole track once',async()=>{const steps=[];const r=await runConflictRetry({attempt:async mode=>{steps.push(mode);if(mode==='stage')throw Error('network');return true}});assert.deepEqual(steps,['stage','full']);assert.equal(r.mode,'full');assert.equal(r.ok,true)});
+test('a changed batch prevents a second retry',async()=>{let live=true;const r=await runConflictRetry({canContinue:()=>live,attempt:async()=>{live=false;return false}});assert.equal(r.stopped,true)});

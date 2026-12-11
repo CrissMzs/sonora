@@ -1,4 +1,9 @@
-# Nøise 3.5.1
+# Nøise 3.5.2
+
+### Novedades de 3.5.2
+- Reintento individual en Conflictos: primero la etapa fallida y, si no se recupera, la canción completa, manteniendo el tooltip y el ID de subida.
+- Caché temporal IndexedDB de originales/comprimidos fallidos, hasta 40 archivos o 256 MiB; se purgan entradas antiguas al actualizar la caché.
+- Los reintentos están bloqueados mientras la tanda principal o una recuperación siguen activas.
 
 ### Novedades de 3.5.1
 - Las descargas locales distinguen audio obtenido, preparación y guardado; los círculos de subida conservan brevemente el 100 % al finalizar.

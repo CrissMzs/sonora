@@ -29,3 +29,25 @@ export const clearAudio=()=>audioWrite((audio,state)=>{audio.clear();state.delet
 export const getCatalogCache=key=>tx('state','readonly',s=>s.get('catalog-cache:'+key));
 export const putCatalogCache=(key,rows)=>tx('state','readwrite',s=>s.put(rows,'catalog-cache:'+key));
 
+
+const retryIndexKey='store-retry:index:v1',retryPrefix='store-retry:artifact:v1:',retryLimit=256*1024*1024,retryCountLimit=40,retryTtl=7*24*60*60*1000;
+const retryKey=(scope,id)=>retryPrefix+JSON.stringify([scope,String(id)]);
+export const getStoreRetry=(scope,id)=>tx('state','readonly',s=>s.get(retryKey(scope,id)));
+async function mutateStoreRetry(scope,id,artifact=null){
+ const d=await db,key=retryKey(scope,id),size=artifact?(artifact.blob?.size||artifact.file?.size||0)+(artifact.r?.cover?.size||0):0;
+ if(artifact&&(!size||size>retryLimit))return false;
+ return new Promise((resolve,reject)=>{
+  const t=d.transaction('state','readwrite'),s=t.objectStore('state'),r=s.get(retryIndexKey);
+  r.onsuccess=()=>{
+   const now=Date.now(),list=Array.isArray(r.result)?r.result:[];
+   const keep=[];let used=0;
+   for(const e of list){if(e.key===key||now-e.time>retryTtl){s.delete(e.key);continue}keep.push(e);used+=e.size}
+   if(artifact){while(keep.length&&(keep.length>=retryCountLimit||used+size>retryLimit)){const old=keep.shift();used-=old.size;s.delete(old.key)}s.put(artifact,key);keep.push({key,size,time:now})}
+   else s.delete(key);
+   s.put(keep,retryIndexKey);
+  };
+  t.oncomplete=()=>resolve(true);t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error);
+ });
+}
+export const putStoreRetry=(scope,id,artifact)=>mutateStoreRetry(scope,id,artifact);
+export const removeStoreRetry=(scope,id)=>mutateStoreRetry(scope,id);
