@@ -167,7 +167,7 @@ const carMode=createCarMode({sheet:$('#now-playing'),player,collections:carColle
  if(id){const t=track(id);if(t){if(offlineSearch())dialog(t.title,menu('heart','like','Favoritas',id)+menu('queue','enqueue','Agregar a la cola',id));else trackMenu(id)}}else dialog(entry?.label||'Canciones',menu('queue','queue','Cola de reproducción'));
 }});
 const playlistPicker=createPlaylistPicker({dialog:$('#playlist-picker'),getPlaylist:playlist,getPlaylists:()=>state.playlists,getCatalog:()=>catalog,getTrack:track,playlistArt,favoriteIds:()=>state.favorites,recentIds:()=>state.recent,artist:t=>displayArtists(t),art,esc,icon,normalize:nameKey,commit:addManyToPlaylist,notify});
-const queueSheet=createQueueSheet({dialog:$('#queue-sheet'),player,art,artist:t=>displayArtists(t),esc,icon,fmt,onChange:()=>savePlayback(true)});
+const queueSheet=createQueueSheet({dialog:$('#queue-sheet'),player,art,artist:t=>displayArtists(t),esc,icon,fmt,onChange:()=>savePlayback(true),canEdit:()=>!noiseShare.guest()&&!recapAudio});
 const playlistReorder=createPlaylistReorder({dialog:$('#playlist-reorder'),getPlaylist:playlist,getTrack:track,getAccount:()=>cloud.account()?.id||'local',art,artist:displayArtists,esc,icon,fmt,notify,commit:async(id,order,original,account)=>{
  const p=playlist(id);if(!p||account!==(cloud.account()?.id||'local')||!sameOrder(p.tracks,original))throw Error('La playlist cambió. Vuelve a abrirla.');
  p.tracks=[...order];await save();render();notify('Orden actualizado');
@@ -605,9 +605,9 @@ function monthlyHero(){const month=recapStats();return '<article class="featured
 function friendHeroChoice(ts){if(offlineSearch())return null;const info=social.info(),friends=new Map(info.people.filter(p=>p.is_friend).map(p=>[p.user_id,p])),availableById=new Map(ts.map(t=>[t.id,t])),choices=[];for(const row of info.tops||[]){const friend=friends.get(row.user_id);if(!friend)continue;for(const id of row.tracks){const song=availableById.get(id);if(song&&song.visible!==false)choices.push({friend,song})}}if(!choices.length)return null;const d=todayKey().replaceAll('-','');return choices[Number(d)%choices.length]}
 // Flow ranks only the catalogue already in memory and the existing local
 // listening journal. Keep a small look-ahead and a bounded playback history.
-function flowCandidates(blocked=[],limit=20){
+function flowCandidates(blocked=[],limit=20,respectRemoved=false){
  const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t));
- return flowBatch(pool,librarySync.stats(),state.favorites,state.recent,blocked,limit)
+ return flowBatch(pool,librarySync.stats(),state.favorites,state.recent,respectRemoved?[...blocked,...(player.queueExcluded||[])]:blocked,limit)
 }
 function startFlow(){
  if(noiseShare.info().room)return notify('Finaliza Nøise Share para iniciar Flow');
@@ -624,11 +624,11 @@ function refillManualFlow(){
  if(flowAttempt===stamp)return;flowAttempt=stamp;flowGuard=true;
  try{
   const mustAvoid=[player.track.id,...upcoming.map(t=>t.id)],recentQueue=player.queue.slice(Math.max(0,player.index-35),player.index+1).map(t=>t.id);
-  let ts=flowCandidates([...mustAvoid,...recentQueue],16);
-  if(!ts.length)ts=flowCandidates(mustAvoid,16);
+  let ts=flowCandidates([...mustAvoid,...recentQueue],16,true);
+  if(!ts.length)ts=flowCandidates(mustAvoid,16,true);
   // A one-song offline library can keep listening without an immediate duplicate
   // entry while a following song is still available.
-  if(!ts.length&&!playableNext.length)ts=flowCandidates([],1);
+  if(!ts.length&&!playableNext.length)ts=flowCandidates([],1,true);
   if(!ts.length)return;
   const entries=ts.map(t=>player.entry(t)),plan=player.shuffle?[...player.plan()]:null;
   if(!player.shuffle&&player.index>45){player.queue=player.queue.slice(player.index-30);player.reindex()}
@@ -661,7 +661,7 @@ function refillFlow(force=false){
   if(!active&&upcoming.some(t=>!t.autoFlow)||upcoming.length>(active?4:0))return;
   const history=player.shuffle?player.shuffleHistory.slice(-4).map(id=>player.queue.find(t=>t.queueId===id)).filter(Boolean):player.queue.slice(Math.max(0,player.index-4),player.index);
   const seeds=[...history,player.track],blocked=[...new Set([player.track.id,...upcoming.map(t=>t.id),...seeds.map(t=>t.id)])];
-  const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)&&(!share.room||isCloudTrack(t)));
+  const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)&&(!share.room||isCloudTrack(t))&&!player.queueExcluded?.has(t.id));
   let ts=contextualFlowBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,seeds,blocked,16);
   if(!ts.length)ts=contextualFlowBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,seeds,[player.track.id,...upcoming.map(t=>t.id)],16);
   if(!ts.length)return;
@@ -1553,14 +1553,14 @@ function savePlayback(force=false){
  if(!playbackReady||recapAudio||(!force&&player.loading))return;
  try{
   const t=player.track,key=playbackKey();if(!t)return;
-  const now=Date.now(),identity=[key,player.queue,player.queue.length,player.currentEntryId,player.shufflePlan,player.shuffleHistory,player.shuffle,player.repeat,playbackOrigin];
+  const now=Date.now(),identity=[key,player.queue,player.queue.length,player.currentEntryId,player.shufflePlan,player.shuffleHistory,player.shuffle,player.repeat,playbackOrigin,player.queueExcluded];
   const changed=!lastPlaybackIdentity||identity.some((v,i)=>v!==lastPlaybackIdentity[i]);
   if(!force&&!changed&&now-lastPlaybackWrite<1000)return;
   const position=Math.max(0,player.position||0);
   if(pendingPlaybackRestore){if(samePendingPlayback()){localStorage.setItem(key+'.position',JSON.stringify({id:t.id,entry:player.currentEntryId,position}));lastPlaybackWrite=now;return}pendingPlaybackRestore=null}
   // Large queue is serialized only when its structure or playback entry changes.
   if(changed){
-   const snapshot={id:t.id,track:{...t,queueId:undefined,cover:typeof t.cover==='string'&&t.cover.length<=64000?t.cover:''},position,queue:player.queue.map(x=>({id:x.id,queueId:x.queueId,...(x.autoFlow?{autoFlow:true}:{})})),currentEntryId:player.currentEntryId,shufflePlan:Array.isArray(player.shufflePlan)?player.shufflePlan:null,shuffleHistory:player.shuffleHistory,shuffle:player.shuffle,repeat:player.repeat,origin:playbackOrigin};
+   const snapshot={id:t.id,track:{...t,queueId:undefined,cover:typeof t.cover==='string'&&t.cover.length<=64000?t.cover:''},position,queue:player.queue.map(x=>({id:x.id,queueId:x.queueId,...(x.autoFlow?{autoFlow:true}:{})})),queueExcluded:[...(player.queueExcluded||[])],currentEntryId:player.currentEntryId,shufflePlan:Array.isArray(player.shufflePlan)?player.shufflePlan:null,shuffleHistory:player.shuffleHistory,shuffle:player.shuffle,repeat:player.repeat,origin:playbackOrigin};
    localStorage.setItem(key,JSON.stringify(snapshot));lastPlaybackIdentity=identity;
   }
   localStorage.setItem(key+'.position',JSON.stringify({id:t.id,entry:player.currentEntryId,position}));lastPlaybackWrite=now;
@@ -1576,6 +1576,7 @@ function restorePlayback(deferIncomplete=false){
   let p=null;try{p=JSON.parse(localStorage.getItem(key+'.position')||'null')}catch{}
   const position=p?.id===s.id&&p.entry===s.currentEntryId&&Number.isFinite(p.position)?p.position:s.position;
   playbackOrigin=restorePlaybackOrigin(s.origin);player.shuffle=s.shuffle===true;player.repeat=[0,1,2].includes(s.repeat)?s.repeat:0;
+  player.queueExcluded=new Set(Array.isArray(s.queueExcluded)?s.queueExcluded.filter(id=>typeof id==='string'):[]);
   player.restore(t,queue,Number.isFinite(position)?position:0,downloads.items.get(t.id)?.quality,s.shufflePlan,s.currentEntryId,s.shuffleHistory);
   lastPlaybackIdentity=null;
   if(deferIncomplete&&(!cached||queue.length<(Array.isArray(s.queue)?s.queue.length:0)))pendingPlaybackRestore={key,generation:player.generation,queue:player.queue,length:player.queue.length,entry:player.currentEntryId,shuffle:player.shuffle,repeat:player.repeat};
