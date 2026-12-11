@@ -60,7 +60,7 @@ export function createKaraokeRelay({getScope,canUse,canShare,onStatus=()=>{},onT
    for(const item of (requests||[]).slice(0,4)){if(!valid(c)||!connected||!canShare()||document.visibilityState!=='visible')break;if(item.expires<=Date.now()||!relayTrackId(item.track))continue;
     const blob=await getNeuralStem(c.scope,item.track,'vocals-off');if(!blob||!valid(c)||!canShare()||blob.size>MAX)continue;
     if(transfers.has(item.id)&&transfers.get(item.id).stage!=='error')continue;
-    const t=start(c,item,blob.size);try{await uploadWithProgress(c,item,new Blob([blob],{type:'audio/mpeg'}),t)}catch(e){change(t,{stage:'error',error:e.message})}
+    const t=start(c,item,blob.size);try{await uploadWithProgress(c,item,new Blob([blob],{type:'audio/mpeg'}),t)}catch(e){if(!t.confirmed)change(t,{stage:'error',error:e.message})}
    }
    onStatus('Referencias sincronizadas · '+manifestCount+' pistas');
   }catch(e){onStatus(e.message)}finally{busy=false;if(!stopped&&canUse()&&document.visibilityState==='visible'&&(revision!==rev||signals.size||catchup))schedule(100)}
