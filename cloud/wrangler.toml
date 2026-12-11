@@ -11,6 +11,9 @@ bucket_name = "noise-k-relay"
 [[r2_buckets]]
 binding = "CHAT"
 bucket_name = "noise-chat"
+[[r2_buckets]]
+binding = "PERSONAL"
+bucket_name = "noise-personal"
 [vars]
 APP_ORIGIN = "https://YOUR_SITE.example"
 SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
