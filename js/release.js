@@ -1,2 +1,2 @@
 // Single source of truth for the app shell and update notices.
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.6.0',changes:Object.freeze(['Nøise Share: escucha compartida con amigos e invitaciones privadas.','Botón + y avatares de participantes en el reproductor.','Sincronización de canción, pausa y posición dirigida por el anfitrión.','Menú de gestión de participantes con diseño adaptado al tema.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.6.1',changes:Object.freeze(['Nøise Share: escucha compartida, botón + y avatares en el reproductor.','Invitaciones visibles también en notificaciones sociales.','Sincronización del audio real y controles de transporte del anfitrión.','Reconexión al iniciar sesión o regresar a la conexión.'])});

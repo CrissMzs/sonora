@@ -1,4 +1,8 @@
-# Nøise 3.6.0
+# Nøise 3.6.1
+
+### Novedades de 3.6.1
+- Invitaciones accesibles desde el reproductor y las notificaciones sociales; sincronización del estado real de audio y control de posición del anfitrión.
+- Recuperación de conexión al iniciar sesión y volver de modo sin conexión.
 
 ### Novedades de 3.6.0
 - Nøise Share: invitaciones a amigos, participantes con avatar y transporte dirigido por el anfitrión (hasta 8 personas contando al anfitrión).

@@ -23,7 +23,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   if(!response.ok){const data=await response.json().catch(()=>({}));const e=Error(response.status===404?'Nøise Share requiere la migración del servidor.':data.message||'No se pudo conectar con Nøise Share.');e.status=response.status;throw e}
   const data=await response.json();if(g!==epoch||who!==account()?.id)throw Error('La cuenta cambió');return data;
  }
- function transport(){const t=player.track,ok=t&&shareable(t);return {track:ok?t.id:null,entry:ok?String(player.currentEntryId||t.id):null,position:ok?Math.min(86400,Math.max(0,Number(player.position)||0)):0,playing:!!ok&&!!player.wantPlay&&!player.audio.ended}}
+ function transport(){const t=player.track,ok=t&&shareable(t);return {track:ok?t.id:null,entry:ok?String(player.currentEntryId||t.id):null,position:ok?Math.min(86400,Math.max(0,Number(player.position)||0)):0,playing:!!ok&&!player.loading&&!!player.wantPlay&&!player.audio.paused&&!player.audio.ended}}
  function merge(data){
   const previous=room?.id;room=data.room||null;if(data.roster!==roster){roster=data.roster||'';members=Array.isArray(data.members)?data.members:[]}
   invites=Array.isArray(data.invites)?data.invites:[];receivedAt=Date.now();serverMs=Number(data.server_ms)||receivedAt;phase='live';error='';
@@ -38,7 +38,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   const position=Math.min(Math.max(0,(t.duration||86401)-.2),sharePosition(r,serverMs,receivedAt));
   applying=true;
   try{
-   if(player.track?.id!==t.id||appliedEntry!==r.entry_id){appliedEntry=r.entry_id||'';await player.load(t,[t],!!r.playing,position);return}
+   if(player.track?.id!==t.id||appliedEntry!==r.entry_id){appliedEntry=r.entry_id||'';player.cancelCrossfade();player.shuffle=false;player.repeat=0;await player.load(t,[t],!!r.playing,position);if(r.playing&&!player.wantPlay){unlocked=false;emit()}return}
    if(player.loading)return;
    if(Math.abs(player.position-position)>(r.playing?1.8:.35))player.seek(position);
    if(!r.playing&&player.wantPlay)player.pause();
