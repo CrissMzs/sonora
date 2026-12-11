@@ -76,7 +76,7 @@ async function memberFresh(req,env){
  if(!r.ok)return {status:r.status===429||r.status>=500?503:401};const user=await r.json();
  if(!validId(user.id))return {status:403};
  const admin=user.id===env.OWNER_USER_ID;
- return admin||contributor(user,env)?{status:200,id:user.id,admin}:{status:403};
+ return admin||contributor(user,env)?{status:200,id:user.id,admin,name:String(user.user_metadata?.display_name||user.user_metadata?.full_name||'').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,60)}:{status:403};
 }
 async function owner(req,env){const a=await member(req,env);return a.status!==200?a.status:a.admin?200:403}
 const pendingKey=(uid,id)=>'music/pending/'+uid+'/'+id+'.mp3';
@@ -141,6 +141,7 @@ const kManifest=(uid,device)=>KDIR+uid+'/'+device+'.json';
 const kPrefix=(uid,device)=>KREQ+uid+'/'+device+'/';
 const kTicket=(uid,device,id)=>kPrefix(uid,device)+id+'.json';
 const kAudio=(uid,device,id)=>kPrefix(uid,device)+id+'.mp3';
+const kReceipt=(uid,device,id)=>kPrefix(uid,device)+id+'.receipt';
 async function kRead(b,key,max=256*1024){const o=await b.get(key);if(!o)return null;if(o.size>max){await o.body?.cancel();return null}try{return JSON.parse(await o.text())}catch{return null}}
 async function kVisible(env,id){for(const ext of ['mp3','m4a','wav']){const o=await env.MUSIC.head('music/uploads/'+id+'.'+ext);if(o&&trackFrom(o)?.visible===true)return true}return false}
 async function karaokeRelay(req,env,u,actor,cors,json,reply){
@@ -171,7 +172,7 @@ async function karaokeRelay(req,env,u,actor,cors,json,reply){
   const slot=KROOT+'rate/'+uid+'/'+device+'.json',old=await b.get(slot);
   if(old){let data;try{data=JSON.parse(await old.text())}catch{}if(data?.until>now)return reply('Request already pending',429)}
   const locked=await putJson(slot,{until:now+15000},{onlyIf:old?{etagMatches:old.etag}:{etagDoesNotMatch:'*'}});if(!locked)return reply('Request already pending',429);
-  const ticket={id,track,requester:uid,requesterDevice:device,expires:now+KTTL};
+  const ticket={id,track,requester:uid,requesterName:actor.name||'Usuario '+uid.slice(0,8),requesterDevice:device,expires:now+KTTL};
   const written=await putJson(kTicket(provider,donor,id),ticket,{onlyIf:{etagDoesNotMatch:'*'}});if(!written)return reply('Request conflict',409);return json({id,expires:ticket.expires},201);
  }
  if(op==='inbox'&&req.method==='GET'){
@@ -179,26 +180,52 @@ async function karaokeRelay(req,env,u,actor,cors,json,reply){
   const page=await b.list({prefix:kPrefix(uid,device),limit:32}),requests=[];
   for(const o of page.objects){if(!o.key.endsWith('.json'))continue;const id=o.key.slice(kPrefix(uid,device).length,-5);if(!kUuid(id))continue;
    const t=await kRead(b,o.key);if(!t||t.expires<=now){await b.delete(kAudio(uid,device,id));await b.delete(o.key);continue}
-   if(requests.length<4&&manifest.tracks?.includes(t.track)&&!await b.head(kAudio(uid,device,id)))requests.push({id,track:t.track,expires:t.expires});
+   if(requests.length<4&&manifest.tracks?.includes(t.track)&&!await b.head(kReceipt(uid,device,id))&&!await b.head(kAudio(uid,device,id)))requests.push({id,track:t.track,requester:t.requester,requesterName:t.requesterName||'Usuario',expires:t.expires});
   }return json({requests});
+ }
+ if(op==='sent'&&req.method==='GET'){
+  const ids=(u.searchParams.get('ids')||'').split(',');if(ids.length>4||!ids.every(kUuid))return reply('Invalid requests',400);
+  const deliveries=[];
+  for(const id of new Set(ids)){
+   const receiptKey=kReceipt(uid,device,id),audioKey=kAudio(uid,device,id),receipt=await kRead(b,receiptKey);
+   if(receipt?.savedAt){
+    // The receiver has committed the local file. Finish any interrupted ACK.
+    if(await b.head(audioKey))await b.delete(audioKey);
+    const deleted=!await b.head(audioKey);
+    if(deleted&&!receipt.deletedAt){receipt.deletedAt=Date.now();await putJson(receiptKey,receipt)}
+    deliveries.push({id,saved:true,deleted,deletedAt:receipt.deletedAt||null});continue;
+   }
+   const t=await kRead(b,kTicket(uid,device,id));deliveries.push({id,saved:false,deleted:false,expired:!t||t.expires<=now});
+  }return json({deliveries});
  }
  if(op==='upload'&&req.method==='PUT'){
   const id=u.searchParams.get('id');if(!kUuid(id))return reply('Invalid request',400);
   const t=await kRead(b,kTicket(uid,device,id)),m=await own();
+  if(await b.head(kReceipt(uid,device,id)))return json({ok:true,created:false});
   if(!t||t.expires<=now||!m?.share||!m.tracks?.includes(t.track)||!await kVisible(env,t.track))return reply('Copy unavailable',404);
   if(req.headers.get('Content-Type')?.split(';')[0]!=='audio/mpeg')return reply('Invalid audio type',415);
   let data;try{data=await boundedBody(req,KMAX)}catch{return reply('Audio too large',413)}if(data.length<128||Date.now()>=t.expires)return reply('Invalid audio',400);
   // Never replace a previously uploaded copy. Metadata binds it to the exact request.
   const written=await b.put(kAudio(uid,device,id),data,{onlyIf:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'audio/mpeg'},customMetadata:{track:t.track,requester:t.requester,requesterDevice:t.requesterDevice,expires:String(t.expires)}});
+  if(await b.head(kReceipt(uid,device,id)))await b.delete(kAudio(uid,device,id));
   return json({ok:true,created:!!written});
  }
  if(['status','download','ack'].includes(op)){
   const provider=u.searchParams.get('uid'),donor=u.searchParams.get('donor'),id=u.searchParams.get('id');
   if(![provider,donor,id].every(kUuid))return reply('Invalid request',400);
-  const ticketKey=kTicket(provider,donor,id),audioKey=kAudio(provider,donor,id),t=await kRead(b,ticketKey);
+  const ticketKey=kTicket(provider,donor,id),audioKey=kAudio(provider,donor,id),receiptKey=kReceipt(provider,donor,id),t=await kRead(b,ticketKey);
+  if(op==='ack'&&req.method==='POST'){
+   const prior=await kRead(b,receiptKey),authorized=prior||t;
+   if(!authorized||authorized.requester!==uid||authorized.requesterDevice!==device)return reply('Copy unavailable',404);
+   // Write acknowledgement before deleting so a retry cannot lose proof of delivery.
+   const receipt=prior||{requester:uid,requesterDevice:device,track:t.track,savedAt:now};
+   if(!prior)await putJson(receiptKey,receipt,{onlyIf:{etagDoesNotMatch:'*'}});
+   await b.delete(audioKey);
+   if(await b.head(audioKey))return reply('Cleanup pending',503);
+   receipt.deletedAt=receipt.deletedAt||Date.now();await putJson(receiptKey,receipt);
+   await b.delete(ticketKey);return json({ok:true,deleted:true});
+  }
   if(!t||t.requester!==uid||t.requesterDevice!==device)return reply('Copy unavailable',404);
-  // ACK is authorized by the immutable ticket and deletes only this one transfer.
-  if(op==='ack'&&req.method==='POST'){await b.delete(audioKey);await b.delete(ticketKey);return json({ok:true})}
   if(t.expires<=now)return reply('Copy expired',410);
   const manifest=await kRead(b,kManifest(provider,donor));if(!manifest?.share||!manifest.tracks?.includes(t.track))return reply('Copy unavailable',404);
   if(op==='status'&&req.method==='GET')return json({ready:!!await b.head(audioKey)});
@@ -225,7 +252,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,karaokeShareVersion:env.KARAOKE?1:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,karaokeShareVersion:env.KARAOKE?2:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/noise-k-share'){
  stage='Nøise K relay authorization';const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
