@@ -42,7 +42,6 @@ self.addEventListener('fetch',e=>{
   if(r.destination==='image'||(r.mode==='cors'&&r.destination===''&&signedCoverExpiry(u)>0)){if(r.headers.has('authorization')||r.credentials==='include'&&!signedCoverExpiry(u)){e.respondWith(fetch(r));return}const entry=sharedImage(r,u);e.respondWith(entry.response.then(v=>v.clone()));e.waitUntil(entry.done)}
   return
  }
- if(u.pathname===new URL('./js/release.js',self.registration.scope).pathname&&u.searchParams.has('noise-network-probe')){e.respondWith(fetch(r,{cache:'no-store'}));return}
  if(r.destination==='audio'||/\.(m4a|mp3|ogg|opus|wav|flac|aac)$/i.test(u.pathname)||!u.href.startsWith(self.registration.scope))return;
  e.respondWith((async()=>{
   const c=await caches.open(CACHE);
