@@ -249,3 +249,6 @@ body.settings-drawer-dragging #settings-drawer{visibility:visible;transform:tran
 body.settings-drawer-opened #settings-drawer-edge,body:has(dialog[open]) #settings-drawer-edge,body:has(dialog[open]) #settings-drawer-hint,body:has(#now-playing:not([hidden])) #settings-drawer-edge,body:has(#now-playing:not([hidden])) #settings-drawer-hint{display:none!important}
 body:not(.settings-drawer-opened):has(dialog[open]) #settings-drawer,body:not(.settings-drawer-opened):has(#now-playing:not([hidden])) #settings-drawer{visibility:hidden}
 @media(prefers-reduced-motion:reduce){#settings-drawer,#settings-drawer-shade{transition:none}}
+
+/* Full right-edge gesture recognition is delegated to the real touch target. */
+#settings-drawer-edge{top:0;bottom:0;height:auto;width:26px;pointer-events:none;touch-action:auto}body.settings-drawer-peek #settings-drawer-edge{width:34px}#settings-drawer-edge span{opacity:0}body.settings-drawer-peek #settings-drawer-edge span{opacity:.85}#settings-drawer-hint{animation:drawer-hint-enter .35s ease both}@keyframes drawer-hint-enter{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}@media(prefers-reduced-motion:reduce){#settings-drawer-hint{animation:none}}
