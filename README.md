@@ -1,4 +1,7 @@
-# Nøise 3.10.4
+# Nøise 3.10.5
+
+### Novedades de 3.10.5
+- Un solo elemento de audio nativo durante toda la sesión. Se elimina el motor alternativo de PCM completo y el reproductor de reserva. La reproducción continua utiliza MediaSource/ManagedMediaSource si el navegador acepta MPEG audio, mantiene la pista actual y la siguiente comprimidas, y elimina el audio anterior del buffer. Media Session recibe la posición y duración relativas de cada canción, incluido el avance desde los controles del sistema. Si el formato o la API no están disponibles, se usa el mismo elemento nativo con precarga de archivo, sin garantía de continuidad exacta. Crossfade usa una cola corta de Web Audio con límite de memoria. No se añaden servicios ni sondeos.
 
 ### Novedades de 3.10.4
 - Motor continuo de Web Audio: decodifica el audio actual y el siguiente (priorizando descargas), programa ambos en el mismo reloj de audio y cambia la información de la pista sin depender de `ended` para iniciar el sonido. Hasta dos pistas decodificadas, con límites de memoria por archivo; no guarda copias permanentes ni añade consultas periódicas. El motor se usa con Reproducción sin silencios activa y crossfade desactivado. En iOS al pasar a segundo plano, en sesiones compartidas y al activar Nøise K se conserva la ruta de reproducción nativa. El silencio codificado en los archivos no se recorta. Pruebas: `npm run test:gapless`.
