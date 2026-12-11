@@ -10,19 +10,21 @@ export function activityPayload(now,old,{makeId,force=false}){
  if(same&&old.status==='playing'&&!force)return null;
  return {track:now.track,entry:now.entry,listen:same?old.listen:makeId(),status:'playing',remaining:now.remaining};
 }
-export function createSocial({config,account,token,allowed,sharing,playback,getTop=()=>[],onChange,onNotice,onShareSignal=()=>{},friendAllowed=allowed}){
+export function createSocial({config,account,token,allowed,sharing,playback,getTop=()=>[],onChange,onNotice,onShareSignal=()=>{},onKaraokeSignal=()=>{},onKaraokeConnection=()=>{},friendAllowed=allowed}){
  const activities=new Map(),notifications=new Map(),liked=new Set(),seen=new Set();
  let topRows=[],topEnabled=false,topReady=false,topBusy=false,topChanging=false,topRevision=0,topTimer=0,topSignature='';
  let profile=null,code='',people=new Map(),friendsReady=false,directoryTimer=0,directoryBusy=false,directoryAgain=false,directoryRevision=0,friendBusy=false;
  let friendSession=0,friendRevision=0,friendFlight=null,friendFetchedAt=0,friendError='',fallbackAttempted=false;
  let uid=null,ws=null,epoch=0,phase='idle',retry=0,blocked=false,reconnect=0,beat=0,joinTimer=0,expireTimer=0,serial=0,joinRef=null,beatRef=null,access=null,controller=null,published=null,desired=null,publishTimer=0,publishing=false,forcePublish=false;
+ let karaokeRef=null,karaokeReady=false,karaokeTopic='';
+ function karaokeState(value){if(karaokeReady!==value){karaokeReady=value;onKaraokeConnection(value)}}
  const emit=()=>onChange?.(),permitted=()=>!!account()?.id&&allowed(),current=g=>g===epoch&&uid===account()?.id&&permitted();
  function state(next){if(phase!==next){phase=next;emit();if(next==='connecting'||next==='setup')onShareSignal()}}
  function clearTransport(){
   clearInterval(topTimer);topTimer=0;topRows=[];topEnabled=topReady=topBusy=topChanging=false;topSignature='';topRevision++;
   ++epoch;clearTimeout(reconnect);clearInterval(beat);clearTimeout(joinTimer);clearTimeout(publishTimer);clearTimeout(expireTimer);clearTimeout(directoryTimer);directoryTimer=0;directoryBusy=directoryAgain=false;directoryRevision++;reconnect=beat=joinTimer=publishTimer=expireTimer=0;
   controller?.abort();controller=null;const old=ws;ws=null;try{old?.close()}catch{}
-  joinRef=beatRef=access=null;desired=null;publishing=false;forcePublish=false;
+  karaokeState(false);karaokeRef=null;karaokeTopic='';joinRef=beatRef=access=null;desired=null;publishing=false;forcePublish=false;
  }
  function stop({forget=false}={}){
   clearTransport();blocked=false;retry=0;activities.clear();liked.clear();published=null;
@@ -114,7 +116,7 @@ export function createSocial({config,account,token,allowed,sharing,playback,getT
  }
  const friendAction=(name,body)=>friendMutation(name,body,setDirectory);
  const rotateCode=()=>friendMutation('my_code',{p_rotate:true},result=>{code=String(result||'');emit()});
- function send(event,payload={},topic=TOPIC,ref=String(++serial)){if(ws?.readyState!==1)return;ws.send(JSON.stringify({topic,event,payload,ref,join_ref:topic==='phoenix'?null:joinRef}))}
+ function send(event,payload={},topic=TOPIC,ref=String(++serial)){if(ws?.readyState!==1)return;ws.send(JSON.stringify({topic,event,payload,ref,join_ref:topic==='phoenix'?null:topic===karaokeTopic?karaokeRef:joinRef}))}
  function unavailable(){clearTransport();blocked=true;activities.clear();state('setup');emit()}
  function reconnectLater(g){if(!current(g)||blocked)return;clearTransport();activities.clear();state('connecting');emit();fallbackFriends();reconnect=setTimeout(()=>{reconnect=0;void connect()},Math.min(60000,1500*2**Math.min(retry++,6)))}
  async function snapshot(g){
@@ -136,12 +138,12 @@ export function createSocial({config,account,token,allowed,sharing,playback,getT
    const socket=new WebSocket(url.href);ws=socket;let joined=false,subscribed=false,reading=false;
    const ready=()=>{if(joined&&subscribed&&!reading&&current(g)){reading=true;clearTimeout(joinTimer);void snapshot(g)}};
    joinTimer=setTimeout(()=>reconnectLater(g),15000);
-   socket.onopen=()=>{if(!current(g)||ws!==socket)return;joinRef=String(++serial);send('phx_join',{config:{private:true,broadcast:{ack:false,self:false},presence:{enabled:false},postgres_changes:[{event:'*',schema:'public',table:'noise_social_activity'},{event:'*',schema:'public',table:'noise_social_notifications',filter:'recipient_id=eq.'+uid},{event:'*',schema:'public',table:'noise_social_friendships'},{event:'*',schema:'public',table:'noise_social_profiles'},{event:'*',schema:'public',table:'noise_share_signals',filter:'user_id=eq.'+uid}]},access_token:access},TOPIC,joinRef);
+   socket.onopen=()=>{if(!current(g)||ws!==socket)return;karaokeTopic='realtime:noise-k-v1:'+uid;karaokeRef=String(++serial);send('phx_join',{config:{private:true,broadcast:{ack:false,self:false},presence:{enabled:false},postgres_changes:[]},access_token:access},karaokeTopic,karaokeRef);joinRef=String(++serial);send('phx_join',{config:{private:true,broadcast:{ack:false,self:false},presence:{enabled:false},postgres_changes:[{event:'*',schema:'public',table:'noise_social_activity'},{event:'*',schema:'public',table:'noise_social_notifications',filter:'recipient_id=eq.'+uid},{event:'*',schema:'public',table:'noise_social_friendships'},{event:'*',schema:'public',table:'noise_social_profiles'},{event:'*',schema:'public',table:'noise_share_signals',filter:'user_id=eq.'+uid}]},access_token:access},TOPIC,joinRef);
     beat=setInterval(async()=>{if(!current(g)||ws!==socket)return;if(beatRef){reconnectLater(g);return}beatRef=String(++serial);send('heartbeat',{},'phoenix',beatRef);
-     try{const next=await token();if(current(g)&&ws===socket&&next!==access){access=next;send('access_token',{access_token:next})}}catch{if(current(g))reconnectLater(g)}},25000)
+     try{const next=await token();if(current(g)&&ws===socket&&next!==access){access=next;send('access_token',{access_token:next});if(karaokeReady)send('access_token',{access_token:next},karaokeTopic)}}catch{if(current(g))reconnectLater(g)}},25000)
    };
    socket.onmessage=e=>{if(!current(g)||ws!==socket)return;let m;try{m=JSON.parse(e.data)}catch{return}
-    if(m.topic==='phoenix'&&m.event==='phx_reply'&&m.ref===beatRef){beatRef=null;return}if(m.topic!==TOPIC)return;
+    if(m.topic==='phoenix'&&m.event==='phx_reply'&&m.ref===beatRef){beatRef=null;return}if(m.topic===karaokeTopic){if(m.event==='phx_reply'&&m.ref===karaokeRef)karaokeState(m.payload?.status==='ok');else if(m.event==='broadcast'&&karaokeReady&&m.payload?.event==='karaoke')onKaraokeSignal(m.payload.payload);else if(['phx_error','phx_close'].includes(m.event))karaokeState(false);return}if(m.topic!==TOPIC)return;
     if(m.event==='phx_reply'&&m.ref===joinRef){if(m.payload?.status!=='ok'){reconnectLater(g);return}joined=true;ready()}
     else if(m.event==='system'&&m.payload?.extension==='postgres_changes'){if(m.payload.status==='ok'){subscribed=true;ready()}else reconnectLater(g)}
     else if(m.event==='postgres_changes'){const d=m.payload?.data;if(!d||d.schema!=='public'||!['INSERT','UPDATE'].includes(d.type))return;if(d.table==='noise_social_activity')mergeActivity(d.record);else if(d.table==='noise_social_notifications')mergeNotice(d.record);else if(d.table==='noise_social_friendships'){if(d.record?.active===false){const other=d.record.user_a===uid?d.record.user_b:d.record.user_a;activities.delete(other);const person=people.get(other);if(person)people.set(other,{...person,is_friend:false,avatar:null});emit()}refreshDirectory(true)}else if(d.table==='noise_social_profiles')refreshDirectory(true);else if(d.table==='noise_share_signals'&&d.record?.user_id===uid)onShareSignal()}
@@ -170,5 +172,5 @@ export function createSocial({config,account,token,allowed,sharing,playback,getT
  async function read(ids){if(phase!=='live'||!permitted()||!ids.length)return;const g=epoch;await rpc('read',{p_ids:ids.slice(0,100)},g);if(!current(g))return;for(const id of ids){const n=notifications.get(id);if(n&&!n.read_at)notifications.set(id,{...n,read_at:new Date().toISOString()})}emit()}
  function retryNow(){if(!permitted())return;stop();sync()}
  function info(){const now=Date.now();return {phase,profile,code,topReady,topEnabled,topChanging,tops:phase==='live'?topRows.filter(r=>people.get(r.user_id)?.is_friend):[],people:[...people.values()],friendsReady,friendsLoading:!!friendFlight||directoryBusy,friendsError:friendError,activity:phase==='live'&&friendsReady?[...activities.values()].filter(r=>people.get(r.user_id)?.is_friend&&liveActivity(r,now)).sort((a,b)=>Number(b.status==='playing')-Number(a.status==='playing')||Date.parse(b.updated_at)-Date.parse(a.updated_at)):[],notifications:[...notifications.values()].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)),liked:new Set(liked)}}
- return {sync,stop,observe,like,read,retry:retryNow,info,loadFriends,refreshDirectory,refreshTops,setTopSharing,editProfile:(name,avatar)=>friendAction('edit_profile',{p_name:name,p_avatar:avatar}),addFriend:code=>friendAction('add_friend',{p_code:code}),removeFriend:id=>friendAction('remove_friend',{p_user:id}),rotateCode}
+ return {karaokeReady:()=>karaokeReady,sync,stop,observe,like,read,retry:retryNow,info,loadFriends,refreshDirectory,refreshTops,setTopSharing,editProfile:(name,avatar)=>friendAction('edit_profile',{p_name:name,p_avatar:avatar}),addFriend:code=>friendAction('add_friend',{p_code:code}),removeFriend:id=>friendAction('remove_friend',{p_user:id}),rotateCode}
 }
