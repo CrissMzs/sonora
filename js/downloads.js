@@ -3,7 +3,7 @@ import {getAudio,putAudio,removeAudio,allAudioMetadata,clearAudio} from './datab
 import {audioURL} from './cloud.js';
 import {compressAudio,blobDataURL,QUALITIES} from './audio-processing.js';
 const OFFLINE_SOFT_BYTES=30*1024*1024;
-export function offlineHeavy(track,quality){const s=track.sources||{},q=s[quality]?quality:s['128']?'128':s.original?'original':Object.keys(s)[0];return Number(track.size)>OFFLINE_SOFT_BYTES||Number(track.duration)>1200||q!==quality&&Number(track.duration)>400}
+export function offlineHeavy(track,quality){const s=track.sources||{},q=s[quality]?quality:s['128']?'128':s.original?'original':Object.keys(s)[0];return Number(track.size)>OFFLINE_SOFT_BYTES||Number(track.duration)>1200||q!==quality&&(!(Number(track.duration)>0)||Number(track.duration)>400)}
 export class Downloads extends EventTarget{
  constructor(){super();this.transferLedger=new DownloadTransferLedger();this.items=new Map();this.metadataRevision=0;this.active=new Map();this.jobs=new Map();this.clearing=false;this.paused=false;this.offline=false;this.wifiOnly=false;this.running=0;this.limit=2;this.timer=0}
  async init(){this.items=new Map((await allAudioMetadata()).map(x=>[x.id,{id:x.id,size:x.size,quality:x.quality,track:x.track}]));this.metadataRevision++;this.changed()}
@@ -20,7 +20,7 @@ export class Downloads extends EventTarget{
   if(this.has(track.id)&&(!replaceExisting||this.items.get(track.id)?.quality===quality))return Promise.resolve();
   if(this.active.has(track.id))return this.active.get(track.id);
   let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});
-  this.transferLedger.begin(track.id,this.active.size>0);this.jobs.set(track.id,{track,quality,onProgress,replaceExisting,resolve,reject,state:hold?'paused':'queued',percent:0,label:hold?'En pausa':'En espera',attempt:0,retryAt:0,hold:!!hold,controller:null,heavy:offlineHeavy(track,quality)});
+  this.transferLedger.begin(track.id,this.active.size>0);this.jobs.set(track.id,{track,quality,onProgress,replaceExisting,resolve,reject,state:hold?'paused':'queued',percent:0,label:hold?'En pausa':offlineHeavy(track,quality)?'Archivo grande · al final':'En espera',attempt:0,retryAt:0,hold:!!hold,controller:null,heavy:offlineHeavy(track,quality)});
   this.active.set(track.id,promise);this.changed();queueMicrotask(()=>this.pump());return promise;
  }
  setPaused(value){this.paused=!!value;this.connectionChanged()}

@@ -90,7 +90,7 @@ export function estimateStorePcm(duration){
 }
 
 export function storeHeavyAudio(bytes,duration,profile=storeDeviceProfile()){return Number(bytes)>Math.min(25*MiB,profile.rawBudget)||Number(duration)>1200||estimateStorePcm(duration)>profile.pcmBudget}
-export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,estimatePcm=()=>0,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false,profile=storeDeviceProfile(),onQueue=()=>{},isHeavy=item=>storeHeavyAudio(sizeOf(item),item?.durationHint,profile)}){
+export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,estimatePcm=()=>0,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false,profile=storeDeviceProfile(),onQueue=()=>{},isHeavy=item=>storeHeavyAudio(sizeOf(item),item?.durationHint,profile)||(item&&typeof item==='object'&&'durationHint'in item&&!(Number(item.durationHint)>0))}){
  const work=new Set(),raw=[],ready=[],remaining=[],heavy=[];let serialCount=0;
  let cursor=0,down=0,encoding=0,up=0,rawBytes=0,outputBytes=0,outputSlots=0,pcmBytes=0,cachedCount=0,wake=null,fatal=null;
  const {downloadLimit,encodeLimit,uploadLimit,rawBudget,compressedBudget,readyCapacity,pcmBudget}=profile;

@@ -1,4 +1,8 @@
-# Nøise 3.7.2
+# Nøise 3.7.3
+
+### Novedades de 3.7.3
+- La subida en Tienda se vigila por ausencia de avance durante tres minutos, sin límite fijo de tiempo total.
+- Archivos largos, pesados o de duración desconocida que requieran preparación se reservan para el procesamiento individual. Los límites físicos del dispositivo y del Worker siguen vigentes.
 
 ### Novedades de 3.7.2
 - Tienda y descargas offline aplazan los archivos grandes o largos y los procesan uno por uno al terminar los normales. La duración y tamaño de origen ya no son un motivo automático de rechazo en Tienda.

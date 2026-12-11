@@ -115,12 +115,13 @@ export async function uploadAudio(file,metadata,onProgress,cover=null,{store=fal
     const xhr=new XMLHttpRequest();xhr.open('PUT',u.href);
     xhr.setRequestHeader('Authorization','Bearer '+access);
     const body=new FormData();body.append('audio',file,'audio.mp3');if(cover)body.append('cover',cover,'cover.jpg');
-    xhr.upload.onprogress=e=>onProgress?.(e.lengthComputable?Math.round(e.loaded/e.total*100):null,{loaded:e.loaded,total:e.lengthComputable?e.total:null});
-    xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300){try{const t=JSON.parse(xhr.responseText);if(!t.id||!t.sources)throw Error('Respuesta inválida');resolve(t)}catch(e){reject(e)}}else reject(Error('Cloudflare: HTTP '+xhr.status+' · '+xhr.responseText.slice(0,180)))};
-    const lostResponse=async()=>{const existing=await recoverUpload(metadata.id,{store});if(existing){resolve(existing);return}reject(Error(store?'No se confirmó la subida a R2. Reintentar.':await diagnoseUpload()))};
+    let idleTimer=0,lastLoaded=-1;const clearIdle=()=>clearTimeout(idleTimer);const armIdle=()=>{clearIdle();if(store)idleTimer=setTimeout(()=>{xhr.abort();},180000)};
+    xhr.upload.onprogress=e=>{if(store&&e.loaded>lastLoaded){lastLoaded=e.loaded;armIdle()}onProgress?.(e.lengthComputable?Math.round(e.loaded/e.total*100):null,{loaded:e.loaded,total:e.lengthComputable?e.total:null})};
+    xhr.onload=()=>{clearIdle();if(xhr.status>=200&&xhr.status<300){try{const t=JSON.parse(xhr.responseText);if(!t.id||!t.sources)throw Error('Respuesta inválida');resolve(t)}catch(e){reject(e)}}else reject(Error('Cloudflare: HTTP '+xhr.status+' · '+xhr.responseText.slice(0,180)))};
+    const lostResponse=async()=>{clearIdle();const existing=await recoverUpload(metadata.id,{store});if(existing){resolve(existing);return}reject(Error(store?'No se confirmó la subida a R2. Reintentar.':await diagnoseUpload()))};
     xhr.onerror=lostResponse;
-    xhr.onabort=()=>reject(Error('Subida cancelada'));xhr.ontimeout=lostResponse;
-    xhr.timeout=180000;xhr.send(body);
+    xhr.onabort=()=>{clearIdle();if(store)void lostResponse();else reject(Error('Subida cancelada'))};xhr.ontimeout=lostResponse;
+    xhr.timeout=store?0:180000;armIdle();xhr.send(body);
   });
 }
 
