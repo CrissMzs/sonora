@@ -1,4 +1,9 @@
-# Nøise 3.15.2
+# Nøise 3.15.3
+
+### Novedades de 3.15.3
+- Indicador Sin conexión debajo de las pestañas y etiquetas Modo local.
+- Inicio, biblioteca y reproducción local independientes de la reconexión.
+- Acciones de nube bloqueadas sin red y sincronización en segundo plano al reconectar.
 
 ### Novedades de 3.15.2
 - Se conservan las fotos de perfil y amigos al actualizar Ajustes.
