@@ -40,3 +40,35 @@ for(const mode of ['ready','blocked','not-ready','offline'])test('gapless sequen
  block(null);p.audio.end();await flush();assert.equal(p.track.id,3);
  assert.deepEqual(played,[1,2,3]);assert.deepEqual(reads,[1,2,3]);
 });
+
+function clockFixture(){
+ let events=[],id=0;const timerIds=new Set();
+ const ctx={state:'running',currentTime:0,sampleRate:48000,createGain(){return {gain:{value:1},disconnect(){}}},createBufferSource(){const n={id:++id,connect(){},disconnect(){},start(at,offset){events.push({id:n.id,at,offset,end:at+n.buffer.duration-offset})},stop(){n.stopped=true}};return n},async resume(){this.state='running'}};
+ const ClockAudio=new Function('EventTarget','Event','setInterval','clearInterval',source+'\nreturn ClockAudio;')(Target,class{constructor(type){this.type=type}},()=>{const n=++id;timerIds.add(n);return n},n=>timerIds.delete(n));
+ const audio=new ClockAudio(ctx);return {ctx,audio,events,timerIds}
+}
+test('decoded successor is scheduled before ended, at exactly the preceding sample boundary',async()=>{
+ const {ctx,audio,events}=clockFixture();const played=[];
+ audio.setBuffer({duration:1.25},'blob:a');await audio.play();
+ const first=audio.active;audio.schedule({pcm:{duration:2.5},url:'blob:b'},()=>{played.push('b');return true});
+ assert.equal(events.length,2);assert.equal(events[0].end,events[1].at);
+ assert.equal(played.length,0);assert.equal(events[1].offset,0);
+ ctx.currentTime=first.end+.2;first.node.onended();
+ assert.deepEqual(played,['b']);assert.equal(audio.src,'blob:b');
+ assert.equal(Math.abs(audio.currentTime-.2)<1e-9,true);
+ first.node.onended();assert.deepEqual(played,['b']);
+ audio.pause();
+});
+test('pause, seek and queue cancellation stop the scheduled successor',async()=>{
+ const {ctx,audio,events,timerIds}=clockFixture();
+ audio.setBuffer({duration:10},'blob:a');await audio.play();
+ const item={pcm:{duration:10},url:'blob:b'};
+ audio.schedule(item,()=>true);const queued=audio.future;ctx.currentTime=2;audio.pause();
+ assert.equal(queued.node.stopped,true);assert.equal(audio.future,null);assert.equal(timerIds.size,0);
+ assert.equal(Math.abs(audio.currentTime-1.985)<1e-9,true);
+ await audio.play();audio.schedule(item,()=>true);const beforeSeek=audio.future;
+ audio.currentTime=5;assert.equal(beforeSeek.node.stopped,true);assert.equal(audio.future,null);assert.equal(audio.active.offset,5);
+ audio.schedule(item,()=>true);assert.equal(audio.future.at,audio.active.end);
+ const beforeCancel=audio.future;audio.cancelFuture();assert.equal(beforeCancel.node.stopped,true);
+ audio.close();assert.equal(timerIds.size,0);
+});
