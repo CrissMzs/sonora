@@ -22,13 +22,13 @@ const safe=v=>String(v||'').replace(/[\r\n|]+/g,' ').slice(0,110);
 const rowLine=(t,i)=>[i+1,safe(t.title),safe((Array.isArray(t.artists)&&t.artists.length?t.artists.join(', '):t.artist)),safe(t.album),safe(t.genre)].join(' | ');
 function namedMatch(t,prompt){const q=' '+norm(prompt)+' ',words=wordsOf(prompt);return names(t).some(a=>a.length>=3&&(q.includes(' '+a+' ')||a.split(' ').some(w=>words.includes(w)&&w.length>=4)))}
 export function djCandidates(rows,prompt,excluded=[],limit=200,random=Math.random){
- const blocked=new Set(excluded),words=wordsOf(prompt),seen=new Set(),ranked=[];
+ const blocked=new Set(excluded),words=wordsOf(prompt),seen=new Set(),ranked=[],hasNamed=rows.some(t=>t?.id&&namedMatch(t,prompt));
  for(const t of rows){if(!t?.id||blocked.has(t.id)||seen.has(t.id))continue;seen.add(t.id);const artist=names(t).join(' '),meta=norm([t.title,t.album,t.genre,...(Array.isArray(t.tags)?t.tags:[])].join(' ')),named=namedMatch(t,prompt),score=(named?100:0)+words.reduce((v,w)=>v+(artist.includes(w)?12:meta.includes(w)?3:0),0)+random();ranked.push({t,score,named})}
  ranked.sort((a,b)=>b.score-a.score);
  const matches=ranked.filter(x=>x.named);
  // Send all relevant artist matches, not an arbitrary sample. For open-ended
  // moods use a bounded catalogue of candidates to protect provider quotas.
- const source=matches.length?matches:ranked.slice(0,limit);
+ const source=hasNamed?matches:ranked.slice(0,limit);
  const out=[];let chars=0;for(const x of source){const n=rowLine(x.t,out.length).length+1;if(chars+n>56000)break;out.push(x.t);chars+=n}return out
 }
 export function djContext(prompt,rows,continuation=false){return (continuation?'Continúa esta sesión sin repetir los temas anteriores. ':'')+'Petición: '+String(prompt).slice(0,1000)+'\nObjetivo: selecciona exactamente '+Math.min(DJ_BATCH_SIZE,rows.length)+' canciones relevantes si existen. Catálogo disponible (número | título | todos los artistas | álbum | género):\n'+rows.map(rowLine).join('\n')}
