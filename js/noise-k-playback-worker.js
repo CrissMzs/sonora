@@ -8,7 +8,7 @@ self.onmessage=async({data})=>{
   const result=await separatePCM(data.channels,'mdx',async(input,shape)=>{
    const t=new ort.Tensor('float32',input,shape);let outputs;
    try{outputs=await session.run({[session.inputNames[0]]:t});return {v:Float32Array.from(outputs[session.outputNames[0]].data)}}finally{t.dispose?.();if(outputs)for(const o of Object.values(outputs))o.dispose?.()}
-  });
+  },undefined,true);
   // Vocal estimation is used only to subtract it from the mix. Never export a voice-only stem.
   const stem=result.music;
   const channels=stem.map(x=>x.slice(data.offset,data.offset+data.length));
