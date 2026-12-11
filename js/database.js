@@ -51,3 +51,20 @@ async function mutateStoreRetry(scope,id,artifact=null){
 }
 export const putStoreRetry=(scope,id,artifact)=>mutateStoreRetry(scope,id,artifact);
 export const removeStoreRetry=(scope,id)=>mutateStoreRetry(scope,id);
+
+
+// Neural stems are independent of ordinary downloads. Metadata can be listed
+// without loading audio blobs; deletion and writes commit atomically.
+const neuralPrefix='noise-k:stem:v1:',neuralMetaPrefix='noise-k:meta:v1:';
+const neuralKey=(prefix,scope,id,mode)=>prefix+JSON.stringify([scope,String(id),mode]);
+const neuralRange=scope=>{const p=neuralMetaPrefix+JSON.stringify([scope]).slice(0,-1)+',';return IDBKeyRange.bound(p,p+'\uffff')};
+export const getNeuralStem=(scope,id,mode)=>tx('state','readonly',s=>s.get(neuralKey(neuralPrefix,scope,id,mode)));
+export const listNeuralStems=scope=>tx('state','readonly',s=>s.getAll(neuralRange(scope)));
+export async function putNeuralStems(scope,rows){
+ const d=await db;return new Promise((resolve,reject)=>{const t=d.transaction('state','readwrite'),s=t.objectStore('state');
+ for(const row of rows){const {blob,...meta}=row;s.put(blob,neuralKey(neuralPrefix,scope,row.id,row.mode));s.put({...meta,size:blob.size},neuralKey(neuralMetaPrefix,scope,row.id,row.mode))}
+ t.oncomplete=()=>resolve();t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})
+}
+export async function removeNeuralStem(scope,id,mode){
+ const d=await db;return new Promise((resolve,reject)=>{const t=d.transaction('state','readwrite'),s=t.objectStore('state');s.delete(neuralKey(neuralPrefix,scope,id,mode));s.delete(neuralKey(neuralMetaPrefix,scope,id,mode));t.oncomplete=()=>resolve();t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})
+}
