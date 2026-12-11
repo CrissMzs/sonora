@@ -177,3 +177,9 @@
 #now-playing .now-tools>#share-invite-button.share-has-people{flex:1.7 1 0}#now-playing .share-combined-content{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}#now-playing .share-plus-icon{display:grid;place-items:center;flex:none}#now-playing .share-has-people .share-plus-icon svg{width:17px;height:17px}#now-playing .share-has-people .share-avatar-stack .share-avatar{width:23px;height:23px}
 
 #now-playing #full-art{overflow:visible}
+
+/* Local instrumental shortcut: the same translucent material as the lyrics badge. */
+#now-playing .lyric-k-card{position:absolute;top:12px;right:14px;z-index:4;width:40px;height:36px;padding:0;border-radius:999px;display:grid;place-items:center;background:#ffffff24;color:inherit}
+#now-playing .lyric-k-card svg{width:19px;height:19px;stroke-width:1.8}
+#now-playing .lyric-k-card.active{background:#ffffff55;color:#fff}
+#now-playing .lyric-k-card[hidden]{display:none!important}
