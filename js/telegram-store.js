@@ -346,7 +346,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   const valid=()=>live()&&job===current&&!!peer;
   try{
    const result=await runConflictRetry({canContinue:valid,onAttempt:mode=>{conflictRetry.mode=mode;conflictRetry.progress=0;conflictRetry.status=mode==='stage'?'Reintentando '+stageLabel(original.failedStage):'Reiniciando canción desde la descarga';paintStageTooltip()},attempt:async mode=>{
-    await upload([m],{retry:true,retryMode:mode,retryState:original,shouldStop:()=>!valid(),onConfirmed:(mid,outcome)=>{if(current)spotifyStore.confirmRecovered(current.after,audioInfo(rows.get(mid)),outcome)}});
+    const latest=stageRows.get(id);await upload([m],{retry:true,retryMode:mode,retryState:{...original,storageId:latest?.storageId||original.storageId},shouldStop:()=>!valid(),onConfirmed:(mid,outcome)=>{if(current)spotifyStore.confirmRecovered(current.after,audioInfo(rows.get(mid)),outcome)}});
     return valid()&&(alreadyThere(id)||stageRows.get(id)?.uploaded===true);
    }});
    if(valid()){if(result.ok)conflictRetryNote=conflictRetry.title+' · recuperada correctamente.';else{const last=stageRows.get(id);setStage(id,{failed:true,failedStage:last?.failedStage||original.failedStage,error:last?.error||result.error?.message||'No se pudo completar el reintento',storageId:last?.storageId||original.storageId});conflictRetryNote=conflictRetry.title+' · no se pudo recuperar tras dos intentos.'}}
@@ -558,7 +558,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
    cursor=newest;if(rows.size>MAX_HISTORY){const ids=oldStoreHistoryIds(rows,current?.after??after);for(const id of ids){if(previewId===id)clearPreview();rows.delete(id);dropDetails(id);expanded.delete(id);submitted.delete(id);duplicates.delete(id);duplicateResults.delete(id);importedIds.delete(id);for(const key of ['meta','source','file','result'])sections.delete(id+':'+key)}changed=true}
    if(changed){lastActivity=Date.now();paint()}else paintQuery();const finished=finishJob();if(!likesActive&&!likesPending)void autoUploadDirect(current);if(finished)return;await selectAll(c,current);
   }catch(e){if(live()){if(/FLOOD_WAIT|FloodWait/i.test(String(e?.errorMessage||e?.message)))cooldown=Date.now()+Math.max(30,Number(e.seconds)||60)*1000;note(errorText(e))}}
-  finally{polling=false;schedule()}
+  finally{polling=false;refreshControls();schedule()}
  }
  q('[data-tg-refresh]').onclick=()=>{if(!requested){note(job?'La consulta terminó o se detuvo. Envía otra solicitud.':'Envía un enlace o selecciona una canción primero.');return}void refresh()};
  function onVisible(){if(document.hidden){stopPoll();clearPreview()}else if(peer){if(requested)void refresh();if(job&&!likesActive&&!likesPending)void autoUploadDirect(job)}}
@@ -705,7 +705,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
    }
   })();
   directAutoTask=task;
-  try{await task}finally{if(directAutoTask===task)directAutoTask=null;notifyDirectCompletion(current);paintStages()}
+  try{await task}finally{if(directAutoTask===task)directAutoTask=null;notifyDirectCompletion(current);paintStages();refreshControls()}
  }
  // Only early-upload an audio when it maps unambiguously to one requested recording.
  const allUploads=()=>{if(parentBusy()||conflictRetry)return;clearTimeout(uploadRetryTimer);uploadRetryTimer=0;void upload((job?autoCandidates(job):[...rows.values()]).sort((a,b)=>Number(a.id)-Number(b.id)),{retry:true}).catch(e=>note(errorText(e)+' · Pulsa Subir audios para reintentar.'))};
@@ -729,7 +729,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   finally{searchBusy=false;if(live()&&serial!==searchSerial&&!busy){clearTimeout(searchTimer);searchTimer=setTimeout(()=>void find(input.value),600)}}
  }
  async function choose(item){
-  if(busy||likesActive||!peer||!live()||requested)return;if(spotifyStore.hasPending()){note('Termina o retira la tanda de Likes antes de consultar otra canción.');return}spotifyStore.selectTab('downloads');likesPending=null;clearPreview();clearDetails();setBusy(true);paint();try{note('Solicitando resultado al bot…');const latest=Array.from(await client.getMessages(peer,{limit:1})||[]);if(!live())return;const boundary=Math.max(after,cursor,...latest.map(m=>Number(m.id)).filter(Number.isSafeInteger));const sent=await item.click(peer);if(!live())return;beginJob('inline',boundary);if(sent?.id)capture(sent,true);for(const update of sent?.updates||[])if(update.message?.id)capture(update.message,true);suggestions=[];closeCombo();input.value='';paint();if(!finishJob()){void refresh();note('Resultado solicitado. Esperando audios…')}}catch(e){note(errorText(e))}finally{setBusy(false);paint();if(job?.kind==='inline'&&!likesActive)void autoUploadDirect(job)}
+  if(busy||conflictRetry||retryUnansweredBusy||likesActive||!peer||!live()||requested)return;if(spotifyStore.hasPending()){note('Termina o retira la tanda de Likes antes de consultar otra canción.');return}spotifyStore.selectTab('downloads');likesPending=null;clearPreview();clearDetails();setBusy(true);paint();try{note('Solicitando resultado al bot…');const latest=Array.from(await client.getMessages(peer,{limit:1})||[]);if(!live())return;const boundary=Math.max(after,cursor,...latest.map(m=>Number(m.id)).filter(Number.isSafeInteger));const sent=await item.click(peer);if(!live())return;beginJob('inline',boundary);if(sent?.id)capture(sent,true);for(const update of sent?.updates||[])if(update.message?.id)capture(update.message,true);suggestions=[];closeCombo();input.value='';paint();if(!finishJob()){void refresh();note('Resultado solicitado. Esperando audios…')}}catch(e){note(errorText(e))}finally{setBusy(false);paint();if(job?.kind==='inline'&&!likesActive)void autoUploadDirect(job)}
  }
  input.addEventListener('input',()=>{clearTimeout(searchTimer);searchSerial++;suggestions=[];suggestionOffset='';comboOpen=true;comboIndex=-1;paintSuggestions();const value=input.value.trim();if(spotifyStoreLink(value)){q('[data-tg-search-hint]').textContent='Usa el campo Enviar enlace para los links de Spotify.';return}if(value.length>=3)searchTimer=setTimeout(()=>void find(value),650)});
  input.addEventListener('focus',()=>{comboOpen=true;paintSuggestions()});

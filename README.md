@@ -1,4 +1,8 @@
-# Nøise 3.5.2
+# Nøise 3.5.3
+
+### Novedades de 3.5.3
+- Recuperación de conflictos conservando originales o comprimidos fallidos incluso ante pérdida de conexión, con ID estable entre los dos intentos.
+- Rehabilitación de controles al finalizar la tanda; no se realizan escrituras de caché de errores por cada subida exitosa.
 
 ### Novedades de 3.5.2
 - Reintento individual en Conflictos: primero la etapa fallida y, si no se recupera, la canción completa, manteniendo el tooltip y el ID de subida.

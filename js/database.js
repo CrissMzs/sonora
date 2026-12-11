@@ -32,7 +32,7 @@ export const putCatalogCache=(key,rows)=>tx('state','readwrite',s=>s.put(rows,'c
 
 const retryIndexKey='store-retry:index:v1',retryPrefix='store-retry:artifact:v1:',retryLimit=256*1024*1024,retryCountLimit=40,retryTtl=7*24*60*60*1000;
 const retryKey=(scope,id)=>retryPrefix+JSON.stringify([scope,String(id)]);
-export const getStoreRetry=(scope,id)=>tx('state','readonly',s=>s.get(retryKey(scope,id)));
+export async function getStoreRetry(scope,id){const v=await tx('state','readonly',s=>s.get(retryKey(scope,id)));return v&&Date.now()-Number(v.savedAt||0)<=retryTtl?v:null}
 async function mutateStoreRetry(scope,id,artifact=null){
  const d=await db,key=retryKey(scope,id),size=artifact?(artifact.blob?.size||artifact.file?.size||0)+(artifact.r?.cover?.size||0):0;
  if(artifact&&(!size||size>retryLimit))return false;
@@ -42,7 +42,7 @@ async function mutateStoreRetry(scope,id,artifact=null){
    const now=Date.now(),list=Array.isArray(r.result)?r.result:[];
    const keep=[];let used=0;
    for(const e of list){if(e.key===key||now-e.time>retryTtl){s.delete(e.key);continue}keep.push(e);used+=e.size}
-   if(artifact){while(keep.length&&(keep.length>=retryCountLimit||used+size>retryLimit)){const old=keep.shift();used-=old.size;s.delete(old.key)}s.put(artifact,key);keep.push({key,size,time:now})}
+   if(artifact){while(keep.length&&(keep.length>=retryCountLimit||used+size>retryLimit)){const old=keep.shift();used-=old.size;s.delete(old.key)}s.put({...artifact,savedAt:now},key);keep.push({key,size,time:now})}
    else s.delete(key);
    s.put(keep,retryIndexKey);
   };
