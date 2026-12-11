@@ -1,4 +1,8 @@
-# Nøise 3.15.1
+# Nøise 3.15.2
+
+### Novedades de 3.15.2
+- Se conservan las fotos de perfil y amigos al actualizar Ajustes.
+- Carga de fotos pendientes al abrir el panel, con caché y reintentos controlados.
 
 ### Novedades de 3.15.1
 - Vuelve el tutorial de Ajustes hasta que abras el panel una vez.
