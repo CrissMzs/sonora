@@ -214,3 +214,12 @@
 .recent-search-row:active{background:var(--accent-soft)}
 
 #queue-sheet .queue-flow-heading{display:flex;flex-direction:column;gap:3px;padding:14px 8px 8px;color:var(--accent);border-top:1px solid var(--line)}#queue-sheet .queue-flow-heading strong{font-size:14px}#queue-sheet .queue-flow-heading small{font-size:12px;color:var(--muted)}
+
+/* Queue gestures: lifted rows follow the grip; horizontal swipe reveals removal. */
+#queue-sheet .queue-gesture-shell{position:relative;flex:none;min-width:0;isolation:isolate;border-radius:17px;touch-action:pan-y}
+#queue-sheet .queue-gesture-shell>.queue-row{position:relative;z-index:1;margin:0;touch-action:pan-y;opacity:1;transition:background .16s}
+#queue-sheet .queue-remove-reveal{position:absolute;inset:0;display:none;align-items:center;justify-content:flex-end;gap:7px;padding:0 16px;border-radius:17px;background:#b52e40;color:#fff;font-size:13px;font-weight:650;pointer-events:none}
+#queue-sheet .queue-remove-reveal svg{width:19px;height:19px}#queue-sheet .queue-swiping{overflow:hidden}#queue-sheet .queue-swiping>.queue-remove-reveal{display:flex}
+#queue-sheet .queue-lifted{z-index:5;will-change:transform}#queue-sheet .queue-lifted>.queue-row{box-shadow:0 8px 25px #0005;outline:1px solid var(--accent);outline-offset:-1px;scale:1.015;transition:scale .16s ease,box-shadow .16s ease}#queue-sheet .queue-lifted .queue-drag{cursor:grabbing;color:var(--accent)}
+#queue-sheet .queue-shifting{transition:transform .20s cubic-bezier(.2,.75,.25,1)}#queue-sheet .queue-list{position:relative}
+@media(prefers-reduced-motion:reduce){#queue-sheet .queue-shifting,#queue-sheet .queue-lifted>.queue-row{transition:none}}
