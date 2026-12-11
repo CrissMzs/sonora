@@ -1,4 +1,9 @@
-# Nøise 3.6.1
+# Nøise 3.7.0
+
+### Novedades de 3.7.0
+- Nøise Share: modo anfitrión (ambos controlan un dispositivo) o ambos (barrera de preparación y confirmación de inicio).
+- Reutiliza la conexión Realtime social; respaldo cada 120 s con conexión saludable, 15 s en sesión si Realtime falla. Renovación de sala cada 4 minutos.
+- Botón combinado y selector animado. Aplicar `cloud/noise-share-v2.sql` tras la primera migración de Share; clientes anteriores deben actualizar.
 
 ### Novedades de 3.6.1
 - Invitaciones accesibles desde el reproductor y las notificaciones sociales; sincronización del estado real de audio y control de posición del anfitrión.

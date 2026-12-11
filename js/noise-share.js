@@ -1,83 +1,134 @@
-// Share transmits only the host's transport state. Audio stays on each device.
+// Share uses the existing Social socket; RPC only on changes and sparse recovery.
 export function sharePosition(room,serverMs,receivedAt,now=Date.now()){
- const elapsed=room.playing?Math.max(0,(serverMs-room.updated_ms+now-receivedAt)/1000):0;
+ const elapsed=room.playing?Math.max(0,(serverMs-(room.start_ms??room.updated_ms)+now-receivedAt)/1000):0;
  return Math.max(0,Number(room.position)||0)+elapsed;
 }
 export function shareNeedsPublish(next,last,now=Date.now(),force=false){
  if(!last||force||next.track!==last.track||next.entry!==last.entry||next.playing!==last.playing)return true;
  const expected=last.position+(last.playing?Math.max(0,(now-last.at)/1000):0);
- return Math.abs(next.position-expected)>1.1||now-last.at>=15000;
+ return Math.abs(next.position-expected)>1.5;
 }
-export function createNoiseShare({config,account,token,allowed,player,track,shareable,onChange=()=>{},onInvite=()=>{},onNotice=()=>{}}){
- let room=null,members=[],invites=[],roster='',uid=null,epoch=0,timer=0,flight=null,mutation=false,disposed=false,last=null,force=false,error='',unlocked=false,applying=false,receivedAt=0,serverMs=0,appliedEntry='',notified=new Set(),phase='idle';
- const emit=()=>onChange(),permitted=()=>!disposed&&!!account()?.id&&allowed();
- const host=()=>!!room&&room.host===uid;
- const info=()=>({room,members,invites,host:host(),phase,error,busy:mutation,needsPlay:!!room&&!host()&&!unlocked});
- function clear(){clearTimeout(timer);timer=0;++epoch;room=null;members=[];invites=[];roster='';last=null;force=false;unlocked=false;appliedEntry='';error='';phase='idle';notified.clear();uid=account()?.id||null;flight=null;mutation=false;emit()}
- function schedule(delay){clearTimeout(timer);timer=0;if(permitted())timer=setTimeout(()=>{timer=0;void poll()},delay)}
- async function rpc(action,args={},g=epoch){
+export function shareFallback(active,live){return live?120000:active?15000:120000}
+export function createNoiseShare({config,account,token,allowed,player,track,shareable,realtime=()=>false,onChange=()=>{},onInvite=()=>{},onNotice=()=>{}}){
+ let room=null,members=[],invites=[],roster='',uid=null,epoch=0,timer=0,flight=false,dirty=false,work=[],last=null,error='',phase='idle',preferred='both',notified=new Set(),receivedAt=0,serverMs=0,leaseAt=0,readyKey='',startedKey='',loadingKey='',startTimer=0,startedAt=0,appliedEntry='',commandId='',blockedKey='',internal=0,guestUnlocked=false,observing=false,gestureRequired=false;
+ const permitted=()=>!!account()?.id&&allowed(),host=()=>!!room&&room.host===uid,guest=()=>!!room&&!host(),both=()=>room?.mode==='both';
+ const info=()=>({room,members,invites,host:host(),phase,error,busy:work.length>0,mode:room?.mode||preferred,needsPlay:!!room&&both()&&(!guestUnlocked&&guest()||gestureRequired)});
+ const emit=()=>onChange();
+ const run=fn=>{internal++;try{return fn()}finally{internal--}};
+ function clear(){clearTimeout(timer);clearTimeout(startTimer);timer=startTimer=0;epoch++;if(guest()||both())run(()=>player.pause());room=null;members=[];invites=[];roster='';for(const item of work)item.reject(Error('Sesión interrumpida'));work=[];flight=dirty=false;last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';error='';phase='idle';notified.clear();guestUnlocked=gestureRequired=false;uid=account()?.id||null;player.shareBarrier=false;player.audio.preload='none';emit()}
+ function schedule(ms){clearTimeout(timer);timer=0;if(permitted())timer=setTimeout(()=>{timer=0;dirty=true;void drain()},ms)}
+ async function rpc(action,args,g){
   const who=uid,body={p_action:action,p_roster:roster,...args};
-  const request=jwt=>fetch(config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/noise_share',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+  const request=jwt=>fetch(config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/noise_share_v2',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
   let jwt=await token();if(g!==epoch||who!==account()?.id)throw Error('La cuenta cambió');
-  let response=await request(jwt);if(response.status===401){jwt=await token(jwt);if(g!==epoch||who!==account()?.id)throw Error('La cuenta cambió');response=await request(jwt)}
-  if(!response.ok){const data=await response.json().catch(()=>({}));const e=Error(response.status===404?'Nøise Share requiere la migración del servidor.':data.message||'No se pudo conectar con Nøise Share.');e.status=response.status;throw e}
-  const data=await response.json();if(g!==epoch||who!==account()?.id)throw Error('La cuenta cambió');return data;
+  let res=await request(jwt);if(res.status===401){jwt=await token(jwt);if(g!==epoch||who!==account()?.id)throw Error('La cuenta cambió');res=await request(jwt)}
+  if(!res.ok){const e=await res.json().catch(()=>({}));throw Error(e.message||'Nøise Share no disponible')}
+  const data=await res.json();if(g!==epoch||who!==account()?.id)throw Error('La cuenta cambió');return data
  }
- function transport(){const t=player.track,ok=t&&shareable(t);return {track:ok?t.id:null,entry:ok?String(player.currentEntryId||t.id):null,position:ok?Math.min(86400,Math.max(0,Number(player.position)||0)):0,playing:!!ok&&!player.loading&&!!player.wantPlay&&!player.audio.paused&&!player.audio.ended}}
+ function transport(playing){const t=player.track,ok=t&&shareable(t);return {track:ok?t.id:null,entry:ok?String(player.currentEntryId||t.id):null,position:ok?Math.min(86400,Math.max(0,Number(player.position)||0)):0,playing:playing??!!(ok&&!player.loading&&player.wantPlay&&!player.audio.paused&&!player.audio.ended)}}
+ const argsFor=t=>({p_room:room?.id,p_track:t.track,p_entry:t.entry,p_position:t.position,p_playing:t.playing});
+ const key=(r=room)=>r?r.id+':'+r.generation:'';
+ function enqueue(action,args={},replace=false){if(!permitted())return Promise.reject(Error('Sin conexión'));return new Promise((resolve,reject)=>{if(replace){const i=work.findIndex(x=>x.action===action);if(i>=0)work.splice(i,1)[0].resolve(false)}work.push({action,args,resolve,reject});void drain()})}
+ function send(action,args={},replace=false){void enqueue(action,args,replace).catch(e=>{error=e.message;emit()})}
+ function signal(){if(!permitted())return;if(uid!==account()?.id)clear();dirty=true;if(!flight){clearTimeout(timer);timer=setTimeout(()=>{timer=0;void drain()},120)}}
  function merge(data){
-  const previous=room?.id;room=data.room||null;if(data.roster!==roster){roster=data.roster||'';members=Array.isArray(data.members)?data.members:[]}
-  invites=Array.isArray(data.invites)?data.invites:[];receivedAt=Date.now();serverMs=Number(data.server_ms)||receivedAt;phase='live';error='';
-  if(previous&&previous!==room?.id){last=null;appliedEntry='';unlocked=false;if(!mutation)onNotice('Terminó tu sesión de Nøise Share.')}
-  const current=new Set(invites.map(i=>i.id));for(const i of invites)if(!notified.has(i.id)){notified.add(i.id);onInvite(i)}for(const id of notified)if(!current.has(id))notified.delete(id);
-  emit();
+  const old=room,oldKey=key();room=data.room||null;receivedAt=Date.now();serverMs=Number(data.server_ms)||receivedAt;
+  if(data.roster!==roster){roster=data.roster||'';members=Array.isArray(data.members)?data.members:[]}
+  invites=Array.isArray(data.invites)?data.invites:[];phase='live';error='';
+  if(old?.id!==room?.id){last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';if(old&&!room){if(old.host!==uid||old.mode==='both')run(()=>player.pause());guestUnlocked=gestureRequired=false;onNotice('Terminó tu sesión de Nøise Share.')}}
+  if(oldKey!==key()){clearTimeout(startTimer);startTimer=0;readyKey=startedKey=blockedKey=''}
+  player.shareBarrier=both();player.audio.preload=both()?'auto':'none';if(both()&&(old?.mode!=='both'||oldKey!==key()))player.cancelCrossfade();
+  for(const i of invites)if(!notified.has(i.id)){notified.add(i.id);onInvite(i)}const current=new Set(invites.map(i=>i.id));for(const i of notified)if(!current.has(i))notified.delete(i);
+  if(host()&&room.command&&room.command.id!==commandId){const c=room.command;commandId=c.id;queueMicrotask(()=>{if(host()&&room?.command?.id===c.id){if(serverMs-c.at<30000)control(c.type,c.position);send('ack',{p_room:room.id,p_command:c.id})}})}
+  emit();void reconcile();
  }
- async function follow(){
-  if(!room||host()||applying||!unlocked||!permitted())return;
-  const r=room;if(!r.track_id){if(player.wantPlay)player.pause();return}
-  const t=track(r.track_id);if(!t||!shareable(t)){error='La canción compartida no está disponible en tu biblioteca.';emit();return}
-  const position=Math.min(Math.max(0,(t.duration||86401)-.2),sharePosition(r,serverMs,receivedAt));
-  applying=true;
+ async function drain(){
+  if(!permitted()||flight)return;
+  if(uid!==account()?.id)clear();flight=true;clearTimeout(timer);const g=epoch;
   try{
-   if(player.track?.id!==t.id||appliedEntry!==r.entry_id){appliedEntry=r.entry_id||'';player.cancelCrossfade();player.shuffle=false;player.repeat=0;await player.load(t,[t],!!r.playing,position);if(r.playing&&!player.wantPlay){unlocked=false;emit()}return}
-   if(player.loading)return;
-   if(Math.abs(player.position-position)>(r.playing?1.8:.35))player.seek(position);
-   if(!r.playing&&player.wantPlay)player.pause();
-   else if(r.playing&&!player.wantPlay){await player.resume();if(!player.wantPlay){unlocked=false;emit()}}
-  }finally{applying=false}
+   while(g===epoch&&permitted()&&(work.length||dirty)){
+    let item=work.shift();if(!item){dirty=false;if(host()&&Date.now()-leaseAt>=240000)item={action:'heartbeat',args:{p_room:room.id},resolve:()=>{},reject:()=>{}}}
+    try{const data=await rpc(item?.action||'snapshot',item?.args||{},g);merge(data);if(['heartbeat','publish','prepare','create'].includes(item?.action))leaseAt=Date.now();item?.resolve(data)}
+    catch(e){if(g!==epoch){item?.reject(e);break}phase='offline';error=e.message;item?.reject(e);emit();if(!item)break}
+   }
+  }finally{if(g===epoch){flight=false;emit();schedule(shareFallback(!!room,realtime()));if(work.length||dirty)queueMicrotask(()=>void drain())}}
  }
- async function poll(){
-  if(!permitted()){if(room||uid!==account()?.id)clear();return}
-  if(uid!==account()?.id)clear();
-  if(flight||mutation){schedule(500);return}
-  const g=epoch;
-  const task=(async()=>{
-   try{
-    if(host()){
-     const next=transport(),now=Date.now(),send=shareNeedsPublish(next,last,now,force);
-     if(send){force=false;const data=await rpc('publish',{p_room:room.id,p_track:next.track,p_entry:next.entry,p_position:next.position,p_playing:next.playing},g);last={...next,at:now};merge(data)}
-     else merge(await rpc('snapshot',{},g));
-    }else merge(await rpc('snapshot',{},g));
-    await follow();
-   }catch(e){if(g!==epoch)return;error=e.message;phase=e.status===404?'setup':'offline';emit()}
-  })();
-  flight=task;try{await task}finally{if(flight===task)flight=null;if(g===epoch)schedule(phase==='setup'?60000:room?2200:20000)}
+ function localReady(r){return !player.loading&&player.track?.id===r.track_id&&player.audio.readyState>=3&&!player.audio.seeking&&player.pendingPosition===null&&Math.abs(player.position-r.position)<1.5}
+ function prepareHost(position=player.position){
+  if(!host()||!both())return;const t=transport(true);if(!t.track)return;
+  run(()=>player.pause());t.position=Math.max(0,Math.min(86400,Number(position)||0));last=null;
+  send('prepare',argsFor(t),true)
  }
- function sync(){if(uid!==account()?.id||!permitted()){clear();if(!permitted())return}if(!timer&&!flight&&!mutation)schedule(0)}
- function observe(seek=false){if(!host()||!permitted()||mutation)return;force||=seek;if(shareNeedsPublish(transport(),last,Date.now(),force)&&!flight)schedule(100)}
- async function action(action,id){
-  if(!permitted()||mutation)throw Error('Conecta tu cuenta para usar Nøise Share.');
-  if(uid!==account()?.id)clear();
-  mutation=true;emit();clearTimeout(timer);const g=epoch;
-  try{
-   if(flight)await flight;if(g!==epoch)throw Error('La cuenta cambió');
-   const args={p_room:['accept','decline'].includes(action)?id:room?.id||null,p_user:['invite','remove'].includes(action)?id:null};
-   if(action==='invite'&&!room){const t=transport();if(!t.track)throw Error('Reproduce una canción de tu catálogo para comenzar.');merge(await rpc('create',{},g));merge(await rpc('publish',{p_room:room.id,p_track:t.track,p_entry:t.entry,p_position:t.position,p_playing:t.playing},g));last={...t,at:Date.now()};args.p_room=room.id}
-   merge(await rpc(action,args,g));
-   if(action==='accept'){unlocked=true;appliedEntry='';await follow();if(room?.playing&&!player.wantPlay){unlocked=false;emit()}}
-   if(action==='end'||action==='leave'){unlocked=false;appliedEntry=''}
-  }catch(e){if(g===epoch){error=e.message;emit()}throw e}
-  finally{if(g===epoch){mutation=false;emit();schedule(0)}}
+ async function reconcile(){
+  const r=room;if(!r||!permitted())return;const k=key(r);
+  if(r.mode==='single'){
+   if(guest()){
+    if(player.wantPlay||!player.audio.paused)run(()=>player.pause());
+    const t=track(r.track_id);if(t&&(player.track?.id!==t.id||appliedEntry!==r.entry_id)){appliedEntry=r.entry_id;run(()=>player.restore(t,[t],r.position))}
+    return
+   }
+   if(r.phase==='preparing'&&blockedKey!==k){blockedKey=k;run(()=>player.seek(r.position));void run(()=>player.resume()).then(()=>{if(key()===k){const t=transport();last={...t,at:Date.now()};send('publish',argsFor(t),true)}})}
+   return
+  }
+  if(r.phase==='paused'){if(player.wantPlay||!player.audio.paused)run(()=>player.pause());if(guest()&&r.track_id){const t=track(r.track_id);if(t&&player.track?.id!==t.id)run(()=>player.restore(t,[t],r.position))}return}
+  if(r.phase==='preparing'){
+   if(player.wantPlay||!player.audio.paused)run(()=>player.pause());
+   if(guest()&&!guestUnlocked||gestureRequired)return;
+   const t=track(r.track_id);if(!t||!shareable(t)){error='La canción no está disponible en este dispositivo.';emit();return}
+   if(loadingKey!==k){loadingKey=k;appliedEntry=r.entry_id||'';player.audio.preload='auto';
+    if(player.track?.id!==t.id||!player.audio.getAttribute('src')){await run(()=>player.load(t,host()?null:[t],false,r.position));if(key()!==k)return}
+    else run(()=>player.seek(r.position));
+   }
+   if(localReady(r)&&readyKey!==k){readyKey=k;void enqueue('ready',{p_room:r.id,p_generation:r.generation}).catch(e=>{if(key()===k){readyKey='';error=e.message;emit()}})}
+   return
+  }
+  if(r.phase==='scheduled'){
+   if(readyKey!==k&&startedKey!==k){if(host())prepareHost(sharePosition(r,serverMs,receivedAt));else if(blockedKey!==k){blockedKey=k;send('blocked',{p_room:r.id,p_generation:r.generation})}return}
+   if(startedKey===k){if(!player.loading&&!player.audio.paused&&Math.abs(player.position-sharePosition(r,serverMs,receivedAt))>2.5)run(()=>player.seek(sharePosition(r,serverMs,receivedAt)));return}
+   if(startTimer)return;
+   const delay=Math.max(0,Number(r.start_ms)-serverMs-(Date.now()-receivedAt));
+   startTimer=setTimeout(async()=>{startTimer=0;if(key()!==k||room.phase!=='scheduled'||!permitted())return;startedKey=k;startedAt=Date.now();await run(()=>player.resume());if(key()!==k)return;if(player.audio.paused||!player.wantPlay){gestureRequired=true;guestUnlocked=false;blockedKey=k;send('blocked',{p_room:r.id,p_generation:r.generation});error='Pulsa Sincronizar audio para volver a preparar la sesión.';emit()}else send('started',{p_room:r.id,p_generation:r.generation})},delay)
+  }
  }
- async function unlock(){if(!room||host())return;unlocked=true;await follow();if(room?.playing&&!player.wantPlay)unlocked=false;emit()}
- return {info,sync,observe,action,unlock,stop:clear,guest:()=>!!room&&!host()};
+ function observe(seek=false){
+  if(!room||!permitted()||internal||observing)return;
+  observing=true;try{
+   if(host()&&room.mode==='single'&&!player.loading&&room.phase!=='preparing'){const next=transport(),now=Date.now();if(shareNeedsPublish(next,last,now,seek)){last={...next,at:now};send('publish',argsFor(next),true)}}
+   if(host()&&Date.now()-leaseAt>=240000){leaseAt=Date.now();send('heartbeat',{p_room:room.id},true)}
+   if(both()&&room.phase==='scheduled'&&startedKey===key()&&Date.now()-startedAt>15000&&room.started_count<room.joined_count&&blockedKey!==key()){blockedKey=key();run(()=>player.pause());send('blocked',{p_room:room.id,p_generation:room.generation})}
+   if(both()&&room.phase==='preparing')void reconcile();
+  }finally{observing=false}
+ }
+ function control(type,position){
+  if(!room)return false;
+  if(guest()){if(type==='toggle'&&both()&&(!guestUnlocked||gestureRequired)){void unlock();return true}send('command',{p_room:room.id,p_command:type,p_position:Number(position)||0},type==='seek');return true}
+  if(type==='toggle'){if(player.wantPlay||room.phase==='preparing')player.pause();else void player.resume()}
+  else if(type==='play')void player.resume();else if(type==='pause')player.pause();else if(type==='next')void player.next();else if(type==='prev')void player.prev();else if(type==='seek')player.seek(position);return true
+ }
+ function gate(type,value){
+  if(internal||!room)return false;
+  if(guest()){
+   if(type==='ended'||type==='playSource')return true;
+   if(type==='load'){onNotice('Elige la canción desde el dispositivo anfitrión.');return true}
+   return control(type,value)
+  }
+  if(!both())return false;
+  if(type==='toggle'&&room.phase==='preparing'){player.pause();return true}
+  if(type==='playSource'){prepareHost();return true}
+  if(type==='pause'){run(()=>player.pause());send('publish',argsFor(transport(false)),true);return true}
+  if(type==='seek'&&(room.phase==='preparing'||room.playing)){prepareHost(value);return true}
+  return false
+ }
+ player.shareGate=gate;
+ function sync(){if(!permitted()){if(room||uid!==account()?.id)clear();return}if(uid!==account()?.id)clear();if(!timer&&!flight)signal()}
+ async function action(a,id){
+  if(!permitted())throw Error('Conecta tu cuenta para usar Nøise Share.');if(uid!==account()?.id)clear();
+  if(a==='mode'&&!room){preferred=id;emit();return}
+  if(a==='invite'&&!room){const t=transport();if(!t.track)throw Error('Elige una canción de tu catálogo.');await enqueue('create',{p_mode:preferred});if(both()){run(()=>player.pause());if(t.playing)await enqueue('prepare',argsFor({...t,playing:true}));else await enqueue('publish',argsFor(t))}else{last={...t,at:Date.now()};await enqueue('publish',argsFor(t))}}
+  if(a==='accept'){guestUnlocked=true;run(()=>player.pause())}
+  if(a==='mode'&&host()){if(id===room.mode)return;run(()=>player.pause());await enqueue('mode',{p_room:room.id,p_mode:id});return}
+  await enqueue(a,{p_room:['accept','decline'].includes(a)?id:room?.id,p_user:['invite','remove'].includes(a)?id:null});
+ }
+ async function unlock(){guestUnlocked=true;gestureRequired=false;player.unlockProcessing();emit();if(room&&both()&&room.phase==='paused'){if(host())prepareHost();else send('command',{p_room:room.id,p_command:'play'})}else await reconcile()}
+ return {info,sync,signal,observe,action,unlock,stop:clear,guest,control,position:()=>guest()&&!both()&&room?sharePosition(room,serverMs,receivedAt):player.position};
 }
