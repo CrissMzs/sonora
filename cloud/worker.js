@@ -133,6 +133,85 @@ function validAudio(b,ext){
   return b.length>=12&&(ext==='mp3'?(at(0,'ID3')||(b[0]===255&&(b[1]&224)===224)):ext==='m4a'?at(4,'ftyp'):ext==='wav'?at(0,'RIFF')&&at(8,'WAVE'):false);
 }
 
+// Nøise K private, opt-in temporary relay. Only the dedicated KARAOKE binding is writable.
+// Existing MUSIC objects are read solely to check catalog visibility.
+const KROOT='noise-k/v1/',KTTL=120000,KMAX=5*1024*1024,KDIR=KROOT+'directory/',KREQ=KROOT+'requests/';
+const kUuid=x=>typeof x==='string'&&validId(x);
+const kManifest=(uid,device)=>KDIR+uid+'/'+device+'.json';
+const kPrefix=(uid,device)=>KREQ+uid+'/'+device+'/';
+const kTicket=(uid,device,id)=>kPrefix(uid,device)+id+'.json';
+const kAudio=(uid,device,id)=>kPrefix(uid,device)+id+'.mp3';
+async function kRead(b,key,max=256*1024){const o=await b.get(key);if(!o)return null;if(o.size>max){await o.body?.cancel();return null}try{return JSON.parse(await o.text())}catch{return null}}
+async function kVisible(env,id){for(const ext of ['mp3','m4a','wav']){const o=await env.MUSIC.head('music/uploads/'+id+'.'+ext);if(o&&trackFrom(o)?.visible===true)return true}return false}
+async function karaokeRelay(req,env,u,actor,cors,json,reply){
+ const b=env.KARAOKE;if(!b)return reply('Nøise K relay not configured',503);
+ const uid=actor.id,device=u.searchParams.get('device'),op=u.searchParams.get('op'),now=Date.now();
+ if(!kUuid(device))return reply('Invalid device',400);
+ const putJson=(key,v,opts={})=>b.put(key,JSON.stringify(v),{...opts,httpMetadata:{contentType:'application/json'}});
+ const own=()=>kRead(b,kManifest(uid,device));
+ const body=async()=>JSON.parse(new TextDecoder().decode(await boundedBody(req,256*1024)));
+ if(op==='manifest'&&req.method==='PUT'){
+  const v=await body();if(typeof v.share!=='boolean'||!Array.isArray(v.tracks)||v.tracks.length>5000||v.tracks.some(x=>!kUuid(x)))return reply('Invalid manifest',400);
+  await putJson(kManifest(uid,device),{share:v.share,tracks:v.share?[...new Set(v.tracks)]:[]});return json({ok:true});
+ }
+ if(op==='lookup'&&req.method==='GET'){
+  const track=u.searchParams.get('track');if(!kUuid(track))return reply('Invalid track',400);
+  if(!await kVisible(env,track))return json({providers:[]});
+  // Bounded directory scan, no audio reads and no global bucket scans.
+  const page=await b.list({prefix:KDIR,limit:64}),providers=[];
+  for(const o of page.objects){const p=o.key.slice(KDIR.length).split('/'),d=p[1]?.replace(/\.json$/,'');if(p.length!==2||!kUuid(p[0])||!kUuid(d)||p[0]===uid&&d===device)continue;
+   const v=await kRead(b,o.key);if(v?.share===true&&Array.isArray(v.tracks)&&v.tracks.includes(track))providers.push({uid:p[0],device:d});if(providers.length===4)break;
+  }return json({providers});
+ }
+ if(op==='request'&&req.method==='POST'){
+  const v=await body(),provider=v.uid,donor=v.device,track=v.track,id=v.id;
+  if(![provider,donor,track,id].every(kUuid)||provider===uid&&donor===device)return reply('Invalid request',400);
+  const m=await kRead(b,kManifest(provider,donor));if(!m?.share||!m.tracks?.includes(track)||!await kVisible(env,track))return reply('Copy unavailable',404);
+  // One active request per requesting device, rate-limited even across Worker instances.
+  const slot=KROOT+'rate/'+uid+'/'+device+'.json',old=await b.get(slot);
+  if(old){let data;try{data=JSON.parse(await old.text())}catch{}if(data?.until>now)return reply('Request already pending',429)}
+  const locked=await putJson(slot,{until:now+15000},{onlyIf:old?{etagMatches:old.etag}:{etagDoesNotMatch:'*'}});if(!locked)return reply('Request already pending',429);
+  const ticket={id,track,requester:uid,requesterDevice:device,expires:now+KTTL};
+  const written=await putJson(kTicket(provider,donor,id),ticket,{onlyIf:{etagDoesNotMatch:'*'}});if(!written)return reply('Request conflict',409);return json({id,expires:ticket.expires},201);
+ }
+ if(op==='inbox'&&req.method==='GET'){
+  const manifest=await own();if(!manifest?.share)return json({requests:[]});
+  const page=await b.list({prefix:kPrefix(uid,device),limit:100}),requests=[];
+  for(const o of page.objects){if(!o.key.endsWith('.json'))continue;const id=o.key.slice(kPrefix(uid,device).length,-5);if(!kUuid(id))continue;
+   const t=await kRead(b,o.key);if(!t||t.expires<=now){await b.delete(kAudio(uid,device,id));await b.delete(o.key);continue}
+   if(requests.length<4&&manifest.tracks?.includes(t.track)&&!await b.head(kAudio(uid,device,id)))requests.push({id,track:t.track,expires:t.expires});
+  }return json({requests});
+ }
+ if(op==='upload'&&req.method==='PUT'){
+  const id=u.searchParams.get('id');if(!kUuid(id))return reply('Invalid request',400);
+  const t=await kRead(b,kTicket(uid,device,id)),m=await own();
+  if(!t||t.expires<=now||!m?.share||!m.tracks?.includes(t.track)||!await kVisible(env,t.track))return reply('Copy unavailable',404);
+  if(req.headers.get('Content-Type')?.split(';')[0]!=='audio/mpeg')return reply('Invalid audio type',415);
+  let data;try{data=await boundedBody(req,KMAX)}catch{return reply('Audio too large',413)}if(data.length<128||Date.now()>=t.expires)return reply('Invalid audio',400);
+  // Never replace a previously uploaded copy. Metadata binds it to the exact request.
+  const written=await b.put(kAudio(uid,device,id),data,{onlyIf:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'audio/mpeg'},customMetadata:{track:t.track,requester:t.requester,requesterDevice:t.requesterDevice,expires:String(t.expires)}});
+  return json({ok:true,created:!!written});
+ }
+ if(['status','download','ack'].includes(op)){
+  const provider=u.searchParams.get('uid'),donor=u.searchParams.get('donor'),id=u.searchParams.get('id');
+  if(![provider,donor,id].every(kUuid))return reply('Invalid request',400);
+  const ticketKey=kTicket(provider,donor,id),audioKey=kAudio(provider,donor,id),t=await kRead(b,ticketKey);
+  if(!t||t.requester!==uid||t.requesterDevice!==device)return reply('Copy unavailable',404);
+  // ACK is authorized by the immutable ticket and deletes only this one transfer.
+  if(op==='ack'&&req.method==='POST'){await b.delete(audioKey);await b.delete(ticketKey);return json({ok:true})}
+  if(t.expires<=now)return reply('Copy expired',410);
+  const manifest=await kRead(b,kManifest(provider,donor));if(!manifest?.share||!manifest.tracks?.includes(t.track))return reply('Copy unavailable',404);
+  if(op==='status'&&req.method==='GET')return json({ready:!!await b.head(audioKey)});
+  if(op==='download'&&req.method==='GET'){
+   if(!await kVisible(env,t.track))return reply('Copy unavailable',404);
+   const o=await b.get(audioKey);if(!o)return reply('Copy pending',404);
+   if(o.size>KMAX||o.customMetadata?.track!==t.track||o.customMetadata?.requester!==uid||o.customMetadata?.requesterDevice!==device){await o.body?.cancel();return reply('Invalid copy',409)}
+   return new Response(o.body,{headers:{...cors,'Content-Type':'audio/mpeg','Content-Length':String(o.size),'Cache-Control':'no-store'}});
+  }
+ }
+ return reply('Unknown Nøise K operation',404);
+}
+
 export default {async fetch(req,env){
 const u=new URL(req.url),origin=req.headers.get('Origin');
 const appOrigin=String(env.APP_ORIGIN||'').trim().replace(/\/+$/,'');
@@ -146,8 +225,12 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,karaokeShareVersion:env.KARAOKE?1:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
+if(u.pathname==='/noise-k-share'){
+ stage='Nøise K relay authorization';const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
+ stage='Nøise K relay';return karaokeRelay(req,env,u,actor,cors,json,reply);
+}
 // Sharing requires an active SONORA account and possession of an unguessable code.
 if(u.pathname==='/playlist-share'&&['GET','POST'].includes(req.method)){
  stage='playlist sharing authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
