@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.14.2',changes:Object.freeze(["Búsquedas recientes: muestra hasta cinco entradas y permite retirar cada una.","Botón Limpiar para borrar todo el historial de búsqueda."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.15.0',changes:Object.freeze(["Tres pestañas: Inicio, Buscar y Biblioteca; Ajustes se abre desde el lateral derecho.","Panel de Ajustes con perfil, amigos, actividad y preferencias.","Tutorial de arrastre inicial que desaparece definitivamente al abrir el panel."])});
