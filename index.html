@@ -8,6 +8,7 @@
  const bg=mode==='oled'?'#000000':dark?(same&&valid(saved?.background)?saved.background:'#171520'):'#ffffff';
  const accent=localStorage.getItem('sonora.splash.accent');
  root.dataset.theme=mode;
+ root.dataset.disableGeneralMotion=String(localStorage.getItem('noise.performance.general')==='true');
  root.style.setProperty('--splash-bg',bg);
  root.style.setProperty('--splash-accent',valid(accent)&&(!saved||same)?accent:dark?'#b5a3ff':'#9b85e8');
  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',bg);
