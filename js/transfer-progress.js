@@ -47,6 +47,12 @@ export function transferDashboard(s,{icon,mode='upload'}){
  const outcome=(label,value,ico)=>'<div class="transfer-outcome">'+icon(ico)+'<span>'+label+'</span><strong>'+value+'</strong></div>';
  return '<div class="transfer-dashboard" aria-label="Estado de '+(down?'descargas':'subidas')+'"><div class="transfer-summary"><div class="transfer-total">'+circle(s.percent,icon(down?'download':'cloud'))+'<strong>Total</strong><small>'+s.complete+' de '+n+' procesadas</small><small>'+Math.round(s.percent)+'% · '+s.pending+' pendientes</small></div><div class="transfer-outcomes">'+outcome(down?'Guardadas':'Subidas',s.uploaded,'check')+outcome(down?'Canceladas':'Repetidas',s.skipped,down?'close':'copy')+outcome('Conflictos',s.failed,'info')+'</div></div>'+'<div class="transfer-phases">'+(down?tile('Audio obtenido','obtained',s.obtained||0,work,'download')+tile('Preparación','prepared',s.prepared||0,work,'library')+tile('Guardadas','uploaded',s.uploaded,work,'check'):tile('Archivos leídos','read',s.read,n,'music')+tile('Compresión','compressed',s.compressed,work,'library')+tile('Subida','uploaded',s.uploaded,work,'cloud'))+'</div>'+'</div>';
 }
+export function neuralTransferDashboard(s,{icon}){
+ const n=s.total||0,ratio=x=>n?100*x/n:0;
+ const tile=(name,k,x,ico)=>'<div class="transfer-phase" data-transfer-phase="'+k+'">'+circle(ratio(x),icon(ico))+'<strong>'+name+'</strong><small>'+x+' de '+n+' ('+Math.round(ratio(x))+'%)</small></div>';
+ const outcome=(name,x,ico)=>'<div class="transfer-outcome">'+icon(ico)+'<span>'+name+'</span><strong>'+x+'</strong></div>';
+ return '<div class="transfer-dashboard" aria-label="Conversiones Nøise K"><div class="transfer-summary"><div class="transfer-total">'+circle(s.percent,icon('sync'))+'<strong>Total</strong><small>'+s.complete+' de '+n+' guardadas</small><small>'+Math.round(s.percent)+'% · '+s.pending+' pendientes</small></div><div class="transfer-outcomes">'+outcome('Guardadas',s.complete,'check')+outcome('Canceladas',s.cancelled,'close')+outcome('Conflictos',s.failed,'info')+'</div></div><div class="transfer-phases">'+tile('Audio obtenido','obtained',s.obtained,'download')+tile('Separación','separated',s.separated,'music')+tile('Guardadas','saved',s.saved,'check')+'</div></div>';
+}
 // Preserve existing ring nodes so changing percentages animate rather than
 // resetting the SVG. Update only text and CSS values.
 export function patchTransferDashboard(host,markup){
