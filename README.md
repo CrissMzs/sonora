@@ -1,4 +1,8 @@
-# Nøise 3.15.7
+# Nøise 3.15.8
+
+### Novedades de 3.15.8
+- Ondas más visibles en la barra de progreso de Nøise Flow, ancladas al indicador de reproducción.
+- Dos curvas luminosas que reaccionan al sonido y se desvanecen sobre la barra.
 
 ### Novedades de 3.15.7
 - Las ondas se suspenden durante la animación de cambio de portada.
