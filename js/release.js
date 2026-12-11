@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.10.1',changes:Object.freeze(['Reproducción sin silencios mejorada: prioridad local, precarga anticipada y puente de audio decodificado.','Cambio de pista sin reiniciar innecesariamente el reproductor.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.10.2',changes:Object.freeze(['Corrección de saltos de canciones y eventos de finalización duplicados.','Reproducción sin silencios: precarga local prioritaria y reproductor de reserva con retorno seguro.'])});
