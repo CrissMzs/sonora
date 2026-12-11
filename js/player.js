@@ -263,6 +263,8 @@ export class Player extends EventTarget{
  }
  async load(track,queue=null,autoplay=true,position=0,record=true,backward=false,coverDirection=backward?'back':'forward'){
   if(!track||this.shareGate?.('load',track))return;
+  // A fresh catalogue selection exits an automatic continuation; queue navigation retains it.
+  if(!queue&&!track.queueId&&(this.track?.autoFlow||this.queue.some(t=>t.autoFlow)))queue=[track];
   if(record||this.track?.id!==track.id)this.resetNoiseK();
   this.coverDirection=record?coverDirection:null;
   this.unlockProcessing();const gen=++this.generation;this.loading=true;this.wantPlay=autoplay;this.pendingPosition=Math.max(0,Number(position)||0);this.track=track;
@@ -307,7 +309,7 @@ export class Player extends EventTarget{
  rememberShuffle(next){if(this.shuffle&&this.currentEntryId&&next!==this.currentEntryId){this.shuffleHistory=[...this.shuffleHistory,this.currentEntryId]}}
  entry(t,key=null){return {...t,queueId:typeof key==='string'&&key?key:crypto.randomUUID()}}
  reindex(){this.index=this.queue.findIndex(t=>t.queueId===this.currentEntryId);if(this.index<0&&this.track){this.index=this.queue.findIndex(t=>t.id===this.track.id);this.currentEntryId=this.queue[this.index]?.queueId||null}}
- shuffledIds(){const ids=this.queue.filter(t=>t.queueId!==this.currentEntryId).map(t=>t.queueId);for(let i=ids.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]]}return ids}
+ shuffledIds(){const rows=this.queue.filter(t=>t.queueId!==this.currentEntryId),mix=ids=>{for(let i=ids.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]]}return ids};return [...mix(rows.filter(t=>!t.autoFlow).map(t=>t.queueId)),...mix(rows.filter(t=>t.autoFlow).map(t=>t.queueId))]}
  plan(){
   if(!this.shuffle)return [];
   if(!Array.isArray(this.shufflePlan))this.shufflePlan=this.shuffledIds();
@@ -353,6 +355,7 @@ export class Player extends EventTarget{
  upcoming(){if(!this.track)return null;const i=this.nextIndex(true);return i>=0?this.queue[i]||null:null}
  next(ended=false){
   if(this.shareGate?.(ended?'ended':'next'))return;
+  if(ended&&!this.repeat&&this.nextIndex(true)<0)this.beforeQueueEnd?.();
   const i=this.nextIndex(ended,true);
   if(i<0){this.wantPlay=false;this.syncMediaState();this.emit('update');return}
   if(ended&&this.repeatMode()===2&&i===this.index){this.seek(0);return this.resume()}
