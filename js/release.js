@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.9.2',changes:Object.freeze(['Intercambio Nøise K por eventos privados de Supabase Realtime, sin consultas periódicas a R2.','Reutilización del WebSocket de Nøise Social; confirmación de disponibilidad y borrado mediante eventos.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.10.0',changes:Object.freeze(['Borrar tareas de descargas masivas sin eliminar música.','Reproducción sin silencios opcional: precarga temporal de la siguiente canción, compatible con crossfade.'])});
