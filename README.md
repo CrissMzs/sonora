@@ -1,4 +1,9 @@
-# Nøise 3.8.3
+# Nøise 3.8.4
+
+### Novedades de 3.8.4
+- Nøise K, conversiones y Nøise EQ comparten la carátula y su escala de pausa, tanto en el reproductor vertical como en modo carro.
+- Las capas de imagen y controles son independientes para conservar los tooltips y la animación de cambio de canción, sin interferir con los gestos del reproductor.
+
 
 ### Novedades de 3.8.3
 - Cola de conversiones MDX independiente del reproductor; cambiar de canción no cancela los trabajos.
