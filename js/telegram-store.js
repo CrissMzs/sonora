@@ -468,7 +468,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
  q('[data-tg-refresh]').onclick=()=>{if(!requested){note(job?'La consulta terminó o se detuvo. Envía otra solicitud.':'Envía un enlace o selecciona una canción primero.');return}void refresh()};
  function onVisible(){if(document.hidden){stopPoll();clearPreview()}else if(peer){if(requested)void refresh();if(job&&!likesActive&&!likesPending)void autoUploadDirect(job)}}
  document.addEventListener('visibilitychange',onVisible);
- const STORE_STALL_MS=40000;let telegramRecovery=null,lastTelegramByte=0,lastTelegramRecovery=0,telegramRecoveryCount=0,queueState=null,queueReason='';
+ const STORE_STALL_MS=40000;let telegramRecovery=null,lastTelegramByte=0,lastTelegramRecovery=0,telegramRecoveryCount=0,queueState=null,queueReason='',idleQueueSince=0;
  const downloadTransfers=new Map();
  function timedTelegram(task,ms,label){return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(label)),ms);Promise.resolve(task).then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)})})}
  function floodWait(e){return /FLOOD_WAIT|FloodWait/i.test(String(e?.errorMessage||e?.message||''))}
@@ -484,6 +484,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   const id=Number(m.id);let lastError;
   for(let attempt=0;attempt<3;attempt++){
    if(!live()||stopped())throw Error('Descarga interrumpida');if(telegramRecovery)await telegramRecovery;
+   if(Date.now()<cooldown)throw Error('Telegram está limitando las consultas. Reintentar.');
    const c=client;if(!c)throw Error('Telegram desconectado');
    const state={last:Date.now(),bytes:0,cancelled:false};downloadTransfers.set(id,state);
    let timer;
@@ -500,7 +501,9 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
  }
  async function fileFrom(m,report,state){
   const info=audioInfo(m);if(!info||info.size>MAX)throw Error('Audio no válido o superior a 25 MB.');
-  const c=client,bytes=await c.downloadMedia(m,{progressCallback:(n,t)=>{if(state?.cancelled)throw Error('Descarga cancelada');if(live()&&report)report(Number(n),Number(t))}});
+  const c=client,progressCallback=(n,t)=>{if(state?.cancelled)throw Error('Descarga cancelada');if(live()&&report)report(Number(n),Number(t))};
+  Object.defineProperty(progressCallback,'isCanceled',{get:()=>!!state?.cancelled});
+  const bytes=await c.downloadMedia(m,{progressCallback});
   if(!live()||client!==c||state?.cancelled)throw Error('Sesión interrumpida.');
   if(!bytes||typeof bytes==='string'||!Number.isFinite(bytes.byteLength)||bytes.byteLength<=0||bytes.byteLength>MAX)throw Error('Archivo no válido.');
   const name=(info.file||((info.artist?info.artist+' - ':'')+(info.title||'Audio')+'.'+info.extension)).replace(/[\\/:*?"<>|]/g,'_');
@@ -545,7 +548,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   }
   try{
    const ok=await importStoreStream(leaders.map(itemFor),{
-    pull,keepOpen,onQueue:s=>{queueState=s;if(s.down)queueReason='Descargando audios';else if(s.blocked==='memory')queueReason='Esperando liberar memoria para descargar';else if(s.queued)queueReason='Audios pendientes de iniciar';else if(s.encoding||s.up||s.ready)queueReason='Procesando archivos ya recibidos';else queueReason=requested?'Esperando nuevas respuestas válidas':'Cola de descarga vacía'},localFirst:true,sourceScope:JSON.stringify([uid,String(peer?.userId||'bot'),scope?.after??'history']),
+    pull,keepOpen,onQueue:s=>{queueState=s;if(telegramRecovery){queueReason='Reconectando Telegram';return}if(s.down){idleQueueSince=0;queueReason='Descargando audios'}else if(s.blocked==='memory'){idleQueueSince=0;queueReason='Esperando liberar memoria para descargar'}else if(s.queued){queueReason='Audios pendientes de iniciar';if(!idleQueueSince)idleQueueSince=Date.now();if(Date.now()-idleQueueSince>=STORE_STALL_MS&&client&&navigator.onLine&&!document.hidden){idleQueueSince=Date.now();void recoverTelegram(client,'Hay audios pendientes sin descarga activa').catch(e=>{queueReason=errorText(e)})}}else{idleQueueSince=0;queueReason=s.encoding||s.up||s.ready?'Procesando archivos ya recibidos':requested?'Esperando nuevas respuestas válidas':'Cola de descarga vacía'}},localFirst:true,sourceScope:JSON.stringify([uid,String(peer?.userId||'bot'),scope?.after??'history']),
     preflight:(items,fresh)=>{if(fresh===local)return items;ensureDuplicateIndex(fresh);const pending=[];for(const item of items){if(checkDuplicate(item.m,fresh,{retry})){received++;confirm(item.order,{duplicate:true,id:duplicates.get(Number(item.m.id))})}else pending.push(item)}paintStages();return pending},
     shouldStop:()=>!live()||shouldStop(),
     sizeOf:({m})=>audioInfo(m)?.size||8*1024*1024,
@@ -586,7 +589,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
    if(live()){const first=[...failed].map(id=>stageRows.get(id)?.error).find(Boolean);note((ok?'Audios procesados':'Importación interrumpida')+' · '+completed.size+' de '+todo.length+' confirmados'+(failed.size?' · '+failed.size+' fallidos':'')+(first?' · '+first:'')+'.')}
    return ok;
   }catch(e){if(e?.code==='STORE_CATALOG_RETRY')throw e;note(errorText(e));return false}
-  finally{uploadInProgress=false;queueState=null;telemetry.stopAll();if(live()){rememberDashboard();setBusy(false);paint()}}
+  finally{uploadInProgress=false;idleQueueSince=0;queueState=null;telemetry.stopAll();if(live()){rememberDashboard();setBusy(false);paint()}}
  }
  function notifyDirectCompletion(current){if(!live()||job!==current||likesActive||likesPending||!current||current.stopped||requested||!queryOutcome(current.expected,current.results,current.finished,collectionJob(current.kind)).done)return;const audios=autoCandidates(current),uploaded=audios.filter(m=>submitted.has(Number(m.id))).length;if(uploaded&&audios.every(m=>alreadyThere(Number(m.id))))noticeOnce(current,'notifyStoreBatch','Nøise · Tanda subida',uploaded+' canciones subidas. La tanda de Tienda terminó.')}
  function autoCandidates(current){return [...current.results].filter(([,type])=>type==='audio').map(([id])=>rows.get(id)).filter(Boolean)}
@@ -665,27 +668,27 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   const confirmEarly=(id,outcome)=>{for(const e of earlyEntries.get(id)||[])if(!e.outcome)e.outcome=outcome;saveSoon()};
   function takeEarly(){
    if(!live()||job!==current)return [];
-   const pending=new Map();
-   for(const m of autoCandidates(current)){const id=Number(m.id);if(seenMessages.has(id))continue;seenMessages.add(id);const info=audioInfo(m);if(!info)continue;
-    const options=(titles.get(spotifyTitleKey(info.title))||[]).filter(([,es])=>spotifyIdentityMatch(es[0].track,info));
-    if(options.length!==1)continue;const [trackId,es]=options[0];
-    if(!es.some(e=>!e.outcome)||claimed.has(trackId))continue;
-    if(!pending.has(trackId))pending.set(trackId,[]);pending.get(trackId).push({m,id,es});
-   }
    const next=[];
-   for(const [trackId,options] of pending){if(options.length!==1)continue;const {m,id,es}=options[0];earlyEntries.set(id,es);
-    if(submitted.has(id)){confirmEarly(id,'imported');claimed.add(trackId)}else if(checkDuplicate(m)){confirmEarly(id,'duplicate');claimed.add(trackId)}else if(eligibleUpload(audioInfo(m))){claimed.add(trackId);attempted.add(id);next.push(m)}
+   for(const m of autoCandidates(current)){
+    const id=Number(m.id);if(seenMessages.has(id))continue;seenMessages.add(id);const info=audioInfo(m);if(!info)continue;
+    const options=(titles.get(spotifyTitleKey(info.title))||[]).filter(([,es])=>spotifyIdentityMatch(es[0].track,info));
+    if(options.length===1){const [trackId,es]=options[0];earlyEntries.set(id,es);claimed.add(trackId)}
+    // Every valid audio in this bot request can be imported. A missing Spotify
+    // association is not a reason to stall Telegram; only checkpoint it when known.
+    if(submitted.has(id))confirmEarly(id,'imported');
+    else if(checkDuplicate(m))confirmEarly(id,'duplicate');
+    else if(eligibleUpload(info)){attempted.add(id);next.push(m)}
    }return next;
   }
   try{
    while(live()&&requested&&job===current){
     if(shouldStop()){requested=false;current.paused=true;stopPoll();paintQuery();refreshControls();return}
-    if(!canImport()){await wait(500);continue}
+    if(!canImport()){queueReason='Esperando que el importador esté disponible';await wait(500);continue}
     const next=takeEarly();
     if(next.length){
      try{const ok=await upload(next,{fromLikes:true,shouldStop,moreMessages:takeEarly,keepOpen:()=>requested&&!document.hidden&&job===current,onConfirmed:confirmEarly});if(!ok&&!shouldStop()){for(const m of next){const id=Number(m.id);if(!alreadyThere(id)&&!stageRows.get(id)?.failed){attempted.delete(id);seenMessages.delete(id);for(const e of earlyEntries.get(id)||[])claimed.delete(e.track.id)}}await wait(500)}current.catalogFailures=0}
      catch(e){if(e?.code!=='STORE_CATALOG_RETRY')throw e;for(const m of next){attempted.delete(Number(m.id));seenMessages.delete(Number(m.id))}claimed.clear();await wait(Math.min(15000,catalogRetryDelay(current)))}
-    }else await wait(250);
+    }else{queueReason='Esperando audios nuevos de Telegram';await wait(500)}
    }
   }finally{clearTimeout(earlyPersistTimer);persist()}
   if(!live()||job!==current)throw Error('La sesión cambió.');
@@ -706,11 +709,12 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
    for(const e of unmatched)e.outcome='missing';persist()
   }
   // Classify unmatched replies rather than leave them pending indefinitely.
-  if(current.finished)for(const m of candidates){const id=Number(m.id);if(!used.has(id)&&!alreadyThere(id))setStage(id,{failed:true,error:'La respuesta del bot no coincide de forma inequívoca con la playlist.'})}
+  // Unmatched Spotify entries remain unconfirmed; valid Telegram files are still imported.
   const downloads=[],downloadIds=new Set();
   for(const [e,m] of matched){
    if(submitted.has(Number(m.id)))e.outcome='imported';else if(checkDuplicate(m)||alreadyThere(Number(m.id)))e.outcome='duplicate';else if(eligibleUpload(audioInfo(m))&&!attempted.has(Number(m.id))&&!downloadIds.has(Number(m.id))){downloadIds.add(Number(m.id));downloads.push(m)}
   }
+  for(const m of candidates){const id=Number(m.id);if(!attempted.has(id)&&!downloadIds.has(id)&&!alreadyThere(id)&&eligibleUpload(audioInfo(m))){downloadIds.add(id);downloads.push(m)}}
   persist();
   const entriesByMessage=new Map();for(const [e,m] of matched){const id=Number(m.id);if(!entriesByMessage.has(id))entriesByMessage.set(id,[]);entriesByMessage.get(id).push(e)}
   let persistTimer=0;const persistSoon=()=>{if(!persistTimer)persistTimer=setTimeout(()=>{persistTimer=0;persist()},250)};

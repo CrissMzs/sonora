@@ -1,4 +1,9 @@
-# Nøise 3.4.4
+# Nøise 3.4.5
+
+### Novedades de 3.4.5
+- Las respuestas válidas del bot no esperan a coincidir exactamente con Spotify; la asociación solo confirma el avance de la playlist.
+- Vigilancia de descargas y cola inactiva durante 40 segundos, con reconexión compartida y cancelación de transferencias estancadas.
+- Se respetan la presión de memoria y los límites de Telegram; subidas R2 y modo manual sin cambios.
 
 ### Novedades de 3.4.4
 - Descargas con vigilancia de 40 segundos sin bytes, reconexión compartida y hasta tres intentos por audio.
