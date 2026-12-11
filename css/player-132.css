@@ -298,19 +298,19 @@ body:not(.settings-drawer-opened):has(dialog[open]) #settings-drawer,body:not(.s
 #now-playing.manual-flow:not(.car-active) .full-timeline .seek::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--seek-progress,0%),var(--line) var(--seek-progress,0%),var(--line) 100%)}
 #now-playing.manual-flow:not(.car-active) .full-timeline .seek::-webkit-slider-thumb{background:var(--accent);border:1px solid var(--raised);box-shadow:0 0 6px color-mix(in srgb,var(--accent) 26%,transparent)}
 #now-playing.manual-flow:not(.car-active) .full-timeline .seek::-moz-range-thumb{background:var(--accent);border-color:var(--raised)}
-#now-playing.manual-flow:not(.car-active) .flow-seek-effects{display:block;position:absolute;top:12px;left:clamp(0px,calc(var(--flow-progress,0%) - 18px),calc(100% - 100px));width:min(100px,32%);height:28px;transform:translateY(-50%);z-index:3;pointer-events:none;opacity:.25;transition:opacity .5s ease}
-#now-playing.manual-flow:not(.car-active) .flow-seek-effects svg{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 2px var(--flow-light-a))}
-#now-playing.manual-flow:not(.car-active) .flow-seek-wave{transform-origin:center;transform-box:fill-box;animation:noise-flow-seek 4.2s ease-in-out infinite;animation-play-state:paused}
-#now-playing.manual-flow:not(.car-active) .flow-seek-wave-b{animation-delay:-2.1s}
-#now-playing.manual-flow:not(.car-active).flow-motion:not(.sheet-closing) .flow-seek-effects{opacity:.70}
-#now-playing.manual-flow:not(.car-active).flow-motion:not(.sheet-closing) .flow-seek-wave{animation-play-state:running}
-#now-playing.manual-flow[hidden] .flow-seek-wave{animation-play-state:paused!important}
+/* Flow seek ribbons follow the actual range thumb and taper into the track. */
+#now-playing.manual-flow:not(.car-active) .flow-seek-effects{display:block;position:absolute;top:12px;left:clamp(0px,calc(var(--flow-progress,0%) + 8px - var(--flow-thumb-offset,0px)),100%);width:min(124px,max(0px,calc(100% - var(--flow-progress,0%) - 8px)));height:40px;transform:translateY(-50%);z-index:3;pointer-events:none;opacity:.38;transition:opacity .25s ease}
+#now-playing.manual-flow:not(.car-active) .flow-seek-effects svg{width:100%;height:100%;overflow:visible;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 1.5px color-mix(in srgb,var(--accent) 55%,transparent))}
+#now-playing.manual-flow .flow-seek-halo{opacity:.26;filter:blur(2px)}
+#now-playing.manual-flow:not(.car-active).flow-motion:not(.sheet-closing) .flow-seek-effects{opacity:1}
+#now-playing.manual-flow.now-compact .flow-seek-effects{display:none}
+#now-playing.manual-flow:not(.car-active) .full-timeline .seek::-webkit-slider-thumb{width:16px;height:16px;margin-top:-5.5px;box-shadow:0 0 9px color-mix(in srgb,var(--accent) 38%,transparent)}
+#now-playing.manual-flow:not(.car-active) .full-timeline .seek::-moz-range-thumb{width:16px;height:16px;box-shadow:0 0 9px color-mix(in srgb,var(--accent) 38%,transparent)}
 #now-playing.manual-flow.car-active #car-art{position:relative;isolation:isolate;overflow:visible;box-shadow:var(--flow-shadow),0 0 17px color-mix(in srgb,var(--flow-a) var(--flow-glow-tint),transparent)}
 #now-playing.manual-flow.car-active #car-art>.flow-art-aura{display:block;position:absolute;left:50%;top:50%;width:123%;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;z-index:-1}
 #now-playing.manual-flow.car-active #car-art-image{position:relative;z-index:1}
 #now-playing.manual-flow.car-active .car-art-wrap{overflow:visible;position:relative;isolation:isolate}
-@keyframes noise-flow-seek{0%,100%{transform:scaleY(.45);opacity:.65}50%{transform:scaleY(.85);opacity:1}}
-@media(prefers-reduced-motion:reduce){#now-playing.manual-flow .flow-seek-wave{animation:none!important}#now-playing.manual-flow .flow-art-aura,#now-playing.manual-flow .flow-seek-effects{transition:none!important}}
+@media(prefers-reduced-motion:reduce){#now-playing.manual-flow .flow-art-aura,#now-playing.manual-flow .flow-seek-effects{transition:none!important}}
 
 /* Independent performance preferences. Preserve essential progress indicators. */
 :root[data-disable-waves=true] :is(.lyric-waves,.flow-art-aura,.flow-seek-effects),
