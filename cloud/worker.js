@@ -158,7 +158,7 @@ async function karaokeRelay(req,env,u,actor,cors,json,reply){
   const track=u.searchParams.get('track');if(!kUuid(track))return reply('Invalid track',400);
   if(!await kVisible(env,track))return json({providers:[]});
   // Bounded directory scan, no audio reads and no global bucket scans.
-  const page=await b.list({prefix:KDIR,limit:64}),providers=[];
+  const page=await b.list({prefix:KDIR,limit:24}),providers=[];
   for(const o of page.objects){const p=o.key.slice(KDIR.length).split('/'),d=p[1]?.replace(/\.json$/,'');if(p.length!==2||!kUuid(p[0])||!kUuid(d)||p[0]===uid&&d===device)continue;
    const v=await kRead(b,o.key);if(v?.share===true&&Array.isArray(v.tracks)&&v.tracks.includes(track))providers.push({uid:p[0],device:d});if(providers.length===4)break;
   }return json({providers});
@@ -176,7 +176,7 @@ async function karaokeRelay(req,env,u,actor,cors,json,reply){
  }
  if(op==='inbox'&&req.method==='GET'){
   const manifest=await own();if(!manifest?.share)return json({requests:[]});
-  const page=await b.list({prefix:kPrefix(uid,device),limit:100}),requests=[];
+  const page=await b.list({prefix:kPrefix(uid,device),limit:32}),requests=[];
   for(const o of page.objects){if(!o.key.endsWith('.json'))continue;const id=o.key.slice(kPrefix(uid,device).length,-5);if(!kUuid(id))continue;
    const t=await kRead(b,o.key);if(!t||t.expires<=now){await b.delete(kAudio(uid,device,id));await b.delete(o.key);continue}
    if(requests.length<4&&manifest.tracks?.includes(t.track)&&!await b.head(kAudio(uid,device,id)))requests.push({id,track:t.track,expires:t.expires});
