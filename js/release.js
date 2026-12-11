@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.9.1',changes:Object.freeze(['Feedback al compartir Nøise K: nombre del solicitante y progreso real de subida.','Centro de envíos con confirmación de recepción y eliminación del temporal en R2.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.9.2',changes:Object.freeze(['Intercambio Nøise K por eventos privados de Supabase Realtime, sin consultas periódicas a R2.','Reutilización del WebSocket de Nøise Social; confirmación de disponibilidad y borrado mediante eventos.'])});
