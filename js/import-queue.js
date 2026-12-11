@@ -202,8 +202,8 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
  function discardExternal(){if(!externalDone&&!externalManaged)return;storeReady.clear();storeReadyBytes=0;storeReadyScope='';if(running||reading||reviewing){externalDiscard=true;return}reset();render()}
  // Tienda only: downloaded originals immediately enter the encoder pool,
  // and encoded blobs enter an independent, bounded upload queue.
- async function importStoreStream(items,{download,onStage,onConfirmed,preflight=items=>items,localFirst=false,sourceScope='',shouldStop=()=>false,sizeOf,estimateOutput,pull=()=>[],keepOpen=()=>false}){
-  if(running||reading||reviewing||hasPending()||!items.length||!canStart())return false;
+ async function importStoreStream(items,{download,onStage,onConfirmed,preflight=items=>items,localFirst=false,sourceScope='',shouldStop=()=>false,sizeOf,estimateOutput,pull=()=>[],keepOpen=()=>false,onQueue=()=>{}}){
+  if(running||reading||reviewing||hasPending()||(!items.length&&!keepOpen())||!canStart())return false;
   reset();externalManaged=true;externalStage=onStage;externalArtistPolicy={mode:'store-auto'};owner=cloud.account()?.id;const uid=owner,gen=generation;
   running=true;selectedCount=items.length;refreshTop();
   const scope=JSON.stringify([uid,sourceScope]);if(storeReadyScope!==scope){storeReady.clear();storeReadyBytes=0;storeReadyScope=scope}
@@ -219,13 +219,13 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
   const find=(r,list)=>{const d=planImport([r],list).get(r.id);return d?.existing||null};
   try{
    try{const local=localFirst?getStoreCatalog():null;fresh=Array.isArray(local)?local:await refreshCatalog({managed:true})}catch(e){throw Object.assign(Error(e.message||'Catálogo no disponible'),{code:'STORE_CATALOG_RETRY'})}
-   check();const pending=preflight(items,fresh),pendingKeys=new Set(pending.map(sourceKey));for(const item of items)if(!pendingKeys.has(sourceKey(item)))dropStoreReady(sourceKey(item));if(!pending.length)return true;
+   check();const pending=preflight(items,fresh),pendingKeys=new Set(pending.map(sourceKey));for(const item of items)if(!pendingKeys.has(sourceKey(item)))dropStoreReady(sourceKey(item));if(!pending.length&&!keepOpen())return true;
    const health=cloud.checkImportWorker().then(()=>({ok:true}),error=>({ok:false,error}));labels=canonicalNames(fresh);matchIndex=createImportMatchIndex(fresh);newUploads=createImportMatchIndex();check();
    const albumPeers=new Map(),artistKnowledge=new Map();
    function addPeer(row){if(row.album){const k=normalize(row.album);if(!albumPeers.has(k))albumPeers.set(k,[]);albumPeers.get(k).push({albumArtist:row.albumArtist,hash:row.hash})}}
    for(const row of fresh){addPeer(row);if(Array.isArray(row.artists)&&row.artists.length){const k=String(row.artist||'').trim();if(!artistKnowledge.has(k))artistKnowledge.set(k,row.artists);else if(JSON.stringify(artistKnowledge.get(k))!==JSON.stringify(row.artists))artistKnowledge.set(k,null)}}
    const result=await runStoreStreamingPipeline(pending,{
-    canContinue:connected,sizeOf,estimateOutput,pull,keepOpen,profile:storeDeviceProfile(navigator),estimatePcm:item=>estimateStorePcm(item.durationHint),
+    canContinue:connected,sizeOf,estimateOutput,pull,keepOpen,onQueue,profile:storeDeviceProfile(navigator),estimatePcm:item=>estimateStorePcm(item.durationHint),
     preparedFor:item=>{const cached=storeReady.get(sourceKey(item));if(!cached)return null;const r={...cached.r,order:item.order,transferBytes:0,transferTotal:0,fromPreparedCache:true};rows.push(r);byItem.set(item,r);report(r,'pending',100);return {r,blob:cached.blob}},
     download,
     prepare:async(item,file)=>{

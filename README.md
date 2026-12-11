@@ -1,4 +1,9 @@
-# Nøise 3.4.3
+# Nøise 3.4.4
+
+### Novedades de 3.4.4
+- Descargas con vigilancia de 40 segundos sin bytes, reconexión compartida y hasta tres intentos por audio.
+- Se mantiene la tanda y las subidas activas; se distingue la espera por memoria del bloqueo de Telegram.
+- La cola no consume respuestas antes de poder importarlas, e incorpora nuevos audios sin depender solo del número de respuestas.
 
 ### Novedades de 3.4.3
 - Tienda: presupuesto estimado de PCM de 192 MiB en móviles, hasta dos compresiones y tres descargas, conservando cinco subidas prioritarias.

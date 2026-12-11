@@ -89,7 +89,7 @@ export function estimateStorePcm(duration){
  const seconds=Number(duration);return seconds>0&&Number.isFinite(seconds)?Math.ceil(seconds*48000*2*4*1.25):192*MiB;
 }
 
-export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,estimatePcm=()=>0,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false,profile=storeDeviceProfile()}){
+export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,estimatePcm=()=>0,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false,profile=storeDeviceProfile(),onQueue=()=>{}}){
  const work=new Set(),raw=[],ready=[],remaining=[];
  let cursor=0,down=0,encoding=0,up=0,rawBytes=0,outputBytes=0,outputSlots=0,pcmBytes=0,cachedCount=0,wake=null,fatal=null;
  const {downloadLimit,encodeLimit,uploadLimit,rawBudget,compressedBudget,readyCapacity,pcmBudget}=profile;
@@ -132,8 +132,10 @@ export async function runStoreStreamingPipeline(items,{download,prepare,upload,f
     launch(item,async()=>{const file=await download(item);if(file){const actual=Math.max(bytes,Number(file.size)||0);rawBytes+=actual-bytes;raw.push({item,file,bytes:actual});queued=true}},()=>{down--;if(!queued)rawBytes-=bytes});
    }
   }
+  const queued=remaining.length-cursor,blocked=queued>0&&down===0?(rawBytes>0?'memory':'scheduler'):'';
+  try{onQueue({queued,down,encoding,up,raw:raw.length,ready:ready.length,rawBytes,outputBytes,blocked})}catch{}
   if(!work.size){if(fatal||!canContinue()||!keepOpen())break;await waitForChange(true);continue}
-  await waitForChange(!fatal&&keepOpen());
+  await waitForChange(!fatal);
  }
  raw.length=0;ready.length=0;remaining.length=0;
  if(fatal)throw fatal;
