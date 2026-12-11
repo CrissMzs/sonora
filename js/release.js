@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.10.4',changes:Object.freeze(['Nuevo motor de reproducción continua mediante el reloj de Web Audio.','Precarga y decodificación anticipada de la pista siguiente, priorizando descargas locales.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.10.5',changes:Object.freeze(['Un único reproductor nativo y controles del sistema sincronizados.','Reproducción continua con audio comprimido y menor consumo de memoria.'])});
