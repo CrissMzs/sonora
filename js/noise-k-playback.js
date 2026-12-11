@@ -27,9 +27,10 @@ export function createNeuralPlayback(player){
   }
  }
  function schedule(){
-  const j=job,ctx=player.context,a=player.audio;if(!j||!active()||(!j.realtime&&!j.complete)||!ctx||ctx.state!=='running'||a.paused||a.ended||a.seeking||a.readyState<3||player.pendingPosition!==null||player.loading||!player.wantPlay){if(nodes.size)clearAudio();return}
+  const j=job,ctx=player.context,a=player.audio;if(!j||!active()||(!j.realtime&&!j.complete)||!ctx||ctx.state!=='running'||a.paused||a.ended||a.seeking||a.readyState<3||player.pendingPosition!==null||player.loading||!player.wantPlay){if(nodes.size||anchor||graph)clearAudio();return}
   const g=player.graphs.get(a);if(!g?.dry||!g?.wet)return;
-  const rate=a.playbackRate||1,now=ctx.currentTime,pos=Math.max(0,Number(player.position)||0);
+  // Read the confirmed native transport time, never the slider preview or pending target.
+  const rate=a.playbackRate||1,now=ctx.currentTime,pos=Math.max(0,Number(a.currentTime)||0);
   if(graph!==g||!anchor||anchor.rate!==rate||Math.abs(pos-(anchor.pos+(now-anchor.at)*rate))>.10){clearAudio();graph=g;anchor={pos,at:now,rate}}
   let changed=false;for(const [i,n] of nodes)if(n.end<=now){nodes.delete(i);try{n.node.disconnect()}catch{}}
   const current=Math.max(0,Math.floor(pos*RATE/BLOCK)),last=Math.min(j.count-1,current+3);
