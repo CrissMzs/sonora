@@ -1,4 +1,9 @@
-# Nøise 3.4.2
+# Nøise 3.4.3
+
+### Novedades de 3.4.3
+- Tienda: presupuesto estimado de PCM de 192 MiB en móviles, hasta dos compresiones y tres descargas, conservando cinco subidas prioritarias.
+- Espera única por cambio de cola, límites de originales y comprimidos, caché de reintentos de 12 MiB en móviles y liberación de referencias.
+- Lectura de metadatos en serie y portadas de hasta 4 MiB de origen en Tienda; menos actualizaciones de interfaz. Importación manual sin cambios.
 
 ### Novedades de 3.4.2
 - La cola de Tienda incorpora audios nuevos mientras el bot responde, sin esperar Finished.

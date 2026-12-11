@@ -78,48 +78,64 @@ export async function runImportPipeline(items,{decode,encode,upload,failed,decod
 
 // Independent Tienda stages. Manual imports retain runImportPipeline unchanged.
 export const STORE_READY_CAPACITY=25,STORE_RAW_BUDGET=67108864,STORE_COMPRESSED_BUDGET=50331648;
-export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false}){
- const work=new Set(),raw=[],ready=[];
- let cursor=0,down=0,encoding=0,up=0,rawBytes=0,outputBytes=0,outputSlots=0;
- const max=STORE_IMPORT_CONCURRENCY,remaining=[];
- let cachedCount=0;
+const MiB=1024*1024;
+// Safari exposes no dependable process-memory telemetry. Reserve a conservative
+// PCM budget using source duration, separately from compressed file sizes.
+export function storeDeviceProfile(nav={}){
+ const mobile=/iPhone|iPad|iPod|Android/i.test(nav.userAgent||'')||(nav.platform==='MacIntel'&&nav.maxTouchPoints>1)||(Number(nav.deviceMemory)>0&&Number(nav.deviceMemory)<=4);
+ return mobile?{downloadLimit:3,encodeLimit:2,uploadLimit:5,rawBudget:24*MiB,compressedBudget:24*MiB,readyCapacity:10,pcmBudget:192*MiB,retryBudget:12*MiB,retryCapacity:6}:{downloadLimit:5,encodeLimit:5,uploadLimit:5,rawBudget:STORE_RAW_BUDGET,compressedBudget:STORE_COMPRESSED_BUDGET,readyCapacity:STORE_READY_CAPACITY,pcmBudget:Infinity,retryBudget:48*MiB,retryCapacity:25};
+}
+export function estimateStorePcm(duration){
+ const seconds=Number(duration);return seconds>0&&Number.isFinite(seconds)?Math.ceil(seconds*48000*2*4*1.25):192*MiB;
+}
+
+export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,estimatePcm=()=>0,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false,profile=storeDeviceProfile()}){
+ const work=new Set(),raw=[],ready=[],remaining=[];
+ let cursor=0,down=0,encoding=0,up=0,rawBytes=0,outputBytes=0,outputSlots=0,pcmBytes=0,cachedCount=0,wake=null,fatal=null;
+ const {downloadLimit,encodeLimit,uploadLimit,rawBudget,compressedBudget,readyCapacity,pcmBudget}=profile;
  function append(incoming){for(const item of incoming){const payload=preparedFor(item);if(payload){const output=Math.max(1,Number(payload.blob?.size)||1);ready.push({item,payload,output,cached:true});outputSlots++;outputBytes+=output;cachedCount++}else remaining.push(item)}}
  append(items);
+ // A single wake-up subscription, not Promise.race over the same unresolved
+ // tasks on every poll. Long transfers must not accumulate promise reactions.
+ function signal(){wake?.()}
+ function waitForChange(poll){
+  return new Promise(resolve=>{let timer;const resume=()=>{clearTimeout(timer);if(wake===resume)wake=null;resolve()};wake=resume;if(poll)timer=setTimeout(resume,500)})
+ }
  function launch(item,action,finish){
-  const task=Promise.resolve().then(action).catch(e=>failed(item,e)).finally(()=>{finish();work.delete(task)});
+  const task=Promise.resolve().then(action).catch(e=>{try{failed(item,e)}catch(err){fatal??=err}}).finally(()=>{finish();work.delete(task);signal()});
   work.add(task);
  }
  function room(bytes,extra,limit){return bytes===0||bytes+extra<=limit}
  for(;;){
-  if(canContinue()){
+  if(!fatal&&canContinue()){
    append(pull()||[]);
-   while(up<max&&ready.length){
+   // Uploads always get first claim on the available slots.
+   while(up<uploadLimit&&ready.length){
     const entry=ready.shift();up++;
-    launch(entry.item,()=>upload(entry.item,entry.payload),()=>{up--;outputSlots--;outputBytes-=entry.output});
+    launch(entry.item,()=>upload(entry.item,entry.payload),()=>{up--;outputSlots--;outputBytes-=entry.output;entry.payload=null});
    }
-   while(encoding<max&&raw.length&&outputSlots<STORE_READY_CAPACITY){
-    const entry=raw[0],estimate=Math.max(1,Number(estimateOutput(entry.item))||1);
-    if(!room(outputBytes,estimate,STORE_COMPRESSED_BUDGET))break;
-    raw.shift();encoding++;outputSlots++;outputBytes+=estimate;
+   while(encoding<encodeLimit&&raw.length&&outputSlots<readyCapacity){
+    const entry=raw[0],estimate=Math.max(1,Number(estimateOutput(entry.item))||1),pcm=Math.max(0,Number(estimatePcm(entry.item))||0);
+    if(!room(outputBytes,estimate,compressedBudget)||!room(pcmBytes,pcm,pcmBudget))break;
+    raw.shift();encoding++;outputSlots++;outputBytes+=estimate;pcmBytes+=pcm;
     let queued=false;
     launch(entry.item,async()=>{
      const payload=await prepare(entry.item,entry.file);if(!payload)return;
      const output=Math.max(1,Number(payload.blob?.size)||estimate);
      outputBytes+=output-estimate;ready.push({item:entry.item,payload,output});queued=true;
-    },()=>{entry.file=null;encoding--;rawBytes-=entry.bytes;if(!queued){outputSlots--;outputBytes-=estimate}});
+    },()=>{entry.file=null;encoding--;rawBytes-=entry.bytes;pcmBytes-=pcm;if(!queued){outputSlots--;outputBytes-=estimate}});
    }
-   while(cursor<remaining.length&&down<max&&raw.length+down<max*2&&!ready.some(entry=>entry.cached)){
+   while(cursor<remaining.length&&down<downloadLimit&&raw.length+down<downloadLimit+encodeLimit&&!ready.some(entry=>entry.cached)){
     const item=remaining[cursor],bytes=Math.max(1,Number(sizeOf(item))||1);
-    if(!room(rawBytes,bytes,STORE_RAW_BUDGET))break;
-    cursor++;down++;rawBytes+=bytes;let queued=false;
-    launch(item,async()=>{const file=await download(item);if(file){raw.push({item,file,bytes});queued=true}},()=>{down--;if(!queued)rawBytes-=bytes});
+    if(!room(rawBytes,bytes,rawBudget))break;
+    remaining[cursor++]=null;down++;rawBytes+=bytes;let queued=false;
+    launch(item,async()=>{const file=await download(item);if(file){const actual=Math.max(bytes,Number(file.size)||0);rawBytes+=actual-bytes;raw.push({item,file,bytes:actual});queued=true}},()=>{down--;if(!queued)rawBytes-=bytes});
    }
   }
-  if(!work.size){if(!canContinue()||!keepOpen())break;await new Promise(resolve=>setTimeout(resolve,250));continue}
-  if(keepOpen()){let timer;try{await Promise.race([...work,new Promise(resolve=>{timer=setTimeout(resolve,250)})])}finally{clearTimeout(timer)}}else await Promise.race(work);
+  if(!work.size){if(fatal||!canContinue()||!keepOpen())break;await waitForChange(true);continue}
+  await waitForChange(!fatal&&keepOpen());
  }
- // A pause does not start new jobs. Let already running work settle; release
- // unsubmitted buffers instead of carrying them into the next account/session.
- raw.length=0;ready.length=0;
+ raw.length=0;ready.length=0;remaining.length=0;
+ if(fatal)throw fatal;
  return {stopped:!canContinue(),scheduled:cursor+cachedCount};
 }

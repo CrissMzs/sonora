@@ -48,8 +48,8 @@ function tagsFrom(file){
   try{window.jsmediatags.read(file,{onSuccess:r=>done(r.tags),onError:()=>done({})})}catch{done({})}
  });
 }
-export async function thumbnail(picture){
- if(!picture?.data?.length||picture.data.length>12*1024*1024)return null;
+export async function thumbnail(picture,{store=false}={}){
+ if(!picture?.data?.length||picture.data.length>(store?4:12)*1024*1024)return null;
  const input=new Blob([new Uint8Array(picture.data)],{type:picture.format||'image/jpeg'}),url=URL.createObjectURL(input);let canvas;
  try{
   const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url});
@@ -65,7 +65,7 @@ export async function thumbnail(picture){
   return null;
  }catch{return null}finally{if(canvas){canvas.width=0;canvas.height=0}URL.revokeObjectURL(url)}
 }
-export async function extractTags(file){
+export async function extractTags(file,options={}){
  const t=await tagsFrom(file),result={};
  for(const key of ['title','artist','album'])if(typeof t[key]==='string'&&t[key].trim())result[key]=t[key].trim().slice(0,120);
  const tagValue=(...values)=>values.map(v=>typeof v==='object'?v?.data:v).find(v=>typeof v==='string'||typeof v==='number');
@@ -74,6 +74,6 @@ export async function extractTags(file){
  if(trackNumber!==undefined)result.trackNumber=trackNumber;
  if(discNumber!==undefined)result.discNumber=discNumber;
  const date=tagValue(t.year,t.date,t.TDRC,t.TYER,t['©day']);if(typeof date==='string'||typeof date==='number'){const value=String(date).trim();if(/^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(value))result.date=value}
- result.cover=await thumbnail(t.picture);return result;
+ result.cover=await thumbnail(t.picture,options);return result;
 }
 export function blobDataURL(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})}

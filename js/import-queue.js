@@ -1,5 +1,5 @@
 import {shouldRingUpload} from './completion-chime.js';
-import * as cloud from './cloud.js';import {runImportPipeline,runStoreStreamingPipeline,UPLOAD_CONCURRENCY,STORE_IMPORT_CONCURRENCY,readMetadataPool,runImportBlocks,IMPORT_BLOCK_SIZE,importPage} from './import-pipeline.js';import {planImport,playlistImportResult,createImportMatchIndex} from './import-dedup.js';
+import * as cloud from './cloud.js';import {runImportPipeline,runStoreStreamingPipeline,storeDeviceProfile,estimateStorePcm,UPLOAD_CONCURRENCY,STORE_IMPORT_CONCURRENCY,readMetadataPool,runImportBlocks,IMPORT_BLOCK_SIZE,importPage} from './import-pipeline.js';import {planImport,playlistImportResult,createImportMatchIndex} from './import-dedup.js';
 import {decodeAudio,encodeAudio,CLOUD_QUALITY} from './audio-processing.js';import {reviewArtists,fillAlbumArtists,albumSort,albumArtist,numberTag,nameKey,canonicalNames,canonicalFields} from './music-metadata.js';
 
 const accept='.mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav';
@@ -10,8 +10,9 @@ const compare=(a,b)=>String(a.album||'Sencillos').localeCompare(String(b.album||
 export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>null,refreshCatalog,onTrack,onBlock=()=>{},onBatch,onUploadStart=()=>{},onUploadComplete=()=>{},notify,icon,esc,fmt,bytes,canStart}){
  const modal=document.getElementById('import-dialog'),body=modal.querySelector('.import-content'),top=document.querySelector('.upload-button');
  const storeReady=new Map();let storeReadyScope='',storeReadyBytes=0;
- function dropStoreReady(key){const old=storeReady.get(key);if(old){storeReadyBytes-=old.blob.size;storeReady.delete(key)}}
- function rememberStoreReady(key,payload){dropStoreReady(key);if(payload.blob.size>48*1024*1024)return;while(storeReady.size>=25||storeReadyBytes+payload.blob.size>48*1024*1024)dropStoreReady(storeReady.keys().next().value);storeReady.set(key,payload);storeReadyBytes+=payload.blob.size}
+ function storeReadySize(payload){return payload.blob.size+(payload.r.cover?.size||0)}
+ function dropStoreReady(key){const old=storeReady.get(key);if(old){storeReadyBytes-=storeReadySize(old);storeReady.delete(key)}}
+ function rememberStoreReady(key,payload){dropStoreReady(key);const {retryBudget,retryCapacity}=storeDeviceProfile(navigator),size=storeReadySize(payload);if(size>retryBudget)return;while(storeReady.size>=retryCapacity||storeReadyBytes+size>retryBudget)dropStoreReady(storeReady.keys().next().value);storeReady.set(key,payload);storeReadyBytes+=size}
  let externalDone=null,externalDiscard=false,externalManaged=false,externalArtistPolicy=null,externalStage=null;
  let rows=[],reading=false,running=false,reviewing=false,owner=null,message='',expanded=new Set(),generation=0,selectedCount=0,readCount=0,groupDirty=false,topActive=null,offered=false,page=0,large=false,lowMemory=false,blockNumber=0,blockTotal=0,paintTimer=0,readPaintTimer=0;
  const dirtyRows=new Map(),externalReports=new Map();
@@ -198,7 +199,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
  modal.addEventListener('submit',e=>{e.preventDefault();e.stopPropagation()});
  refreshTop();
  const hasPending=()=>rows.some(r=>editable(r));
- function discardExternal(){if(!externalDone)return;if(running||reading||reviewing){externalDiscard=true;return}reset();render()}
+ function discardExternal(){if(!externalDone&&!externalManaged)return;storeReady.clear();storeReadyBytes=0;storeReadyScope='';if(running||reading||reviewing){externalDiscard=true;return}reset();render()}
  // Tienda only: downloaded originals immediately enter the encoder pool,
  // and encoded blobs enter an independent, bounded upload queue.
  async function importStoreStream(items,{download,onStage,onConfirmed,preflight=items=>items,localFirst=false,sourceScope='',shouldStop=()=>false,sizeOf,estimateOutput,pull=()=>[],keepOpen=()=>false}){
@@ -209,7 +210,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
   const sourceKey=item=>String(item.sourceId??item.order);
   const connected=()=>generation===gen&&cloud.account()?.id===uid&&navigator.onLine&&!externalDiscard&&!shouldStop();
   const check=()=>{if(!connected())throw Error('Importación interrumpida · reintentar')};
-  const byItem=new Map(),claims=new Map(),deferredDuplicates=new Map();
+  const byItem=new WeakMap(),claims=new Map(),deferredDuplicates=new Map();
   let fresh=[],labels,matchIndex,newUploads,completedSinceFlush=0,flushFlight=Promise.resolve(),decodeTail=Promise.resolve();
   function decodeStore(file,r){const task=decodeTail.then(()=>{check();report(r,'decoding');return decodeAudio(file)});decodeTail=task.then(()=>{},()=>{});return task}
   const report=(r,status,progress=0)=>{r.status=status;r.progress=progress;update(r)};
@@ -221,10 +222,10 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
    check();const pending=preflight(items,fresh),pendingKeys=new Set(pending.map(sourceKey));for(const item of items)if(!pendingKeys.has(sourceKey(item)))dropStoreReady(sourceKey(item));if(!pending.length)return true;
    const health=cloud.checkImportWorker().then(()=>({ok:true}),error=>({ok:false,error}));labels=canonicalNames(fresh);matchIndex=createImportMatchIndex(fresh);newUploads=createImportMatchIndex();check();
    const albumPeers=new Map(),artistKnowledge=new Map();
-   function addPeer(row){if(row.album){const k=normalize(row.album);if(!albumPeers.has(k))albumPeers.set(k,[]);albumPeers.get(k).push(row)}}
+   function addPeer(row){if(row.album){const k=normalize(row.album);if(!albumPeers.has(k))albumPeers.set(k,[]);albumPeers.get(k).push({albumArtist:row.albumArtist,hash:row.hash})}}
    for(const row of fresh){addPeer(row);if(Array.isArray(row.artists)&&row.artists.length){const k=String(row.artist||'').trim();if(!artistKnowledge.has(k))artistKnowledge.set(k,row.artists);else if(JSON.stringify(artistKnowledge.get(k))!==JSON.stringify(row.artists))artistKnowledge.set(k,null)}}
    const result=await runStoreStreamingPipeline(pending,{
-    canContinue:connected,sizeOf,estimateOutput,pull,keepOpen,
+    canContinue:connected,sizeOf,estimateOutput,pull,keepOpen,profile:storeDeviceProfile(navigator),estimatePcm:item=>estimateStorePcm(item.durationHint),
     preparedFor:item=>{const cached=storeReady.get(sourceKey(item));if(!cached)return null;const r={...cached.r,order:item.order,transferBytes:0,transferTotal:0,fromPreparedCache:true};rows.push(r);byItem.set(item,r);report(r,'pending',100);return {r,blob:cached.blob}},
     download,
     prepare:async(item,file)=>{
@@ -239,10 +240,10 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
      }
      fillAlbumArtists([r]);Object.assign(r,canonicalFields(r,labels));addPeer(r);check();
      const known=matchIndex.find(r)||newUploads.find(r);if(known){done(r,known,true);return null}
-     report(r,'decode-wait');const pcm=await decodeStore(file,r);check();r.duration=pcm.pcm[0].length/pcm.rate;
+     report(r,'decode-wait');const pcm=await decodeStore(file,r);r.file=null;file=null;check();r.duration=pcm.pcm[0].length/pcm.rate;
      const existing=matchIndex.find(r)||newUploads.find(r);if(existing){done(r,existing,true);return null}
      report(r,'encoding');
-     const blob=await encodeAudio(pcm,CLOUD_QUALITY,(percent,message)=>{r.detail=message;r.progress=percent;update(r)});
+     const blob=await encodeAudio(pcm,CLOUD_QUALITY,(percent,message)=>{r.detail=message;r.progress=percent;update(r)});pcm.pcm.length=0;
      r.outputBytes=blob.size;r.file=null;rememberStoreReady(r.sourceKey,{r:{...r,file:null,preview:null},blob});report(r,'pending',100);return {r,blob};
     },
     upload:async(item,{r,blob})=>{
@@ -278,7 +279,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
    });
    return !result.stopped;
   }finally{
-   await flush();for(const r of rows)release(r);running=false;reset();render();
+   await flush();for(const r of rows)release(r);if(cloud.account()?.id!==uid||externalDiscard){storeReady.clear();storeReadyBytes=0;storeReadyScope=''}running=false;reset();render();
   }
  }
  async function importFiles(files,done,{managed=false,show=true,batchPolicy=null,onStage=null}={}){

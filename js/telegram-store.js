@@ -1,4 +1,5 @@
 import {extractTags} from './audio-processing.js';
+import {storeDeviceProfile} from './import-pipeline.js';
 import {mountSpotifyStore,spotifyIdentityMatch,spotifyTitleKey,storeConfirm} from './spotify-store.js';
 import {nameKey,artistNames} from './music-metadata.js';
 const BOT='DeezLoadApp',MAX=25*1024*1024;
@@ -335,7 +336,8 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   else if(key==='complete'){
    metrics.push(['Audios obtenidos',String(s.obtained)],['Comprimidos',String(s.compressed)],['Subidos',String(s.uploaded)],['Omitidos',String(s.skipped)],['Fallidos',String(s.failed)]);
   }else{
-   metrics.push(['Procesos activos',snap.active.length+' / 5']);
+   const profile=storeDeviceProfile(navigator),limit=key==='obtained'?profile.downloadLimit:key==='compressed'?profile.encodeLimit:profile.uploadLimit;
+   metrics.push(['Procesos activos',snap.active.length+' / '+limit]);
    if(key==='uploaded')metrics.push(['Comprimidos esperando',String(Math.max(0,[...stageRows.values()].filter(x=>x.compressed&&!x.uploaded&&!x.skipped&&!x.failed).length-snap.active.length))]);
    if(key==='compressed'){
     metrics.push(['Leyendo metadatos',String([...stageRows.values()].filter(x=>x.preparing==='metadata').length)],['Esperando decodificación',String([...stageRows.values()].filter(x=>x.preparing==='decode-wait').length)]);
@@ -403,8 +405,8 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   box.dataset.failed=String(s.failed);
  }
  let stagePaintTimer=0,listPaintTimer=0;
- function scheduleStagePaint(){if(!stagePaintTimer)stagePaintTimer=setTimeout(()=>{stagePaintTimer=0;paintStages()},100)}
- function scheduleListPaint(){if(!listPaintTimer)listPaintTimer=setTimeout(()=>{listPaintTimer=0;if(live())paint()},250)}
+ function scheduleStagePaint(){if(!stagePaintTimer)stagePaintTimer=setTimeout(()=>{stagePaintTimer=0;paintStages()},250)}
+ function scheduleListPaint(){if(!listPaintTimer)listPaintTimer=setTimeout(()=>{listPaintTimer=0;if(live())paint()},uploadInProgress?1000:250)}
  function setStage(id,patch){if(!stageRows.has(id))return;const prior=stageRows.get(id),next={...prior,...patch};if(Object.keys(patch).every(k=>prior[k]===next[k]))return;stageRows.set(id,next);scheduleStagePaint()}
  function botActivity(messages,all){
   messages.replaceChildren();const latest=all.filter(m=>!m.out&&!audioInfo(m)&&(m.message||m.replyMarkup)).slice(0,3);if(!latest.length)return;
@@ -515,7 +517,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
     pull,keepOpen,localFirst:true,sourceScope:JSON.stringify([uid,String(peer?.userId||'bot'),scope?.after??'history']),
     preflight:(items,fresh)=>{if(fresh===local)return items;ensureDuplicateIndex(fresh);const pending=[];for(const item of items){if(checkDuplicate(item.m,fresh,{retry})){received++;confirm(item.order,{duplicate:true,id:duplicates.get(Number(item.m.id))})}else pending.push(item)}paintStages();return pending},
     shouldStop:()=>!live()||shouldStop(),
-    sizeOf:({m})=>audioInfo(m)?.size||0,
+    sizeOf:({m})=>audioInfo(m)?.size||8*1024*1024,
     estimateOutput:({m})=>Math.max(1024*1024,(audioInfo(m)?.duration||240)*16000+65536),
     download:async({m,order})=>{
      const id=Number(m.id);
@@ -566,7 +568,8 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
    while(live()&&job===current&&!current.stopped&&!likesActive){
     const candidates=autoCandidates(current).filter(m=>!seen.has(Number(m.id))&&eligibleUpload(audioInfo(m))&&!alreadyThere(Number(m.id)));
     if(!candidates.length||!canImport())break;
-    const take=()=>{const next=autoCandidates(current).filter(m=>!seen.has(Number(m.id))&&eligibleUpload(audioInfo(m))&&!alreadyThere(Number(m.id)));for(const m of next)seen.add(Number(m.id));return next};
+    let lastSize=-1;
+    const take=()=>{if(lastSize===current.results.size)return [];lastSize=current.results.size;const next=autoCandidates(current).filter(m=>!seen.has(Number(m.id))&&eligibleUpload(audioInfo(m))&&!alreadyThere(Number(m.id)));for(const m of next)seen.add(Number(m.id));return next};
     const chunk=take();
     try{if(!await upload(chunk,{shouldStop:()=>job!==current||current.stopped,moreMessages:take,keepOpen:()=>requested&&!document.hidden&&job===current}))break;current.catalogFailures=0}
     catch(e){if(e?.code!=='STORE_CATALOG_RETRY'){note(errorText(e));break}for(const m of chunk)if(!alreadyThere(Number(m.id)))seen.delete(Number(m.id));const delay=catalogRetryDelay(current);note('Catálogo no disponible. Los audios siguen pendientes; reintento en '+Math.ceil(delay/1000)+' s.');deferDirectUpload(current,delay);break}
