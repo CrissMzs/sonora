@@ -1,4 +1,10 @@
-# Nøise 3.13.1
+# Nøise 3.14.0
+
+### Novedades de 3.14.0
+- Nøise Flow automático al finalizar cualquier cola, solo sin repetición.
+- Recomendaciones locales según artistas, géneros, playlists e historial.
+- Interruptor en Audio y descargas y sección de recomendaciones en la cola.
+- Compatible con música descargada y control del anfitrión de Nøise Share.
 
 ### Novedades de 3.13.1
 - Marcadores musicales en la esquina superior izquierda de la carátula.
