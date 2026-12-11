@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.15.6',changes:Object.freeze(["Ondas de Flow más suaves, con menor amplitud y brillo.","Flow respeta los temas Claro, Oscuro, OLED y Sistema y el acento seleccionado.","El modo carro conserva las ondas reactivas con el nuevo acabado."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.15.7',changes:Object.freeze(["Las ondas se suspenden durante la animación de cambio de portada.","Tres controles independientes en Apariencia > Rendimiento.","Nøise Flow abre inmediatamente el reproductor completo al iniciarlo."])});
