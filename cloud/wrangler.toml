@@ -4,6 +4,10 @@ compatibility_date = "2026-01-01"
 [[r2_buckets]]
 binding = "MUSIC"
 bucket_name = "sonora-music"
+# Optional isolated relay. Create this separate bucket before uncommenting.
+# [[r2_buckets]]
+# binding = "KARAOKE"
+# bucket_name = "noise-k-relay"
 [vars]
 APP_ORIGIN = "https://YOUR_SITE.example"
 SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
