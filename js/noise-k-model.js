@@ -2,7 +2,7 @@
 export const MODEL_BYTES=29700000;
 const CACHE='noise-k-neural-models-v1',RUNTIME='noise-k-runtime-v1',URL='https://huggingface.co/Politrees/UVR_resources/resolve/main/models/MDXNet/UVR_MDXNET_9482.onnx',SHA='f4f365207c56deb115bceedff3ad8fe98a751c745f9e370cecec6226b8b47184';
 const key=()=>new globalThis.URL('./noise-k-model-mdx',location.href).href;
-export function normalizeNeuralSettings(v){return {engine:'mdx',enabled:v?.enabled===true,realtime:v?.realtime===true,mode:v?.engine==='mdx'&&['vocals-off','music-off'].includes(v.mode)?v.mode:'off'}}
+export function normalizeNeuralSettings(v){return {engine:'mdx',enabled:v?.enabled===true,realtime:v?.realtime===true,mode:v?.engine==='mdx'&&v?.enabled===true&&v.mode==='vocals-off'?'vocals-off':'off'}}
 export async function modelInstalled(){try{return !!(await (await caches.open(CACHE)).match(key()))}catch{return false}}
 export async function readModel(){const r=await (await caches.open(CACHE)).match(key());if(!r)throw Error('Instala MDX-Net en Ajustes > Ecualizador > Beta.');return r.arrayBuffer()}
 export async function installModel(signal,progress=()=>{}){
@@ -25,4 +25,4 @@ function requestWorker(path,options){
  return {ask,close}
 }
 export function createModelWorker(){const {ask,close}=requestWorker('./noise-k-playback-worker.js',{type:'module'});return {init:bytes=>ask({type:'init',bytes},[bytes]),process:(channels,mode,offset,length)=>ask({type:'chunk',channels,mode,offset,length},channels.map(x=>x.buffer)),close}}
-export function createStemEncoder(){const {ask,close}=requestWorker('./noise-k-encoder-worker.js');return {init:()=>ask({type:'init'}),push:(music,vocals)=>ask({type:'chunk',music,vocals},[...music,...vocals].map(x=>x.buffer)),finish:()=>ask({type:'finish'}),close}}
+export function createStemEncoder(){const {ask,close}=requestWorker('./noise-k-encoder-worker.js');return {init:()=>ask({type:'init'}),push:channels=>ask({type:'chunk',channels},channels.map(x=>x.buffer)),finish:()=>ask({type:'finish'}),close}}
