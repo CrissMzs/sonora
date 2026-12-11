@@ -1,3 +1,4 @@
+import {bindVoiceSlider} from './noise-k-voice-slider.js';
 import './release.js';
 import {createUpdateNotice} from './update-notice.js';
 import {mountTelegramStore} from './telegram-store.js';
@@ -69,6 +70,7 @@ async function permanentSpotifyCover(url){
  return saveSpotifyCoverImage(url,{proxy:cloud.account()?url=>cloud.spotifyArtwork(url,AbortSignal.timeout(18000)):null});
 }
 const player=new Player(),downloads=new Downloads(),playerSheet=createPlayerSheet($('#now-playing'));
+const kVoiceSlider=bindVoiceSlider({getKey:()=>player.track?JSON.stringify([player.track.id,player.currentEntryId,player.generation,player.neuralScope?.()]):'',getValue:()=>player.noiseK.mode==='vocals-off'?player.voiceMix:1,canStart:button=>!!player.track&&state.settings.noiseK?.enabled===true&&(player.neuralAllowed?.()??true)&&(!button.hasAttribute('data-k-lyrics')||kLyricReady),onValue:value=>{if(value<1&&player.noiseK.mode==='off')setNoiseK('vocals-off');if(player.noiseK.mode==='vocals-off')player.setVoiceMix(value);paintNoiseK()},onCommit:value=>{if(value>=1&&player.noiseK.mode==='vocals-off')setNoiseK('off')}});
 const timeline=bindTimeline(document,{identity:()=>player.track?player.generation+'|'+player.currentEntryId:null,duration:()=>player.duration,commit:seconds=>{player.seek(seconds);savePlayback(true)},paint:()=>paintTimeline()});
 player.canPlayTrack=t=>!(player.offline||!navigator.onLine)||downloads.has(t.id);
 const completionChime=createCompletionChime({getContext:()=>{const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;if(!player.context||player.context.state==='closed'){player.audioSession();player.context=new C({latencyHint:'playback'})}return player.context}});
@@ -1065,14 +1067,14 @@ function paintKLyricButtons(){
  const track=player.track,scope=player.neuralScope?.(),enabled=state.settings.noiseK?.enabled===true,rev=kQueue().info().storageRevision;
  const key=track&&scope&&enabled?JSON.stringify([scope,track.id,rev]):'';
  if(key!==kLyricKey){kLyricKey=key;kLyricReady=false;const request=++kLyricRequest;if(key)void hasNeuralStem(scope,track.id,'vocals-off').then(ready=>{if(request!==kLyricRequest||key!==kLyricKey)return;kLyricReady=ready;paintKLyricButtons()}).catch(()=>{})}
- const active=player.noiseK.mode==='vocals-off';
- for(const button of $$('[data-k-lyrics]')){button.hidden=!key||!kLyricReady;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-label',active?'Restaurar voz original':'Quitar voz');button.title=active?'Restaurar voz original':'Quitar voz'}
+ const active=player.noiseK.mode==='vocals-off'&&player.voiceMix<1;
+ for(const button of $$('[data-k-lyrics]')){button.hidden=!key||!kLyricReady;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));button.setAttribute('aria-label',active?'Restaurar voz original':'Quitar voz');button.title=(active?'Restaurar voz original':'Quitar voz')+' · Mantén presionado para ajustar la voz'}
 }
-function paintNoiseK(){paintKConversions();paintKLyricButtons();const v=normalizeNeuralSettings(state.settings.noiseK),model=$('#noise-k-model-status'),install=$('#noise-k-install'),remove=$('#noise-k-remove');
+function paintNoiseK(){kVoiceSlider.sync();paintKConversions();paintKLyricButtons();const v=normalizeNeuralSettings(state.settings.noiseK),model=$('#noise-k-model-status'),install=$('#noise-k-install'),remove=$('#noise-k-remove');
  if(model)model.textContent=kInstalling?(kInstallProgress>=1?'Instalando motor ONNX…':'Descargando '+Math.round(kInstallProgress*100)+'%'):kInstallError|| (kInstalled?'Modelo instalado':'Modelo no instalado');
  if(install){install.hidden=kInstalled&&!kInstalling;install.textContent=kInstalling?'Cancelar':'Descargar e instalar'}if(remove)remove.hidden=!kInstalled||kInstalling;
  for(const input of $$('[data-setting="noiseK"]'))input.checked=v.enabled;
- const show=!!player.track&&v.enabled,selected=show&&player.noiseK.mode==='vocals-off';for(const anchor of $$('.noise-k-anchor')){const button=anchor.querySelector('button');anchor.hidden=!show;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));button.setAttribute('aria-label',selected?'Restaurar voz original':'Quitar voz');button.title=selected?'Restaurar voz original':'Quitar voz'}}
+ const show=!!player.track&&v.enabled,selected=show&&player.noiseK.mode==='vocals-off'&&player.voiceMix<1;for(const anchor of $$('.noise-k-anchor')){const button=anchor.querySelector('button');anchor.hidden=!show;button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));button.setAttribute('aria-label',selected?'Restaurar voz original':'Quitar voz');button.title=(selected?'Restaurar voz original':'Quitar voz')+' · Mantén presionado para ajustar la voz'}}
 
 player.addEventListener('neuralchange',()=>{if(initialized){updatePlayer();const k=player.neural.info();if(k.status==='error')notify(k.message+' · Se conserva el audio original.')}});
 
