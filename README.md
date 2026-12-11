@@ -1,4 +1,8 @@
-# Nøise 3.17.4
+# Nøise 3.17.5
+
+### Novedades de 3.17.5
+- Corrige el error de iteración de los controles del reproductor que bloqueaba toda la aplicación.
+- Verifica los controles normales y del DJ, incluso sin canción activa.
 
 ### Novedades de 3.17.4
 - Reconexión de Nøise Social al volver a la app y recuperación de sockets inactivos.
