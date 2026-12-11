@@ -1,7 +1,7 @@
 // Personal artwork is bounded to keep the synchronized library and sharing codes compact.
 export const MAX_COVER_BYTES=24*1024;
 export function validPlaylistCover(value){
- return typeof value==='string'&&value.length<=32791&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)&&value.startsWith('data:image/jpeg;base64,/9j/');
+ return typeof value==='string'&&(/^r2j:[a-f0-9]{64}$/.test(value)||value.length<=32791&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)&&value.startsWith('data:image/jpeg;base64,/9j/'));
 }
 export function spotifyCoverURL(value){
  if(typeof value!=='string'||value.length>2048)return '';
