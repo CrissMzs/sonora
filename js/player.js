@@ -42,7 +42,7 @@ export class Player extends EventTarget{
  constructor(){
   super();this.audio=new Audio();this.nativeAudio=this.audio;this.audio.preload='none';this.track=null;this.coverDirection=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.noiseK=normalizeNeuralSettings();this.voiceMix=1;this.neural=createNeuralPlayback(this);this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';this.normalization=false;this.crossfade=0;this.gapless=false;this.nextPreload=null;this.gapStandby=null;this.activeMedia=null;this.fadePending=null;this.fadeTail=null;this.fadeFailed='';this.fadeStandby=null;this.fadePrime=null;this.boundAudio=new WeakSet();this.mediaActionsSession=null;this.singleMedia=singleMediaPlatform(navigator);this.sourceBlob=null;this.bufferTail=null;this.seekHoldUntil=0;this.nativeSeekUntil=0;
   this.audioSession();this.bindAudio(this.audio);this.bindMediaActions();
-  document.addEventListener('visibilitychange',()=>{if(this.singleMedia&&document.hidden){this.leaveClockAudio();this.disposePrepared(this.nextPreload,true)}this.audioSession();this.bindMediaActions();this.syncMediaState();if(!this.audio.paused){this.resumeEQ();this.tickEffects()}});
+  document.addEventListener('visibilitychange',()=>{if(this.singleMedia&&document.hidden){this.leaveClockAudio(true);this.disposePrepared(this.nextPreload,true)}this.audioSession();this.bindMediaActions();this.syncMediaState();if(!this.audio.paused){this.resumeEQ();this.tickEffects()}});
   window.addEventListener('pageshow',()=>{this.audioSession();this.bindMediaActions();this.syncMediaState()});
  }
  get shareBarrier(){return !!this._shareBarrier}
@@ -53,18 +53,18 @@ export class Player extends EventTarget{
  }
  useClock(buffer,src,position){const old=this.audio;this.nativeAudio=old;const a=new ClockAudio(this.context);a.volume=this.volume;a.setBuffer(buffer,src,position);this.audio=a;this.bindAudio(a);this.setActiveMedia(a);if(!this.graph(a)){a.close();this.audio=old;this.activeMedia=null;return null}this.emit('audiochange');return a}
  closeClockGraph(a){const g=this.graphs.get(a);if(!g)return;for(const node of [g.source,g.dry,g.wet,g.meter,g.level,g.fade])try{node.disconnect()}catch{}this.graphs.delete(a)}
- leaveClockAudio(){
+ leaveClockAudio(keepPrepared=false){
   const a=this.audio;if(!(a instanceof ClockAudio))return;
   const position=a.currentTime,src=a.src,playing=this.wantPlay,oldURL=this.url;
-  this.cancelNextPreload();this.activeMedia=null;this.closeClockGraph(a);a.close();this.audio=this.nativeAudio;this.pendingPosition=position;
+  if(keepPrepared){a.cancelFuture();if(this.nextPreload)this.nextPreload.pcm=null}else this.cancelNextPreload();this.activeMedia=null;this.closeClockGraph(a);a.close();this.audio=this.nativeAudio;this.pendingPosition=position;
   this.audio.preload='auto';this.audio.crossOrigin='anonymous';this.audio.src=src;this.setActiveMedia();this.url=oldURL;this.bindAudio(this.audio);this.emit('audiochange');this.applyPosition();
   if(playing)void this.playSource();else this.syncMediaState();this.emit('update')
  }
  async prepareClockNext(item){
-  if(!item?.blob||item.decoding||item.failedPCM||!(this.audio instanceof ClockAudio))return;
+  if(!item?.blob||item.decoding||item.failedPCM||!this.clockEligible())return;
   const audio=this.audio;
   if(!item.pcm){item.decoding=true;const buffer=await this.decodeClock(item.blob,item.track);item.decoding=false;if(this.nextPreload!==item||this.audio!==audio||item.abort.signal.aborted)return;if(!buffer){item.failedPCM=true;return}item.pcm=buffer}
-  if(this.nextPreload!==item||!this.clockEligible()||this.audio!==audio)return;
+  if(this.nextPreload!==item||!this.clockEligible()||this.audio!==audio||!(audio instanceof ClockAudio))return;
   try{audio.schedule(item,x=>this.promoteClock(x,audio))}catch{item.failedPCM=true}
  }
  promoteClock(item,audio){
@@ -190,6 +190,7 @@ export class Player extends EventTarget{
  disposePrepared(item,keepURL=false){if(!item)return;const audio=item.audio;item.audio=null;if(audio&&audio!==this.audio){try{audio.pause();audio.removeAttribute('src');audio.load()}catch{}}if(!keepURL&&item.url){URL.revokeObjectURL(item.url);item.url=null}}
  prepareStandby(item){
   if(this.audio instanceof ClockAudio){void this.prepareClockNext(item);return}
+  if(this.clockEligible())void this.prepareClockNext(item);
   if(!item?.blob||item.audio||this.crossfade||this.shareBarrier||this.noiseKActive()||this.singleMedia&&document.hidden)return;
   try{let audio=this.gapStandby;if(!audio||audio===this.audio||audio===this.fadeStandby||audio===this.fadeTail?.audio)audio=new Audio();this.gapStandby=audio;item.audio=audio;item.url=item.url||URL.createObjectURL(item.blob);audio.crossOrigin='anonymous';audio.preload='auto';audio.volume=this.volume;audio.src=item.url;audio.load()}catch{this.disposePrepared(item)}
  }
