@@ -70,3 +70,5 @@ test('Tienda begins preparing an audio before slower downloads finish',async()=>
 });
 
 test('compressed retries are dispatched before fresh downloads',async()=>{const events=[];await runStoreStreamingPipeline([1,2,3],{preparedFor:i=>i===2?{blob:{size:1}}:null,download:async i=>{events.push('download '+i);return i},prepare:async i=>({blob:{size:1}}),upload:async i=>{events.push('upload '+i)},sizeOf:()=>1,estimateOutput:()=>1});assert.equal(events[0],'upload 2');assert.ok(!events.includes('download 2'))});
+
+test('cached backlog is assigned upload slots before any fresh download',async()=>{const events=[];await runStoreStreamingPipeline(Array.from({length:8},(_,i)=>i),{preparedFor:i=>i<7?{blob:{size:1}}:null,download:async i=>{events.push('download '+i);return i+1},prepare:async()=>({blob:{size:1}}),upload:async i=>{events.push('upload '+i)},sizeOf:()=>1,estimateOutput:()=>1});assert.ok(events.indexOf('download 7')>events.indexOf('upload 6'))});

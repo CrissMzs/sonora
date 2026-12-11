@@ -225,7 +225,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
    for(const row of fresh){addPeer(row);if(Array.isArray(row.artists)&&row.artists.length){const k=String(row.artist||'').trim();if(!artistKnowledge.has(k))artistKnowledge.set(k,row.artists);else if(JSON.stringify(artistKnowledge.get(k))!==JSON.stringify(row.artists))artistKnowledge.set(k,null)}}
    const result=await runStoreStreamingPipeline(pending,{
     canContinue:connected,sizeOf,estimateOutput,
-    preparedFor:item=>{const cached=storeReady.get(sourceKey(item));if(!cached)return null;const r={...cached.r,order:item.order,transferBytes:0,transferTotal:0};rows.push(r);byItem.set(item,r);report(r,'pending',100);return {r,blob:cached.blob}},
+    preparedFor:item=>{const cached=storeReady.get(sourceKey(item));if(!cached)return null;const r={...cached.r,order:item.order,transferBytes:0,transferTotal:0,fromPreparedCache:true};rows.push(r);byItem.set(item,r);report(r,'pending',100);return {r,blob:cached.blob}},
     download,
     prepare:async(item,file)=>{
      check();const order=item.order,r={id:crypto.randomUUID(),sourceKey:sourceKey(item),order,file,fileName:file.name,size:file.size,title:file.name.replace(/\.[^.]+$/,''),artist:'',album:'',status:'ready',progress:0};
@@ -247,7 +247,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
     },
     upload:async(item,{r,blob})=>{
      check();
-     let existing=newUploads.find(r);
+     let existing=(r.fromPreparedCache?matchIndex.find(r):null)||newUploads.find(r);
      if(existing){done(r,existing,true);return}
      // Reserve a matching recording synchronously before any await. A duplicate
      // depends on the actual result of the first active upload.

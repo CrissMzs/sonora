@@ -1,4 +1,8 @@
-# Nøise 3.4.0
+# Nøise 3.4.1
+
+### Novedades de 3.4.1
+- Los comprimidos de reintento se despachan primero sin frenar la preparación normal cuando las cinco subidas están ocupadas.
+- Clasificación de archivos equivalentes y respuestas ambiguas; contadores coherentes al recuperar comprimidos.
 
 ### Novedades de 3.4.0
 - Tanda completa con total fijo y resultados excluyentes: subidos, repetidos y conflictos.

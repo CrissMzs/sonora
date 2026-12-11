@@ -82,7 +82,7 @@ export async function runStoreStreamingPipeline(items,{download,prepare,upload,f
  const work=new Set(),raw=[],ready=[];
  let cursor=0,down=0,encoding=0,up=0,rawBytes=0,outputBytes=0,outputSlots=0;
  const max=STORE_IMPORT_CONCURRENCY,remaining=[];
- for(const item of items){const payload=preparedFor(item);if(payload){const output=Math.max(1,Number(payload.blob?.size)||1);ready.push({item,payload,output});outputSlots++;outputBytes+=output}else remaining.push(item)}
+ for(const item of items){const payload=preparedFor(item);if(payload){const output=Math.max(1,Number(payload.blob?.size)||1);ready.push({item,payload,output,cached:true});outputSlots++;outputBytes+=output}else remaining.push(item)}
  function launch(item,action,finish){
   const task=Promise.resolve().then(action).catch(e=>failed(item,e)).finally(()=>{finish();work.delete(task)});
   work.add(task);
@@ -105,7 +105,7 @@ export async function runStoreStreamingPipeline(items,{download,prepare,upload,f
      outputBytes+=output-estimate;ready.push({item:entry.item,payload,output});queued=true;
     },()=>{entry.file=null;encoding--;rawBytes-=entry.bytes;if(!queued){outputSlots--;outputBytes-=estimate}});
    }
-   while(cursor<remaining.length&&down<max&&raw.length+down<max*2&&!ready.length){
+   while(cursor<remaining.length&&down<max&&raw.length+down<max*2&&!ready.some(entry=>entry.cached)){
     const item=remaining[cursor],bytes=Math.max(1,Number(sizeOf(item))||1);
     if(!room(rawBytes,bytes,STORE_RAW_BUDGET))break;
     cursor++;down++;rawBytes+=bytes;let queued=false;
