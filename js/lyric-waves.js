@@ -110,21 +110,21 @@ export function coverWaveShape(phase,energy=0,layer=0){
 // Two tapered ribbons start at the scrubber and return smoothly to the timeline.
 export function seekWaveShape(phase=0,energy=0,layer=0){
  const p=Number.isFinite(phase)?phase:0,e=clamp(Number.isFinite(energy)?energy:0),width=120,n=12;
- const y=x=>{const t=x/width,window=Math.sin(Math.PI*t)**1.25*(1-t)**1.45,carrier=Math.sin(t*Math.PI*2.8-p*.64+layer*.36);return 20+(layer?-1:1)*(10+e*13)*window*carrier};
+ const y=x=>{const t=x/width,window=Math.sin(Math.PI*t)**1.25*(1-t)**1.45,carrier=Math.sin(t*Math.PI*2.8-p*.64+layer*.36);return 20+(layer?-1:1)*(3+e*34)*window*carrier};
  const f=v=>v.toFixed(2),slope=x=>(y(Math.min(width,x+.1))-y(Math.max(0,x-.1)))/.2;
  let d='M0 20';for(let i=0;i<n;i++){const a=width*i/n,b=width*(i+1)/n,h=(b-a)/3;d+=' C'+f(a+h)+' '+f(y(a)+h*slope(a))+' '+f(b-h)+' '+f(y(b)-h*slope(b))+' '+f(b)+' '+f(y(b))}return d
 }
 export function createFlowCoverWaves(sheet,player){
  const seek=sheet.querySelector('.flow-seek-effects'),seekPaths=[...(seek?.querySelectorAll('[data-seek-wave]')||[])];
  const normal=sheet.querySelector('.now-art-space .flow-art-aura'),car=sheet.querySelector('#car-art .flow-art-aura'),carRoot=sheet.querySelector('#car-mode'),reduced=matchMedia('(prefers-reduced-motion: reduce)'),owner={};
- let frame=0,last=0,phase=0,level=0,source=null,samples=null,key='',target=null,envelope=createMusicEnvelope(),painted=false;
+ let frame=0,last=0,phase=0,level=0,source=null,samples=null,key='',target=null,envelope=createMusicEnvelope(),painted=false,seekLevel=0,average=.03;
  function visibleTarget(){
   if(wavesSuppressed()||sheet.hidden||document.hidden||!sheet.classList.contains('manual-flow')||sheet.classList.contains('sheet-closing')||document.querySelector('dialog[open]'))return null;
   if(sheet.classList.contains('car-active'))return carRoot&&!carRoot.hidden&&carRoot.dataset.view==='player'?car:null;
   return sheet.classList.contains('now-compact')?null:normal
  }
- function draw(el,e){if(!el)return;const a=coverWaveShape(phase,e,0),b=coverWaveShape(phase*.84+.6,e,1);for(const path of el.querySelectorAll('[data-flow-ring]'))path.setAttribute('d',path.dataset.flowRing==='a'?a:b);el.style.setProperty('--flow-energy',e.toFixed(3));el.style.setProperty('--flow-wave-opacity',String(.46+e*.30));if(el===normal){const a=seekWaveShape(phase*1.6,e,0),b=seekWaveShape(phase*1.6,e,1);for(const path of seekPaths)path.setAttribute('d',path.dataset.seekWave==='a'?a:b)}}
- function reset(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;if(source)player.releaseVisualAnalyser?.(source,owner);source=null;samples=null;key='';level=0;envelope=createMusicEnvelope();if(target)draw(target,0);painted=false}
+ function draw(el,e){if(!el)return;const a=coverWaveShape(phase,e,0),b=coverWaveShape(phase*.84+.6,e,1);for(const path of el.querySelectorAll('[data-flow-ring]'))path.setAttribute('d',path.dataset.flowRing==='a'?a:b);el.style.setProperty('--flow-energy',e.toFixed(3));el.style.setProperty('--flow-wave-opacity',String(.46+e*.30));if(el===normal){const a=seekWaveShape(phase*2.4,seekLevel,0),b=seekWaveShape(phase*2.4,seekLevel,1);for(const path of seekPaths)path.setAttribute('d',path.dataset.seekWave==='a'?a:b)}}
+ function reset(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;if(source)player.releaseVisualAnalyser?.(source,owner);source=null;samples=null;key='';level=0;seekLevel=0;average=.03;envelope=createMusicEnvelope();if(target)draw(target,0);painted=false}
  function live(){return !!target&&!reduced.matches&&!!player.track&&!player.audio.paused&&!player.audio.ended&&!player.loading}
  function step(now){
   frame=0;const next=visibleTarget();if(next!==target){reset();target=next;if(target)draw(target,0)}
@@ -135,7 +135,7 @@ export function createFlowCoverWaves(sheet,player){
    if(a&&typeof a.getFloatTimeDomainData==='function'){
     const id=String(player.generation??'')+'|'+String(player.track?.id??'');
     if(a!==source||key!==id){if(source&&source!==a)player.releaseVisualAnalyser?.(source,owner);source=a;samples=new Float32Array(a.fftSize);key=id;envelope=createMusicEnvelope();level=0}
-    a.getFloatTimeDomainData(samples);level=envelope.update(musicEnergy(samples),dt);phase=(phase+dt*RHYTHM_GAIN*(.00065*level+.0019*level*level))%(Math.PI*200);
+    a.getFloatTimeDomainData(samples);const rms=musicEnergy(samples);average+=(rms-average)*.025;const targetEnergy=rms<.002?0:clamp(rms/Math.max(.015,average)*.48);seekLevel+=(targetEnergy-seekLevel)*(targetEnergy>seekLevel?.70:.30);level=envelope.update(rms,dt);phase=(phase+dt*RHYTHM_GAIN*(.00065*level+.0019*level*level))%(Math.PI*200);
     draw(target,level);painted=true
    }else if(painted||source){reset();draw(target,0)}
   }
