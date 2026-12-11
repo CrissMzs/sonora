@@ -324,7 +324,7 @@ async function personalData(req,env,u,json,reply){
  }
  if(u.pathname!=='/personal-stats'||req.method!=='POST')return reply('Method not allowed',405);
  let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBody(req,512*1024)));statRows(input.rows)}catch{return reply('Invalid stats',400)}
- const key=dataKey(actor.id),old=await env.PERSONAL.get(key);let rows=[],version=old?.etag||null;
+ const key=dataKey(actor.id);if(!input.rows.length&&input.version){const head=await env.PERSONAL.head(key);if(head?.etag===input.version)return json({version:head.etag})}const old=await env.PERSONAL.get(key);let rows=[],version=old?.etag||null;
  if(old){if(old.size>16*1024*1024)return reply('Stats too large',413);rows=JSON.parse(await old.text());if(!Array.isArray(rows))return reply('Invalid stats storage',502)}
  else{
   // Bootstrap from the existing private library, once per account.
@@ -355,6 +355,13 @@ if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
 if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
+if(u.pathname==='/personal-usage'&&req.method==='GET'){
+ const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const kind=u.searchParams.get('kind'),b=kind==='personal'?env.PERSONAL:kind==='chat'?env.CHAT:null;if(!b)return reply('Invalid storage',400);
+ const cursor=u.searchParams.get('cursor')||undefined;if(cursor&&cursor.length>4096)return reply('Invalid cursor',400);
+ const page=await b.list({limit:1000,...(cursor?{cursor}:{})});
+ return json({objects:page.objects.length,bytes:page.objects.reduce((n,o)=>n+o.size,0),cursor:page.truncated?page.cursor:null});
+}
 if(['/personal-cover','/personal-stats'].includes(u.pathname)){stage='personal storage';return personalData(req,env,u,json,reply)}
 if(u.pathname==='/noise-chat'){stage='private chat';return chatRequest(req,env,u,json,reply)}
 if(u.pathname==='/noise-k-share'){
