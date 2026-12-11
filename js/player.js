@@ -171,7 +171,7 @@ export class Player extends EventTarget{
    if(this.continuous!==c||this.nextPreload!==item||!this.canContinuous())return;
    const b=c.buffer,bytes=await item.blob.arrayBuffer();if(this.continuous!==c||this.nextPreload!==item)return;
    const start=c.current.end;
-   await this.waitMedia(b,'updateend',()=>b.appendBuffer(bytes));
+   await this.waitMedia(b,'updateend',()=>{b.timestampOffset=start;b.appendBuffer(bytes)});
    if(this.continuous!==c)return;
    const end=b.buffered.length?b.buffered.end(b.buffered.length-1):start;
    if(end<=start+.001)throw Error('Empty next audio');
