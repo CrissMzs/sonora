@@ -15,10 +15,10 @@ async function readCompressed(src,signal){
 }
 export class Player extends EventTarget{
  constructor(){
-  super();this.audio=new Audio();this.audio.preload='none';this.track=null;this.coverDirection=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.noiseK=normalizeNeuralSettings();this.voiceMix=1;this.neural=createNeuralPlayback(this);this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';this.normalization=false;this.crossfade=0;this.gapless=false;this.nextPreload=null;this.continuous=null;this.activeMedia=null;this.fadePending=null;this.fadeFailed='';this.boundAudio=new WeakSet();this.mediaActionsSession=null;this.sourceBlob=null;this.bufferTail=null;this.seekHoldUntil=0;this.nativeSeekUntil=0;
+  super();this.audio=new Audio();this.audio.preload='none';this.track=null;this.coverDirection=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.noiseK=normalizeNeuralSettings();this.voiceMix=1;this.neural=createNeuralPlayback(this);this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';this.normalization=false;this.crossfade=0;this.gapless=false;this.nextPreload=null;this.continuous=null;this.activeMedia=null;this.fadePending=null;this.fadeFailed='';this.boundAudio=new WeakSet();this.mediaActionsSession=null;this.sourceBlob=null;this.bufferTail=null;this.seekHoldUntil=0;this.nativeSeekUntil=0;this.nativeSeekTimer=0;this.seekabilitySince=0;
   this.audioSession();this.bindAudio(this.audio);this.bindMediaActions();
-  document.addEventListener('visibilitychange',()=>{this.audioSession();this.bindMediaActions();this.syncMediaState();if(!this.audio.paused){this.resumeEQ();this.tickEffects()}});
-  window.addEventListener('pageshow',()=>{this.audioSession();this.bindMediaActions();this.syncMediaState()});
+  document.addEventListener('visibilitychange',()=>{this.audioSession();this.bindMediaActions(true);this.syncMediaState();if(!this.audio.paused){this.resumeEQ();this.tickEffects()}});
+  window.addEventListener('pageshow',()=>{this.audioSession();this.bindMediaActions(true);this.syncMediaState()});
  }
  audioSession(){try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}}
  bindMediaActions(force=false){
@@ -35,7 +35,7 @@ export class Player extends EventTarget{
   for(const [name,fn] of Object.entries(actions))try{session.setActionHandler(name,fn)}catch{}
  }
  refreshNativeSeek(){this.bindMediaActions(true)}
- nativeSeek(d){if(!Number.isFinite(d?.seekTime))return;this.nativeSeekUntil=Date.now()+(d.fastSeek?1200:0);this.seek(d.seekTime,{native:true,fast:!!d.fastSeek})}
+ nativeSeek(d){if(!Number.isFinite(d?.seekTime))return;clearTimeout(this.nativeSeekTimer);this.nativeSeekUntil=Date.now()+(d.fastSeek?500:0);this.seek(d.seekTime,{native:true,fast:!!d.fastSeek});if(d.fastSeek)this.nativeSeekTimer=setTimeout(()=>{this.nativeSeekUntil=0;this.syncMediaPosition(true)},550)}
  syncMediaState(){
   const session=navigator.mediaSession;if(!session)return;
   try{session.playbackState=!this.track?'none':this.audio.paused||this.audio.ended?'paused':'playing'}catch{}
@@ -47,7 +47,7 @@ export class Player extends EventTarget{
    const duration=this.duration,rate=this.audio.playbackRate;
    if(Date.now()<this.nativeSeekUntil||(!force&&this.audio.seeking))return;
    if(!this.track){if(force)session.setPositionState();this.mediaPositionKey='';return}
-   if(!Number.isFinite(duration)||duration<=0)return;
+   if(!Number.isFinite(duration)||duration<=0||!this.mediaMatches()||this.audio.readyState<1)return;
    const position=Math.max(0,Math.min(duration,Number(this.position)||0)),now=Date.now();
    const key=this.currentEntryId+'|'+duration+'|'+rate;
    if(!force&&key===this.mediaPositionKey&&now-this.mediaPositionAt<1000)return;
@@ -62,7 +62,7 @@ export class Player extends EventTarget{
   if(this.boundAudio.has(audio))return;this.boundAudio.add(audio);
   audio.addEventListener('ended',()=>this.handleEnded(audio));
   audio.addEventListener('loadedmetadata',()=>{if(audio===this.audio){this.applyPosition();this.bindMediaActions();this.syncMediaState()}});
-  audio.addEventListener('seeked',()=>{if(audio===this.audio){if(Date.now()>=this.nativeSeekUntil)this.syncMediaPosition(true);this.tickEffects()}});
+  audio.addEventListener('seeked',()=>{if(audio===this.audio){this.neural.invalidate();if(Date.now()>=this.nativeSeekUntil)this.syncMediaPosition(true);this.tickEffects()}});
   audio.addEventListener('canplay',()=>{if(audio===this.audio){this.applyPosition();this.refreshNativeSeek();this.syncMediaPosition(true);this.tickEffects()}});
   for(const event of ['play','playing','pause','timeupdate','loadedmetadata','durationchange','waiting','canplay','seeking','seeked','ratechange','ended']){
    audio.addEventListener(event,()=>{if(audio!==this.audio)return;if(['pause','seeking','waiting','ratechange','ended'].includes(event))this.neural.invalidate();if(event==='playing'){this.armMedia(audio);this.resumeEQ();this.tickEffects()}if(['play','playing','pause','ended'].includes(event))this.syncMediaState();else if(event!=='seeking'&&event!=='waiting')this.syncMediaPosition(event!=='timeupdate');this.emit('update')});
@@ -71,14 +71,14 @@ export class Player extends EventTarget{
   audio.addEventListener('error',()=>{if(audio===this.audio&&audio.getAttribute('src')){if(this.continuous&&!this.loading){this.exitContinuous();return}this.syncMediaState();this.emit('problem','No se pudo reproducir este archivo. Comprueba la conexión o la descarga.')}});
  }
  configure({equalizer=this.eq,normalization=false,crossfade=0,gapless=false,noiseK}={}){this.setEqualizer(equalizer);this.setNoiseK({...noiseK,mode:'off'});this.setAudioEffects({normalization,crossfade,gapless})}
- setNoiseK(value,unlock=false){const v=normalizeNeuralSettings(value),changed=JSON.stringify(v)!==JSON.stringify(this.noiseK);this.noiseK=v;if(changed){this.voiceMix=v.mode==='off'?1:0;this.neural.stop()}if(unlock&&this.noiseKActive()){this.exitContinuous();this.cancelCrossfade();this.unlockProcessing();this.neural.sync()}}
+ setNoiseK(value,unlock=false){const v=normalizeNeuralSettings(value),changed=JSON.stringify(v)!==JSON.stringify(this.noiseK);this.noiseK=v;if(changed){this.voiceMix=v.mode==='off'?1:0;this.neural.stop()}if(unlock&&this.noiseKActive()){if(this.continuous&&!this.canContinuous())this.exitContinuous(true);this.cancelCrossfade();this.unlockProcessing();this.neural.sync()}}
  setVoiceMix(value){const mix=Math.max(0,Math.min(1,Number(value)||0));if(this.voiceMix===mix)return;this.voiceMix=mix;this.neural.volumeChanged()}
  resetNoiseK(){if(this.noiseK.mode!=='off')this.setNoiseK({...this.noiseK,mode:'off'})}
  repeatMode(){return this.repeat}
  noiseKActive(){return this.noiseK.enabled&&this.noiseK.mode!=='off'&&(this.neuralAllowed?.()??true)}
- setAudioEffects({normalization=false,crossfade=0,gapless=this.gapless}={},unlock=false){if(this.gapless!==(gapless===true)){this.cancelNextPreload();this.cancelCrossfade()}this.gapless=gapless===true;const next=Math.max(0,Math.min(12,Number(crossfade)||0));if(next!==this.crossfade){this.cancelNextPreload();this.cancelCrossfade()}this.crossfade=next;if(this.continuous&&(!this.gapless||this.crossfade))this.exitContinuous();this.normalization=normalization===true;const g=this.graphs.get(this.audio);if(!this.normalization&&g?.level){g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setTargetAtTime(1,this.context.currentTime,.04);g.energy=0}if(unlock&&(this.normalization||this.crossfade)){this.unlockProcessing();this.tickEffects()}if(this.gapless)this.tickEffects()}
+ setAudioEffects({normalization=false,crossfade=0,gapless=this.gapless}={},unlock=false){if(this.gapless!==(gapless===true)){this.cancelNextPreload();this.cancelCrossfade()}this.gapless=gapless===true;const next=Math.max(0,Math.min(12,Number(crossfade)||0));if(next!==this.crossfade){this.cancelNextPreload();this.cancelCrossfade()}this.crossfade=next;if(this.continuous&&(!this.gapless||this.crossfade))this.exitContinuous();this.normalization=normalization===true;if(this.continuous&&!this.canContinuous())this.exitContinuous(true);const g=this.graphs.get(this.audio);if(!this.normalization&&g?.level){g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setTargetAtTime(1,this.context.currentTime,.04);g.energy=0}if(unlock&&(this.normalization||this.crossfade)){this.unlockProcessing();this.tickEffects()}if(this.gapless)this.tickEffects()}
  setVolume(v){this.volume=Math.max(0,Math.min(1,Number(v)||0));if(this.bufferTail)this.stopBufferTail();try{this.audio.volume=this.volume}catch{}this.neural.volumeChanged()}
- setEqualizer(value,unlock=false){this.eq=normalizeEQ(value);if(this.eqBus&&this.context)applyEQ(this.eqBus,this.eq,this.context);if(unlock)this.unlockProcessing()}
+ setEqualizer(value,unlock=false){this.eq=normalizeEQ(value);if(this.eqBus&&this.context)applyEQ(this.eqBus,this.eq,this.context);if(this.continuous&&!this.canContinuous())this.exitContinuous(true);if(unlock)this.unlockProcessing()}
  resumeEQ(){try{if(this.context&&this.context.state!=='running'&&this.context.state!=='closed')void this.context.resume().catch(()=>{})}catch{}}
  unlockProcessing(){
   this.audioSession();
@@ -101,6 +101,7 @@ export class Player extends EventTarget{
  }
  visualAnalyser(){
   if(this.audio.paused||this.audio.ended||!this.audio.getAttribute('src')||this.context?.state!=='running')return null;
+  if(this.continuous&&this.webKitMediaSource())return null;
   if(!this.graphs.has(this.audio))this.graph(this.audio);
   if(!this.graphs.has(this.audio)||!this.eqBus)return null;
   // Dedicated analysis tap with short smoothing; the existing EQ analyser and
@@ -118,6 +119,7 @@ export class Player extends EventTarget{
  graph(audio){
   if(!this.context||this.context.state==='closed')return null;
   if(this.graphs.has(audio))return this.graphs.get(audio);
+  if(this.continuous&&this.webKitMediaSource())return null;
   try{
    const ctx=this.context;if(!this.eqBus)this.eqBus=createEQBus(ctx,this.eq);const source=ctx.createMediaElementSource(audio),meter=ctx.createAnalyser(),level=ctx.createGain(),fade=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain();wet.gain.value=0;meter.fftSize=2048;source.connect(dry);dry.connect(meter);wet.connect(meter);meter.connect(level);level.connect(fade);fade.connect(this.eqBus.input);
    const g={source,meter,level,fade,dry,wet,samples:new Float32Array(meter.fftSize),energy:0};this.graphs.set(audio,g);return g;
@@ -140,12 +142,13 @@ export class Player extends EventTarget{
  continuousType(){for(const C of [window.ManagedMediaSource,window.MediaSource])try{if(C?.isTypeSupported('audio/mpeg'))return C}catch{}return null}
  get shareBarrier(){return !!this._shareBarrier}
  set shareBarrier(v){this._shareBarrier=!!v;if(v&&this.continuous)this.exitContinuous()}
- canContinuous(){return this.gapless&&!this.crossfade&&!this.shareBarrier&&!this.noiseKActive()&&!!this.continuousType()}
+ webKitMediaSource(){const ua=navigator.userAgent||'';return /iPhone|iPad|iPod/.test(ua)||(/Mac/.test(navigator.platform||'')&&(navigator.maxTouchPoints||0)>1)||(/AppleWebKit/.test(ua)&&!/Chrome|Chromium|Edg|OPR|Android/.test(ua))}
+ canContinuous(){return this.gapless&&!this.crossfade&&!this.shareBarrier&&!!this.continuousType()&&!(this.webKitMediaSource()&&(this.eq.enabled||this.normalization||this.noiseKActive()))}
  closeContinuous(){const c=this.continuous;if(!c)return;this.continuous=null;c.closed=true;try{if(c.buffer?.updating)c.buffer.abort()}catch{}try{URL.revokeObjectURL(c.url)}catch{}}
- exitContinuous(){
+ exitContinuous(keepPrepared=false){
   const c=this.continuous;if(!c)return;const pos=this.position,playing=this.wantPlay;
-  this.closeContinuous();this.cancelNextPreload();this.activeMedia=null;
-  if(!this.url)return;this.pendingPosition=pos;this.audio.disableRemotePlayback=false;this.audio.preload='auto';this.audio.src=this.url;this.setActiveMedia();this.applyPosition();if(playing)void this.playSource();else this.syncMediaState()
+  this.neural.invalidate();this.closeContinuous();if(!keepPrepared)this.cancelNextPreload();this.activeMedia=null;this.seekabilitySince=0;
+  if(!this.url)return;this.pendingPosition=pos;this.audio.disableRemotePlayback=false;this.audio.preload='auto';this.audio.src=this.url;this.setActiveMedia();this.refreshNativeSeek();this.applyPosition();if(playing)void this.playSource();else this.syncMediaState()
  }
  waitMedia(target,event,action,timeout=4000){return new Promise((resolve,reject)=>{let timer;const finish=e=>{clearTimeout(timer);target.removeEventListener(event,ok);target.removeEventListener('error',bad);target.removeEventListener('abort',bad);e?reject(e):resolve()};const ok=()=>finish(),bad=()=>finish(Error('Media buffer error'));target.addEventListener(event,ok,{once:true});target.addEventListener('error',bad,{once:true});target.addEventListener('abort',bad,{once:true});timer=setTimeout(bad,timeout);try{action?.()}catch(e){finish(e)}})}
  async openContinuous(blob,gen){
@@ -160,8 +163,22 @@ export class Player extends EventTarget{
    await this.waitMedia(c.buffer,'updateend',()=>c.buffer.appendBuffer(bytes));
    if(this.continuous!==c||gen!==this.generation||!c.buffer.buffered.length)throw Error('Cancelled');
    c.current={start:c.buffer.buffered.start(0),end:c.buffer.buffered.end(c.buffer.buffered.length-1)};
-   if(ms.readyState==='open')ms.endOfStream();return true
+   this.finalizeContinuous(c,c.current.end);return true
   }catch{if(this.continuous===c)this.closeContinuous();return false}
+ }
+ finalizeContinuous(c,end){
+  if(this.continuous!==c||!Number.isFinite(end)||end<=0)return;
+  if(c.ms.readyState==='open'){if(c.ms.duration!==end)c.ms.duration=end;c.ms.endOfStream()}
+  this.syncMediaPosition(true)
+ }
+ // Some WebKit builds expose a media source but no native seekable range.
+ // Do not leave the OS scrubber locked to a non-seekable stream.
+ checkContinuousSeekable(){
+  const c=this.continuous,a=this.audio;if(!c?.current||!this.webKitMediaSource()||this.loading||a.readyState<2||a.seeking||c.buffer?.updating||!a.seekable)return;
+  let usable=false;for(let i=0;i<a.seekable.length;i++)if(a.seekable.start(i)<=c.current.start+.25&&a.seekable.end(i)>=c.current.end-.25){usable=true;break}
+  if(usable){this.seekabilitySince=0;return}
+  if(!this.seekabilitySince)this.seekabilitySince=Date.now();
+  else if(Date.now()-this.seekabilitySince>2000){this.seekabilitySince=0;this.exitContinuous(true)}
  }
  prepareStandby(item){
   const c=this.continuous;if(!c||!item?.blob||item.appending||c.next?.item===item||item.failedAppend||!c.current)return;
@@ -175,13 +192,13 @@ export class Player extends EventTarget{
    if(this.continuous!==c)return;
    const end=b.buffered.length?b.buffered.end(b.buffered.length-1):start;
    if(end<=start+.001)throw Error('Empty next audio');
-   if(this.nextPreload!==item){await this.waitMedia(b,'updateend',()=>b.remove(start,end));if(c.ms.readyState==='open')c.ms.endOfStream();return}
-   c.next={item,start,end};if(c.ms.readyState==='open')c.ms.endOfStream();this.tickEffects()
+   if(this.nextPreload!==item){await this.waitMedia(b,'updateend',()=>b.remove(start,end));this.finalizeContinuous(c,c.current.end);return}
+   c.next={item,start,end};this.finalizeContinuous(c,end);this.tickEffects()
   }).catch(()=>{item.failedAppend=true;if(this.continuous===c)this.exitContinuous()}).finally(()=>{item.appending=false});
  }
  discardContinuousNext(){
   const c=this.continuous;if(!c?.next)return;const next=c.next;c.next=null;
-  c.job=c.job.catch(()=>{}).then(async()=>{if(this.continuous!==c)return;await this.waitMedia(c.buffer,'updateend',()=>c.buffer.remove(next.start,next.end));if(c.ms.readyState==='open')c.ms.endOfStream()}).catch(()=>{if(this.continuous===c)this.exitContinuous()})
+  c.job=c.job.catch(()=>{}).then(async()=>{if(this.continuous!==c)return;await this.waitMedia(c.buffer,'updateend',()=>c.buffer.remove(next.start,next.end));this.finalizeContinuous(c,c.current.end)}).catch(()=>{if(this.continuous===c)this.exitContinuous()})
  }
  promoteContinuous(){
   const c=this.continuous,n=c?.next;if(!n||this.audio.currentTime+0.001<n.start)return;
@@ -191,7 +208,7 @@ export class Player extends EventTarget{
   if(old&&old!==this.url)URL.revokeObjectURL(old);this.media(item.metadata||next);this.syncMediaState();this.emit('track',next);this.emit('update');
   // Drop the previous compressed media from the native buffer; retain only
   // the current track and one successor, never full PCM songs in JavaScript.
-  if(prior.start<n.start){c.job=c.job.catch(()=>{}).then(async()=>{if(this.continuous!==c)return;await this.waitMedia(c.buffer,'updateend',()=>c.buffer.remove(0,n.start));if(c.ms.readyState==='open')c.ms.endOfStream()}).catch(()=>{})}
+  if(prior.start<n.start){c.job=c.job.catch(()=>{}).then(async()=>{if(this.continuous!==c)return;await this.waitMedia(c.buffer,'updateend',()=>c.buffer.remove(0,n.start));this.finalizeContinuous(c,c.next?.end||c.current.end)}).catch(()=>{})}
  }
  preparedFor(track){const item=this.nextPreload;return item?.generation===this.generation&&item.track.queueId===track?.queueId&&item.track.id===track?.id&&(!(this.offline||!navigator.onLine)||item.local!==false)?item:null}
  takePrepared(track){const item=this.preparedFor(track);if(!item?.blob)return null;this.nextPreload=null;return item}
@@ -230,7 +247,7 @@ export class Player extends EventTarget{
   const g=this.graphs.get(this.audio);if(g?.fade&&this.context){const at=this.context.currentTime;g.fade.gain.cancelScheduledValues(at);g.fade.gain.setValueAtTime(1,at)}
  }
  tickEffects(){
-  if(this.continuous){this.promoteContinuous();if(this.continuous&&!this.canContinuous())this.exitContinuous()}
+  if(this.continuous){this.promoteContinuous();if(this.continuous&&!this.canContinuous())this.exitContinuous(true);else this.checkContinuousSeekable()}
   this.tickNextPreload();
   if(this.normalization)this.normalizeAudio();
   if(this.noiseKActive()||this.shareBarrier||!this.crossfade||this.loading||!this.wantPlay||this.repeat===2){if(this.fadePending)this.cancelCrossfade();return}
@@ -297,7 +314,7 @@ export class Player extends EventTarget{
  get position(){return this.pendingPosition!==null?this.pendingPosition:(Number.isFinite(this.audio.currentTime)?Math.max(0,Math.min(this.duration||Infinity,this.audio.currentTime-(this.continuous?.current?.start||0))):0)}
  get duration(){if(!this.track)return 0;if(this.continuous?.current)return this.continuous.current.end-this.continuous.current.start;return this.audio.getAttribute('src')&&this.audio.readyState>=1&&Number.isFinite(this.audio.duration)&&this.audio.duration>0?this.audio.duration:(Number(this.track.duration)||0)}
  emit(name,detail){if(name==='update')this.neural.sync();this.dispatchEvent(new CustomEvent(name,{detail}))}
- release(){this.continuousFetch?.abort();this.continuousFetch=null;this.activeMedia=null;this.closeContinuous();this.cancelNextPreload();if(!this.shareBarrier)this.audio.preload='none';this.neural.stop();this.cancelCrossfade();this.sourceBlob=null;this.nativeSeekUntil=0;this.seekHoldUntil=0;this.fadeFailed='';const g=this.graphs.get(this.audio);if(g?.level&&this.context){g.energy=0;g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setValueAtTime(1,this.context.currentTime)}this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
+ release(){this.continuousFetch?.abort();this.continuousFetch=null;this.activeMedia=null;this.closeContinuous();this.cancelNextPreload();if(!this.shareBarrier)this.audio.preload='none';this.neural.stop();this.cancelCrossfade();this.sourceBlob=null;clearTimeout(this.nativeSeekTimer);this.nativeSeekUntil=0;this.seekabilitySince=0;this.seekHoldUntil=0;this.fadeFailed='';const g=this.graphs.get(this.audio);if(g?.level&&this.context){g.energy=0;g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setValueAtTime(1,this.context.currentTime)}this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
  stop(){this.resetNoiseK();++this.generation;this.loading=false;this.wantPlay=false;this.coverDirection=null;this.track=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.pendingPosition=null;this.shufflePlan=null;this.shuffleHistory=[];this.sourceQuality='';this.release();this.media(null);this.syncMediaState();this.emit('stopped');this.emit('update')}
  suspend(){const pos=this.position;++this.generation;this.loading=false;this.wantPlay=false;this.pendingPosition=pos;this.sourceQuality='En pausa';this.release();this.syncMediaState();this.emit('update')}
  restore(track,queue,position=0,localQuality=null,shufflePlan=null,currentEntryId=null,shuffleHistory=[]){
@@ -336,7 +353,7 @@ export class Player extends EventTarget{
     if(playback)await playback;return
    }
    if(gen!==this.generation)return;
-   this.disposePrepared(prepared,true);this.audio.disableRemotePlayback=false;this.audio.crossOrigin='anonymous';if(prepared)this.audio.preload='auto';this.audio.src=src;this.setActiveMedia();
+   this.disposePrepared(prepared,true);this.audio.disableRemotePlayback=false;this.audio.crossOrigin='anonymous';this.audio.preload='auto';this.audio.src=src;this.setActiveMedia();
    this.applyPosition();this.loading=false;
    const playback=this.wantPlay?this.playSource(gen):null;
    if(prepared){this.media(local?.track||track);if(record)this.emit('track',track);this.emit('update')}else if(local?.track)this.media(local.track);
@@ -347,7 +364,7 @@ export class Player extends EventTarget{
  async playSource(gen=this.generation){
   if(this.shareGate?.('playSource'))return;
   const audio=this.audio;this.audioSession();
-  try{if(this.eq.enabled||this.normalization||this.crossfade||this.noiseKActive()){this.unlockProcessing();this.graph(audio)}await audio.play();if(gen!==this.generation||audio!==this.audio)return;if(!this.wantPlay)audio.pause();this.armMedia(audio);this.syncMediaState();this.tickEffects()}
+  try{if(this.eq.enabled||this.normalization||this.crossfade||this.noiseKActive()){this.unlockProcessing();this.graph(audio)}await audio.play();if(gen!==this.generation||audio!==this.audio)return;if(!this.wantPlay)audio.pause();this.armMedia(audio);this.refreshNativeSeek();this.syncMediaState();this.tickEffects()}
   catch(e){if(gen===this.generation&&audio===this.audio&&this.wantPlay){if(this.continuous){this.exitContinuous();return}this.wantPlay=false;this.emit('problem',e.name==='NotAllowedError'?'Pulsa reproducir para iniciar el audio.':e.message);this.emit('update')}}
  }
  async resume(){
@@ -362,7 +379,7 @@ export class Player extends EventTarget{
  seek(t,{native=false,fast=false}={}){
   if(!this.track||!Number.isFinite(t)||this.shareGate?.('seek',t))return;
   this.neural.invalidate();this.cancelCrossfade();this.fadeFailed='';this.seekHoldUntil=Date.now()+1500;
-  const max=this.duration||Infinity;this.pendingPosition=Math.max(0,Math.min(t,max));this.applyPosition();if(!fast)this.syncMediaPosition(true);this.emit('update')
+  const max=this.duration||Infinity;this.pendingPosition=Math.max(0,Math.min(t,this.continuous?Math.max(0,max-.025):max));this.applyPosition();if(!fast)this.syncMediaPosition(true);this.emit('update')
  }
  setShuffle(value){this.cancelNextPreload();this.cancelCrossfade();this.shuffle=!!value;this.shufflePlan=null;this.shuffleHistory=[];this.emit('update')}
  rememberShuffle(next){if(this.shuffle&&this.currentEntryId&&next!==this.currentEntryId){this.shuffleHistory=[...this.shuffleHistory,this.currentEntryId]}}
