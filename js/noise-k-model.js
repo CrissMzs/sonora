@@ -15,12 +15,14 @@ export async function installModel(signal,progress=()=>{}){
  if(signal?.aborted)throw Error('Cancelado');await c.put(key(),new Response(b,{headers:{'Content-Type':'application/octet-stream','Content-Length':String(b.byteLength)}}));progress(1);return b
 }
 export async function removeModel(){await caches.delete(CACHE);await caches.delete(RUNTIME)}
-export function createModelWorker(){
- const w=new Worker(new globalThis.URL('./noise-k-playback-worker.js',import.meta.url),{type:'module'});let pending=null,closed=false;
+function requestWorker(path,options){
+ const w=new Worker(new globalThis.URL(path,import.meta.url),options);let pending=null,closed=false;
  function fail(e){if(pending){const p=pending;pending=null;clearTimeout(p.timer);p.reject(e)}}
  w.onmessage=({data})=>{if(!pending)return;const p=pending;pending=null;clearTimeout(p.timer);if(data.error)p.reject(Error(data.error));else p.resolve(data)};
  w.onerror=e=>{fail(Error(e.message||'El motor Neural se interrumpió'));close()};
  function ask(data,transfer=[],timeout=120000){if(closed||pending)return Promise.reject(Error('Motor ocupado o cerrado'));return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{fail(Error('El motor Neural tardó demasiado'));close()},timeout);pending={resolve,reject,timer};try{w.postMessage(data,transfer)}catch(e){fail(e)}})}
  function close(){if(closed)return;closed=true;w.terminate();fail(Error('Procesamiento cancelado'))}
- return {init:bytes=>ask({type:'init',bytes},[bytes]),process:(channels,mode,offset,length)=>ask({type:'chunk',channels,mode,offset,length},channels.map(x=>x.buffer)),close}
+ return {ask,close}
 }
+export function createModelWorker(){const {ask,close}=requestWorker('./noise-k-playback-worker.js',{type:'module'});return {init:bytes=>ask({type:'init',bytes},[bytes]),process:(channels,mode,offset,length)=>ask({type:'chunk',channels,mode,offset,length},channels.map(x=>x.buffer)),close}}
+export function createStemEncoder(){const {ask,close}=requestWorker('./noise-k-encoder-worker.js');return {init:()=>ask({type:'init'}),push:(music,vocals)=>ask({type:'chunk',music,vocals},[...music,...vocals].map(x=>x.buffer)),finish:()=>ask({type:'finish'}),close}}
