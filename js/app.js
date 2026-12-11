@@ -130,7 +130,7 @@ let previousPhotoPhase='idle';let catalog=[],state={favorites:[],playlists:[],re
 const navs=[['home','home','Inicio'],['search','search','Buscar'],['library','library','Biblioteca']];let indexedCatalog=null,trackMap=new Map();function ensureIndex(){if(indexedCatalog!==catalog){indexedCatalog=catalog;trackMap=new Map(catalog.map(t=>[t.id,t]))}return trackMap}const track=id=>ensureIndex().get(id)||downloads.items.get(id)?.track;const tracks=ids=>ids.map(track).filter(Boolean);const offlineSearch=()=>player.offline||!navigator.onLine;let offlineRows=[],offlineCatalog=null,offlineRevision=-1;const available=()=>{if(!offlineSearch())return catalog;if(offlineCatalog!==catalog||offlineRevision!==downloads.metadataRevision){offlineCatalog=catalog;offlineRevision=downloads.metadataRevision;offlineRows=[...downloads.items.values()].map(x=>track(x.id)||x.track).filter(Boolean)}return offlineRows};const playlist=id=>state.playlists.find(p=>p.id===id);const idsFor=id=>id==='favorites'?state.favorites:id==='downloads'?[...downloads.items.keys()]:id==='all'?available().map(t=>t.id):id==='recent'?state.recent:playlist(id.startsWith('playlist:')?id.slice(9):id)?.tracks||[];let favoriteArray=null,favoriteSet=new Set();const isLiked=id=>{if(favoriteArray!==state.favorites){favoriteArray=state.favorites;favoriteSet=new Set(favoriteArray)}return favoriteSet.has(id)};const has=id=>downloads.has(id);const notify=s=>{const t=$('#toast');t.textContent=s;t.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('visible'),3300)};
 function save(capture=true){if(capture)librarySync.capture();const snapshot=structuredClone(state);writeChain=writeChain.catch(()=>{}).then(()=>putState(snapshot)).catch(()=>notify('No se pudo guardar la biblioteca'));return writeChain}
 const appearance=createAppearance(document.documentElement,$('meta[name="theme-color"]'),()=>state.settings);
-const coverEffects=createCoverEffects($('#now-playing'),colors=>{appearance.coverPalette(colors);const style=$('#lyrics-full').style;for(const [i,k] of ['--lyrics-a','--lyrics-b'].entries()){if(colors?.[i])style.setProperty(k,'rgb('+colors[i].join(',')+')');else style.removeProperty(k)}});
+const coverEffects=createCoverEffects($('#now-playing'),colors=>{appearance.coverPalette(colors);const flowStyle=$('#now-playing').style;for(const [i,k] of ['--flow-color-a','--flow-color-b'].entries()){if(colors?.[i])flowStyle.setProperty(k,'rgb('+colors[i].join(',')+')');else flowStyle.removeProperty(k)}const style=$('#lyrics-full').style;for(const [i,k] of ['--lyrics-a','--lyrics-b'].entries()){if(colors?.[i])style.setProperty(k,'rgb('+colors[i].join(',')+')');else style.removeProperty(k)}});
 let eqUnmount=null,eqSaveTimer=0;
 function flushEQ(){if(eqSaveTimer){clearTimeout(eqSaveTimer);eqSaveTimer=0;void save(false)}}
 function changeEQ(value,unlock){state.settings.equalizer=normalizeEQ(value);player.setEqualizer(state.settings.equalizer,unlock);updateEQBadge();clearTimeout(eqSaveTimer);eqSaveTimer=setTimeout(()=>{eqSaveTimer=0;void save(false)},180)}
@@ -1469,6 +1469,7 @@ function paintTimeline(){
  const t=player.track,dur=Math.max(0,player.duration||0);
  const preview=timeline.preview(),pos=preview===null?Math.max(0,Math.min(noiseShare.position()||0,dur||Infinity)):preview*dur,ratio=dur?Math.min(1,pos/dur):0;
  $('#player').style.setProperty('--played',(ratio*100)+'%');
+ const flowSheet=$('#now-playing');if(flowSheet.classList.contains('manual-flow')&&!flowSheet.hidden)flowSheet.style.setProperty('--flow-progress',(Math.max(0,Math.min(1,ratio))*100)+'%');
  for(const el of document.querySelectorAll('.elapsed'))el.textContent=fmt(pos);
  for(const el of document.querySelectorAll('.duration'))el.textContent=fmt(dur);
  for(const el of document.querySelectorAll('.seek')){const value=String(Math.round(ratio*1000));if(el.value!==value)el.value=value;el.disabled=!t||!dur;el.style.setProperty('--seek-progress',(ratio*100)+'%')}
@@ -1575,7 +1576,7 @@ function updatePlayer(){
   if(!visible)spin.cancel();
   if(el.dataset.id!==key){el.dataset.id=key;spin(el,t?.id||'',()=>patchMarkup(el,art(t)),visible,player.coverDirection)}
  }
- const shared=noiseShare.info(),playing=noiseShare.guest()&&shared.room?.mode==='single'?!!shared.room.playing:!a.paused||(player.loading&&player.wantPlay);const paletteSrc=coverOf(t);coverEffects(paletteSrc,!!t&&!a.paused&&!a.ended,{key:coverPaletteKey(t,paletteSrc),account:coverScope(),refresh:t?failed=>renewPaletteCover(t,failed):null});
+ const shared=noiseShare.info(),playing=noiseShare.guest()&&shared.room?.mode==='single'?!!shared.room.playing:!a.paused||(player.loading&&player.wantPlay);const manualFlow=isManualFlow(playbackOrigin,t,!!shared.room,!!recapAudio);sheet.classList.toggle('manual-flow',manualFlow);sheet.classList.toggle('flow-motion',manualFlow&&playing&&!a.paused&&!a.ended&&!player.loading);const paletteSrc=coverOf(t);coverEffects(paletteSrc,!!t&&!a.paused&&!a.ended,{key:coverPaletteKey(t,paletteSrc),account:coverScope(),refresh:t?failed=>renewPaletteCover(t,failed):null});
  for(const b of $$('[data-action="toggle"]')){const k=shared.waiting?'share-wait':playing?'pause':'play';if(b.dataset.renderedIcon!==k){b.dataset.renderedIcon=k;b.innerHTML=k==='share-wait'?'<span class="share-control-spinner" aria-hidden="true"></span>':icon(k)}b.setAttribute('aria-label',shared.waiting?'Sincronizando dispositivos':playing?'Pausar':'Reproducir');b.setAttribute('aria-busy',String(!!shared.waiting))}
  paintTimeline();
  carMode.update();updateUpcoming();queueSheet.render();lyrics.update(t,!$('#now-playing').hidden||$('#lyrics-full').open);
@@ -1643,6 +1644,7 @@ function originForContext(id,t){
  else if(id.startsWith('artist:')||id.startsWith('artist-tracks:')){const name=artistRouteName(id);title=artistLabels.get(nameKey(name))||name}
  return createPlaybackOrigin(id,{title,fromSearch:route==='search'});
 }
+function isManualFlow(origin,track,room=false,recap=false){return !!track&&origin?.kind==='flow'&&track.autoFlow!==true&&!room&&!recap}
 function currentPlaybackOrigin(){
  if(player.track?.autoFlow)return createPlaybackOrigin('flow');
  const o=playbackOrigin;if(!o)return null;
