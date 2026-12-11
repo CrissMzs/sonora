@@ -3,7 +3,7 @@ import {RATE} from './noise-k-dsp.js';
 import {getAudio,getNeuralStem,putNeuralStems,listNeuralStems,removeNeuralStem} from './database.js';
 import {audioURL} from './cloud.js';
 export const BLOCK=6*RATE;
-const PAD=RATE/2,MAX_DURATION=360,MAX_BYTES=15*1024*1024,MODES=['vocals-off','music-off'];
+const PAD=RATE/2,MAX_DURATION=360,MAX_BYTES=15*1024*1024,MODES=['vocals-off'];
 const key=(scope,id)=>JSON.stringify([scope,String(id)]);
 export function groupNeuralStorage(rows){const groups=new Map();for(const row of rows){let g=groups.get(row.id);if(!g){g={id:row.id,track:row.track,size:0,stems:[]};groups.set(row.id,g)}g.size+=row.size||0;g.stems.push(row)}return [...groups.values()].sort((a,b)=>b.size-a.size||String(a.track?.title||'').localeCompare(String(b.track?.title||'')))}
 export function createNeuralQueue({onChange=()=>{},onChunk=()=>{},getScope=()=> 'local'}={}){
@@ -34,7 +34,7 @@ export function createNeuralQueue({onChange=()=>{},onChunk=()=>{},getScope=()=> 
    const O=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!O)throw Error('Web Audio no disponible');const pcm=await new O(2,1,RATE).decodeAudioData(await blob.arrayBuffer());guard();if(pcm.duration>MAX_DURATION||pcm.duration<.5)throw Error('Duración fuera del límite');
    j.count=Math.ceil(pcm.length/BLOCK);stage('separate',12);guard();j.worker=createModelWorker();j.encoder=createStemEncoder();await j.worker.init(model);await j.encoder.init();guard();
    for(let i=0;i<j.count;i++){const start=i*BLOCK,end=Math.min(pcm.length,start+BLOCK),from=Math.max(0,start-PAD),to=Math.min(pcm.length,end+PAD),channels=[0,1].map(c=>pcm.getChannelData(Math.min(c,pcm.numberOfChannels-1)).slice(from,to));
-    const result=await j.worker.process(channels,'both',start-from,end-start);guard();onChunk(j,i,result);await j.encoder.push(result.music,result.vocals);guard();stage('separate',12+78*(i+1)/j.count)
+    const result=await j.worker.process(channels,'vocals-off',start-from,end-start);guard();onChunk(j,i,result);await j.encoder.push(result.channels);guard();stage('separate',12+78*(i+1)/j.count)
    }
    j.worker.close();j.worker=null;stage('encode',90);const {blobs}=await j.encoder.finish();guard();j.encoder.close();j.encoder=null;stage('save',96);
    await putNeuralStems(j.scope,MODES.filter((m,i)=>!existing[i]).map(m=>({id:j.id,mode:m,track:j.track,blob:blobs[m],duration:pcm.duration,quality:96,savedAt:Date.now()})));guard();j.status='done';stage('done',100)
