@@ -12,7 +12,7 @@ export function createNotifications({settings,owner,nav,doc,toast,chime,scope=()
  function send(key,title,body,route){
   if(!allowed(key))return false;
   if(doc.visibilityState==='visible'){toast(body);void chime.play()}
-  void system(key,title,body,route);
+  if(key!=='notifyLikes')void system(key,title,body,route);
   return true
  }
  async function test(){
