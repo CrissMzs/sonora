@@ -42,7 +42,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   invites=Array.isArray(data.invites)?data.invites:[];phase='live';retryAfter=0;error='';
   if(old?.id!==room?.id){clearTimeout(remoteTimer);pendingRemote=null;last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';if(old&&!room){if(old.host!==uid||old.mode==='both')run(()=>player.pause());guestUnlocked=gestureRequired=false;onNotice('Terminó tu sesión de Nøise Share.')}}
   if(oldKey!==key()){clearTimeout(startTimer);startTimer=0;readyKey=startedKey=blockedKey=''}
-  player.shareBarrier=both();player.audio.preload=both()?'auto':'none';if(both()&&(old?.mode!=='both'||oldKey!==key())){player.cancelNextPreload?.();player.cancelCrossfade()}
+  player.shareBarrier=both();player.audio.preload=both()?'auto':'none';if(both()&&(old?.mode!=='both'||oldKey!==key()))player.cancelCrossfade();
   for(const i of invites)if(!notified.has(i.id)){notified.add(i.id);onInvite(i)}const current=new Set(invites.map(i=>i.id));for(const i of notified)if(!current.has(i))notified.delete(i);
   if(pendingRemote?.id&&room?.command_result?.id===pendingRemote.id){if(!room.command_result.ok)onNotice('El anfitrión no pudo completar el cambio.');clearTimeout(remoteTimer);pendingRemote=null}
   if(host()&&room.command&&room.command.id!==commandId){const c=room.command;commandId=c.id;queueMicrotask(()=>void executeCommand(c))}
