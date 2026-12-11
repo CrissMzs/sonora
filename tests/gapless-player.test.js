@@ -10,65 +10,70 @@ class Target{
  fire(type){this.dispatchEvent({type})}
 }
 function setup(mode){
- let seq=0,refuse=null;const reads=[];
+ let seq=0,instances=0;const reads=[],urls=new Map(),positions=[],handlers={};
+ class Buffer extends Target{
+  constructor(ms){super();this.ms=ms;this.ranges=[];this.updating=false}
+  get buffered(){return {length:this.ranges.length,start:i=>this.ranges[i][0],end:i=>this.ranges[i][1]}}
+  appendBuffer(bytes){this.updating=true;this.ms.readyState='open';const start=this.ranges.at(-1)?.[1]||0;this.ranges=[[this.ranges[0]?.[0]||start,start+bytes.byteLength]];queueMicrotask(()=>{this.updating=false;this.fire('updateend')})}
+  remove(start,end){this.updating=true;this.ms.readyState='open';this.ranges=this.ranges.flatMap(([a,b])=>{if(end<=a||start>=b)return [[a,b]];return [[a,Math.min(b,start)],[Math.max(a,end),b]].filter(([x,y])=>y>x)});queueMicrotask(()=>{this.updating=false;this.fire('updateend')})}
+  abort(){this.updating=false;this.fire('abort')}
+ }
+ class MSE extends Target{
+  static isTypeSupported(type){return type==='audio/mpeg'}
+  constructor(){super();this.readyState='closed'}
+  addSourceBuffer(){return this.buffer=new Buffer(this)}
+  endOfStream(){this.readyState='ended'}
+ }
  class Audio extends Target{
-  constructor(){super();Object.assign(this,{_src:'',currentSrc:'',readyState:0,paused:true,ended:false,currentTime:0,duration:180,playbackRate:1,seeking:false})}
+  constructor(){super();instances++;Object.assign(this,{_src:'',currentSrc:'',readyState:0,paused:true,ended:false,currentTime:0,duration:180,playbackRate:1,seeking:false})}
   get src(){return this._src}
-  set src(v){Object.assign(this,{_src:v,currentSrc:v,readyState:mode==='not-ready'&&this.preload==='auto'?1:4,ended:false,currentTime:0,paused:true})}
+  set src(v){Object.assign(this,{_src:v,currentSrc:v,readyState:4,ended:false,currentTime:0,paused:true})}
   getAttribute(n){return n==='src'?this.src:null}
   removeAttribute(n){if(n==='src')Object.assign(this,{_src:'',currentSrc:'',readyState:0,ended:false})}
-  load(){}
+  load(){const m=urls.get(this.src);if(m instanceof MSE&&m.readyState==='closed'){m.readyState='open';queueMicrotask(()=>m.fire('sourceopen'))}}
   pause(){this.paused=true;this.fire('pause')}
-  async play(){if(this===refuse)throw Error('autoplay refused');Object.assign(this,{paused:false,ended:false,readyState:4});this.fire('playing')}
+  async play(){Object.assign(this,{paused:false,ended:false,readyState:4});this.fire('playing')}
   end(){Object.assign(this,{currentTime:this.duration,ended:true,paused:true});this.fire('ended')}
  }
- const globals={EventTarget:Target,CustomEvent:class{constructor(type,{detail}={}){this.type=type;this.detail=detail}},Audio,document:Object.assign(new Target(),{hidden:false}),window:new Target(),navigator:{onLine:mode!=='offline'},crypto:{randomUUID:()=>String(++seq)},URL:{createObjectURL:()=>`blob:mock-${++seq}`,revokeObjectURL(){}},AbortController,singleMediaPlatform:()=>true,decodeTail(){},getAudio:async id=>{reads.push(id);return {blob:{size:123},quality:'128'}},audioURL:async()=>{throw Error('Unexpected network')},defaultEQ:()=>({enabled:false}),normalizeEQ:v=>v,normalizeNeuralSettings:()=>({enabled:false,mode:'off'}),createNeuralPlayback:()=>({sync(){},stop(){},invalidate(){}}),createEQBus(){},applyEQ(){}};
+ const win=new Target();if(mode==='continuous')win.ManagedMediaSource=MSE;
+ const navigator={onLine:mode!=='offline',mediaSession:{setPositionState(s){positions.push(s)},setActionHandler(k,f){handlers[k]=f}}};
+ const globals={EventTarget:Target,CustomEvent:class{constructor(type,{detail}={}){this.type=type;this.detail=detail}},Audio,document:Object.assign(new Target(),{hidden:false}),window:win,navigator,crypto:{randomUUID:()=>String(++seq)},URL:{createObjectURL:o=>{const u='blob:mock-'+(++seq);urls.set(u,o);return u},revokeObjectURL:u=>urls.delete(u)},AbortController,decodeTail(){},getAudio:async id=>{reads.push(id);return {blob:{size:180,type:'audio/mpeg',arrayBuffer:async()=>new ArrayBuffer(180)},quality:'128'}},audioURL:async()=>{throw Error('Unexpected network')},defaultEQ:()=>({enabled:false}),normalizeEQ:v=>v,normalizeNeuralSettings:()=>({enabled:false,mode:'off'}),createNeuralPlayback:()=>({sync(){},stop(){},invalidate(){}}),createEQBus(){},applyEQ(){}};
  const Player=new Function(...Object.keys(globals),source+'\nreturn Player;')(...Object.values(globals));
  const player=new Player();player.gapless=true;player.offline=mode==='offline';
- return {player,reads,block:a=>{refuse=a}};
+ return {player,reads,positions,handlers,instances:()=>instances,document:globals.document};
 }
-const flush=async()=>{for(let i=0;i<25;i++)await Promise.resolve()};
-for(const mode of ['ready','blocked','not-ready','offline'])test('gapless sequence: '+mode,async()=>{
- const {player:p,reads,block}=setup(mode),tracks=[1,2,3].map(id=>({id,duration:180,sources:{128:'unused'}})),played=[];
+const flush=async()=>{for(let i=0;i<100;i++)await Promise.resolve()};
+const tracks=[1,2,3].map(id=>({id,duration:180,sources:{128:'unused'}}));
+for(const mode of ['native','offline'])test('single native instance and no skipped entries: '+mode,async()=>{
+ const {player:p,reads,instances}=setup(mode),played=[];
  p.addEventListener('track',e=>played.push(e.detail.id));
  await p.load(tracks[0],tracks);await flush();
  assert.equal(p.nextPreload.track.id,2);
- const old=p.audio;if(mode==='blocked')block(p.nextPreload.audio);
- old.end();old.fire('ended');await flush();
- assert.equal(p.track.id,2);assert.equal(p.audio.currentTime,0);assert.equal(p.audio.paused,false);
+ const original=p.audio;original.end();original.fire('ended');await flush();
+ assert.equal(p.track.id,2);assert.equal(p.audio,original);assert.equal(p.position,0);assert.equal(p.audio.paused,false);
  p.audio.fire('ended');await flush();assert.equal(p.track.id,2);
- block(null);p.audio.end();await flush();assert.equal(p.track.id,3);
- assert.deepEqual(played,[1,2,3]);assert.deepEqual(reads,[1,2,3]);
+ p.audio.end();await flush();assert.equal(p.track.id,3);
+ assert.deepEqual(played,[1,2,3]);assert.deepEqual(reads,[1,2,3]);assert.equal(instances(),1);
+ p.stop();
 });
-
-function clockFixture(){
- let events=[],id=0;const timerIds=new Set();
- const ctx={state:'running',currentTime:0,sampleRate:48000,createGain(){return {gain:{value:1},disconnect(){}}},createBufferSource(){const n={id:++id,connect(){},disconnect(){},start(at,offset){events.push({id:n.id,at,offset,end:at+n.buffer.duration-offset})},stop(){n.stopped=true}};return n},async resume(){this.state='running'}};
- const ClockAudio=new Function('EventTarget','Event','setInterval','clearInterval',source+'\nreturn ClockAudio;')(Target,class{constructor(type){this.type=type}},()=>{const n=++id;timerIds.add(n);return n},n=>timerIds.delete(n));
- const audio=new ClockAudio(ctx);return {ctx,audio,events,timerIds}
-}
-test('decoded successor is scheduled before ended, at exactly the preceding sample boundary',async()=>{
- const {ctx,audio,events}=clockFixture();const played=[];
- audio.setBuffer({duration:1.25},'blob:a');await audio.play();
- const first=audio.active;audio.schedule({pcm:{duration:2.5},url:'blob:b'},()=>{played.push('b');return true});
- assert.equal(events.length,2);assert.equal(events[0].end,events[1].at);
- assert.equal(played.length,0);assert.equal(events[1].offset,0);
- ctx.currentTime=first.end+.2;first.node.onended();
- assert.deepEqual(played,['b']);assert.equal(audio.src,'blob:b');
- assert.equal(Math.abs(audio.currentTime-.2)<1e-9,true);
- first.node.onended();assert.deepEqual(played,['b']);
- audio.pause();
+test('continuous native timeline appends before boundary, preserves source and reports track-relative system seek',async()=>{
+ const {player:p,reads,positions,handlers,instances,document}=setup('continuous'),played=[];
+ p.addEventListener('track',e=>played.push(e.detail.id));
+ await p.load(tracks[0],tracks);await flush();
+ const audio=p.audio,src=audio.src;
+ assert.equal(p.continuous.next.start,180);assert.equal(p.continuous.next.end,360);
+ audio.currentTime=180;audio.fire('timeupdate');await flush();
+ assert.equal(p.track.id,2);assert.equal(p.audio,audio);assert.equal(audio.src,src);assert.equal(p.position,0);assert.equal(p.duration,180);
+ handlers.seekto({seekTime:30});assert.equal(audio.currentTime,210);assert.equal(p.position,30);
+ assert.equal(positions.at(-1).duration,180);assert.equal(positions.at(-1).position,30);
+ document.hidden=true;document.fire('visibilitychange');assert.equal(p.audio,audio);assert.equal(audio.src,src);
+ audio.currentTime=360;audio.fire('timeupdate');await flush();
+ assert.equal(p.track.id,3);assert.equal(audio.src,src);assert.equal(instances(),1);
+ assert.deepEqual(reads,[1,2,3]);assert.deepEqual(played,[1,2,3]);
+ p.stop();assert.equal(p.continuous,null);
 });
-test('pause, seek and queue cancellation stop the scheduled successor',async()=>{
- const {ctx,audio,events,timerIds}=clockFixture();
- audio.setBuffer({duration:10},'blob:a');await audio.play();
- const item={pcm:{duration:10},url:'blob:b'};
- audio.schedule(item,()=>true);const queued=audio.future;ctx.currentTime=2;audio.pause();
- assert.equal(queued.node.stopped,true);assert.equal(audio.future,null);assert.equal(timerIds.size,0);
- assert.equal(Math.abs(audio.currentTime-1.985)<1e-9,true);
- await audio.play();audio.schedule(item,()=>true);const beforeSeek=audio.future;
- audio.currentTime=5;assert.equal(beforeSeek.node.stopped,true);assert.equal(audio.future,null);assert.equal(audio.active.offset,5);
- audio.schedule(item,()=>true);assert.equal(audio.future.at,audio.active.end);
- const beforeCancel=audio.future;audio.cancelFuture();assert.equal(beforeCancel.node.stopped,true);
- audio.close();assert.equal(timerIds.size,0);
+test('native continuous fallback keeps player and logical position',async()=>{
+ const {player:p,instances}=setup('continuous');await p.load(tracks[0],tracks);await flush();
+ const audio=p.audio;audio.currentTime=42;p.setAudioEffects({gapless:false});await flush();
+ assert.equal(p.audio,audio);assert.equal(p.position,42);assert.equal(instances(),1);assert.equal(p.continuous,null);p.stop();
 });
