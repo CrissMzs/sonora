@@ -547,5 +547,6 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
   finally{running=false;setActive(false);if(alive()){controls();updateModal();if(modal?.open&&!token)modal.close();renderContent()}}
  }
  likes.onclick=openLikes;controls();selectTab('recommendations');const existing=spotifyStoreAuthorization(account());if(existing)void accept(existing);
- return {accept,pause,selectTab,hasPending:()=>!!pendingBatch||!!playlistJob,resume(){if(alive()){controls();renderContent();if(!token&&!connecting){const saved=spotifyStoreAuthorization(account());if(saved)void accept(saved)}}},dispose(){disposed=true;paused=true;invalidatePreview();controller?.abort();revision++;modal?.remove();modal=null}};
+ function confirmRecovered(boundary,info,outcome){const batch=pendingBatch||playlistJob?.batch;if(!batch||batch.boundary!==boundary||!info||!['imported','duplicate'].includes(outcome))return;const matches=batch.entries.filter(e=>!e.outcome&&e.track&&spotifyIdentityMatch(e.track,info));if(new Set(matches.map(e=>e.track.id)).size!==1)return;for(const e of matches)e.outcome=outcome;if(batch===pendingBatch){persistBatch();commitProgress()}else persistPlaylist()}
+ return {accept,pause,selectTab,confirmRecovered,hasPending:()=>!!pendingBatch||!!playlistJob,resume(){if(alive()){controls();renderContent();if(!token&&!connecting){const saved=spotifyStoreAuthorization(account());if(saved)void accept(saved)}}},dispose(){disposed=true;paused=true;invalidatePreview();controller?.abort();revision++;modal?.remove();modal=null}};
 }

@@ -251,7 +251,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
  function setBusy(value){busy=value;refreshControls();if(!value)progress.hidden=true;paintStages()}
  function stopPoll(){clearTimeout(timer);timer=0}
  function paintQuery(){paintStages();const box=q('[data-tg-meter]');box.hidden=!job;if(!job)return;const resend=q('[data-tg-resend]');resend.hidden=!(requested&&job.linkError&&job.link);resend.disabled=busy||!peer||!requested;const o=queryOutcome(job.expected,job.results,job.finished,collectionJob(job.kind)),bar=q('[data-tg-meter-bar]');q('[data-tg-meter-label]').textContent=(job.paused?'Consulta en pausa':job.stopped?'Espera detenida':job.linkError&&requested?'El bot no pudo leer la playlist':o.done?'Consulta terminada':job.zeroReported&&job.expected===null?'El bot aún no ve las canciones':collectionJob(job.kind)&&job.expected>0&&o.processed>=job.expected?'Esperando Finished…':'Recibiendo respuestas')+' · '+o.received+' audios'+(o.missing?' · '+o.missing+' no encontrados':'')+(job.expected!==null?' · '+Math.min(o.processed,job.expected)+' / '+job.expected:'')+(o.done&&o.unconfirmed?' · '+o.unconfirmed+' sin confirmar':'');q('[data-tg-stop]').hidden=!requested;bar.hidden=!requested&&job.expected===null;if(job.expected===null){bar.max=1;bar.removeAttribute('value')}else{bar.max=Math.max(1,job.expected);bar.value=job.expected===0?1:Math.min(o.processed,job.expected)}}
- function beginJob(kind,boundary,link=null){resetDashboard();paintStages();job={kind,link,linkError:false,after:boundary,expected:kind==='track'||kind==='inline'?1:null,results:new Map(),finished:false,zeroReported:false,totalMessageId:0,stopped:false,clicked:false};stageOwner=job;requested=true;lastActivity=Date.now();paintQuery();refreshControls()}
+ function beginJob(kind,boundary,link=null){retryUnansweredResult='';resetDashboard();paintStages();job={kind,link,linkError:false,after:boundary,expected:kind==='track'||kind==='inline'?1:null,results:new Map(),finished:false,zeroReported:false,totalMessageId:0,stopped:false,clicked:false};stageOwner=job;requested=true;lastActivity=Date.now();paintQuery();refreshControls()}
  function observe(m){if(!job||!requested||Number(m.id)<=job.after)return;const text=String(m.message||'');if(!m.out){if(job.kind==='playlist'&&playlistLinkError(text)){job.linkError=true;noticeOnce(job,'notifyStoreResend','Nøise · Reenviar link','El bot no pudo leer la playlist. Abre Tienda y pulsa Reenviar link.');note('El bot no pudo obtener la playlist. Puedes reenviar el mismo enlace.')}if(!job.clicked&&playlistConfirmation(text,job.link))noticeOnce(job,'notifyStoreConfirm','Nøise · Confirmación del bot','El bot recibió la playlist de '+collectionExpected(text)+' canciones. Revisa la confirmación en Tienda.');const n=collectionExpected(text);if(collectionJob(job.kind)&&n!==null){if(n===0)job.zeroReported=true;else if(Number(m.id)>=job.totalMessageId){job.expected=n;job.totalMessageId=Number(m.id)}}if(finishedResponse(text))job.finished=true}if(audioInfo(m))job.results.set(Number(m.id),'audio');else if(!m.out&&missingTrack(text))job.results.set(Number(m.id),'missing');else job.results.delete(Number(m.id))}
  function finishJob(){if(!job||!requested)return false;const o=queryOutcome(job.expected,job.results,job.finished,collectionJob(job.kind));if(!o.done)return false;requested=false;stopPoll();rememberDashboard();paintQuery();refreshControls();if(!busy)note('Consulta finalizada · '+o.received+' audios'+(o.missing?' · '+o.missing+' no encontrados':'')+(o.unconfirmed?' · '+o.unconfirmed+' sin confirmar':''));return true}
  async function selectAll(c,current){if(!requested||job!==current||!['playlist','album'].includes(current.kind)||current.clicked||current.finished||current.linkError)return;const m=[...rows.values()].filter(m=>Number(m.id)>current.after&&getAllButton(m)&&collectionExpected(m.message)!==0).sort((a,b)=>Number(a.id)-Number(b.id))[0];if(!m)return;current.clicked=true;current.onClicked?.();try{await c.invoke(new api.messages.GetBotCallbackAnswer({peer,msgId:Number(m.id),data:getAllButton(m).data}));if(live()&&job===current&&requested&&!busy)note('GET ALL seleccionado. Esperando audios…')}catch(e){if(live()&&job===current&&requested&&!busy)note('No se pudo confirmar GET ALL. Revisa el chat de Telegram.')} }
@@ -325,6 +325,44 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   stageTooltip.style.top=(Math.max(8,Math.min(y,available-h-8))-w.top)+'px';
  }
  const rowsById=id=>rows.get(id);
+ let retryUnansweredBusy=false,retryUnansweredResult='';
+ async function retryUnanswered(){
+  const current=job,c=client;
+  if(!live()||!current||!c||!peer||busy||polling||requested||likesActive||retryUnansweredBusy||!dashboardCounts().unconfirmed)return;
+  retryUnansweredBusy=true;retryUnansweredResult='Revisando respuestas…';paintStageTooltip();
+  const original=new Map(current.results),recovered=[];let offsetId=0,newest=cursor;
+  try{
+   if(!navigator.onLine)throw Error('Sin conexión a internet');
+   if(Date.now()<cooldown)throw Error('Telegram limitó las consultas. Intenta más tarde.');
+   // Re-read the original request boundary, not merely the last 50 messages.
+   // Keep existing results and never resend the whole playlist.
+   requested=true;polling=true;
+   try{
+    for(;;){
+     const batch=Array.from(await timedTelegram(c.getMessages(peer,{limit:100,minId:current.after,...(offsetId?{offsetId}:{})}),40000,'Telegram no respondió en 40 segundos')||[]);
+     if(!live()||client!==c||job!==current)return;
+     for(const m of batch){capture(m);const id=Number(m.id);if(Number.isSafeInteger(id))newest=Math.max(newest,id)}
+     if(batch.length<100)break;
+     const next=Math.min(...batch.map(m=>Number(m.id)).filter(Number.isSafeInteger));
+     if(!Number.isFinite(next)||next<=current.after)break;
+     if(offsetId&&next>=offsetId)throw Error('Telegram no avanzó la consulta. Reintenta.');
+     offsetId=next;
+    }
+    cursor=newest;
+   }finally{if(job===current){requested=false;polling=false;stopPoll()}}
+   if(!live()||job!==current)return;
+   for(const [id,type] of current.results){if(type!=='audio'||original.get(id)==='audio')continue;const m=rows.get(id);if(m&&eligibleUpload(audioInfo(m)))recovered.push(m)}
+   const remaining=dashboardCounts().unconfirmed;
+   retryUnansweredResult=recovered.length?recovered.length+' audios recuperados.':remaining?'Telegram no devolvió nuevas respuestas.':'Respuestas recuperadas.';
+   rememberDashboard();paint();
+   if(recovered.length){
+    if(canImport())await upload(recovered,{fromLikes:!!likesPending,retry:true,onConfirmed:(id,outcome)=>spotifyStore.confirmRecovered(current.after,audioInfo(rows.get(id)),outcome)});
+    else retryUnansweredResult+=' Usa Subir audios cuando termine la operación activa.';
+   }
+   if(live()&&job===current)note(retryUnansweredResult);
+  }catch(e){if(floodWait(e))cooldown=Date.now()+Math.max(30,Number(e.seconds)||60)*1000;retryUnansweredResult=errorText(e);if(live()&&job===current)note(retryUnansweredResult)}
+  finally{retryUnansweredBusy=false;if(live()&&job===current){rememberDashboard();paint();if(tooltipKey==='failed')paintStageTooltip()}}
+ }
  function paintStageTooltip(){
   if(!stageTooltip||!stageAnchor?.isConnected){closeStageTooltip();return}
   const key=tooltipKey,counts=dashboardCounts(),s=job||stageRows.size?counts:lastDashboard||counts;
@@ -354,7 +392,16 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   const status=partial.length?'En proceso':s.total?(pending===0?'Completado':uploadInProgress?'En cola':requested?'Recibiendo audios':s.failed?'Conflictos registrados':'Sin actividad'):'Sin descargas';
   stageTooltip.querySelector('.tg-tech-title').textContent=title;
   stageTooltip.querySelector('.tg-tech-state').textContent=status;
-  const grid=stageTooltip.querySelector('.tg-tech-grid');grid.replaceChildren(...metrics.flatMap(([label,value])=>[make('span',label),make('strong',value)]));
+  const grid=stageTooltip.querySelector('.tg-tech-grid'),canRetry=!!job&&!!peer&&s.unconfirmed>0,disabled=retryUnansweredBusy||busy||polling||requested||likesActive;
+  const signature=JSON.stringify([metrics,canRetry,disabled,retryUnansweredBusy,key==='failed'?retryUnansweredResult:'']);
+  if(grid.dataset.signature!==signature){
+   grid.dataset.signature=signature;
+   grid.replaceChildren(...metrics.flatMap(([label,value])=>{
+    if(label!=='Sin respuesta'||key!=='failed'||!canRetry)return [make('span',label),make('strong',value)];
+    const actions=make('div',undefined,'tg-tech-retry-row'),retry=button(retryUnansweredBusy?'Revisando…':'Reintentar','tg-tech-retry');retry.disabled=disabled;retry.onclick=()=>void retryUnanswered();actions.append(make('strong',value),retry);return [make('span',label),actions];
+   }));
+   if(key==='failed'&&retryUnansweredResult)grid.append(make('small',retryUnansweredResult,'tg-tech-retry-note'));
+  }
   const rows=stageTooltip.querySelector('.tg-tech-active');rows.replaceChildren();
   for(const item of partial.slice(0,5)){
    const row=make('div',undefined,'tg-tech-file'),name=make('span',item.title||'Audio'),percent=Number.isFinite(item.percent)?Math.round(item.percent)+'%':'…';

@@ -1,4 +1,8 @@
-# Nøise 3.4.5
+# Nøise 3.4.6
+
+### Novedades de 3.4.6
+- Botón Reintentar junto a Sin respuesta: revisa el historial de la tanda y recupera audios nuevos sin reenviar la playlist ni reiniciar contadores.
+- Conserva el avance confirmado de Spotify.
 
 ### Novedades de 3.4.5
 - Las respuestas válidas del bot no esperan a coincidir exactamente con Spotify; la asociación solo confirma el avance de la playlist.
