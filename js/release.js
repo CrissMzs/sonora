@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.15.2',changes:Object.freeze(["Se conservan las fotos de perfil y amigos al actualizar Ajustes.","Carga de fotos pendientes al abrir el panel, con caché y reintentos controlados."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.15.3',changes:Object.freeze(["Indicador Sin conexión debajo de las pestañas y etiquetas Modo local.","Inicio, biblioteca y reproducción local independientes de la reconexión.","Acciones de nube bloqueadas sin red y sincronización en segundo plano al reconectar."])});
