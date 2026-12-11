@@ -49,6 +49,7 @@ export function waveShape(phase,energy=0,layer=0){
  const line=curve(upper,begin,end,true);
  return {line,fill:line+' '+curve(lower,end,begin,false)+' Z'};
 }
+export function wavesSuppressed(doc=document){return doc.documentElement.dataset.disableWaves==='true'||!!doc.querySelector('#now-playing .cover-spinning')}
 export function createLyricWaves(panel,player){
  const svg=panel.querySelector('.lyric-waves'),front=svg.querySelector('[data-wave-front]'),back=svg.querySelector('[data-wave-back]'),stroke=svg.querySelector('[data-wave-stroke]');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),owner={};
@@ -63,7 +64,7 @@ export function createLyricWaves(panel,player){
   if(source)player.releaseVisualAnalyser?.(source,owner);source=null;
  }
  function stop(){if(frame)cancelAnimationFrame(frame);frame=0;at=0}
- function live(){return visible&&!document.hidden&&!reduced.matches&&!!player.track&&!player.audio.paused&&!player.audio.ended}
+ function live(){return visible&&!document.hidden&&!reduced.matches&&!wavesSuppressed()&&!!player.track&&!player.audio.paused&&!player.audio.ended}
  function step(now){
   frame=0;if(!live()){stop();reset();if(visible&&!still)draw();still=true;return}
   if(!at||now-at>=30){
@@ -87,7 +88,7 @@ export function createLyricWaves(panel,player){
   if(live()){if(!frame)frame=requestAnimationFrame(step)}
   else{stop();reset();if(!still)draw();still=true}
  }
- reduced.addEventListener?.('change',refresh);
+ document.addEventListener('noise:cover-spin',refresh);document.addEventListener('noise:motion-preferences',refresh);reduced.addEventListener?.('change',refresh);
  return {setVisible(value){if(visible===value)return;visible=value;if(value){draw();still=true;refresh()}else{stop();reset();still=true}},refresh};
 }
 
@@ -110,7 +111,7 @@ export function createFlowCoverWaves(sheet,player){
  const normal=sheet.querySelector('.now-art-space .flow-art-aura'),car=sheet.querySelector('#car-art .flow-art-aura'),carRoot=sheet.querySelector('#car-mode'),reduced=matchMedia('(prefers-reduced-motion: reduce)'),owner={};
  let frame=0,last=0,phase=0,level=0,source=null,samples=null,key='',target=null,envelope=createMusicEnvelope(),painted=false;
  function visibleTarget(){
-  if(sheet.hidden||document.hidden||!sheet.classList.contains('manual-flow')||sheet.classList.contains('sheet-closing')||document.querySelector('dialog[open]'))return null;
+  if(wavesSuppressed()||sheet.hidden||document.hidden||!sheet.classList.contains('manual-flow')||sheet.classList.contains('sheet-closing')||document.querySelector('dialog[open]'))return null;
   if(sheet.classList.contains('car-active'))return carRoot&&!carRoot.hidden&&carRoot.dataset.view==='player'?car:null;
   return sheet.classList.contains('now-compact')?null:normal
  }
@@ -137,5 +138,5 @@ export function createFlowCoverWaves(sheet,player){
   if(live()){if(!frame)frame=requestAnimationFrame(step)}else if(frame||source||painted)reset()
  }
  const observer=new MutationObserver(refresh);observer.observe(sheet,{attributes:true,attributeFilter:['class','hidden']});if(carRoot)observer.observe(carRoot,{attributes:true,attributeFilter:['hidden','data-view']});observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
- document.addEventListener('visibilitychange',refresh);reduced.addEventListener?.('change',refresh);return {refresh}
+ document.addEventListener('visibilitychange',refresh);document.addEventListener('noise:cover-spin',refresh);document.addEventListener('noise:motion-preferences',refresh);reduced.addEventListener?.('change',refresh);return {refresh}
 }
