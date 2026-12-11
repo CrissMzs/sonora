@@ -18,9 +18,9 @@ export function createNeuralPlayback(player){
   const now=ctx.currentTime,spans=[...nodes.values()].map(n=>[Math.max(now,n.start),n.end]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]),merged=[];
   for(const [a,b] of spans){const last=merged.at(-1);if(last&&a<=last[1]+.006)last[1]=Math.max(last[1],b);else merged.push([a,b])}
   const dry=g.dry.gain,wet=g.wet.gain,volume=player.volume;
-  for(const [p,v] of [[dry,1],[wet,0]]){p.cancelScheduledValues(now);p.setValueAtTime(v,now)}
+  const covering=merged.some(([a,b])=>a<=now+.001&&b>now+.015);for(const [p,v] of [[dry,covering?0:1],[wet,covering?volume:0]]){p.cancelScheduledValues(now);p.setValueAtTime(v,now)}
   for(const [start,end] of merged){const a=Math.max(now,start),b=Math.max(a,end);if(b-a<.015)continue;const f=Math.min(.008,(b-a)/3);
-   dry.setValueAtTime(1,a);wet.setValueAtTime(0,a);dry.linearRampToValueAtTime(0,a+f);wet.linearRampToValueAtTime(volume,a+f);
+   if(a>now+.001||!covering){dry.setValueAtTime(1,a);wet.setValueAtTime(0,a);dry.linearRampToValueAtTime(0,a+f);wet.linearRampToValueAtTime(volume,a+f)}
    dry.setValueAtTime(0,b-f);wet.setValueAtTime(volume,b-f);dry.linearRampToValueAtTime(1,b);wet.linearRampToValueAtTime(0,b)
   }
  }
