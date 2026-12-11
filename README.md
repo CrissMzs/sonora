@@ -1,4 +1,9 @@
-# Nøise 3.16.3
+# Nøise 3.16.4
+
+### Novedades de 3.16.4
+- Nøise DJ prepara tandas de 15 canciones con una sola consulta.
+- Confirmación inmediata y respuesta progresiva; catálogo relevante completo dentro del límite de contexto.
+- La siguiente consulta se realiza cerca del final de la cola, evitando solicitudes seguidas al iniciar.
 
 ### Novedades de 3.16.3
 - Corregido un error de Nøise Data que impedía completar el inicio y conectar la actividad de amigos.
