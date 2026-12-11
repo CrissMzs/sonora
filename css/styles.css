@@ -1181,3 +1181,11 @@ button.download-busy:disabled{opacity:1;cursor:default;color:var(--accent)}
 #now-playing .noise-cover-controls .k-row-actions>.k-compact-action>svg,#dialog .k-row-actions>.k-compact-action>svg{width:14px!important;height:14px!important;min-width:14px;max-width:14px;flex:0 0 14px;display:block}
 #now-playing .noise-cover-controls .noise-k-tooltip>button.secondary{min-height:32px;height:32px;padding:0 10px;font-size:12px}
 #now-playing .noise-cover-controls .noise-k-tooltip .download-job-copy small{white-space:normal;overflow-wrap:anywhere}
+
+/* Keep play exactly centered even when the karaoke shortcut appears. */
+#lyrics-full .lyrics-full-controls{position:relative;display:grid;grid-template-columns:44px auto 44px;justify-content:center;align-items:center;column-gap:12px}
+#lyrics-full .lyrics-full-controls .play-btn{grid-column:2;grid-row:1}
+#lyrics-full .lyrics-full-controls .lyric-k-full{grid-column:1;grid-row:1;display:grid;place-items:center;width:44px;height:44px;background:#ffffff20;border-radius:50%;color:inherit;padding:0}
+#lyrics-full .lyrics-full-controls .lyric-k-full svg{width:21px;height:21px;stroke-width:1.8}
+#lyrics-full .lyrics-full-controls .lyric-k-full.active{background:#ffffff55;color:#fff}
+#lyrics-full .lyrics-full-controls .lyric-k-full[hidden]{display:none!important}
