@@ -48,7 +48,7 @@ const memberReadCache=new Map(),memberReadInflight=new Map();
 const MEMBER_READ_TTL=20000;
 async function member(req,env){
  const u=new URL(req.url),auth=req.headers.get('Authorization');
- if(req.method!=='GET'||!['/catalog','/approvals','/sign','/noise-k-share'].includes(u.pathname)||!auth?.startsWith('Bearer ')||auth.length>8192)return memberFresh(req,env);
+ if(req.method!=='GET'||!['/catalog','/approvals','/sign','/noise-k-share','/personal-cover'].includes(u.pathname)||!auth?.startsWith('Bearer ')||auth.length>8192)return memberFresh(req,env);
  const token=auth.slice(7),scope=String(env.SUPABASE_URL)+'|'+String(env.OWNER_USER_ID)+'|'+String(env.CONTRIBUTOR_USER_IDS||'');
  const key=await coverHash(enc.encode(scope+'|'+token));
  const now=Date.now(),cached=memberReadCache.get(key);
@@ -115,7 +115,7 @@ function shareToken(value){
 }
 function shareSnapshot(v){
  if(!v||typeof v.name!=='string'||!v.name.trim()||v.name.length>70||typeof v.description!=='string'||v.description.length>200||!Array.isArray(v.tracks)||v.tracks.length>50000||v.tracks.some(id=>typeof id!=='string'||!id.length||id.length>150||/[\u0000-\u001f\u007f]/.test(id)))throw Error('Invalid playlist snapshot');
- if(v.cover!==undefined&&!PERSONAL_COVER.test(v.cover)&&(typeof v.cover!=='string'||v.cover.length>32791||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v.cover)||!v.cover.startsWith('data:image/jpeg;base64,/9j/')))throw Error('Invalid playlist cover');
+ if(v.cover!==undefined&&!(typeof v.cover==='string'&&PERSONAL_COVER.test(v.cover))&&(typeof v.cover!=='string'||v.cover.length>32791||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v.cover)||!v.cover.startsWith('data:image/jpeg;base64,/9j/')))throw Error('Invalid playlist cover');
  if(v.spotifyCover!==undefined&&!/^[A-Za-z0-9]{22}$/.test(v.spotifyCover?.id||''))throw Error('Invalid Spotify provenance');
  return {name:v.name,description:v.description,tracks:[...v.tracks],...(v.cover?{cover:v.cover}:{}),...(v.spotifyCover?{spotifyCover:{id:v.spotifyCover.id}}:{})};
 }
@@ -317,7 +317,7 @@ async function personalData(req,env,u,json,reply){
  if(!env.PERSONAL)return reply('Personal storage unavailable',503);
  const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
  if(u.pathname==='/personal-cover'){
-  if(req.method==='GET'){const hash=u.searchParams.get('hash')||'';if(!/^[a-f0-9]{64}$/.test(hash))return reply('Invalid cover',400);const o=await env.PERSONAL.get(personalKey(hash));if(!o)return reply('Not found',404);return new Response(o.body,{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, max-age=86400','Access-Control-Allow-Origin':env.APP_ORIGIN,'Vary':'Origin','X-Content-Type-Options':'nosniff'}})}
+  if(req.method==='GET'){const hash=u.searchParams.get('hash')||'';if(!/^[a-f0-9]{64}$/.test(hash))return reply('Invalid cover',400);const o=await env.PERSONAL.get(personalKey(hash));if(!o)return reply('Not found',404);return new Response(o.body,{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, max-age=86400','Access-Control-Allow-Origin':String(env.APP_ORIGIN||'').trim().replace(/\/+$/,''),'Vary':'Origin','X-Content-Type-Options':'nosniff'}})}
   if(req.method!=='PUT')return reply('Method not allowed',405);
   const bytes=await boundedBody(req,24*1024);if(bytes.length<4||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return reply('Invalid JPEG',400);const hash=await coverHash(bytes),key=personalKey(hash);
   await env.PERSONAL.put(key,bytes,{httpMetadata:{contentType:'image/jpeg'},onlyIf:{etagDoesNotMatch:'*'}});return json({ref:'r2j:'+hash})
