@@ -164,14 +164,16 @@
 #now-playing .now-artist-card:active{background:var(--accent-soft)}
 
 /* Subtle active-EQ signature anchored to the artwork, not the sheet. */
-#now-playing #full-art[data-eq-active]::after{content:'Nøise EQ';position:absolute;right:9px;bottom:9px;z-index:3;display:block;padding:5px 9px;border-radius:7px;background:rgba(32,31,35,.88);color:#f7f7f8;border:1px solid #ffffff24;box-shadow:0 2px 8px #0003;backdrop-filter:blur(10px);font:750 10px/1.25 system-ui,sans-serif;letter-spacing:.055em;pointer-events:none}
+
 
 /* Reuse the same two-sided cover flip in the normal expanded and compact player. */
 #now-playing #compact-art{position:relative}
-#now-playing #full-art.cover-spinning,#now-playing #compact-art.cover-spinning{overflow:visible;background:none!important;box-shadow:none!important;transition-property:transform!important}
-#now-playing #full-art.cover-spinning[data-eq-active]::after{visibility:hidden}
+#now-playing #full-art-image.cover-spinning,#now-playing #compact-art.cover-spinning{overflow:visible;background:none!important;box-shadow:none!important;transition-property:transform!important}
+
 
 /* Nøise Share: third transport tool and compact, overlapping participants. */
 #now-playing .now-tools>button[hidden]{display:none!important}#now-playing .now-tools>#share-invite-button{position:relative}#now-playing .now-tools>#share-avatars-button{flex:1.2 1 0;overflow:hidden}#now-playing .now-tools .share-avatar svg{width:14px;height:14px}.share-now-active{color:var(--accent);font-weight:800;letter-spacing:.045em!important}.share-invite-dot{position:absolute;top:8px;right:12px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--soft)}.share-avatar-stack{display:flex;align-items:center;justify-content:center;padding-left:5px}.share-avatar-stack .share-avatar{margin-left:-5px;width:25px;height:25px;border:2px solid var(--soft);box-shadow:0 1px 4px #0003}.share-avatar-stack .share-more{font-size:9px;font-weight:800;color:var(--accent);background:var(--accent-soft)}
 
 #now-playing .now-tools>#share-invite-button.share-has-people{flex:1.7 1 0}#now-playing .share-combined-content{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}#now-playing .share-plus-icon{display:grid;place-items:center;flex:none}#now-playing .share-has-people .share-plus-icon svg{width:17px;height:17px}#now-playing .share-has-people .share-avatar-stack .share-avatar{width:23px;height:23px}
+
+#now-playing #full-art{overflow:visible}
