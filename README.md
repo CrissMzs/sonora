@@ -1,4 +1,9 @@
-# Nøise 3.16.0
+# Nøise 3.16.1
+
+### Novedades de 3.16.1
+- Cancelación inmediata de imágenes pendientes y menos redibujados durante la reproducción.
+- Nøise DJ conserva la petición original y evita consultas repetidas o sesiones abandonadas.
+- Media Session no recibe posiciones de la pista anterior durante la carga.
 
 ### Novedades de 3.16.0
 - Reproducción más ligera en iOS, precarga de una pista y suspensión anticipada de ondas.
