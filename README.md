@@ -1,4 +1,8 @@
-# Nøise 3.16.2
+# Nøise 3.16.3
+
+### Novedades de 3.16.3
+- Corregido un error de Nøise Data que impedía completar el inicio y conectar la actividad de amigos.
+- La carga de descargas y la conexión social continúan aunque falle una vista inicial.
 
 ### Novedades de 3.16.2
 - Se restaura el crossfade con superposición de audio en iOS, como en Nøise 3.15.8.
