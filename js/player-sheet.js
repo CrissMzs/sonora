@@ -72,7 +72,7 @@ export function createPlayerSheet(sheet){
   closingTimer=setTimeout(()=>{sheet.hidden=true;setCompact(false,false);cancelAnimations();reset();sheet.scrollTop=0},310);
  }
  function begin(id,x,y,target){
-  if(sheet.hidden||sheet.classList.contains('car-active')||sheet.classList.contains('sheet-closing')||sheet.scrollTop>2||!target.closest('.now-primary')||target.closest('button,input,select,a,textarea,[contenteditable]'))return;
+  if(sheet.hidden||sheet.classList.contains('car-active')||sheet.classList.contains('sheet-closing')||sheet.scrollTop>2||!target.closest('.now-primary')||target.closest('button,input,select,a,textarea,[contenteditable],.noise-cover-controls'))return;
   gesture={id,x,y,lastY:y,lastAt:performance.now(),velocity:0,active:false,distance:0};
  }
  function move(id,x,y,event){
