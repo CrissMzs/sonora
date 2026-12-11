@@ -1,11 +1,11 @@
 import {singleMediaPlatform,decodeTail} from './audio-preferences.js';
 import {getAudio} from './database.js';
 import {audioURL} from './cloud.js';
-import {defaultEQ,normalizeEQ,createEQBus,applyEQ} from './equalizer.js';
+import {defaultEQ,normalizeEQ,createEQBus,applyEQ,normalizeNoiseK,applyNoiseK} from './equalizer.js';
 
 export class Player extends EventTarget{
  constructor(){
-  super();this.audio=new Audio();this.audio.preload='none';this.track=null;this.coverDirection=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';this.normalization=false;this.crossfade=0;this.fadePending=null;this.fadeTail=null;this.fadeFailed='';this.fadeStandby=null;this.fadePrime=null;this.boundAudio=new WeakSet();this.mediaActionsSession=null;this.singleMedia=singleMediaPlatform(navigator);this.sourceBlob=null;this.bufferTail=null;this.seekHoldUntil=0;this.nativeSeekUntil=0;
+  super();this.audio=new Audio();this.audio.preload='none';this.track=null;this.coverDirection=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.noiseK=normalizeNoiseK();this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';this.normalization=false;this.crossfade=0;this.fadePending=null;this.fadeTail=null;this.fadeFailed='';this.fadeStandby=null;this.fadePrime=null;this.boundAudio=new WeakSet();this.mediaActionsSession=null;this.singleMedia=singleMediaPlatform(navigator);this.sourceBlob=null;this.bufferTail=null;this.seekHoldUntil=0;this.nativeSeekUntil=0;
   this.audioSession();this.bindAudio(this.audio);this.bindMediaActions();
   document.addEventListener('visibilitychange',()=>{this.audioSession();this.bindMediaActions();this.syncMediaState();if(!this.audio.paused){this.resumeEQ();this.tickEffects()}});
   window.addEventListener('pageshow',()=>{this.audioSession();this.bindMediaActions();this.syncMediaState()});
@@ -56,17 +56,19 @@ export class Player extends EventTarget{
   audio.addEventListener('timeupdate',()=>{if(audio===this.audio&&(this.normalization||this.crossfade))this.tickEffects()});
   audio.addEventListener('error',()=>{if(audio===this.audio&&audio.getAttribute('src')){this.syncMediaState();this.emit('problem','No se pudo reproducir este archivo. Comprueba la conexión o la descarga.')}});
  }
- configure({equalizer=this.eq,normalization=false,crossfade=0}={}){this.setEqualizer(equalizer);this.setAudioEffects({normalization,crossfade})}
+ configure({equalizer=this.eq,normalization=false,crossfade=0,noiseK}={}){this.setEqualizer(equalizer);this.setNoiseK(noiseK);this.setAudioEffects({normalization,crossfade})}
+ setNoiseK(value,unlock=false){this.noiseK=normalizeNoiseK(value);if(this.eqBus&&this.context)applyNoiseK(this.eqBus,this.noiseK,this.context);if(unlock&&this.noiseK.enabled&&this.noiseK.mode!=='off')this.unlockProcessing()}
+ noiseKActive(){return this.noiseK.enabled&&this.noiseK.mode!=='off'}
  setAudioEffects({normalization=false,crossfade=0}={},unlock=false){const next=Math.max(0,Math.min(12,Number(crossfade)||0));if(next!==this.crossfade)this.cancelCrossfade();this.crossfade=next;this.normalization=normalization===true;const g=this.graphs.get(this.audio);if(!this.normalization&&g?.level){g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setTargetAtTime(1,this.context.currentTime,.04);g.energy=0}if(unlock&&(this.normalization||this.crossfade)){this.unlockProcessing();if(this.audio.paused)this.primeCrossfade();this.tickEffects()}}
  setVolume(v){this.volume=Math.max(0,Math.min(1,Number(v)||0));if(this.bufferTail)this.stopBufferTail();for(const a of [this.audio,this.fadePending?.audio,this.fadeTail?.audio])if(a)try{a.volume=this.volume}catch{}}
  setEqualizer(value,unlock=false){this.eq=normalizeEQ(value);if(this.eqBus&&this.context)applyEQ(this.eqBus,this.eq,this.context);if(unlock)this.unlockProcessing()}
  resumeEQ(){try{if(this.context&&this.context.state!=='running'&&this.context.state!=='closed')void this.context.resume().catch(()=>{})}catch{}}
  unlockProcessing(){
   this.audioSession();
-  if(!this.eq.enabled&&!this.normalization&&!this.crossfade&&!this.graphs.has(this.audio))return;
+  if(!this.eq.enabled&&!this.normalization&&!this.crossfade&&!this.noiseKActive()&&!this.graphs.has(this.audio))return;
   try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
    if(!this.context)this.context=new C({latencyHint:'playback'});
-   if((this.eq.enabled||this.normalization||this.crossfade)&&this.audio.getAttribute('src'))this.graph(this.audio);
+   if((this.eq.enabled||this.normalization||this.crossfade||this.noiseKActive())&&this.audio.getAttribute('src'))this.graph(this.audio);
    this.resumeEQ();
   }catch{}
  }
@@ -100,7 +102,7 @@ export class Player extends EventTarget{
   if(!this.context||this.context.state==='closed')return null;
   if(this.graphs.has(audio))return this.graphs.get(audio);
   try{
-   const ctx=this.context;if(!this.eqBus)this.eqBus=createEQBus(ctx,this.eq);const source=ctx.createMediaElementSource(audio),meter=ctx.createAnalyser(),level=ctx.createGain(),fade=ctx.createGain();meter.fftSize=2048;source.connect(meter);meter.connect(level);level.connect(fade);fade.connect(this.eqBus.input);
+   const ctx=this.context;if(!this.eqBus)this.eqBus=createEQBus(ctx,this.eq,this.noiseK);const source=ctx.createMediaElementSource(audio),meter=ctx.createAnalyser(),level=ctx.createGain(),fade=ctx.createGain();meter.fftSize=2048;source.connect(meter);meter.connect(level);level.connect(fade);fade.connect(this.eqBus.input);
    const g={source,meter,level,fade,samples:new Float32Array(meter.fftSize),energy:0};this.graphs.set(audio,g);return g;
   }catch{return null}
  }
@@ -278,7 +280,7 @@ export class Player extends EventTarget{
  async playSource(gen=this.generation){
   if(this.shareGate?.('playSource'))return;
   const audio=this.audio;this.audioSession();
-  try{if(this.eq.enabled||this.normalization||this.crossfade){this.unlockProcessing();this.graph(audio)}await audio.play();if(gen!==this.generation||audio!==this.audio)return;if(!this.wantPlay)audio.pause();this.syncMediaState();this.tickEffects()}
+  try{if(this.eq.enabled||this.normalization||this.crossfade||this.noiseKActive()){this.unlockProcessing();this.graph(audio)}await audio.play();if(gen!==this.generation||audio!==this.audio)return;if(!this.wantPlay)audio.pause();this.syncMediaState();this.tickEffects()}
   catch(e){if(gen===this.generation&&audio===this.audio&&this.wantPlay){this.wantPlay=false;this.emit('problem',e.name==='NotAllowedError'?'Pulsa reproducir para iniciar el audio.':e.message);this.emit('update')}}
  }
  async resume(){
