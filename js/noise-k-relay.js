@@ -23,7 +23,7 @@ export function createKaraokeRelay({getScope,canUse,canShare,onStatus=()=>{}}){
  }
  function schedule(delay=250){if(stopped)return;clearTimeout(timer);timer=setTimeout(()=>void tick(),delay)}
  function markDirty(){dirty=true;revision++;schedule()}
- async function publish(c){const rev=revision,share=canShare(),rows=share?await listNeuralStems(c.scope):[],tracks=[...new Set(rows.filter(x=>x.mode==='vocals-off'&&relayTrackId(x.id)).map(x=>x.id))].sort();if(!valid(c)||share!==canShare())return;
+ async function publish(c){const rev=revision,share=canShare(),rows=share?await listNeuralStems(c.scope):[],tracks=[...new Set(rows.filter(x=>x.mode==='vocals-off'&&relayTrackId(x.id)).map(x=>x.id))].sort().slice(0,5000);if(!valid(c)||share!==canShare())return;
   const key=JSON.stringify([c.scope,c.device,share,tracks]);if(key!==manifestKey){await request(c,'manifest',{method:'PUT',body:{share,tracks}});manifestKey=key;manifestCount=tracks.length;if(share)localStorage.setItem('noise-k-relay-published:'+c.scope,'1');else localStorage.removeItem('noise-k-relay-published:'+c.scope)}
   if(rev===revision)dirty=false;
  }
