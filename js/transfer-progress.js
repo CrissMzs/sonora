@@ -66,3 +66,12 @@ export function patchTransferDashboard(host,markup){
  const labels=old.querySelectorAll('strong,small'),newLabels=next.querySelectorAll('strong,small');
  labels.forEach((el,i)=>{if(newLabels[i]&&el.textContent!==newLabels[i].textContent)el.textContent=newLabels[i].textContent});
 }
+
+export function karaokeSendDashboard(s,{icon}){
+ const rows=s.rows||[],n=rows.length,uploaded=rows.filter(t=>['waiting','cleanup','done','unconfirmed'].includes(t.stage)).length,saved=rows.filter(t=>['cleanup','done'].includes(t.stage)).length,deleted=rows.filter(t=>t.stage==='done').length;
+ const uploadRatio=n?rows.reduce((sum,t)=>sum+(t.size?Math.min(1,t.loaded/t.size):0),0)*100/n:0;
+ const tile=(name,key,value,percent,ico)=>'<div class="transfer-phase" data-transfer-phase="'+key+'">'+circle(percent,icon(ico))+'<strong>'+name+'</strong><small>'+value+' de '+n+' ('+Math.round(percent)+'%)</small></div>';
+ const ratio=x=>n?100*x/n:0;
+ const outcome=(name,x,ico)=>'<div class="transfer-outcome">'+icon(ico)+'<span>'+name+'</span><strong>'+x+'</strong></div>';
+ return '<div class="transfer-dashboard" aria-label="Envíos de Nøise K"><div class="transfer-summary"><div class="transfer-total">'+circle(s.percent,icon('cloud'))+'<strong>Total</strong><small>'+deleted+' de '+n+' confirmados</small><small>'+Math.round(s.percent)+'%</small></div><div class="transfer-outcomes">'+outcome('Confirmados',deleted,'check')+outcome('Pendientes',rows.filter(t=>['uploading','waiting','cleanup'].includes(t.stage)).length,'sync')+outcome('Sin confirmar',rows.filter(t=>['error','unconfirmed'].includes(t.stage)).length,'info')+'</div></div><div class="transfer-phases">'+tile('Subida','upload',uploaded,uploadRatio,'cloud')+tile('Recepción','receipt',saved,ratio(saved),'download')+tile('Eliminación R2','delete',deleted,ratio(deleted),'trash')+'</div></div>';
+}
