@@ -34,6 +34,7 @@ export class Player extends EventTarget{
   this.syncMediaPosition(true);
  }
  syncMediaPosition(force=false){
+  if(this.loading)return;
   const session=navigator.mediaSession;if(typeof session?.setPositionState!=='function')return;
   try{
    const duration=this.audio.readyState>=1&&Number.isFinite(this.audio.duration)?this.audio.duration:0,rate=this.audio.playbackRate;
