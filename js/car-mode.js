@@ -35,14 +35,15 @@ export function carShake(dx){const d=Math.sign(dx);return [0,d*24,-d*9,d*5,0]}
 export function createCarMode({sheet,player,collections,origin,play,art,cover,artist,esc,icon,fmt,normalize,onMore,onChange,onExit,globalSearch=()=>({entries:[],rows:[]}),clock24=()=>true,coverDuration}){
  const root=sheet.querySelector('#car-mode'),landscape=matchMedia('(orientation:landscape) and (any-pointer:coarse)'),reduced=matchMedia('(prefers-reduced-motion:reduce)');
  const q=s=>root.querySelector(s);let active=false,view='player',entries=[],index=0,entry=null,rows=[],list=null,search='',gesture=null,suppress=0,titleKey='',artKey=null,highlightKey='',anim=null;
- const rail=q('#car-rail'),playerScreen=q('[data-car-view="player"]'),artFrame=q('#car-art'),artButton=q('#car-art-image'),spinCover=createCoverSpin({reduced:()=>reduced.matches,duration:coverDuration});let artTrack=null;let shake=null;let railPosition=0,railFrame=0,railCenter=null,railNodes=new Map(),railSpacing=1,motion=null,returnFlight=null;
+ const generalReduced=()=>reduced.matches||document.documentElement.dataset.disableGeneralMotion==='true';
+ const rail=q('#car-rail'),playerScreen=q('[data-car-view="player"]'),artFrame=q('#car-art'),artButton=q('#car-art-image'),spinCover=createCoverSpin({reduced:()=>reduced.matches,duration:coverDuration});let artTrack=null;document.addEventListener('noise:motion-preferences',()=>{if(document.documentElement.dataset.disableCoverMotion==='true')spinCover.cancel()});let shake=null;let railPosition=0,railFrame=0,railCenter=null,railNodes=new Map(),railSpacing=1,motion=null,returnFlight=null;
  const screenFor=v=>q('[data-car-view="'+v+'"]');
  let clockTimer=0,globalQuery='',globalEntries=[],globalRows=[],globalList=null,globalFrom='carousel',globalOrigin=null,globalDetail=false,recognition=null,searchTimer=0;
  function paintClock(){const el=q('#car-clock');if(!el)return;const now=new Date();const hours=now.getHours(),minutes=String(now.getMinutes()).padStart(2,'0');const label=clock24()?String(hours).padStart(2,'0')+':'+minutes:(hours%12||12)+':'+minutes+(hours<12?' AM':' PM');if(el.textContent!==label){el.textContent=label;el.dateTime=now.toISOString()}}
  function stopVoice(){const old=recognition;recognition=null;if(old){try{old.abort()}catch{}}}
  function stopGlobal(){stopVoice();clearTimeout(searchTimer);globalList?.dispose();globalList=null}
  function disposeList(){list?.dispose();list=null}
- function animate(el,frames,options){if(!reduced.matches&&el?.animate)return el.animate(frames,options)}
+ function animate(el,frames,options){if(!generalReduced()&&el?.animate)return el.animate(frames,options)}
  function show(next,keep=null){
   if(next!=='detail')disposeList();if(next!=='global')stopGlobal();view=next;root.dataset.view=next;
   for(const v of root.querySelectorAll('[data-car-view]')){const selected=v.dataset.carView===next;v.hidden=!selected&&v.dataset.carView!==keep;v.inert=!selected}
@@ -72,7 +73,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
   q('#car-rail-prev').disabled=q('#car-rail-next').disabled=entries.length<2;
  }
  function settleRail(target){
-  stopRail();const from=railPosition,distance=target-from;if(entries.length<2||reduced.matches||Math.abs(distance)<.002){paintRail(target);return}
+  stopRail();const from=railPosition,distance=target-from;if(entries.length<2||generalReduced()||Math.abs(distance)<.002){paintRail(target);return}
   const start=performance.now(),duration=Math.min(340,Math.max(180,180+Math.abs(distance)*65));
   function tick(now){const p=clamp((now-start)/duration,0,1),eased=1-Math.pow(1-p,3);paintRail(from+distance*eased);if(p<1)railFrame=requestAnimationFrame(tick);else{railFrame=0;paintRail(target)}}
   railFrame=requestAnimationFrame(tick);
@@ -141,7 +142,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  }
  function settleMotion(keepMenu){
   const m=motion;if(!m)return;const target=keepMenu?0:m.height;
-  if(reduced.matches||Math.abs(target-m.y)<1||!m.screen.animate){finishMotion(keepMenu);return}
+  if(generalReduced()||Math.abs(target-m.y)<1||!m.screen.animate){finishMotion(keepMenu);return}
   const a=m.screen.animate([{transform:'translate3d(0,'+m.y+'px,0)'},{transform:'translate3d(0,'+target+'px,0)'}],{duration:Math.max(150,Math.min(310,Math.abs(target-m.y)/m.height*300)),easing:'cubic-bezier(.2,.75,.2,1)',fill:'forwards'});m.animation=a;a.onfinish=()=>{if(motion===m)finishMotion(keepMenu)};
  }
  function openMenu(){if(view==='player'&&startMotion(true))settleMotion(true)}
@@ -151,7 +152,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
   if(globalDetail){globalDetail=false;show('global');paintGlobal(true);return}
   const oldScreen=screenFor('detail'),oldArt=q('#car-detail-art'),from=oldArt.getBoundingClientRect(),key=entry?.key;
   anim?.cancel();carousel('detail',key);const newScreen=screenFor('carousel'),newArt=rail.querySelector('.selected .car-cover-image');
-  if(reduced.matches||!newScreen.animate){oldScreen.hidden=true;return}
+  if(generalReduced()||!newScreen.animate){oldScreen.hidden=true;return}
   if(!newArt||!entries.some(e=>e.key===key)){
    oldScreen.style.zIndex='1';newScreen.style.zIndex='2';
    const a=animate(newScreen,[{opacity:0},{opacity:1}],{duration:260,fill:'forwards'}),b=animate(oldScreen,[{opacity:1},{opacity:0}],{duration:200,fill:'forwards'});
