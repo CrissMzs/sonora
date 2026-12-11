@@ -13,13 +13,26 @@ export function createAIClient({scope,account,config,token,offline}){
   }
  }
 }
-const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const stop=new Set(['reproduce','reproduceme','pon','ponme','quiero','escuchar','canciones','musica','de','del','la','el','los','las','un','una','para','algo','que','con','por','favor','mas','similar','a','y','en','me']);
+const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const stop=new Set(['reproduce','reproduceme','pon','ponme','quiero','escuchar','canciones','cancion','musica','de','del','la','el','los','las','un','una','para','algo','que','con','por','favor','mas','similar','a','y','en','me','mis','artistas','favoritos','manejar','concentrarme','sesion','temas','mix','todo','hoy']);
+export const DJ_BATCH_SIZE=15;
+const names=t=>(Array.isArray(t.artists)&&t.artists.length?t.artists:[t.artist]).map(norm).filter(Boolean);
+const wordsOf=q=>norm(q).split(' ').filter(w=>w.length>=3&&!stop.has(w));
+const safe=v=>String(v||'').replace(/[\r\n|]+/g,' ').slice(0,110);
+const rowLine=(t,i)=>[i+1,safe(t.title),safe((Array.isArray(t.artists)&&t.artists.length?t.artists.join(', '):t.artist)),safe(t.album),safe(t.genre)].join(' | ');
+function namedMatch(t,prompt){const q=' '+norm(prompt)+' ',words=wordsOf(prompt);return names(t).some(a=>a.length>=3&&(q.includes(' '+a+' ')||a.split(' ').some(w=>words.includes(w)&&w.length>=4)))}
 export function djCandidates(rows,prompt,excluded=[],limit=200,random=Math.random){
- const blocked=new Set(excluded),q=norm(prompt),words=q.split(/[^\p{L}\p{N}]+/u).filter(x=>x.length>1&&!stop.has(x)),seen=new Set(),ranked=[];
- for(const t of rows){if(!t?.id||blocked.has(t.id)||seen.has(t.id))continue;seen.add(t.id);const artists=Array.isArray(t.artists)&&t.artists.length?t.artists:[t.artist],names=artists.map(norm).filter(Boolean),artist=names.join(' '),meta=norm([t.title,t.album,t.genre,...(Array.isArray(t.tags)?t.tags:[])].join(' '));const exact=names.some(a=>a.length>2&&(' '+q+' ').includes(' '+a+' ')),score=(exact?100:0)+words.reduce((v,w)=>v+(artist.includes(w)?12:meta.includes(w)?3:0),0)+random();ranked.push({t,score,exact})}
- ranked.sort((a,b)=>b.score-a.score);return ranked.slice(0,limit).map(x=>x.t)
+ const blocked=new Set(excluded),words=wordsOf(prompt),seen=new Set(),ranked=[];
+ for(const t of rows){if(!t?.id||blocked.has(t.id)||seen.has(t.id))continue;seen.add(t.id);const artist=names(t).join(' '),meta=norm([t.title,t.album,t.genre,...(Array.isArray(t.tags)?t.tags:[])].join(' ')),named=namedMatch(t,prompt),score=(named?100:0)+words.reduce((v,w)=>v+(artist.includes(w)?12:meta.includes(w)?3:0),0)+random();ranked.push({t,score,named})}
+ ranked.sort((a,b)=>b.score-a.score);
+ const matches=ranked.filter(x=>x.named);
+ // Send all relevant artist matches, not an arbitrary sample. For open-ended
+ // moods use a bounded catalogue of candidates to protect provider quotas.
+ const source=matches.length?matches:ranked.slice(0,limit);
+ const out=[];let chars=0;for(const x of source){const n=rowLine(x.t,out.length).length+1;if(chars+n>56000)break;out.push(x.t);chars+=n}return out
 }
-export function djContext(prompt,rows,continuation=false){const safe=v=>String(v||'').replace(/[\r\n]+/g,' ').slice(0,110);return (continuation?'Continúa esta sesión sin repetir los temas anteriores. ':'')+'Petición: '+String(prompt).slice(0,1000)+'\nCatálogo disponible (número | título | artista | álbum | género):\n'+rows.map((t,i)=>[i+1,safe(t.title),safe(t.artist||t.artists?.join(', ')),safe(t.album),safe(t.genre)].join(' | ')).join('\n')}
-export function parseDJ(text,rows){const m=String(text).match(/(?:^|\n)\s*LISTA\s*:\s*([\d,\s]*)/i);if(!m)throw Error('La IA no devolvió una selección válida');const ids=[...new Set((m[1].match(/\d+/g)||[]).map(Number))].filter(n=>n>=1&&n<=rows.length).slice(0,50);return {message:String(text).slice(0,m.index).trim(),tracks:ids.map(n=>rows[n-1])}}
+export function djContext(prompt,rows,continuation=false){return (continuation?'Continúa esta sesión sin repetir los temas anteriores. ':'')+'Petición: '+String(prompt).slice(0,1000)+'\nObjetivo: selecciona exactamente '+Math.min(DJ_BATCH_SIZE,rows.length)+' canciones relevantes si existen. Catálogo disponible (número | título | todos los artistas | álbum | género):\n'+rows.map(rowLine).join('\n')}
+export function parseDJ(text,rows){const m=String(text).match(/(?:^|\n)\s*LISTA\s*:\s*([\d,\s]*)/i);if(!m)throw Error('La IA no devolvió una selección válida');const ids=[...new Set((m[1].match(/\d+/g)||[]).map(Number))].filter(n=>n>=1&&n<=rows.length).slice(0,DJ_BATCH_SIZE);return {message:String(text).slice(0,m.index).trim(),tracks:ids.map(n=>rows[n-1])}}
+export function completeDJBatch(selected,rows,prompt){const out=selected.slice(0,DJ_BATCH_SIZE),seen=new Set(out.map(t=>t.id));if(!out.length)return out;for(const t of rows){if(out.length>=DJ_BATCH_SIZE)break;if(!seen.has(t.id)&&namedMatch(t,prompt)){out.push(t);seen.add(t.id)}}return out}
 export function djMessage(text){return String(text).split(/(?:^|\n)\s*LISTA\s*:/i)[0].slice(0,2000).trim()}
+export function shouldRefillDJ({upcoming,remaining,ended=false,force=false,elapsed=0}){return force&&ended&&upcoming===0||upcoming<=1&&remaining<=60&&elapsed>=45}
