@@ -129,7 +129,7 @@ export class Player extends EventTarget{
   const valid=()=>this.nextPreload===item&&this.generation===item.generation&&!item.abort.signal.aborted;
   try{
    const local=await getAudio(track.id);if(!valid())return;
-   if(local?.blob){item.local=true;item.blob=local.blob;item.quality=local.warm?local.quality:(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado';item.metadata=local.track||track}
+   if(local?.blob){item.local=true;item.blob=local.blob;item.quality=(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado';item.metadata=local.track||track}
    else{
     if(this.offline||!navigator.onLine)throw Error('Sin conexión');
     const variants=track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('Sin audio');
@@ -147,7 +147,7 @@ export class Player extends EventTarget{
   if(!this.gapless||this.shareBarrier||this.loading||!this.track||this.repeat===2){this.cancelNextPreload();return}
   const index=this.nextIndex(true),track=this.queue[index];if(!track||index===this.index||!this.isPlayable(track)){this.cancelNextPreload();return}
   if(this.nextPreload&&!this.preparedFor(track))this.cancelNextPreload();
-  if(this.nextPreload||!this.wantPlay||this.audio.paused||this.audio.seeking||this.audio.readyState<3)return;
+  if(this.nextPreload||this.fadePending||!this.wantPlay||this.audio.paused||this.audio.seeking||this.audio.readyState<3)return;
   // Prioritize the currently playing stream; do not download an entire playlist.
   if(this.audio.currentTime<Math.min(10,Math.max(0,this.duration/4)))return;
   void this.prepareNextFile(track)
@@ -244,7 +244,7 @@ export class Player extends EventTarget{
    const current=this.track,ctx=this.context,source=this.audio.getAttribute('src');
    if(!ctx||!source||!current||this.duration>480)throw Error('Tail unavailable');
    const warm=this.preparedFor(track),local=warm?.blob?{blob:warm.blob,quality:warm.quality,track:warm.metadata,warm:true}:await getAudio(track.id);if(!valid())return;
-   if(local){item.blob=local.blob;item.url=URL.createObjectURL(local.blob);item.src=item.url;item.quality=(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado';item.metadata=local.track||track}
+   if(local){item.blob=local.blob;item.url=URL.createObjectURL(local.blob);item.src=item.url;item.quality=local.warm?local.quality:(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado';item.metadata=local.track||track}
    else{if(this.offline||!navigator.onLine)throw Error('No local audio');const variants=track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('No source');item.src=await audioURL(variants[q]);if(!valid())return;item.quality=(q==='original'?'Original':q+' kbps')+' · Streaming';item.metadata=track}
    let blob=this.sourceBlob;
    if(!blob){
@@ -282,7 +282,7 @@ export class Player extends EventTarget{
  get position(){return this.pendingPosition!==null?this.pendingPosition:(Number.isFinite(this.audio.currentTime)?this.audio.currentTime:0)}
  get duration(){if(!this.track)return 0;return this.audio.getAttribute('src')&&this.audio.readyState>=1&&Number.isFinite(this.audio.duration)&&this.audio.duration>0?this.audio.duration:(Number(this.track.duration)||0)}
  emit(name,detail){if(name==='update')this.neural.sync();this.dispatchEvent(new CustomEvent(name,{detail}))}
- release(){this.cancelNextPreload();this.neural.stop();this.fadePrime?.cleanup();this.cancelCrossfade();this.sourceBlob=null;this.nativeSeekUntil=0;this.seekHoldUntil=0;this.fadeFailed='';const g=this.graphs.get(this.audio);if(g?.level&&this.context){g.energy=0;g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setValueAtTime(1,this.context.currentTime)}this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
+ release(){this.cancelNextPreload();if(!this.shareBarrier)this.audio.preload='none';this.neural.stop();this.fadePrime?.cleanup();this.cancelCrossfade();this.sourceBlob=null;this.nativeSeekUntil=0;this.seekHoldUntil=0;this.fadeFailed='';const g=this.graphs.get(this.audio);if(g?.level&&this.context){g.energy=0;g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setValueAtTime(1,this.context.currentTime)}this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
  stop(){this.resetNoiseK();++this.generation;this.loading=false;this.wantPlay=false;this.coverDirection=null;this.track=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.pendingPosition=null;this.shufflePlan=null;this.shuffleHistory=[];this.sourceQuality='';this.release();this.media(null);this.syncMediaState();this.emit('stopped');this.emit('update')}
  suspend(){const pos=this.position;++this.generation;this.loading=false;this.wantPlay=false;this.pendingPosition=pos;this.sourceQuality='En pausa';this.release();this.syncMediaState();this.emit('update')}
  restore(track,queue,position=0,localQuality=null,shufflePlan=null,currentEntryId=null,shuffleHistory=[]){
@@ -308,7 +308,7 @@ export class Player extends EventTarget{
    const local=await localRead;if(gen!==this.generation)return;let src;
    if(local){this.url=URL.createObjectURL(local.blob);src=this.url;this.sourceQuality=local.warm?local.quality:(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado'}
    else{if(this.offline||!navigator.onLine)throw Error('Esta canción no está descargada');const variants=track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('Audio no disponible');src=await audioURL(variants[q]);if(gen!==this.generation)return;this.sourceQuality=(q==='original'?'Original':q+' kbps')+' · Streaming'}
-   if(gen!==this.generation)return;this.fadePrime?.cleanup();this.sourceBlob=local?.blob||null;this.audio.crossOrigin='anonymous';this.audio.src=src;
+   if(gen!==this.generation)return;this.fadePrime?.cleanup();this.sourceBlob=local?.blob||null;this.audio.crossOrigin='anonymous';if(prepared)this.audio.preload='auto';this.audio.src=src;
    // Setting currentTime before metadata is supported on many browsers; loadedmetadata retries it on Safari.
    this.applyPosition();this.loading=false;
    const playback=this.wantPlay?this.playSource(gen):null;
