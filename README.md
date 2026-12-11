@@ -1,4 +1,12 @@
-# Nøise 3.8.9
+# Nøise 3.9.0
+
+### Novedades de 3.9.0
+- Nøise K: Compartir pistas, desactivado por defecto y vinculado a la cuenta/dispositivo. Sincroniza referencias locales al activar, completar, recibir o eliminar instrumentales.
+- Primero se comprueba IndexedDB; si no hay copia y hay conexión, se consultan las referencias. Si existe, el usuario acepta descargar; si el proveedor no responde, se ofrece procesar localmente. Sin conexión se conserva el procesamiento local.
+- El Worker usa la vinculación R2 independiente `KARAOKE` (`noise-k-relay`), nunca escribe ni borra en `MUSIC`. La copia se elimina al recibir ACK tras una transacción IndexedDB completada. Solicitud caduca en 2 minutos; limpieza de respaldo mediante lifecycle de 24 horas sobre `noise-k/v1/requests/` y `noise-k/v1/rate/`, sin afectar al directorio.
+- El proveedor comprueba su bandeja cada 30 segundos mientras comparte, está conectado y la PWA está visible. No se garantiza servir archivos si iOS suspende la aplicación. El receptor espera hasta 38 segundos por proveedor (máximo dos). No se suben todos los audios.
+- Para instalar el backend, preservar las variables y secretos del Worker existente; añadir únicamente el binding `KARAOKE`. El cliente detecta la capacidad por `/health` y conserva el flujo local si el backend no está actualizado.
+
 
 ### Novedades de 3.8.9
 - El control de voz de Nøise K usa desplazamiento relativo desde el nivel actual y el punto donde se mantiene presionado el dedo. Subir o bajar modifica el nivel gradualmente, sin saltar a cero al comenzar desde el máximo.
