@@ -79,15 +79,15 @@ export class Player extends EventTarget{
  }
  // Prime Web Audio only from a user gesture; do not attach the media source until
  // the lyrics card needs a live spectrum. If unavailable, keep native playback.
- prepareVisualAudio(){
+ prepareVisualAudio(allowEmpty=false){
   try{
-   if(!this.track||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+   if((!this.track&&!allowEmpty)||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
    const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
    if(!this.context)this.context=new C({latencyHint:'playback'});
    this.resumeEQ();
   }catch{}
  }
- visualAnalyser(){
+ visualAnalyser(owner=this){
   if(this.audio.paused||this.audio.ended||!this.audio.getAttribute('src')||this.context?.state!=='running')return null;
   if(!this.graphs.has(this.audio))this.graph(this.audio);
   if(!this.graphs.has(this.audio)||!this.eqBus)return null;
@@ -95,11 +95,12 @@ export class Player extends EventTarget{
   // audible signal path are untouched. AnalyserNode needs no output connection.
   try{
    if(!this.lyricAnalyser){const node=this.context.createAnalyser();node.fftSize=2048;node.smoothingTimeConstant=.12;node.minDecibels=-95;node.maxDecibels=-15;this.eqBus.master.connect(node);this.lyricAnalyser=node}
-   return this.lyricAnalyser;
+   (this.visualConsumers??=new Set()).add(owner);return this.lyricAnalyser;
   }catch{return null}
  }
- releaseVisualAnalyser(node){
+ releaseVisualAnalyser(node,owner=this){
   if(!node||node!==this.lyricAnalyser)return;
+  this.visualConsumers?.delete(owner);if(this.visualConsumers?.size)return;
   try{this.eqBus?.master.disconnect(node)}catch{}
   this.lyricAnalyser=null;
  }
