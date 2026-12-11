@@ -1,4 +1,10 @@
-# Nøise 3.9.0
+# Nøise 3.9.1
+
+### Novedades de 3.9.1
+- Toast de envío con nombre de solicitante y progreso de bytes reales en el indicador superior de subidas. Si hay otra importación activa, el envío de Nøise K tiene un indicador adicional junto al mismo grupo.
+- Modal con mosaicos y detalle de subida, recepción local y eliminación confirmada del archivo temporal de R2. El 100% solo aparece tras el comprobante de descarga y la verificación del borrado; los casos sin confirmación se distinguen.
+- Historial de hasta 20 envíos en la sesión, accesible desde Ajustes de Nøise K y el centro de subidas. Los comprobantes pequeños caducan con la regla de transferencias existente; sin cambios al bucket de música ni a Supabase.
+
 
 ### Novedades de 3.9.0
 - Nøise K: Compartir pistas, desactivado por defecto y vinculado a la cuenta/dispositivo. Sincroniza referencias locales al activar, completar, recibir o eliminar instrumentales.
