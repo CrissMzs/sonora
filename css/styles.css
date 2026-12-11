@@ -1104,3 +1104,25 @@ button.download-busy:disabled{opacity:1;cursor:default;color:var(--accent)}
 .share-mode-switch{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:4px;border:1px solid var(--line);border-radius:18px;background:var(--soft);isolation:isolate}.share-mode-switch .share-mode-thumb{position:absolute;inset:4px auto 4px 4px;width:calc(50% - 5px);background:var(--accent-soft);border:1px solid var(--accent);border-radius:14px;transition:transform .28s cubic-bezier(.2,.8,.2,1);z-index:-1}.share-mode-switch[data-mode=both] .share-mode-thumb{transform:translateX(calc(100% + 2px))}.share-mode-switch button{padding:10px 5px;font-size:12px;font-weight:700;line-height:1.25;color:var(--muted);background:transparent}.share-mode-switch button[aria-pressed=true]{color:var(--accent)}.share-mode-caption{font-size:11px;color:var(--muted);margin:-7px 2px 0}.share-ready{display:grid;grid-template-columns:10px 1fr;gap:4px 8px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}.share-ready strong{font-size:12px}.share-ready small{grid-column:2;color:var(--muted);font-size:11px}.share-ready-dot{width:8px;height:8px;background:var(--accent);border-radius:50%;align-self:center;animation:share-ready-pulse 1.5s ease-in-out infinite}@keyframes share-ready-pulse{50%{opacity:.3}}@media(prefers-reduced-motion:reduce){.share-mode-thumb{transition:none!important}.share-ready-dot{animation:none}}
 
 .share-control-spinner{display:block;width:1.15em;height:1.15em;min-width:16px;min-height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:share-control-spin .75s linear infinite;box-sizing:border-box;pointer-events:none}.play-btn .share-control-spinner{width:26px;height:26px;border-width:3px}@keyframes share-control-spin{to{transform:rotate(360deg)}}
+
+/* Nøise artwork fallback: the actual five-bar brand mark and current accent.
+   The image overlays the fallback only after decoding, including cached covers. */
+.noise-cover-art{position:relative;display:grid;place-items:center;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:var(--accent);color:var(--on-accent,#fff);isolation:isolate}
+.noise-cover-art>svg{width:100%!important;height:100%!important;color:inherit!important;opacity:1!important;display:block;pointer-events:none}
+.noise-cover-art>img[data-noise-cover]{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .18s ease;pointer-events:none}
+.noise-cover-art>img[data-cover-ready]{opacity:1}
+.noise-k-anchor{position:absolute;z-index:8;right:calc((100% - var(--cover-size, min(100cqw,100cqh,410px)))/2 + 9px);bottom:calc((100% - var(--cover-size, min(100cqw,100cqh,410px)))/2 + 9px)}
+.noise-k-anchor[data-eq-near]{right:calc((100% - var(--cover-size, min(100cqw,100cqh,410px)))/2 + 89px)}
+.noise-k-anchor[hidden],.noise-k-tooltip[hidden]{display:none!important}
+#noise-k-button{display:grid;place-items:center;width:32px;height:30px;border-radius:8px;background:rgba(32,31,35,.88);color:#fff;border:1px solid #ffffff24;backdrop-filter:blur(10px);box-shadow:0 2px 8px #0003}
+#noise-k-button svg{width:19px;height:19px}
+#noise-k-button.active{background:var(--accent);color:var(--on-accent,#fff)}
+.noise-k-tooltip{position:absolute;bottom:40px;right:0;width:min(248px,calc(100vw - 56px));padding:13px;border-radius:17px;background:var(--raised,var(--panel));border:1px solid var(--line);color:var(--text);box-shadow:0 10px 32px #0004;display:grid;gap:12px;text-align:left}
+.noise-k-title{display:flex;align-items:center;gap:8px}.noise-k-title span{font-size:9px;letter-spacing:.08em;color:var(--muted)}
+.noise-k-tooltip label,.noise-k-setting{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.noise-k-tooltip label>span,.noise-k-setting>span{display:grid;gap:4px;font-size:13px;min-width:0}
+.noise-k-tooltip small,.noise-k-setting small,.noise-k-tooltip p{font-size:11px;color:var(--muted);line-height:1.4;margin:0}
+.noise-k-tooltip input,.noise-k-setting input{flex:none}
+.noise-k-beta{margin-top:14px;display:grid;gap:12px}
+#now-playing:has(#full-art.cover-spinning) .noise-k-anchor{visibility:hidden;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.noise-cover-art>img[data-noise-cover]{transition:none}}
