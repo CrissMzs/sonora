@@ -361,3 +361,15 @@ export const fetchPlaylistShare=(code,signal)=>playlistShareRequest('GET',code,n
   if(!r.ok)throw Error(r.status===403?'Perfil no disponible.':r.status===404?'Actualiza la configuración de perfiles en Supabase.':'No se pudo abrir el perfil.');
   return r.json()
  }
+
+async function chatRequest(peer,method,body,cursor,signal){
+ const uid=account()?.id;if(!uid)throw Error('Inicia sesión para enviar mensajes.');
+ const u=workerEndpoint('/noise-chat');u.searchParams.set('peer',peer);if(cursor)u.searchParams.set('cursor',cursor);
+ const send=access=>fetch(u,{method,headers:{Authorization:'Bearer '+access,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal,cache:'no-store'});
+ let access=await token(),r=await send(access);if(r.status===401&&account()?.id===uid){access=await token(access);r=await send(access)}
+ if(account()?.id!==uid)throw Error('La sesión cambió');
+ if(!r.ok)throw Error(r.status===403?'Solo puedes conversar con tus amigos.':r.status===404||r.status===503?'El servicio de mensajes aún no está disponible.':r.status===429?'Espera un momento antes de enviar otro mensaje.':'No se pudo completar la operación.');
+ return r.json()
+}
+export const chatHistory=(peer,cursor,signal)=>chatRequest(peer,'GET',null,cursor,signal);
+export const chatSend=(peer,message,signal)=>chatRequest(peer,'POST',message,null,signal);
