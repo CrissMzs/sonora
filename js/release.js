@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.14.1',changes:Object.freeze(["Animación de arrastre y reordenamiento en la cola de reproducción.","Desliza hacia la izquierda para quitar una canción sin borrarla de la biblioteca.","Flow evita volver a añadir las canciones retiradas de la cola actual."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.14.2',changes:Object.freeze(["Búsquedas recientes: muestra hasta cinco entradas y permite retirar cada una.","Botón Limpiar para borrar todo el historial de búsqueda."])});
