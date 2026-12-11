@@ -18,7 +18,9 @@ export function matchSpotify(rows,catalog){
  });
 }
 // Public Spotify application identifier; never put a Client Secret here.
-export const SPOTIFY_CLIENT_ID='4bcf44b243cc43f58d99b4ddb9b80c3c';
+const clientKey='noise.spotify.client-id.v1';
+export function spotifyClientId(){try{return localStorage.getItem(clientKey)||''}catch{return ''}}
+export function saveSpotifyClientId(value){const id=String(value||'').trim();if(id&&!/^[a-f0-9]{32}$/i.test(id))throw Error('Client ID de Spotify inválido');localStorage.setItem(clientKey,id);if(cached?.clientId!==id)cached=null;return id}
 const redirect=()=>location.origin+location.pathname;
 const pendingKey='sonora.spotify.pending.v1';
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
@@ -26,7 +28,7 @@ const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(
 let cached=null;
 export const STORE_SPOTIFY_SCOPES='playlist-read-private playlist-read-collaborative user-library-read user-top-read playlist-modify-private playlist-modify-public';
 export function clearSpotifyAuthorization(){cached=null}
-export function spotifyStoreAuthorization(account){return cached?.account===account&&cached.expires>Date.now()+60000&&STORE_SPOTIFY_SCOPES.split(' ').every(s=>cached.scopes?.includes(s))?cached.token:null}
+export function spotifyStoreAuthorization(account){return cached?.account===account&&cached.clientId===spotifyClientId()&&cached.expires>Date.now()+60000&&STORE_SPOTIFY_SCOPES.split(' ').every(s=>cached.scopes?.includes(s))?cached.token:null}
 export function spotifyCallbackPayload(url){
  const u=new URL(url),state=u.searchParams.get('state'),code=u.searchParams.get('code'),error=u.searchParams.get('error');
  return /^sonora-popup-[a-f0-9]{64}$/.test(state||'')&&(code||error)?{type:'sonora-spotify-callback',state,code,error}:null;
@@ -71,7 +73,7 @@ function waitForPopup(popup,state,signal){
  });
 }
 export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false,{forceRedirect=false,signal,purpose='playlist'}={}){
- if(!/^[a-f0-9]{32}$/i.test(clientId))throw Error('Client ID de Spotify inválido');
+ if(!/^[a-f0-9]{32}$/i.test(clientId))throw Error('Configura el Client ID en Ajustes > Servicios');
  if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
  const scopes=purpose==='store'?STORE_SPOTIFY_SCOPES:'playlist-read-private playlist-read-collaborative';
  const request={clientId,playlistId,account,targetPlaylist,saveArtwork:saveArtwork===true,purpose,scopes};
