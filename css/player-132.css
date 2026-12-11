@@ -356,3 +356,6 @@ body.dj-route .main{display:flex;flex-direction:column;overflow:hidden}body.dj-r
 .dj-user-bubble[hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.dj-thinking .dj-brand-wave rect,.dj-speaking .dj-brand-wave rect{animation:none!important}}
 :root[data-disable-general-motion=true] :is(.dj-thinking,.dj-speaking) .dj-brand-wave rect{animation:none!important}
+
+/* DJ perpetual mode, above the message composer. */
+.dj-perpetual-option{display:flex;align-items:center;gap:8px;min-height:30px;padding:2px 5px;color:var(--text);font-size:12px;font-weight:650;cursor:pointer}.dj-perpetual-option input{width:17px;height:17px;flex:none;accent-color:var(--accent);margin:0}.dj-perpetual-option small{margin-left:auto;color:var(--muted);font-size:10px;font-weight:400;text-align:right}.dj-perpetual-option:has(input:checked)>span{color:var(--accent)}
