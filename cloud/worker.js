@@ -48,7 +48,7 @@ const memberReadCache=new Map(),memberReadInflight=new Map();
 const MEMBER_READ_TTL=20000;
 async function member(req,env){
  const u=new URL(req.url),auth=req.headers.get('Authorization');
- if(req.method!=='GET'||!['/catalog','/approvals','/sign'].includes(u.pathname)||!auth?.startsWith('Bearer ')||auth.length>8192)return memberFresh(req,env);
+ if(req.method!=='GET'||!['/catalog','/approvals','/sign','/noise-k-share'].includes(u.pathname)||!auth?.startsWith('Bearer ')||auth.length>8192)return memberFresh(req,env);
  const token=auth.slice(7),scope=String(env.SUPABASE_URL)+'|'+String(env.OWNER_USER_ID)+'|'+String(env.CONTRIBUTOR_USER_IDS||'');
  const key=await coverHash(enc.encode(scope+'|'+token));
  const now=Date.now(),cached=memberReadCache.get(key);
