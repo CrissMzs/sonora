@@ -1,4 +1,8 @@
-# Nøise 3.10.7
+# Nøise 3.13.1
+
+### Novedades de 3.13.1
+- Marcadores musicales en la esquina superior izquierda de la carátula.
+- El botón acompaña la animación de la portada al pausar y reanudar.
 
 ### Novedades de 3.10.7
 - Se restaura el reproductor anterior a los cambios de reproducción sin pausas.
