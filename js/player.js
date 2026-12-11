@@ -53,7 +53,7 @@ export class Player extends EventTarget{
   audio.addEventListener('seeked',()=>{if(audio===this.audio){if(Date.now()>=this.nativeSeekUntil)this.syncMediaPosition(true);this.tickEffects()}});
   audio.addEventListener('canplay',()=>{if(audio===this.audio){this.applyPosition();this.refreshNativeSeek();this.syncMediaPosition(true);this.tickEffects()}});
   for(const event of ['play','playing','pause','timeupdate','loadedmetadata','durationchange','waiting','canplay','seeking','seeked','ratechange','ended']){
-   audio.addEventListener(event,()=>{if(audio!==this.audio)return;if(['pause','seeking','waiting','ratechange','ended'].includes(event))this.neural.invalidate();if(event==='playing'){this.resumeEQ();this.tickEffects()}if(['play','playing','pause','ended'].includes(event))this.syncMediaState();else if(event!=='seeking'&&event!=='waiting')this.syncMediaPosition(event!=='timeupdate');this.emit('update')});
+   audio.addEventListener(event,()=>{if(audio!==this.audio)return;if(['pause','seeking','seeked','waiting','ratechange','ended'].includes(event))this.neural.invalidate();if(event==='playing'){this.resumeEQ();this.tickEffects()}if(['play','playing','pause','ended'].includes(event))this.syncMediaState();else if(event!=='seeking'&&event!=='waiting')this.syncMediaPosition(event!=='timeupdate');this.emit('update')});
   }
   audio.addEventListener('timeupdate',()=>{if(audio===this.audio&&(this.normalization||this.crossfade))this.tickEffects()});
   audio.addEventListener('error',()=>{if(audio===this.audio&&audio.getAttribute('src')){this.syncMediaState();this.emit('problem','No se pudo reproducir este archivo. Comprueba la conexión o la descarga.')}});
