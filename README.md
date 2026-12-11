@@ -1,4 +1,9 @@
-# Nøise 3.9.2
+# Nøise 3.10.0
+
+### Novedades de 3.10.0
+- Tienda: Borrar tareas debajo de Subir audios; descarta colas y resultados locales, sin borrar canciones importadas, descargas, ni avance confirmado. Si hay una subida activa, primero debe finalizar o pausarse. No cancela el trabajo remoto del bot ni elimina playlists de Spotify.
+- Ajustes > Audio y descargas > Reproducción sin silencios (opcional, independiente del crossfade). Precarga un único audio siguiente, prioriza descargas existentes y mantiene un archivo comprimido temporal en memoria, máximo 16 MiB para streaming. Reutiliza la copia al avanzar y libera la anterior; no añade consultas periódicas ni escrituras a R2. Se suspende en escucha sincronizada en ambos dispositivos. En iOS se conserva un solo elemento de audio; la transición sin latencia de red no garantiza continuidad exacta de muestras ni elimina silencios grabados en el archivo.
+
 
 ### Novedades de 3.9.2
 - Nøise K comparte el WebSocket existente de Nøise Social, con un canal Broadcast privado por cuenta. El Worker emite avisos de solicitud, disponibilidad y eliminación confirmada. Sin sondeo periódico de R2, ni WebSocket adicional.
