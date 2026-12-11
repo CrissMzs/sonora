@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {fft,reconstruct,wav} from '../js/noise-k-dsp.js';
+test('FFT roundtrip and stereo overlap-add preserve the source',()=>{const x=Float32Array.from({length:10000},(_,i)=>.4*Math.sin(i*.07));const y=reconstruct([x,x]);for(let i=0;i<x.length;i++)assert.ok(Math.abs(x[i]-y[0][i])<1e-5)});
+test('WAV uses 44.1kHz stereo PCM and exact sample count',()=>{const b=wav([new Float32Array(10),new Float32Array(10)]),d=new DataView(b);assert.equal(b.byteLength,84);assert.equal(d.getUint16(22,true),2);assert.equal(d.getUint32(24,true),44100);assert.equal(d.getUint32(40,true),40)});
