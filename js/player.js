@@ -70,10 +70,10 @@ export class Player extends EventTarget{
  resumeEQ(){try{if(this.context&&this.context.state!=='running'&&this.context.state!=='closed')void this.context.resume().catch(()=>{})}catch{}}
  unlockProcessing(){
   this.audioSession();
-  if(!this.eq.enabled&&!this.normalization&&!this.crossfade&&!this.noiseKActive()&&!this.graphs.has(this.audio))return;
+  if(!this.eq.enabled&&!this.normalization&&(!this.crossfade||this.singleMedia)&&!this.noiseKActive()&&!this.graphs.has(this.audio))return;
   try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
    if(!this.context)this.context=new C({latencyHint:'playback'});
-   if((this.eq.enabled||this.normalization||this.crossfade||this.noiseKActive())&&this.audio.getAttribute('src'))this.graph(this.audio);
+   if((this.eq.enabled||this.normalization||(!this.singleMedia&&this.crossfade)||this.noiseKActive())&&this.audio.getAttribute('src'))this.graph(this.audio);
    this.resumeEQ();
   }catch{}
  }
