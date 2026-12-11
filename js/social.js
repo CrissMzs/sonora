@@ -10,7 +10,7 @@ export function activityPayload(now,old,{makeId,force=false}){
  if(same&&old.status==='playing'&&!force)return null;
  return {track:now.track,entry:now.entry,listen:same?old.listen:makeId(),status:'playing',remaining:now.remaining};
 }
-export function createSocial({config,account,token,allowed,sharing,playback,getTop=()=>[],onChange,onNotice,onShareSignal=()=>{},onKaraokeSignal=()=>{},onKaraokeConnection=()=>{},onChatSignal=()=>{},onPlaylistSignal=()=>{},friendAllowed=allowed}){
+export function createSocial({config,account,token,allowed,sharing,playback,getTop=()=>[],getRecent=()=>[],onChange,onNotice,onShareSignal=()=>{},onKaraokeSignal=()=>{},onKaraokeConnection=()=>{},onChatSignal=()=>{},onPlaylistSignal=()=>{},friendAllowed=allowed}){
  const activities=new Map(),notifications=new Map(),liked=new Set(),seen=new Set();
  let topRows=[],topEnabled=false,topReady=false,topBusy=false,topChanging=false,topRevision=0,topTimer=0,topSignature='';
  let profile=null,code='',people=new Map(),friendsReady=false,directoryTimer=0,directoryBusy=false,directoryAgain=false,directoryRevision=0,friendBusy=false;
@@ -45,15 +45,15 @@ export function createSocial({config,account,token,allowed,sharing,playback,getT
  async function publishTop(g=epoch){
   if(!topEnabled||!current(g))return;
   const ids=[...new Set(getTop().filter(x=>typeof x==='string'&&x.length>0&&x.length<=128))].slice(0,10);
-  const signature=JSON.stringify(ids);if(signature===topSignature)return;
-  const ok=await rpc('publish_top',{p_tracks:ids},g);if(current(g)&&ok)topSignature=signature;
+  const recent=sharing()?[...new Set(getRecent().filter(x=>typeof x==='string'&&x.length>0&&x.length<=128))].slice(0,10):[];const signature=JSON.stringify([ids,recent]);if(signature===topSignature)return;
+  const ok=await rpc('publish_top_v2',{p_tracks:ids,p_recent:recent},g);if(current(g)&&ok)topSignature=signature;
  }
  async function refreshTops(){
   if(phase!=='live'||!permitted()||topBusy||topChanging)return;const g=epoch,rev=topRevision;topBusy=true;
   try{
    const data=await rpc('top_snapshot',{},g);if(!current(g)||rev!==topRevision)return;
    if(!data||!Array.isArray(data.friends))return;
-   const next=data.friends.filter(x=>validId(x.user_id)&&people.get(x.user_id)?.is_friend&&Array.isArray(x.tracks)).map(x=>({user_id:x.user_id,tracks:x.tracks.filter(id=>typeof id==='string'&&id.length<=128).slice(0,10)})).sort((a,b)=>a.user_id.localeCompare(b.user_id));
+   const next=data.friends.filter(x=>validId(x.user_id)&&people.get(x.user_id)?.is_friend&&Array.isArray(x.tracks)).map(x=>({user_id:x.user_id,tracks:x.tracks.filter(id=>typeof id==='string'&&id.length<=128).slice(0,10),recent_tracks:(Array.isArray(x.recent_tracks)?x.recent_tracks:[]).filter(id=>typeof id==='string'&&id.length<=128).slice(0,10)})).sort((a,b)=>a.user_id.localeCompare(b.user_id));
    const changed=!topReady||topEnabled!==!!data.enabled||JSON.stringify(topRows)!==JSON.stringify(next);topReady=true;topEnabled=!!data.enabled;topRows=next;if(changed)emit();
    if(!topEnabled){topSignature='';const enabled=await rpc('set_top_sharing',{p_enabled:true},g);if(!current(g)||rev!==topRevision)return;topEnabled=!!enabled;}if(topEnabled)await publishTop(g);
   }catch{}finally{if(current(g))topBusy=false}
