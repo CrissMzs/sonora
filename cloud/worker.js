@@ -335,7 +335,7 @@ if(u.pathname==='/playlist-share'&&['GET','POST'].includes(req.method)){
   const token=shareToken(u.searchParams.get('code'));if(!token)return reply('Invalid playlist code',400);
   const object=await env.MUSIC.get(shareKey(token));if(!object)return reply('Playlist share not found',404);
   if(object.size>SHARE_MAX_BYTES)return reply('Invalid stored playlist',502);
-  try{return json(shareSnapshot(JSON.parse(await object.text())))}catch{return reply('Invalid stored playlist',502)}
+  try{const data=shareSnapshot(JSON.parse(await object.text())),meta=object.customMetadata||{};return json({...data,...(validId(meta.owner_id)?{owner_id:meta.owner_id,owner_name:String(meta.owner_name||'').slice(0,60)}:{})})}catch{return reply('Invalid stored playlist',502)}
  }
  if(!req.headers.get('Content-Type')?.toLowerCase().startsWith('application/json'))return reply('JSON required',415);
  let snapshot;
@@ -343,8 +343,9 @@ if(u.pathname==='/playlist-share'&&['GET','POST'].includes(req.method)){
  const payload=JSON.stringify(snapshot);if(enc.encode(payload).byteLength>SHARE_MAX_BYTES)return reply('Playlist too large',413);
  const token=await shareCode(env.SIGNING_SECRET,auth.id,payload),key=shareKey(token);
  // The conditional write prevents replacement. A repeat of the same snapshot reuses its code.
- const written=await env.MUSIC.put(key,payload,{httpMetadata:{contentType:'application/json; charset=utf-8'},onlyIf:{etagDoesNotMatch:'*'}});
- if(!written){const old=await env.MUSIC.get(key);if(!old||old.size>SHARE_MAX_BYTES||await old.text()!==payload)return reply('Playlist share conflict; retry',409)}
+ const customMetadata={owner_id:auth.id,owner_name:auth.name||''};
+ const written=await env.MUSIC.put(key,payload,{customMetadata,httpMetadata:{contentType:'application/json; charset=utf-8'},onlyIf:{etagDoesNotMatch:'*'}});
+ if(!written){const old=await env.MUSIC.get(key);if(!old||old.size>SHARE_MAX_BYTES||await old.text()!==payload)return reply('Playlist share conflict; retry',409);if(!old.customMetadata?.owner_id)await env.MUSIC.put(key,payload,{customMetadata,httpMetadata:{contentType:'application/json; charset=utf-8'},onlyIf:{etagMatches:old.etag}})}
  return json({code:'SNR-'+token.match(/.{4}/g).join('-')},written?201:200);
 }
 // Owner-only, read-only inventory. List object sizes, never download their contents.
