@@ -1136,11 +1136,7 @@ button.download-busy:disabled{opacity:1;cursor:default;color:var(--accent)}
 .noise-k-tooltip{bottom:33px}
 .noise-k-setting.social-share,.noise-k-tooltip .social-share{margin:0;padding:0;border:0;background:none}
 .noise-k-model{display:grid;gap:8px}
-.noise-k-processing{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;gap:8px;padding:14px 18px;border-radius:16px;background:#17171bd9;color:#fff;pointer-events:none;backdrop-filter:blur(10px)}
-.noise-k-processing[hidden],.noise-k-model button[hidden]{display:none!important}
-.noise-k-spinner{width:30px;height:30px;border:3px solid #ffffff30;border-top-color:var(--accent);border-radius:50%;animation:noise-k-spin .8s linear infinite}
-.noise-k-processing small{font-size:11px;font-weight:600;white-space:nowrap}
-@keyframes noise-k-spin{to{transform:rotate(360deg)}}
+.noise-k-model button[hidden]{display:none!important}
 
 /* Local Neural conversion center and per-song storage. */
 #noise-k-transfer-button[hidden],.noise-k-convert-anchor[hidden]{display:none!important}
@@ -1179,8 +1175,7 @@ button.download-busy:disabled{opacity:1;cursor:default;color:var(--accent)}
 
 /* Match the previous cover-flip silhouette, without rotating the controls. */
 #now-playing #full-art:has(#full-art-image.cover-spinning),#car-mode #car-art:has(#car-art-image.cover-spinning){background:none!important;box-shadow:none!important}
-#now-playing #full-art:has(#full-art-image.cover-spinning) .noise-k-processing,#car-mode #car-art:has(#car-art-image.cover-spinning) .noise-k-processing{visibility:hidden}
-
+#now-playing #full-art:has(#full-art-image.cover-spinning) .noise-k-processing,#car-mode #car-art:has(#car-art-image.cover-spinning) 
 /* Cover SVG sizing must never propagate to conversion action icons. */
 #now-playing .noise-cover-controls .k-row-actions>.k-compact-action,#dialog .k-row-actions>.k-compact-action{display:inline-flex;align-items:center;justify-content:center;gap:6px;align-self:start;justify-self:end;width:auto;min-width:0;height:30px;min-height:30px;max-height:30px;padding:0 10px;border-radius:9px;font-size:12px;line-height:1;white-space:nowrap}
 #now-playing .noise-cover-controls .k-row-actions>.k-compact-action>svg,#dialog .k-row-actions>.k-compact-action>svg{width:14px!important;height:14px!important;min-width:14px;max-width:14px;flex:0 0 14px;display:block}
