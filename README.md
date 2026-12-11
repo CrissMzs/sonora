@@ -1,4 +1,9 @@
-# Nøise 3.17.3
+# Nøise 3.17.4
+
+### Novedades de 3.17.4
+- Reconexión de Nøise Social al volver a la app y recuperación de sockets inactivos.
+- Los errores temporales de actividad ya no desconectan todo el servicio social.
+- El canal de mensajes y señales privadas se recupera por separado, con reintentos espaciados.
 
 ### Novedades de 3.17.3
 - El modo perpetuo solicita la siguiente colección al quedar dos canciones, con continuación en el chat y sin repetir.
