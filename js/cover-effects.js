@@ -70,6 +70,7 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
   // for another image at the last frame.
   const nodes=[...f.fresh.content.childNodes];f.overlay.remove();f.host.append(...nodes);
   f.host.classList.remove('cover-spinning');
+  f.host.ownerDocument.dispatchEvent(new Event('noise:cover-spin'));
   if(f.afterPatch)f.afterPatch()
  }
  function face(host,cls,nodes){
@@ -132,20 +133,20 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
   }catch{finish()}
  }
  const spin=(host,id,patch,visible=true,direction='forward')=>{
-  const previous=current;
-  if(flight&&previous===id&&visible){
+  const previous=current,disabled=host.ownerDocument.documentElement.dataset.disableCoverMotion==='true';
+  if(flight&&previous===id&&visible&&!disabled){
    // A metadata refresh for the same song must not tear down a running flip.
    flight.afterPatch=patch;return
   }
   current=id;finish();
   const ms=normalizeCoverDuration(duration());
-  if(!previous||!id||previous===id||!visible||!direction||reduced()||!host.animate||!host.clientWidth){patch();return}
+  if(!previous||!id||previous===id||!visible||!direction||disabled||reduced()||!host.animate||!host.clientWidth){patch();return}
   // Preserve the outgoing node before patching, so patchMarkup cannot reuse
   // the old image element and leave its decoded texture on the incoming face.
   const old=face(host,'cover-spin-old',[...host.childNodes]);patch();
   const fresh=face(host,'cover-spin-new',[...host.childNodes]);
   const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay';overlay.setAttribute('aria-hidden','true');overlay.append(old.el,fresh.el);host.append(overlay);host.classList.add('cover-spinning');
-  const f={host,overlay,old,fresh,effects:[],timer:null,started:false,afterPatch:null};flight=f;
+  const f={host,overlay,old,fresh,effects:[],timer:null,started:false,afterPatch:null};flight=f;host.ownerDocument.dispatchEvent(new Event('noise:cover-spin'));
   const img=fresh.content.querySelector?.('img');
   // Decode the real incoming image before turning when possible. Keep the
   // outgoing face visible during this brief bounded readiness wait.
