@@ -107,7 +107,15 @@ export function coverWaveShape(phase,energy=0,layer=0){
  for(let i=0;i<n;i++){const a=points[(i+n-1)%n],b=points[i],c=points[(i+1)%n],z=points[(i+2)%n],u=[b[0]+(c[0]-a[0])/6,b[1]+(c[1]-a[1])/6],v=[c[0]-(z[0]-b[0])/6,c[1]-(z[1]-b[1])/6];d+=' C'+pt(u)+' '+pt(v)+' '+pt(c)}
  return d+' Z'
 }
+// Two tapered ribbons start at the scrubber and return smoothly to the timeline.
+export function seekWaveShape(phase=0,energy=0,layer=0){
+ const p=Number.isFinite(phase)?phase:0,e=clamp(Number.isFinite(energy)?energy:0),width=120,n=12;
+ const y=x=>{const t=x/width,window=Math.sin(Math.PI*t)**1.25*(1-t)**1.45,carrier=Math.sin(t*Math.PI*2.8-p*.64+layer*.36);return 20+(layer?-1:1)*(10+e*13)*window*carrier};
+ const f=v=>v.toFixed(2),slope=x=>(y(Math.min(width,x+.1))-y(Math.max(0,x-.1)))/.2;
+ let d='M0 20';for(let i=0;i<n;i++){const a=width*i/n,b=width*(i+1)/n,h=(b-a)/3;d+=' C'+f(a+h)+' '+f(y(a)+h*slope(a))+' '+f(b-h)+' '+f(y(b)-h*slope(b))+' '+f(b)+' '+f(y(b))}return d
+}
 export function createFlowCoverWaves(sheet,player){
+ const seek=sheet.querySelector('.flow-seek-effects'),seekPaths=[...(seek?.querySelectorAll('[data-seek-wave]')||[])];
  const normal=sheet.querySelector('.now-art-space .flow-art-aura'),car=sheet.querySelector('#car-art .flow-art-aura'),carRoot=sheet.querySelector('#car-mode'),reduced=matchMedia('(prefers-reduced-motion: reduce)'),owner={};
  let frame=0,last=0,phase=0,level=0,source=null,samples=null,key='',target=null,envelope=createMusicEnvelope(),painted=false;
  function visibleTarget(){
@@ -115,7 +123,7 @@ export function createFlowCoverWaves(sheet,player){
   if(sheet.classList.contains('car-active'))return carRoot&&!carRoot.hidden&&carRoot.dataset.view==='player'?car:null;
   return sheet.classList.contains('now-compact')?null:normal
  }
- function draw(el,e){if(!el)return;const a=coverWaveShape(phase,e,0),b=coverWaveShape(phase*.84+.6,e,1);for(const path of el.querySelectorAll('[data-flow-ring]'))path.setAttribute('d',path.dataset.flowRing==='a'?a:b);el.style.setProperty('--flow-energy',e.toFixed(3));el.style.setProperty('--flow-wave-opacity',String(.46+e*.30))}
+ function draw(el,e){if(!el)return;const a=coverWaveShape(phase,e,0),b=coverWaveShape(phase*.84+.6,e,1);for(const path of el.querySelectorAll('[data-flow-ring]'))path.setAttribute('d',path.dataset.flowRing==='a'?a:b);el.style.setProperty('--flow-energy',e.toFixed(3));el.style.setProperty('--flow-wave-opacity',String(.46+e*.30));if(el===normal){const a=seekWaveShape(phase*1.6,e,0),b=seekWaveShape(phase*1.6,e,1);for(const path of seekPaths)path.setAttribute('d',path.dataset.seekWave==='a'?a:b)}}
  function reset(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;if(source)player.releaseVisualAnalyser?.(source,owner);source=null;samples=null;key='';level=0;envelope=createMusicEnvelope();if(target)draw(target,0);painted=false}
  function live(){return !!target&&!reduced.matches&&!!player.track&&!player.audio.paused&&!player.audio.ended&&!player.loading}
  function step(now){
