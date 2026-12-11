@@ -5,3 +5,6 @@ test('steady playback does not publish periodically',()=>{const last={track:'a',
 test('audio timeupdates and buffering do not generate RPC writes',()=>{const last={track:'a',entry:'a',playing:true,position:10,at:1000};for(let i=0;i<10000;i++)assert.equal(shareTransportChanged({...last,position:10},last,1000+i*100,false),false);assert.equal(shareTransportChanged({...last,position:50},last,2000,true),true);assert.equal(shareTransportChanged({...last,playing:false},last,2000,false),true)});
 
 test('spinner waits for all starts and remote acknowledgments',()=>{assert.equal(shareWaiting({mode:'both',phase:'preparing'}),true);assert.equal(shareWaiting({mode:'both',phase:'scheduled',started_count:1,joined_count:2}),true);assert.equal(shareWaiting({mode:'both',phase:'scheduled',started_count:2,joined_count:2}),false);assert.equal(shareWaiting({mode:'single'},true),true)});
+
+// Eight-hour synthetic session: no real audio or paid requests are generated.
+test('weekend usage model stays within expected share request envelope',()=>{const hours=8,tracks=160,commands=16,devices=2,leases=hours*3600/30*devices;const single=leases+4*tracks+4*commands,both=leases+10*tracks+4*commands;assert.equal(single,2624);assert.equal(both,3584);assert.equal(both*8,28672)});

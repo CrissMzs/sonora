@@ -53,7 +53,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   if(uid!==account()?.id)clear();flight=true;clearTimeout(timer);const g=epoch;
   try{
    while(g===epoch&&permitted()&&(work.length||dirty||abandoned?.uid===uid)){
-    if(abandoned?.uid===uid){const leave=abandoned;try{const data=await rpc('abandon',{p_room:leave.room},g);abandoned=null;try{localStorage.removeItem(abandonKey())}catch{};merge(data)}catch(e){phase='offline';error=e.message;break}continue}
+    if(abandoned?.uid===uid){const leave=abandoned;try{const data=await rpc('abandon',{p_room:leave.room},g);abandoned=null;try{localStorage.removeItem(abandonKey())}catch{};merge(data)}catch(e){phase='offline';error=e.message;dirty=false;for(const pending of work.splice(0))pending.reject(e);break}continue}
     let item=work.shift();if(!item){dirty=false;if(room)item={action:'heartbeat',args:{p_room:room.id},resolve:()=>{},reject:()=>{}}}
     try{const data=await rpc(item?.action||'snapshot',item?.args||{},g);merge(data);if(['heartbeat','publish','prepare','create'].includes(item?.action))leaseAt=Date.now();item?.resolve(data)}
     catch(e){if(g!==epoch){item?.reject(e);break}phase='offline';retryAfter=Date.now()+15000;error=e.message;if(room&&Date.now()-receivedAt>=SHARE_LEASE_MS){item?.reject(e);disconnect();break}if(item?.action==='publish')last=null;item?.reject(e);emit();if(!item)break}
@@ -67,7 +67,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   send('prepare',argsFor(t),true)
  }
  async function reconcile(){
-  const r=room;if(!r||!permitted())return;const k=key(r);
+  const r=room;if(!r||!permitted()||commandRunning)return;const k=key(r);
   if(r.mode==='single'){
    if(guest()){
     if(player.wantPlay||!player.audio.paused)run(()=>player.pause());
@@ -119,13 +119,13 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
  async function executeCommand(c){
   if(!host()||room?.command?.id!==c.id||commandRunning)return;const rid=room.id,g=epoch;commandRunning=true;let ok=false;
   try{if(serverMs-c.at>30000)throw Error('Comando caducado');const before=player.track?.id;
-   if(c.type==='select'){const t=track(c.track);if(!t||!shareable(t))throw Error('Canción no disponible en el anfitrión');await player.load(t,null,true,0)}
+   if(c.type==='select'){const t=track(c.track);if(!t||!shareable(t))throw Error('Canción no disponible en el anfitrión');if(both()){await player.load(t,null,false,0);if(!player.audio.getAttribute('src'))throw Error('Audio no disponible');await enqueue('prepare',argsFor(transport(true)),true)}else await player.load(t,null,true,0)}
    else if(c.type==='next')await player.next();else if(c.type==='prev')await player.prev();else if(c.type==='seek'){player.seek(c.position);if(!both()&&player.audio.seeking)await new Promise(resolve=>{let tm;const finish=()=>{clearTimeout(tm);player.audio.removeEventListener('seeked',finish);resolve()};player.audio.addEventListener('seeked',finish,{once:true});tm=setTimeout(finish,5000)})}
    else if(c.type==='pause'||c.type==='toggle'&&(player.wantPlay||room.phase==='preparing'))player.pause();else if(c.type==='play'||c.type==='toggle')await player.resume();
    if(g!==epoch||room?.id!==rid)return;
    if(!both()){const t=transport();last={...t,at:Date.now()};await enqueue('publish',argsFor(t),true)}
-   ok=c.type==='select'?player.track?.id===c.track:!!player.track;
-  }catch(e){error=e.message;onNotice(e.message)}finally{commandRunning=false;if(g===epoch&&room?.id===rid)send('ack',{p_room:rid,p_command:c.id,p_playing:ok});emit()}
+   ok=c.type==='select'?player.track?.id===c.track&&!!player.audio.getAttribute('src'):!!player.track&&!player.audio.error;
+  }catch(e){error=e.message;onNotice(e.message)}finally{commandRunning=false;if(g===epoch&&room?.id===rid)send('ack',{p_room:rid,p_command:c.id,p_playing:ok});emit();void reconcile()}
  }
  function control(type,position){
   if(!room)return false;

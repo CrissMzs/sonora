@@ -1120,7 +1120,7 @@ function restorePlayback(deferIncomplete=false){
 function collectionTracks(key,name){return libraryIndex().collection(key,name,available())}
 function context(id){if(id==='songs')return matchingTracks(musicQuery);if(id.startsWith('artist-tracks:'))return artistAlbumGroups(collectionTracks('artist',artistRouteName(id))).flatMap(g=>g.tracks);if(id.startsWith('artist:'))return artistHighlights(collectionTracks('artist',artistRouteName(id)),librarySync.stats(),state.recent).order;if(id==='search')return matchingTracks();if(id.startsWith('album:')||id.startsWith('artist:')){const key=id.split(':')[0];return collectionTracks(key,decodeURIComponent(id.slice(key.length+1)))}return tracks(idsFor(id)).filter(t=>!offlineSearch()||has(t.id))}
 function playable(ts){return player.offline||!navigator.onLine?ts.filter(t=>has(t.id)):ts}
-function playContext(id,start){id=normalizePlaybackContext(id,key=>!!playlist(key));const ts=playable(context(id));if(!ts.length)return notify('No hay canciones disponibles');const t=start?ts.find(x=>x.id===start):player.shuffle?ts[Math.floor(Math.random()*ts.length)]:ts[0];if(!t)return notify('Esta canción no está descargada');playbackOrigin=originForContext(id,t);player.load(t,ts)}
+function playContext(id,start){id=normalizePlaybackContext(id,key=>!!playlist(key));const ts=playable(context(id));if(!ts.length)return notify('No hay canciones disponibles');const t=start?ts.find(x=>x.id===start):player.shuffle?ts[Math.floor(Math.random()*ts.length)]:ts[0];if(!t)return notify('Esta canción no está descargada');if(!noiseShare.guest())playbackOrigin=originForContext(id,t);player.load(t,ts)}
 function originForContext(id,t){
  let title='';
  if(id.startsWith('playlist:'))title=playlist(id.slice(9))?.name||'';

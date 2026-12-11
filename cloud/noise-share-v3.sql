@@ -51,6 +51,9 @@ begin
     update noise_share_private.rooms set generation=generation+1,start_at=null,playing=false,phase='preparing',updated_at=now_at where id=rid and mode='both' and phase='preparing';
    end if;
    changed:=true;
+  elsif p_action='heartbeat' and (r.id is null or r.id is distinct from p_room) then
+   -- A lease can expire during this call; return the empty snapshot and commit the cleanup.
+   null;
   else
    if r.id is null or r.id is distinct from p_room then raise exception 'Sesión no disponible';end if;
    if p_action in ('publish','mode','prepare','ack') and r.host<>me then raise exception 'Solo anfitrión' using errcode='42501';end if;
