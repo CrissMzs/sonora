@@ -81,7 +81,7 @@ export class Player extends EventTarget{
  // the lyrics card needs a live spectrum. If unavailable, keep native playback.
  prepareVisualAudio(allowEmpty=false){
   try{
-   if((!this.track&&!allowEmpty)||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+   if((!this.track&&!allowEmpty)||document.documentElement.dataset.disableWaves==='true'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
    const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
    if(!this.context)this.context=new C({latencyHint:'playback'});
    this.resumeEQ();
