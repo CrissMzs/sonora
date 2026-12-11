@@ -1,4 +1,11 @@
-# Nøise 3.8.1
+# Nøise 3.8.2
+
+### Novedades de 3.8.2
+- MDX-Net 9482 como único motor visible, con instalación opcional y checks nativos.
+- Tiempo real experimental: bloques anticipados y regreso al audio original si falta un bloque; la separación completa mantiene el bucle temporal mientras trabaja.
+- Las pistas filtradas pasan por la misma cadena de EQ y normalización. Crossfade suspendido durante el filtro para evitar transiciones no sincronizadas.
+- Procesamiento local de canciones de hasta 6 minutos y 15 MiB; un streaming necesita una lectura adicional del audio. No se suben stems.
+
 
 ### Novedades de 3.8.1
 - Laboratorio Neural opcional: prueba Spleeter INT8 (importa los dos ONNX del paquete oficial) y MDX-Net 9482 (descarga de 29.7 MB con SHA-256 verificado).
