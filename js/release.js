@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.2',changes:Object.freeze(["Chip Escuchando en otro dispositivo con transferencia de reproducción.","La canción y su posición pasan al dispositivo elegido.","Menos sesiones de reproducción fantasma y cancelación del audio anterior."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.3',changes:Object.freeze(["La identidad del reproductor se conserva al cerrar y reabrir Nøise.","Liberación de prioridad al cerrar la aplicación, sin interrumpir el audio en segundo plano."])});
