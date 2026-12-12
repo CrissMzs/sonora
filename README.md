@@ -1,4 +1,8 @@
-# Nøise 3.21.17
+# Nøise 3.21.18
+
+### Novedades de 3.21.18
+- Flow intercala oportunidades de descubrimiento aproximadamente cada cuatro canciones, solo cuando existen pistas no escuchadas de géneros compatibles.
+- Selección local ponderada, sin llamadas a IA ni cambios de almacenamiento.
 
 ### Novedades de 3.21.17
 - Notificaciones del dispositivo para mensajes entrantes mediante el canal Realtime existente, sin consultas adicionales.

@@ -211,6 +211,14 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
  }
  const basePaths=diagnostics?new Map():null,base=propagate(anchors,5,basePaths);
  const genreSnapshot=new Map([...rows].map(([id,t])=>[id,djGenres(t).sort().join('|')]));
+ // A discovery is a track absent from actual listening history, favourites and
+ // recent plays; familiar artists can be a bridge to less familiar artists.
+ const heardArtists=new Set(),heardTracks=new Set(),allRecent=new Set(recent);
+ if(flow){
+  for(const r of stats){if(!r?.id||!(Number(r.seconds)>0||Number(r.plays)>0))continue;heardTracks.add(r.id);for(const a of djNames(rows.get(r.id)||r))heardArtists.add(a)}
+  for(const id of [...fav,...allRecent])for(const a of djNames(rows.get(id)||{}))heardArtists.add(a);
+ }
+ const discovery=r=>!heardTracks.has(r.t.id)&&!fav.has(r.t.id)&&!allRecent.has(r.t.id);
  function select(ids,{seeds=[],target=9,min=6,max=13,trace=null}={}){
   const feedback=new Map();for(const id of seeds.slice(-18)){const k=trackKey(typeof id==='string'?id:id?.id),strength=base.get(k)||0;if(strength>=.09)setMax(feedback,k,Math.min(.65,strength*.9))}
   const adaptivePaths=diagnostics&&trace?new Map():null,adaptive=propagate(feedback,3,adaptivePaths),seen=new Set(),candidates=[];
@@ -223,7 +231,14 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
   if(trace){trace.eligible=candidates.length;trace.direct=directCount}candidates.sort((a,b)=>b.score-a.score);const out=[],counts=new Map(),albums=new Map(),coverage=new Map();let previous=[],previousGenres=[];
   if(flow){for(const seed of flowSeeds.slice().reverse()){const t=rows.get(typeof seed==='string'?seed:seed?.id)||(typeof seed==='object'?seed:null);const gs=djGenres(t||{});if(gs.length){previousGenres=gs;previous=djNames(t);break}}}
   const pairCache=new Map(),continuity=gs=>{if(!previousGenres.length)return 0;return flowGenreAffinity(previousGenres,gs,(a,b)=>{const k=JSON.stringify([a,b].sort());if(!pairCache.has(k))pairCache.set(k,nodes.get(djNodeKey('genre',a))?.edges.get(djNodeKey('genre',b))||0);return pairCache.get(k)})};
-  while(candidates.length&&out.length<Math.min(max,target)){let best=0,bestScore=-Infinity;const links=flow&&previousGenres.length?candidates.map(r=>continuity(r.genres)):null,hasBridge=!!links?.some(v=>v>=.45);for(let i=0;i<candidates.length;i++){if(hasBridge&&links[i]<.45)continue;const r=candidates[i],artist=r.artists[0]||r.t.id,repeat=counts.get(artist)||0,overlap=r.artists.some(a=>previous.includes(a)),albumKey=JSON.stringify([artist,r.album]),variety=r.matched.length?Math.max(...r.matched.map(g=>.18/(1+(coverage.get(g)||0)))):0,value=r.score+variety-repeat*.085-(overlap?.075:0)-(r.album?(albums.get(albumKey)||0)*.045:0)+(links?links[i]*.58:0);if(value>bestScore){best=i;bestScore=value}}
+  while(candidates.length&&out.length<Math.min(max,target)){
+   let best=0,bestScore=-Infinity;
+   const links=flow&&previousGenres.length?candidates.map(r=>continuity(r.genres)):null,hasBridge=!!links?.some(v=>v>=.45);
+   // Roughly one discovery opportunity every four songs, with no hard quota
+   // when the current genre has no unexplored compatible tracks.
+   const explore=!!(flow&&hasBridge&&out.length%4===3),options=[];
+   for(let i=0;i<candidates.length;i++){if(hasBridge&&links[i]<.45)continue;const r=candidates[i],artist=r.artists[0]||r.t.id,repeat=counts.get(artist)||0,overlap=r.artists.some(a=>previous.includes(a)),albumKey=JSON.stringify([artist,r.album]),variety=r.matched.length?Math.max(...r.matched.map(g=>.18/(1+(coverage.get(g)||0)))):0,value=r.score+variety-repeat*.085-(overlap?.075:0)-(r.album?(albums.get(albumKey)||0)*.045:0)+(links?links[i]*.58:0);if(value>bestScore){best=i;bestScore=value}if(explore&&links[i]>=.45&&discovery(r)){const unfamiliar=r.artists.length&&!r.artists.some(a=>heardArtists.has(a)||counts.has(a));options.push({i,score:value+(unfamiliar?.13:0)})}}
+   if(options.length){options.sort((a,b)=>b.score-a.score);const peak=options[0].score;const plausible=options.filter(o=>o.score>=peak-.22).slice(0,8);const weights=plausible.map(o=>Math.exp((o.score-peak)*5));let pick=Math.max(0,Math.min(.999999,random()))*weights.reduce((a,b)=>a+b,0);let chosen=plausible[0];for(let j=0;j<plausible.length;j++){chosen=plausible[j];pick-=weights[j];if(pick<0)break}best=chosen.i;bestScore=chosen.score}
    const [r]=candidates.splice(best,1),artist=r.artists[0]||r.t.id,albumKey=JSON.stringify([artist,r.album]);counts.set(artist,(counts.get(artist)||0)+1);albums.set(albumKey,(albums.get(albumKey)||0)+1);previous=r.artists;if(flow&&r.genres.length)previousGenres=r.genres;for(const g of r.matched)coverage.set(g,(coverage.get(g)||0)+1);out.push(r.t);if(trace&&basePaths){const key=trackKey(r.t.id),describe=path=>(path||[]).map((id,i,list)=>({type:nodes.get(id)?.type||'track',label:nodes.get(id)?.label||id,weight:i?nodes.get(list[i-1])?.edges.get(id):undefined}));const path=basePaths.get(key),feedbackPath=adaptivePaths?.get(key);const artists=r.artists.map(id=>({label:nodes.get(djNodeKey('artist',id))?.label||id,weight:nodes.get(key)?.edges.get(djNodeKey('artist',id))}));trace.selected.push({id:r.t.id,title:r.t.title,score:r.score,finalScore:bestScore,affinity:r.origin,feedback:r.learned,direct:r.direct,genres:r.matched,path:describe(path),feedbackPath:describe(feedbackPath),artists})}}
   if(out.length<min){if(trace)trace.selected=[];return []}return out
  }
