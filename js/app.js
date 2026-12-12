@@ -137,21 +137,23 @@ import {createFlowCoverWaves,createDJHeroWaves} from './lyric-waves.js';
 const flowCoverWaves=createFlowCoverWaves($('#now-playing'),player);
 const djHeroWaves=createDJHeroWaves(player);
 // iOS moves/resizes the visual viewport rather than consistently resizing dvh.
-// Only the DJ composer owns this temporary layout; normal navigation is untouched.
+// Both conversation composers share this temporary layout; normal navigation is untouched.
 let djKeyboardBase=0,djKeyboardWidth=0,djKeyboardFrame=0,djKeyboardOpen=false;
 function syncDJKeyboard(){
- const vv=window.visualViewport,root=document.documentElement,focused=document.activeElement?.id==='dj-prompt',inDJ=document.body.classList.contains('dj-route');
+ const vv=window.visualViewport,root=document.documentElement,inDJ=document.body.classList.contains('dj-route'),inChat=document.body.classList.contains('chat-route'),focused=inDJ&&document.activeElement?.id==='dj-prompt'||inChat&&document.activeElement?.id==='chat-text';
  const width=window.innerWidth,height=vv?.height||window.innerHeight,top=vv?.offsetTop||0;
  const mobile=matchMedia('(pointer: coarse)').matches;
  if(!focused&&!djKeyboardOpen||!djKeyboardBase||Math.abs(width-djKeyboardWidth)>80){djKeyboardBase=Math.max(window.innerHeight,height);djKeyboardWidth=width}
  const covered=Math.max(0,djKeyboardBase-height,window.innerHeight-height);
- const open=inDJ&&mobile&&(focused||djKeyboardOpen)&&covered>110&&(!vv||Math.abs(vv.scale-1)<.05);
- djKeyboardOpen=open;document.body.classList.toggle('dj-keyboard-open',open);
+ const open=(inDJ||inChat)&&mobile&&(focused||djKeyboardOpen)&&covered>110&&(!vv||Math.abs(vv.scale-1)<.05);
+ const messages=inChat?document.querySelector('#chat-messages'):null,stick=messages&&messages.scrollHeight-messages.scrollTop-messages.clientHeight<80,changed=open!==djKeyboardOpen;
+ djKeyboardOpen=open;document.body.classList.toggle('dj-keyboard-open',open&&inDJ);document.body.classList.toggle('chat-keyboard-open',open&&inChat);
  if(open){root.style.setProperty('--dj-viewport-height',Math.round(height)+'px');root.style.setProperty('--dj-viewport-top',Math.round(top)+'px')}
  else{root.style.removeProperty('--dj-viewport-height');root.style.removeProperty('--dj-viewport-top');if(!focused){djKeyboardBase=Math.max(window.innerHeight,height);djKeyboardWidth=width}}
+ if(messages&&stick&&changed)messages.scrollTop=messages.scrollHeight;
 }
 function scheduleDJKeyboard(){if(!djKeyboardFrame)djKeyboardFrame=requestAnimationFrame(()=>{djKeyboardFrame=0;syncDJKeyboard()})}
-document.addEventListener('focusin',e=>{if(e.target.id==='dj-prompt'){syncDJKeyboard();scheduleDJKeyboard()}});
+document.addEventListener('focusin',e=>{if(['dj-prompt','chat-text'].includes(e.target.id)){syncDJKeyboard();scheduleDJKeyboard()}});
 document.addEventListener('focusout',scheduleDJKeyboard);
 window.visualViewport?.addEventListener('resize',scheduleDJKeyboard);
 window.visualViewport?.addEventListener('scroll',scheduleDJKeyboard);
@@ -760,9 +762,9 @@ function monthlyHero(){const month=recapStats();return '<article class="featured
 function friendHeroChoice(ts){if(offlineSearch())return null;const info=social.info(),friends=new Map(info.people.filter(p=>p.is_friend).map(p=>[p.user_id,p])),availableById=new Map(ts.map(t=>[t.id,t])),choices=[];for(const row of info.tops||[]){const friend=friends.get(row.user_id);if(!friend)continue;for(const id of row.tracks){const song=availableById.get(id);if(song&&song.visible!==false)choices.push({friend,song})}}if(!choices.length)return null;const d=todayKey().replaceAll('-','');return choices[Number(d)%choices.length]}
 // Flow ranks only the catalogue already in memory and the existing local
 // listening journal. Keep a small look-ahead and a bounded playback history.
-function flowCandidates(blocked=[],limit=20,respectRemoved=false){
+function flowCandidates(blocked=[],limit=20,respectRemoved=false,seeds=[]){
  const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t));
- return graphFlowBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,[],respectRemoved?[...blocked,...(player.queueExcluded||[])]:blocked,limit)
+ return graphFlowBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,seeds,respectRemoved?[...blocked,...(player.queueExcluded||[])]:blocked,limit)
 }
 function startFlow(){
  if(noiseShare.info().room)return notify('Finaliza Nøise Share para iniciar Flow');
@@ -779,11 +781,12 @@ function refillManualFlow(){
  if(flowAttempt===stamp)return;flowAttempt=stamp;flowGuard=true;
  try{
   const mustAvoid=[player.track.id,...upcoming.map(t=>t.id)],recentQueue=player.queue.slice(Math.max(0,player.index-35),player.index+1).map(t=>t.id);
-  let ts=flowCandidates([...mustAvoid,...recentQueue],16,true);
-  if(!ts.length)ts=flowCandidates(mustAvoid,16,true);
+  const history=player.shuffle?player.shuffleHistory.slice(-4).map(id=>player.queue.find(t=>t.queueId===id)).filter(Boolean):player.queue.slice(Math.max(0,player.index-4),player.index),seeds=[...history,player.track,...playableNext].slice(-5);
+  let ts=flowCandidates([...mustAvoid,...recentQueue],16,true,seeds);
+  if(!ts.length)ts=flowCandidates(mustAvoid,16,true,seeds);
   // A one-song offline library can keep listening without an immediate duplicate
   // entry while a following song is still available.
-  if(!ts.length&&!playableNext.length)ts=flowCandidates([],1,true);
+  if(!ts.length&&!playableNext.length)ts=flowCandidates([],1,true,seeds);
   if(!ts.length)return;
   const entries=ts.map(t=>player.entry(t)),plan=player.shuffle?[...player.plan()]:null;
   if(!player.shuffle&&player.index>45){player.queue=player.queue.slice(player.index-30);player.reindex()}
@@ -815,7 +818,7 @@ function refillFlow(force=false){
   const active=player.track.autoFlow===true;
   if(!active&&upcoming.some(t=>!t.autoFlow)||upcoming.length>(active?4:0))return;
   const history=player.shuffle?player.shuffleHistory.slice(-4).map(id=>player.queue.find(t=>t.queueId===id)).filter(Boolean):player.queue.slice(Math.max(0,player.index-4),player.index);
-  const seeds=[...history,player.track],blocked=[...new Set([player.track.id,...upcoming.map(t=>t.id),...seeds.map(t=>t.id)])];
+  const seeds=[...history,player.track,...upcoming].slice(-5),blocked=[...new Set([player.track.id,...upcoming.map(t=>t.id),...history.map(t=>t.id)])];
   const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)&&(!share.room||isCloudTrack(t))&&!player.queueExcluded?.has(t.id));
   let ts=graphFlowBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,seeds,blocked,16);
   if(!ts.length)ts=graphFlowBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,seeds,[player.track.id,...upcoming.map(t=>t.id)],16);

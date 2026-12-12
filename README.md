@@ -1,4 +1,8 @@
-# Nøise 3.21.15
+# Nøise 3.21.16
+
+### Novedades de 3.21.16
+- Mensajes con compositor ajustado al teclado móvil y sin controles inferiores mientras se escribe.
+- Flow manual y automático enlazan géneros en cada transición y en el límite de cada tanda.
 
 ### Novedades de 3.21.15
 - Glow suave y ondas del DJ reactivas al audio real.

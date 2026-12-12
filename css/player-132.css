@@ -391,3 +391,10 @@ body.dj-route.dj-keyboard-open #view{padding-bottom:4px}
 body.dj-route.dj-keyboard-open .dj-chat-layout .dj-composer{padding-bottom:0}
 body.dj-route.dj-keyboard-open .dj-input-shell textarea{font-size:16px}
 @media(prefers-reduced-motion:reduce){.dj-orb[data-music-live]>i,.dj-orb[data-music-live]>.dj-brand-wave rect{transition:none;scale:1;transform:none}}
+
+/* Messages use exactly the same visible-viewport keyboard layout as DJ. */
+body.chat-route.chat-keyboard-open>.shell{position:fixed;top:var(--dj-viewport-top,0px);left:0;right:0;width:100%;height:var(--dj-viewport-height,100dvh);max-height:var(--dj-viewport-height,100dvh);grid-template-rows:minmax(0,1fr);overflow:hidden}
+body.chat-route.chat-keyboard-open #player,body.chat-route.chat-keyboard-open #mobile-nav{display:none!important}
+body.chat-route.chat-keyboard-open .shell>.main{height:100%;min-height:0;padding-bottom:0!important}
+body.chat-route.chat-keyboard-open #view{padding-bottom:4px}
+body.chat-route.chat-keyboard-open #chat-form textarea{font-size:16px}
