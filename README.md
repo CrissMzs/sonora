@@ -1,4 +1,7 @@
-# Nøise 3.21.49
+# Nøise 3.21.50
+
+- Radio automática con similitud artística estricta: prioriza el artista original y estilos específicos compatibles, sin usar etiquetas genéricas para mezclar artistas.
+- La selección de canciones individuales conserva una cola original de una canción y vuelve a admitir reproducción automática.
 
 - Las canciones seleccionadas individualmente en Inicio, Búsqueda y otras vistas sin una colección definida se reproducen solas, sin rellenar la cola automáticamente.
 
