@@ -189,5 +189,5 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
  }
  async function propose(t){const p=room?.party;if(!p||p.closed)throw Error('La votación terminó');if(!t||!shareable(t))throw Error('Esta canción no está disponible para compartir.');const result=await enqueue('party_propose',{p_room:room.id,p_entry:p.round,p_track:t.id},true);if(result!==false)onNotice('Propuesta enviada')}
  async function vote(id){const p=room?.party;if(!p||p.closed)throw Error('La votación terminó');await enqueue('party_vote',{p_room:room.id,p_entry:p.round,p_track:id})}
- return {info,sync,signal,observe,action,unlock,disconnect,stop:clear,guest,control,propose,vote,position:()=>guest()&&!both()&&room?sharePosition(room,serverMs,receivedAt):player.position};
+ return {info,sync,signal,observe,action,unlock,disconnect,stop:clear,guest,control,propose,vote,partyRemaining:()=>room?.party?Math.max(0,Math.ceil(Number(room.party.duration||0)-20-sharePosition(room,serverMs,receivedAt))):0,position:()=>guest()&&!both()&&room?sharePosition(room,serverMs,receivedAt):player.position};
 }
