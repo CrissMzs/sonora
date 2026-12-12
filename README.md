@@ -1,4 +1,6 @@
-# Nøise 3.25.4
+# Nøise 3.25.5
+
+- Importación manual y Tienda comparten el analizador de álbumes y el índice R2 existente. Si falla temporalmente Deezer, se conserva una referencia pequeña y se vuelve a intentar en los vaciados de la cola de metadatos. Las coincidencias confirmadas contienen `read: 1` y todos los metadatos disponibles de álbum y canción; las pistas sin coincidencia quedan disponibles para el analizador.
 
 - Límite estricto de cuatro canciones automáticas pendientes por artista, también al recuperar la cola; no modifica playlists, canciones añadidas manualmente, Flow ni DJ. La cola puede tener menos de 16 recomendaciones si no hay suficientes artistas compatibles.
 

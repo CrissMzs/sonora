@@ -1,4 +1,3 @@
-import {createImportGenreResolver} from './genre-sync.js';
 import {shouldRingUpload} from './completion-chime.js';
 import {manualImportReference,cleanLegacyImportStorage,putManualImport,listManualImports,clearManualImports} from './database.js';
 import {importTransferSummary,transferDashboard,patchTransferDashboard} from './transfer-progress.js';
@@ -12,9 +11,8 @@ const hashBlob=async blob=>[...new Uint8Array(await crypto.subtle.digest('SHA-25
 const compare=(a,b)=>String(a.album||'Sencillos').localeCompare(String(b.album||'Sencillos'),'es',{sensitivity:'base'})||String(albumArtist(a)).localeCompare(String(albumArtist(b)),'es',{sensitivity:'base'})||albumSort(a,b)||a.order-b.order;
 export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>null,refreshCatalog,onTrack,onBlock=()=>{},onBatch,onUploadStart=()=>{},onUploadComplete=()=>{},onProgress=()=>{},notify,icon,esc,fmt,bytes,canStart}){
  let paused=false,restoring=null,manualWrites=Promise.resolve();const scopeKey=()=>cloud.account()?.id||'';const modal=document.getElementById('import-dialog'),body=modal.querySelector('.import-content');
- const genreForUpload=createImportGenreResolver({lookup:(group,rows)=>cloud.deezerGenreAlbum(group,rows,AbortSignal.timeout(18000)),scope:()=>cloud.account()?.id||''});
- const genreFields=r=>genreForUpload(r);
- const indexGenre=async(track,row)=>{if(!row)return;try{await cloud.queueUploadGenre(track.id,row);if(track.visible!==false){if(row.genres.length){track.genre=row.genres[0];track.genres=row.genres}if(row.read===1){track.read=1;track.musicMetadata=row.metadata||{};for(const k of ['year','bpm','energy','intensity','gain','release_date'])if(row.metadata?.[k]!=null)track[k]=row.metadata[k]}}}catch(e){console.warn('Genre queue',e)}};
+ const genreFields=r=>cloud.resolveUploadGenre(r);
+ const indexGenre=async(track,row)=>{try{await cloud.queueUploadGenre(track.id,row,track);if(!row)return;if(track.visible!==false){if(row.genres.length){track.genre=row.genres[0];track.genres=row.genres}if(row.read===1){track.read=1;track.musicMetadata=row.metadata||{};for(const k of ['year','bpm','energy','intensity','gain','release_date'])if(row.metadata?.[k]!=null)track[k]=row.metadata[k]}}}catch(e){console.warn('Genre queue',e)}};
  let externalDone=null,externalDiscard=false,externalManaged=false,externalArtistPolicy=null,externalStage=null;
  let rows=[],reading=false,running=false,reviewing=false,owner=null,message='',expanded=new Set(),generation=0,selectedCount=0,readCount=0,groupDirty=false,topActive=null,offered=false,page=0,large=false,lowMemory=false,blockNumber=0,blockTotal=0,paintTimer=0,readPaintTimer=0;
  const dirtyRows=new Map(),externalReports=new Map();

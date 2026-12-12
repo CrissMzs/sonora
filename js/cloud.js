@@ -1,5 +1,6 @@
 import {putUploadGenre,listUploadGenres,removeUploadGenres,getRecovery,putRecovery,readStartupLocal} from './database.js';
 import {config,sessionKey,jwtPayload,restoreConfig} from './config.js';
+import {createImportGenreResolver,uploadGenreReference} from './genre-sync.js';
 const base=()=>config.supabaseUrl.replace(/\/$/,'');
 export const enabled=()=>!!(config.supabaseUrl&&config.supabaseKey&&config.workerUrl&&config.ownerId);
 let session=null,sessionChangedAt=0;
@@ -504,8 +505,10 @@ export async function deezerGenreAlbum(group,rows,signal){
 
 const uploadGenreFlights=new Map(),uploadGenreMemory=new Map();
 const uploadGenreScope=()=>account()?.id?JSON.stringify([account().id,config.workerUrl]):null;
-export async function queueUploadGenre(id,row){
- const scope=uploadGenreScope();if(!scope||!row)return false;
+// Manual uploads and Store share a bounded album cache and the same retry queue.
+export const resolveUploadGenre=createImportGenreResolver({scope:uploadGenreScope,deferFailures:true,lookup:(group,rows)=>deezerGenreAlbum(group,rows,AbortSignal.timeout(65000))});
+export async function queueUploadGenre(id,row,track=null){
+ const scope=uploadGenreScope();if(!scope)return false;if(row===undefined&&track)row={lookup:uploadGenreReference({...track,id})};if(!row)return false;
  try{await putUploadGenre(scope,id,row)}catch(e){let entries=uploadGenreMemory.get(scope);if(!entries)uploadGenreMemory.set(scope,entries=new Map());entries.set(id,row);console.warn('Genre queue storage',e)}
  return true
 }
@@ -514,7 +517,10 @@ export async function flushUploadGenres(){
  if(uploadGenreFlights.has(scope))return uploadGenreFlights.get(scope);
  const task=(async()=>{let stored=[];try{stored=await listUploadGenres(scope)}catch(e){console.warn('Genre queue read',e)}
   const pending=new Map(stored.map(({id,row})=>[id,row]));for(const [id,row] of uploadGenreMemory.get(scope)||[])pending.set(id,row);
-  const entries=[...pending];for(let i=0;i<entries.length;i+=10){if(uploadGenreScope()!==scope)return;const batch=entries.slice(i,i+10),access=await token();if(uploadGenreScope()!==scope)return;
+  // Resolve at most ten pending references per flush; no audio or extra R2 index.
+  const unresolved=[...pending].filter(([,row])=>row?.lookup).slice(0,10);const resolved=await Promise.all(unresolved.map(async([id,row])=>[id,await resolveUploadGenre(row.lookup)]));if(uploadGenreScope()!==scope)return;
+  for(const [id,row] of resolved){if(row===undefined)continue;if(row===null){await removeUploadGenres(scope,[id]);uploadGenreMemory.get(scope)?.delete(id);pending.delete(id);continue}await queueUploadGenre(id,row);pending.set(id,row)}
+  const entries=[...pending].filter(([,row])=>!row?.lookup);for(let i=0;i<entries.length;i+=10){if(uploadGenreScope()!==scope)return;const batch=entries.slice(i,i+10),access=await token();if(uploadGenreScope()!==scope)return;
    const r=await fetch(workerEndpoint('/genre-index'),{method:'PUT',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({schema:1,mode:'upload',tracks:Object.fromEntries(batch)}),signal:AbortSignal.timeout(30000)});
    if(!r.ok)throw await workerFailure(r);const data=await r.json(),done=new Set([...(data.accepted||[]),...(data.skipped||[])]),ids=batch.map(([id])=>id).filter(id=>done.has(id));if(ids.length!==batch.length)throw Error('No se confirmó el índice de géneros');
    await removeUploadGenres(scope,ids);for(const id of ids)uploadGenreMemory.get(scope)?.delete(id);

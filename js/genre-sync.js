@@ -119,13 +119,13 @@ export function matchDeezerGenreAlbum(group,rows,album){
 
 // Uploads share the same Deezer album result, even during a parallel store batch.
 // A failed metadata request must never prevent the audio from being uploaded.
-export function createImportGenreResolver({lookup,scope=()=>'',now=Date.now,limit=3,capacity=256}){
+export function createImportGenreResolver({lookup,scope=()=>'',now=Date.now,limit=3,capacity=256,deferFailures=false}){
  let ownerScope=null,cooldown=0,active=0;const cache=new Map(),pending=new Map(),queue=[];
  const drain=()=>{while(active<limit&&queue.length){const run=queue.shift();active++;void run().finally(()=>{active--;drain()})}};
  const enqueue=fn=>new Promise((resolve,reject)=>{queue.push(async()=>{try{resolve(await fn())}catch(e){reject(e)}});drain()});
  return async track=>{
   const current=scope();if(current!==ownerScope){ownerScope=current;cache.clear();pending.clear();cooldown=0}
-  if(!current||now()<cooldown)return null;
+  if(!current||now()<cooldown)return deferFailures?undefined:null;
   const group=groupGenreAlbums([track])[0];if(!group||!group.artist||!track.title)return null;
   const key=JSON.stringify([current,group.single?nameKey(track.title):nameKey(group.name),nameKey(group.artist),group.single]);
   try{
@@ -136,8 +136,11 @@ export function createImportGenreResolver({lookup,scope=()=>'',now=Date.now,limi
     if(!job){job=enqueue(async()=>{if(scope()!==current||now()<cooldown)return undefined;const result=await lookup(group,[track]);if(scope()!==current)return undefined;while(cache.size>=capacity)cache.delete(cache.keys().next().value);cache.set(key,result||null);return result||null}).catch(e=>{if(scope()===current&&[429,500,502,503,504].includes(e.status))cooldown=Math.max(cooldown,deezerRetryAt(e.retryAfter,now()));return undefined}).finally(()=>{if(pending.get(key)===job)pending.delete(key)});pending.set(key,job)}
     album=await job;
    }
-   if(scope()!==current)return null;
+   if(scope()!==current||album===undefined)return deferFailures?undefined:null;
    return matchDeezerGenreAlbum(group,[track],album)[0]?.row||null
-  }catch{return null}
+  }catch{return deferFailures?undefined:null}
  }
 }
+
+// Only the fields needed to reconstruct an album lookup survive an interrupted upload.
+export function uploadGenreReference(track){return {id:String(track.id),title:String(track.title||''),artist:String(track.artist||''),artists:artistNames(track),album:String(track.album||''),albumArtist:albumArtist(track),duration:Number(track.duration)||0}}

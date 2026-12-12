@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.25.4',changes:Object.freeze(['Reproducir a continuación: máximo cuatro canciones pendientes por artista, incluidas colaboraciones.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.25.5',changes:Object.freeze(['Subidas manuales y Tienda comparten el análisis de metadatos por álbum en el índice R2.','Los análisis interrumpidos se recuperan mediante referencias, sin guardar archivos de audio.'])});
