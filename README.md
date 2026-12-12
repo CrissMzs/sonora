@@ -1,4 +1,7 @@
-# Nøise 3.21.20
+# Nøise 3.21.21
+
+### Novedades de 3.21.21
+- Animación del icono DJ sincronizada con la aparición del texto en los reproductores.
 
 ### Novedades de 3.21.20
 - Tooltip de API Key en los botones de generación de descripciones.

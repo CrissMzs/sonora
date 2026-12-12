@@ -410,3 +410,10 @@ input.seek[type=range],#now-playing .full-timeline .seek{touch-action:none}
 .ai-key-tooltip.leaving{animation:none;opacity:0}
 @media(prefers-reduced-motion:reduce){.dj-key-link-enter,.ai-key-tooltip{animation:none!important}}
 :root[data-disable-general-motion=true] :is(.dj-key-link-enter,.ai-key-tooltip){animation:none!important;transition:none!important}
+
+/* Player DJ mark: animate the SVG bars while the actual tooltip text is revealed. */
+[data-dj-player].dj-speaking>.dj-brand-wave rect{transform-box:fill-box;transform-origin:center;animation:dj-mark-speaking .72s ease-in-out infinite}
+[data-dj-player].dj-speaking>.dj-brand-wave rect:nth-child(2),[data-dj-player].dj-speaking>.dj-brand-wave rect:nth-child(4){animation-delay:-.12s}
+[data-dj-player].dj-speaking>.dj-brand-wave rect:nth-child(3){animation-delay:-.24s}
+@media(prefers-reduced-motion:reduce){[data-dj-player].dj-speaking>.dj-brand-wave rect{animation:none!important}}
+:root[data-disable-general-motion=true] [data-dj-player].dj-speaking>.dj-brand-wave rect{animation:none!important}

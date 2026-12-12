@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.20',changes:Object.freeze(["Nøise Data muestra un tooltip al generar sin API Key.","DJ sin credencial muestra una bienvenida animada con acceso directo a Servicios > IA, conservando el modo local."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.21',changes:Object.freeze(["El icono del DJ se anima en los reproductores mientras se revela el texto del tooltip, incluso después de finalizar la petición."])});
