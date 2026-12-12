@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.4',changes:Object.freeze(["Correcciones de play, pausa y sincronización de la barra.","Karaoke sincronizado con la posición confirmada del audio.","Crossfade y superposición de audio conservados."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.5',changes:Object.freeze(["Restaurado el reproductor anterior a 3.24.4 para recuperar Media Session.","Crossfade y superposición conservados."])});
