@@ -1,4 +1,6 @@
-# Nøise 3.24.4
+# Nøise 3.24.5
+
+- Revertidos íntegramente los cambios de transporte, barra y karaoke de 3.24.4 por una regresión de Media Session. Se conserva el comportamiento anterior y el crossfade sin cambios.
 
 - Control de play/pausa resistente a órdenes pendientes; la barra conserva el destino del salto hasta la confirmación del audio.
 - El karaoke espera a que termine el desplazamiento. En iOS, las ondas no activan Web Audio por sí solas si no se usan efectos, para evitar un problema conocido de WebKit con muestras atrasadas.
