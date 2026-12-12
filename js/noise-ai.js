@@ -82,7 +82,12 @@ export function djProviderFailure(error){
  return 'response';
 }
 export async function resolveDJHybrid(prompt,{generate,available=()=>true,signal,previous=null,onRetry=()=>{},wait=waitDJRetry}){
- const context=djConversationInput(prompt,previous);if(!context)throw Error('Petición vacía');
+ // Give the existing intent model explicit permission to suggest related
+ // real artists for similarity requests, without a new API call or schema.
+ const original=String(prompt||'').trim(),key=original.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+ const related=/\b(?:parecid[oa]s?|similar(?:es)?|semejantes?|afines?|colaboradores?|amigos?|del mismo estilo)\b/.test(key)&&!/\b(?:solo|solamente|unicamente|exclusivamente)\b/.test(key);
+ const suffix=' Incluye también artistas reales musicalmente relacionados o colaboradores conocidos, no solo el artista de referencia. No inventes relaciones personales.';
+ const context=djConversationInput(related?original.slice(0,1000-suffix.length)+suffix:original,previous);if(!context)throw Error('Petición vacía');
  let connectionFailures=0;
  for(let attempt=1;attempt<=3;attempt++){
   if(signal.aborted)throw signal.reason;if(!available())return {intent:null,local:true,reason:'offline'};
