@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.3',changes:Object.freeze(["La identidad del reproductor se conserva al cerrar y reabrir Nøise.","Liberación de prioridad al cerrar la aplicación, sin interrumpir el audio en segundo plano."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.4',changes:Object.freeze(["Correcciones de play, pausa y sincronización de la barra.","Karaoke sincronizado con la posición confirmada del audio.","Crossfade y superposición de audio conservados."])});
