@@ -67,7 +67,7 @@ begin
   update noise_share_private.device_playback set commands=cmd where user_id=me;changed:=true;
  elsif p_action='ack' and r.device_id=p_device then
   update noise_share_private.device_playback set commands=coalesce((select jsonb_agg(v order by ord) from jsonb_array_elements(r.commands) with ordinality e(v,ord) where v->>'id'<>p_ack::text),'[]'::jsonb) where user_id=me;
- elsif p_action='release' and r.device_id=p_device then
+ elsif p_action='release' and r.device_id=p_device and (p_command->>'updated_ms' is null or abs(extract(epoch from r.updated_at)*1000-(p_command->>'updated_ms')::numeric)<0.01) then
   delete from noise_share_private.device_playback where user_id=me;changed:=true;
  end if;
  if changed then insert into public.noise_device_signals(user_id,sender,revision) values(me,p_device,gen_random_uuid()) on conflict(user_id) do update set sender=excluded.sender,revision=excluded.revision;end if;
