@@ -1,4 +1,9 @@
-# Nøise 3.17.6
+# Nøise 3.17.7
+
+### Novedades de 3.17.7
+- Nøise DJ evalúa todo el catálogo disponible mediante IA, sin filtros locales por artista ni límite de 200 canciones.
+- La IA interpreta géneros, ambiente, alias y artistas relacionados; el cliente solo valida disponibilidad, cantidad y duplicados.
+- Las bibliotecas extensas se analizan en bloques sin descartar canciones por relevancia local.
 
 ### Novedades de 3.17.6
 - Colecciones DJ de 6 a 13 canciones únicas, con objetivo de 9.
