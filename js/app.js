@@ -133,8 +133,32 @@ let previousPhotoPhase='idle';let catalog=[],state={favorites:[],playlists:[],re
 const navs=[['home','home','Inicio'],['search','search','Buscar'],['library','library','Biblioteca']];let indexedCatalog=null,trackMap=new Map();function ensureIndex(){if(indexedCatalog!==catalog){indexedCatalog=catalog;trackMap=new Map(catalog.map(t=>[t.id,t]))}return trackMap}const track=id=>ensureIndex().get(id)||downloads.items.get(id)?.track;const tracks=ids=>ids.map(track).filter(Boolean);const offlineSearch=()=>player.offline||!navigator.onLine;let offlineRows=[],offlineCatalog=null,offlineRevision=-1;const available=()=>{if(!offlineSearch())return catalog;if(offlineCatalog!==catalog||offlineRevision!==downloads.metadataRevision){offlineCatalog=catalog;offlineRevision=downloads.metadataRevision;offlineRows=[...downloads.items.values()].map(x=>track(x.id)||x.track).filter(Boolean)}return offlineRows};const playlist=id=>state.playlists.find(p=>p.id===id);const idsFor=id=>id==='favorites'?state.favorites:id==='downloads'?[...downloads.items.keys()]:id==='all'?available().map(t=>t.id):id==='recent'?state.recent:playlist(id.startsWith('playlist:')?id.slice(9):id)?.tracks||[];let favoriteArray=null,favoriteSet=new Set();const isLiked=id=>{if(favoriteArray!==state.favorites){favoriteArray=state.favorites;favoriteSet=new Set(favoriteArray)}return favoriteSet.has(id)};const has=id=>downloads.has(id);const notify=s=>{const t=$('#toast');t.textContent=s;t.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('visible'),3300)};
 function save(capture=true){if(capture)librarySync.capture();const snapshot=structuredClone(state);writeChain=writeChain.catch(()=>{}).then(()=>putState(snapshot)).catch(()=>notify('No se pudo guardar la biblioteca'));return writeChain}
 const appearance=createAppearance(document.documentElement,$('meta[name="theme-color"]'),()=>state.settings);
-import {createFlowCoverWaves} from './lyric-waves.js';
+import {createFlowCoverWaves,createDJHeroWaves} from './lyric-waves.js';
 const flowCoverWaves=createFlowCoverWaves($('#now-playing'),player);
+const djHeroWaves=createDJHeroWaves(player);
+// iOS moves/resizes the visual viewport rather than consistently resizing dvh.
+// Only the DJ composer owns this temporary layout; normal navigation is untouched.
+let djKeyboardBase=0,djKeyboardWidth=0,djKeyboardFrame=0,djKeyboardOpen=false;
+function syncDJKeyboard(){
+ const vv=window.visualViewport,root=document.documentElement,focused=document.activeElement?.id==='dj-prompt',inDJ=document.body.classList.contains('dj-route');
+ const width=window.innerWidth,height=vv?.height||window.innerHeight,top=vv?.offsetTop||0;
+ const mobile=matchMedia('(pointer: coarse)').matches;
+ if(!focused&&!djKeyboardOpen||!djKeyboardBase||Math.abs(width-djKeyboardWidth)>80){djKeyboardBase=Math.max(window.innerHeight,height);djKeyboardWidth=width}
+ const covered=Math.max(0,djKeyboardBase-height,window.innerHeight-height);
+ const open=inDJ&&mobile&&(focused||djKeyboardOpen)&&covered>110&&(!vv||Math.abs(vv.scale-1)<.05);
+ djKeyboardOpen=open;document.body.classList.toggle('dj-keyboard-open',open);
+ if(open){root.style.setProperty('--dj-viewport-height',Math.round(height)+'px');root.style.setProperty('--dj-viewport-top',Math.round(top)+'px')}
+ else{root.style.removeProperty('--dj-viewport-height');root.style.removeProperty('--dj-viewport-top');if(!focused){djKeyboardBase=Math.max(window.innerHeight,height);djKeyboardWidth=width}}
+}
+function scheduleDJKeyboard(){if(!djKeyboardFrame)djKeyboardFrame=requestAnimationFrame(()=>{djKeyboardFrame=0;syncDJKeyboard()})}
+document.addEventListener('focusin',e=>{if(e.target.id==='dj-prompt'){syncDJKeyboard();scheduleDJKeyboard()}});
+document.addEventListener('focusout',scheduleDJKeyboard);
+window.visualViewport?.addEventListener('resize',scheduleDJKeyboard);
+window.visualViewport?.addEventListener('scroll',scheduleDJKeyboard);
+window.addEventListener('resize',scheduleDJKeyboard);
+window.addEventListener('pageshow',scheduleDJKeyboard);
+document.addEventListener('pointerdown',e=>{if(e.target.closest?.('[data-nav="noise-dj"],[data-action="dj-open"]')||document.body.classList.contains('dj-route'))player.prepareVisualAudio?.()},{passive:true});
+
 const coverEffects=createCoverEffects($('#now-playing'),colors=>{appearance.coverPalette(colors);const flowStyle=$('#now-playing').style;for(const [i,k] of ['--flow-color-a','--flow-color-b'].entries()){if(colors?.[i])flowStyle.setProperty(k,'rgb('+colors[i].join(',')+')');else flowStyle.removeProperty(k)}const style=$('#lyrics-full').style;for(const [i,k] of ['--lyrics-a','--lyrics-b'].entries()){if(colors?.[i])style.setProperty(k,'rgb('+colors[i].join(',')+')');else style.removeProperty(k)}});
 let eqUnmount=null,eqSaveTimer=0;
 function flushEQ(){if(eqSaveTimer){clearTimeout(eqSaveTimer);eqSaveTimer=0;void save(false)}}
@@ -1215,7 +1239,7 @@ function paintDJ(full=false,scroll=false){
  host.hidden=!d.sessionPrompt;for(const el of [$('#dj-hero'),$('#dj-current-assistant')]){el?.classList.toggle('dj-thinking',d.phase==='thinking');el?.classList.toggle('dj-speaking',d.phase==='speaking')}const user=$('#dj-user-message');user.hidden=d.continuationTurn;user.style.display=d.continuationTurn?'none':'';user.textContent=d.continuationTurn?'':d.sessionPrompt;
  const message=$('#dj-message'),status=$('#dj-status');if(message.dataset.djText!==motion.text){message.dataset.djText=motion.text;message.innerHTML=djAnimatedText(motion)}else if((performance.now()>=motion.end||djReducedMotion())&&message.querySelector('.dj-text-letter'))message.textContent=motion.text;if(status.textContent!==d.status)status.textContent=d.status;const debug=djDevEnabled(d),trigger=$('#dj-dev-trigger');if(trigger)trigger.hidden=!debug;message.classList.toggle('dj-dev-message',debug);if(debug){message.dataset.action='dj-dev';message.dataset.id='current'}else{delete message.dataset.action;delete message.dataset.id}
  const submit=$('#noise-dj-form [type=submit]');if(submit)submit.disabled=!d.prompt.trim();if(full){patchMarkup($('#dj-history'),djHistory(d));patchMarkup($('#dj-selection'),djSelection(d));patchMarkup($('#dj-actions'),djActions(d))}
- if(scroll||near)thread.scrollTop=thread.scrollHeight;
+ if(scroll||near)thread.scrollTop=thread.scrollHeight;djHeroWaves.refresh();
 }
 function cancelDJSession(d,status='Sesión finalizada'){
  clearDJTooltip();const job=d.job;d.job=null;d.phase='';if(job)job.controller.abort();d.active=false;d.waitingEnd=false;d.localRows=[];d.candidateCatalog=null;d.localGraph=null;d.graphCatalog=null;d.intent=null;d.intentResolved=false;d.conversationContext=null;d.requestContext=null;d.failed=false;d.status=status;
@@ -1846,7 +1870,7 @@ function updatePlayer(){
  const shared=noiseShare.info(),playing=noiseShare.guest()&&shared.room?.mode==='single'?!!shared.room.playing:!a.paused||(player.loading&&player.wantPlay);const manualFlow=isManualFlow(playbackOrigin,t,!!shared.room,!!recapAudio);sheet.classList.toggle('manual-flow',manualFlow);sheet.classList.toggle('flow-motion',manualFlow&&playing&&!a.paused&&!a.ended&&!player.loading);const paletteSrc=coverOf(t);coverEffects(paletteSrc,!!t&&!a.paused&&!a.ended,{key:coverPaletteKey(t,paletteSrc),account:coverScope(),refresh:t?failed=>renewPaletteCover(t,failed):null});
  for(const b of $$('[data-action="toggle"]')){const k=shared.waiting?'share-wait':playing?'pause':'play';if(b.dataset.renderedIcon!==k){b.dataset.renderedIcon=k;b.innerHTML=k==='share-wait'?'<span class="share-control-spinner" aria-hidden="true"></span>':icon(k)}b.setAttribute('aria-label',shared.waiting?'Sincronizando dispositivos':playing?'Pausar':'Reproducir');b.setAttribute('aria-busy',String(!!shared.waiting))}
  paintTimeline();
- carMode.update();flowCoverWaves.refresh();updateUpcoming();queueSheet.render();lyrics.update(t,!$('#now-playing').hidden||$('#lyrics-full').open);
+ carMode.update();flowCoverWaves.refresh();djHeroWaves.refresh();syncDJKeyboard();updateUpcoming();queueSheet.render();lyrics.update(t,!$('#now-playing').hidden||$('#lyrics-full').open);
  const lyricArt=$('.lyrics-full-art'),lyricKey=(t?.id||'')+'|'+coverOf(t);
  if(lyricArt.dataset.id!==lyricKey){lyricArt.dataset.id=lyricKey;patchMarkup(lyricArt,art(t))}
  $('#lyrics-full-title').textContent=t?.title||'Sin canción';$('#lyrics-full-artist').textContent=t?displayArtists(t):'Nøise';

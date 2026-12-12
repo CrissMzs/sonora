@@ -369,3 +369,25 @@ body.dj-route .main{display:flex;flex-direction:column;overflow:hidden}body.dj-r
 
 /* Optional on-device DJ diagnostics. */
 .dj-dev-message,.dj-dev-hit{cursor:pointer}.dj-dev-hit{display:block;text-align:left;color:inherit;background:none;border:0;padding:0;font:inherit;white-space:pre-wrap;max-width:100%}.dj-dev-label{display:block;margin-top:7px;font-size:11px;color:var(--muted);text-align:left;background:none;border:0;padding:0}.dj-dev-label[hidden]{display:none!important}.dj-dev-panel{display:grid;gap:12px;min-width:0}.dj-dev-panel h3{font-size:14px;margin:0}.dj-dev-panel p{margin:0;overflow-wrap:anywhere}.dj-dev-panel details{border:1px solid var(--line);border-radius:12px;padding:10px;min-width:0}.dj-dev-panel summary{cursor:pointer;font-size:13px;font-weight:600;overflow-wrap:anywhere}.dj-dev-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;max-height:240px;overflow:auto;margin:10px 0 0}.dj-dev-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.dj-dev-metrics>div{display:grid;gap:3px;padding:9px;border:1px solid var(--line);border-radius:10px}.dj-dev-metrics small,.dj-dev-node small,.dj-dev-artists small{color:var(--muted);font-size:10px}.dj-dev-track summary small{font-variant-numeric:tabular-nums;color:var(--muted)}.dj-dev-path{display:flex;align-items:center;gap:5px;overflow-x:auto;padding:10px 0;overscroll-behavior-x:contain}.dj-dev-node{display:grid;gap:3px;flex:none;max-width:142px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--raised)}.dj-dev-node[data-node-type=artist],.dj-dev-node[data-node-type=genre]{border-color:var(--accent)}.dj-dev-node strong{font-size:11px;overflow-wrap:anywhere}.dj-dev-edge{display:grid;justify-items:center;flex:none;color:var(--muted)}.dj-dev-edge small{font-size:9px}.dj-dev-artists{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:5px 0}.dj-dev-artists span{font-size:11px;border:1px solid var(--line);border-radius:8px;padding:4px 7px}
+
+/* DJ: glow reaches transparent before the scroll boundary, rather than clipping a blurred layer. */
+.dj-thread .dj-hero{background:none;overflow:visible;padding-top:34px}
+.dj-thread .dj-orb{filter:none;overflow:visible}
+.dj-thread .dj-orb::before{content:"";position:absolute;z-index:-1;pointer-events:none;left:50%;top:50%;width:min(300px,80vw);height:152px;transform:translate(-50%,-50%);background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--accent) 20%,transparent) 0%,color-mix(in srgb,var(--accent) 9%,transparent) 48%,transparent 100%);opacity:calc(.8 + var(--dj-energy,0)*.2)}
+.dj-thread .dj-orb[data-music-live]>i{scale:calc(1 + var(--dj-energy,0)*.075);transition:scale 65ms linear,opacity 65ms linear}
+.dj-thread .dj-orb[data-music-live]>i:nth-child(2){scale:calc(1 + var(--dj-energy,0)*.13);opacity:calc(.25 + var(--dj-energy,0)*.25)}
+.dj-thread .dj-orb[data-music-live]>i:nth-child(3){scale:calc(1 + var(--dj-energy,0)*.035)}
+.dj-orb[data-music-live]>.dj-brand-wave rect{transition:transform 65ms linear;transform:scaleY(var(--dj-bar,1))}
+.dj-orb[data-music-live]>.dj-brand-wave rect:nth-child(1){--dj-bar:var(--dj-bar-1,1)}
+.dj-orb[data-music-live]>.dj-brand-wave rect:nth-child(2){--dj-bar:var(--dj-bar-2,1)}
+.dj-orb[data-music-live]>.dj-brand-wave rect:nth-child(3){--dj-bar:var(--dj-bar-3,1)}
+.dj-orb[data-music-live]>.dj-brand-wave rect:nth-child(4){--dj-bar:var(--dj-bar-4,1)}
+.dj-orb[data-music-live]>.dj-brand-wave rect:nth-child(5){--dj-bar:var(--dj-bar-5,1)}
+/* Keep the composer inside the visible keyboard-adjusted viewport. */
+body.dj-route.dj-keyboard-open>.shell{position:fixed;top:var(--dj-viewport-top,0px);left:0;right:0;width:100%;height:var(--dj-viewport-height,100dvh);max-height:var(--dj-viewport-height,100dvh);grid-template-rows:minmax(0,1fr);overflow:hidden}
+body.dj-route.dj-keyboard-open #player,body.dj-route.dj-keyboard-open #mobile-nav{display:none!important}
+body.dj-route.dj-keyboard-open .shell>.main{height:100%;min-height:0;padding-bottom:0!important}
+body.dj-route.dj-keyboard-open #view{padding-bottom:4px}
+body.dj-route.dj-keyboard-open .dj-chat-layout .dj-composer{padding-bottom:0}
+body.dj-route.dj-keyboard-open .dj-input-shell textarea{font-size:16px}
+@media(prefers-reduced-motion:reduce){.dj-orb[data-music-live]>i,.dj-orb[data-music-live]>.dj-brand-wave rect{transition:none;scale:1;transform:none}}

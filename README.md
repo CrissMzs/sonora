@@ -1,4 +1,8 @@
-# Nøise 3.21.14
+# Nøise 3.21.15
+
+### Novedades de 3.21.15
+- Glow suave y ondas del DJ reactivas al audio real.
+- El teclado móvil ajusta el chat y oculta temporalmente las pestañas y el minireproductor.
 
 ### Novedades de 3.21.14
 - Wrapped mensual con género principal, ondas y ranking animado.

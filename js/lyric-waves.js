@@ -148,3 +148,43 @@ export function createFlowCoverWaves(sheet,player){
  const observer=new MutationObserver(refresh);observer.observe(sheet,{attributes:true,attributeFilter:['class','hidden']});if(carRoot)observer.observe(carRoot,{attributes:true,attributeFilter:['hidden','data-view']});observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
  document.addEventListener('visibilitychange',refresh);document.addEventListener('noise:cover-spin',refresh);document.addEventListener('noise:motion-preferences',refresh);reduced.addEventListener?.('change',refresh);return {refresh}
 }
+
+// DJ hero uses the same mixed-audio envelope as the lyrics, sharing its analyser.
+export function createDJHeroWaves(player){
+ const owner={},reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ let target=null,frame=0,last=0,source=null,samples=null,key='',level=0,phase=0,envelope=createMusicEnvelope();
+ function visible(){
+  const orb=document.querySelector('body.dj-route #dj-hero .dj-orb'),thread=orb?.closest('.dj-thread'),sheet=document.querySelector('#now-playing');
+  if(!orb||!thread||document.hidden||reduced.matches||document.documentElement.dataset.disableGeneralMotion==='true'||wavesSuppressed()||!sheet?.hidden||document.querySelector('dialog[open]')||orb.closest('.dj-thinking,.dj-speaking'))return null;
+  const a=orb.getBoundingClientRect(),b=thread.getBoundingClientRect();return a.height>0&&a.bottom>b.top&&a.top<b.bottom?orb:null
+ }
+ function stop(){
+  if(frame)cancelAnimationFrame(frame);frame=0;last=0;
+  if(source)player.releaseVisualAnalyser?.(source,owner);source=null;samples=null;key='';level=0;phase=0;envelope=createMusicEnvelope();
+  if(target){target.removeAttribute('data-music-live');for(let i=1;i<=5;i++)target.style.removeProperty('--dj-bar-'+i);target.style.removeProperty('--dj-energy')}
+ }
+ function playing(){return !!player.track&&!player.audio.paused&&!player.audio.ended&&!player.loading}
+ function step(now){
+  frame=0;const next=visible();if(next!==target){stop();target=next}
+  if(!target||!playing()){stop();return}
+  if(!last||now-last>=30){
+   const dt=last?Math.min(80,now-last):32;last=now;
+   const a=player.visualAnalyser?.(owner);
+   if(a&&typeof a.getFloatTimeDomainData==='function'){
+    const id=String(player.generation??'')+'|'+String(player.track?.id??'');
+    if(a!==source||id!==key){if(source&&source!==a)player.releaseVisualAnalyser?.(source,owner);source=a;samples=new Float32Array(a.fftSize);key=id;envelope=createMusicEnvelope();level=0}
+    a.getFloatTimeDomainData(samples);level=envelope.update(musicEnergy(samples),dt);
+    phase=(phase+dt*RHYTHM_GAIN*(.00075*level+.00245*level*level))%(Math.PI*200);
+    target.dataset.musicLive='true';target.style.setProperty('--dj-energy',level.toFixed(3));
+    for(let i=0;i<5;i++){const pulse=.5+.5*Math.sin(phase*2+i*.83);target.style.setProperty('--dj-bar-'+(i+1),(.72+level*(.18+.28*pulse)).toFixed(3))}
+   }else if(source||target.hasAttribute('data-music-live'))stop();
+  }
+  frame=requestAnimationFrame(step)
+ }
+ function refresh(){const next=visible();if(next!==target){stop();target=next}if(target&&playing()){if(!frame)frame=requestAnimationFrame(step)}else if(frame||source||target?.hasAttribute('data-music-live'))stop()}
+ document.addEventListener('visibilitychange',refresh);document.addEventListener('noise:cover-spin',refresh);document.addEventListener('noise:motion-preferences',refresh);
+ document.addEventListener('scroll',e=>{if(e.target?.id==='dj-thread')refresh()},true);
+ reduced.addEventListener?.('change',refresh);
+ const sheet=document.querySelector('#now-playing');if(sheet)new MutationObserver(refresh).observe(sheet,{attributes:true,attributeFilter:['hidden','class']});
+ return {refresh};
+}
