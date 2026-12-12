@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.33',changes:Object.freeze(["Restaurada la reproducción anterior y las respuestas de texto del DJ, sin voz ni esperas.","Ask conserva la confirmación Sí/No sin cambiar la reproducción hasta aceptar."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.34',changes:Object.freeze(["Tienda pública y servicios de Spotify y Telegram independientes, con guías de configuración.","Nøise Moments: recomendaciones locales por día y aprendizaje de franjas horarias."])});

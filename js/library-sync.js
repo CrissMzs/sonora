@@ -138,21 +138,21 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
 export function listenTracker(player,record){
  let prev=null,session='',listened=0,counted=false,buffer=null,loopId='',loopDay='',loopCount=0;
  let audio=player.audio;
- function flush(){if(buffer){const b=buffer;buffer=null;record(b.track,b.seconds,b.local,b.plays,b.day,b.loopMax||0)}}
+ function flush(){if(buffer){const b=buffer;buffer=null;record(b.track,b.seconds,b.local,b.plays,b.day,b.loopMax||0,b.slot)}}
  function reset(){prev=null}
  function sample(){
   const t=player.track,now=performance.now(),position=audio.currentTime,key=t?player.generation+':'+t.id:'';
   if(key!==session){flush();if(t?.id!==loopId){loopId=t?.id||'';loopCount=0}session=key;listened=0;counted=false;prev=null}
   if(!t||audio.paused||audio.seeking||audio.readyState<2||!Number.isFinite(position)){prev=null;return}
-  const date=dayKey(),local=!!player.url;
+  const clock=new Date(),date=dayKey(clock),slot=Math.floor(clock.getHours()/6),local=!!player.url;
   if(prev){
    const wall=(now-prev.now)/1000,delta=position-prev.position,rate=Math.abs(audio.playbackRate)||1;
    // Long background intervals and seeks are bounded by elapsed wall time.
    if(wall>0&&delta>0&&delta<=wall*rate+1.0&&wall<=120){
     const seconds=Math.min(delta/rate,wall+.15);listened+=seconds;
     const play=!counted&&listened>=Math.min(30,Math.max(1,(Number(t.duration)||30)*.8))?1:0;if(play){counted=true;if(loopDay!==date||loopId!==t.id){loopDay=date;loopId=t.id;loopCount=0}loopCount++}
-    if(buffer&&(buffer.track.id!==t.id||buffer.day!==date||buffer.local!==local))flush();
-    if(!buffer)buffer={track:t,day:date,local,seconds:0,plays:0};
+    if(buffer&&(buffer.track.id!==t.id||buffer.day!==date||buffer.slot!==slot||buffer.local!==local))flush();
+    if(!buffer)buffer={track:t,day:date,slot,local,seconds:0,plays:0};
     buffer.seconds+=seconds;buffer.plays+=play;if(play)buffer.loopMax=Math.max(buffer.loopMax||0,loopCount);if(buffer.seconds>=5||play)flush();
    }
   }

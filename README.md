@@ -1,4 +1,7 @@
-# Nøise 3.21.33
+# Nøise 3.21.34
+
+### Novedades de 3.21.34
+- Tienda accesible para colaboradores; configuración independiente de Telegram y Spotify. Moments utiliza estadísticas diarias y aprende franjas de seis horas localmente sin consultas nuevas.
 
 ### Novedades de 3.21.33
 - Restaurada la reproducción y los tooltips de texto anteriores a la síntesis de voz; se conserva `ask` con confirmación Sí/No. Sin Kokoro ni esperas de voz.
