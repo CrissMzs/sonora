@@ -207,8 +207,8 @@ function family(g){if(!familyCache.has(g)){if(familyCache.size>=4096)familyCache
 function tax(a,b){if(a===b)return 1;if(broad.has(a)||broad.has(b))return 0;const x=family(a),y=family(b);if(x.some(i=>y.includes(i)))return genreRelated(a,b)?.82:.68;if((!x.length||!y.length)&&genreRelated(a,b))return .76;return 0}
 function makeProfile(t){const names=djNames(t||{}),main=names[0]||'',album=djCompact(t?.album),valid=album&&!['sencillos','singles','unknown','desconocido','album','disco'].includes(album);return {id:t?.id,t,names,main,album,albumKey:JSON.stringify([main,valid?album:t?.id]),raw:musicGenreKeys(t||{}),styles:styles(t||{})}}
 function buildIndex(source){
- const rows=new Map(),artists=new Map(),albums=new Map(),genreCounts=new Map(),genrePairs=new Map(),labels=new Map();
- for(const t of source){if(!t?.id||t.visible===false||rows.has(t.id))continue;const p=makeProfile(t);rows.set(p.id,p);
+ const rows=new Map(),artists=new Map(),albums=new Map(),genreCounts=new Map(),rawGenres=new Set(),genrePairs=new Map(),labels=new Map();
+ for(const t of source){if(!t?.id||t.visible===false||rows.has(t.id))continue;const p=makeProfile(t);rows.set(p.id,p);for(const g of p.raw)rawGenres.add(g);
   for(const [i,a] of p.names.entries()){let n=artists.get(a);if(!n)artists.set(a,n={tracks:[],albums:new Set(),styles:new Map(),links:new Map()});n.tracks.push(p.id);if(!i)n.albums.add(p.albumKey);if(!labels.has(a))labels.set(a,(Array.isArray(t.artists)?t.artists[i]:t.artist)||a);for(const b of p.names)if(a!==b)add(n.links,b)}
   let al=albums.get(p.albumKey);if(!al)albums.set(p.albumKey,al={key:p.albumKey,artist:p.main,label:String(t.album||t.title||''),name:p.album,styles:new Map(),tracks:[]});al.tracks.push(p.id);for(const g of p.styles){add(al.styles,g);add(genreCounts,g)}
   for(let i=0;i<p.styles.length;i++)for(let j=i+1;j<p.styles.length;j++){const a=p.styles[i],b=p.styles[j],x=family(a),y=family(b);if(x.length&&y.length&&!x.some(k=>y.includes(k)))continue;add(genrePairs,JSON.stringify([a,b].sort()))}
@@ -221,7 +221,7 @@ function buildIndex(source){
  function affinity(a,b){if(!a.length||!b.length)return null;let best=0,s=0,u=0;for(const g of a){const v=max(b.map(h=>pair(g,h)));best=Math.max(best,v);s+=v}for(const h of b)u+=max(a.map(g=>pair(g,h)));return best?clamp(.75*best+.25*Math.min(s/a.length,u/b.length)):0}
  function profile(p){if(p.styles.length)return p.styles;const al=albums.get(p.albumKey);return al?.styles.size?[...al.styles.keys()]:[...(artists.get(p.main)?.styles.keys()||[])]}
  function relations(roots,depth){const scores=new Map(),paths=new Map();let front=new Map();for(const a of roots){scores.set(a,1);front.set(a,1);paths.set(a,[a])}for(let hop=0;hop<depth&&front.size;hop++){const next=new Map();for(const [a,v] of front)for(const [b,n] of artists.get(a)?.links||[]){const w=v*(.76+.16*Math.min(1,Math.log1p(n)/2))*(hop?.68:1);if(w>(scores.get(b)||0)){scores.set(b,w);paths.set(b,[...(paths.get(a)||[a]),b]);put(next,b,w)}}front=next}return {scores,paths}}
- return {rows,artists,albums,genreCounts,labels,pair,affinity,profile,relations,info:t=>rows.get(t?.id)||makeProfile(t),size:rows.size+artists.size+albums.size+genreCounts.size}
+ return {rows,artists,albums,genreCounts,rawGenres,labels,pair,affinity,profile,relations,info:t=>rows.get(t?.id)||makeProfile(t),size:rows.size+artists.size+albums.size+genreCounts.size}
 }
 function indexFor(source){let i=indexes.get(source);if(!i){i=buildIndex(source);indexes.set(source,i)}return i}
 function taste(i,stats,favorites,recent){
@@ -244,7 +244,9 @@ const genreNode=(g,weight)=>({type:'genre',label:g,...(weight==null?{}:{weight})
 // A policy's constraints cannot be overridden by personalization/variety.
 function sequence(i,rows,{limit,previous=null,continuity=.75,variety=.55,discovery=.25,model,strict=false,novelEvery=0,preferRoot=false,freedom=0,trace=null}){
  const out=[],counts=new Map(),albums=new Map();let freshCount=0,related=0;sortRows(rows);
- const pool=rows.slice(0,Math.max(240,limit*12));
+ const pool=rows.slice(0,Math.max(240,limit*12)),pooled=new Set(pool.map(r=>r.p.id));
+ // Reserve compatible rows even when global taste favors another large cluster.
+ if(strict&&previous){for(const r of rows){if(pooled.has(r.p.id))continue;const v=transition(i,previous,r.p);if(v!==null&&v>=.48){pool.push(r);pooled.add(r.p.id);if(pool.length>=Math.max(300,limit*15))break}}}
  // Preserve a representative of related artists in the bounded shortlist.
  if(preferRoot&&freedom>0){const seen=new Set(pool.map(r=>r.p.id));for(const r of rows)if(!r.root&&!seen.has(r.p.id)){pool.push(r);if(pool.length>=Math.max(280,limit*14))break}}
  while(pool.length&&out.length<limit){
@@ -254,13 +256,14 @@ function sequence(i,rows,{limit,previous=null,continuity=.75,variety=.55,discove
   const wantRelated=preferRoot&&out.length>0&&related<Math.floor(n*freedom*.70)&&pool.some((r,k)=>!r.root&&ok(r,k));
   const first=preferRoot&&!out.length&&pool.some((r,k)=>r.root&&ok(r,k));let best=-1,value=-Infinity;
   for(let k=0;k<pool.length;k++){const r=pool[k],p=r.p;if(!ok(r,k)||first&&!r.root||wantRelated&&r.root)continue;const link=links[k],fresh=!model.heard.has(p.id),v=r.score+(link===null?-.1:link-.35)*continuity*1.55-((counts.get(p.main)||0)*.18+(previous?.main===p.main?.20:0))*variety-(albums.get(p.albumKey)||0)*variety*.10+(hasNew&&fresh?.70:0)+(fresh?discovery*.12:0);if(v>value){value=v;best=k}}
+  if(best<0&&strict&&previous){const next=rows.find(r=>!pooled.has(r.p.id)&&(transition(i,previous,r.p)??0)>=.48);if(next){pooled.add(next.p.id);pool.push(next);continue}}
   if(best<0)break;const [r]=pool.splice(best,1);out.push(r.p.t);if(!model.heard.has(r.p.id))freshCount++;if(!r.root)related++;add(counts,r.p.main);add(albums,r.p.albumKey);previous=r.p;
   if(trace)trace.selected.push({id:r.p.id,title:r.p.t.title,score:r.score,finalScore:value,affinity:r.affinity||0,feedback:0,direct:!!r.root,nodeRelated:!r.root,genres:r.p.raw,path:r.path||[],feedbackPath:[],artists:r.p.names.map(a=>({label:i.labels.get(a)||a,weight:a===r.p.main?1:.8}))})
  }return out
 }
 function flowPolicy(i,pool,model,playlists,seeds,limit,random){
  let previous=seeds.length?i.info(seeds.at(-1)):null;const co=coPlaylist(playlists,new Set(seeds.slice(-5).map(t=>t.id))),rows=pool.map(p=>({p,score:2.1*model.score(p)-(model.rank.has(p.id)?.55:0)+random()*.25,affinity:model.score(p)}));let first=[];
- if(!previous&&rows.length){sortRows(rows);const r=rows.shift();previous=r.p;first=[r.p.t]}
+ if(!previous&&rows.length){sortRows(rows);const n=!model.has?rows.findIndex(r=>r.p.styles.length):0;const [r]=rows.splice(Math.max(0,n),1);previous=r.p;first=[r.p.t]}
  for(const r of rows){const link=transition(i,previous,r.p);r.score+=(link??0)*1.25+(co.get(r.p.id)||0)*(link>=.48?.25:0)}
  return [...first,...sequence(i,rows,{limit:limit-first.length,previous,continuity:.94,variety:.65,discovery:.20,novelEvery:5,model,strict:true})]
 }
@@ -276,25 +279,25 @@ function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random){
   const score=(style??0)*(1+2.4*g)+artist*(.45+2*a)+context*c*.65+(compatible?(a+g)*.35:0)+model.score(p)*.35+(co.get(p.id)||0)*(compatible?.22:0)-(model.rank.has(p.id)?.26:0)+random()*.08;
   rows.push({p,score,root:same,affinity:Math.max(artist,style||0),compatible,adjacent})
  }
- let eligible=rows;if(!flex&&(a>=.35||g>=.35||c>=.5)){const close=rows.filter(r=>r.compatible||r.adjacent);if(close.length)eligible=close;else if(rs.length&&(a>=.35||g>=.35))return []}
+ let eligible=rows;if(!flex&&(a>=.35||g>=.35||c>=.5)){const close=rows.filter(r=>r.compatible||r.adjacent);if(close.length)eligible=close;else if(a>=.35||g>=.35){const supported=rows.filter(r=>r.affinity>=.35);if(supported.length)eligible=supported;else return []}}
  return sequence(i,eligible,{limit,previous:last,continuity:c,variety:v,discovery:d,model,strict:c===1&&g>0})
 }
 function djFocus(i,prompt,intent,referenceTrack){
  const q=djGraphTerms(prompt),ah=(intent?.Artist||[]).map(djCompact),albumHints=new Set((intent?.Album||[]).map(djCompact).filter(a=>!['album','disco','sencillos','singles'].includes(a))),gh=(intent?.Genre||[]).map(g=>canonical(genreKey(g))),knownGenres=new Set([...i.genreCounts.keys()].map(djCompact));
  const literal=[...i.artists.keys()].filter(a=>!knownGenres.has(a)&&(q.phrases.has(a)||q.phrases.has(djArtistAlias(a)))),hinted=[...i.artists.keys()].filter(a=>ah.some(h=>h===a||djArtistAlias(h)===djArtistAlias(a))),roots=new Set(literal.length?literal:hinted);
- const literalGenres=[...new Set([...i.genreCounts.keys(),...families.flatMap(f=>[...f]),...broad])].filter(g=>q.text.includes(' '+g+' '));
- const explicitAlbum=/\b(?:album|disco)\b/.test(q.text),albumKeys=new Set();
- for(const al of i.albums.values()){if(!al.name||['album','disco','sencillos','singles','unknown','desconocido'].includes(al.name))continue;if(roots.size&&!roots.has(al.artist))continue;if(albumHints.has(al.name)||explicitAlbum&&q.phrases.has(al.name))albumKeys.add(al.key)}
+ const literalGenres=[...new Set([...i.rawGenres,...i.genreCounts.keys(),...families.flatMap(f=>[...f]),...broad].filter(g=>q.text.includes(' '+g+' ')).map(canonical))];
+ const explicitAlbum=/\b(?:album|disco)\b/.test(q.text),albumKeys=new Set(),albumRequested=explicitAlbum||!roots.size&&albumHints.size>0||[...albumHints].some(a=>q.phrases.has(a));
+ for(const al of i.albums.values()){if(!al.name||['album','disco','sencillos','singles','unknown','desconocido'].includes(al.name))continue;if(roots.size&&!roots.has(al.artist))continue;if(albumRequested&&(albumHints.has(al.name)||explicitAlbum&&q.phrases.has(al.name)))albumKeys.add(al.key)}
  const exclusive=/\b(?:solo|solamente|unicamente|exclusivamente|nada mas)\b/.test(q.text),similar=/\b(?:parecid[oa]s?|similar(?:es)?|semejantes?|afines?|colaboradores?|amigos?|del mismo estilo)\b/.test(q.text),ref=referenceTrack&&i.info(referenceTrack);
  let genres=literalGenres.length?literalGenres:roots.size?[]:gh;
  const weights=new Map();for(const a of roots)for(const [g,w] of i.artists.get(a)?.styles||[])add(weights,g,w);
  for(const k of albumKeys)for(const [g,w] of i.albums.get(k)?.styles||[])add(weights,g,w);
  for(const g of genres)if(!broad.has(g))put(weights,g,2);
  const focus=ref&&roots.has(ref.main)&&i.profile(ref).length?i.profile(ref):[...weights].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([g])=>g);
- return {q,roots,hinted:new Set(hinted),albumKeys,genres,explicitGenre:literalGenres.length>0,exclusive,similar,focus,missingAlbum:(albumHints.size>0||explicitAlbum)&&!albumKeys.size}
+ return {q,roots,hinted:new Set(hinted),albumKeys,genres,explicitGenre:literalGenres.length>0,exclusive,similar,focus,ref,missingAlbum:albumRequested&&!albumKeys.size}
 }
 function djPolicy(i,pool,model,playlists,f,s,seeds,limit,random,trace){
- const {q,roots,hinted,albumKeys,genres,explicitGenre,exclusive,similar,focus,missingAlbum}=f,freedom=exclusive?0:s.nodeFreedom/100,artistMode=roots.size>0&&!albumKeys.size,genreMode=genres.length>0&&!albumKeys.size,rels=i.relations(roots,freedom>=.70?2:freedom>0?1:0),previous=seeds.length?i.info(seeds.at(-1)):null;
+ const {q,roots,hinted,albumKeys,genres,explicitGenre,exclusive,similar,focus,ref,missingAlbum}=f,freedom=exclusive?0:s.nodeFreedom/100,artistMode=roots.size>0&&!albumKeys.size,genreMode=genres.length>0&&!albumKeys.size,rels=i.relations(roots,freedom>=.70?2:freedom>0?1:0),previous=seeds.length?i.info(seeds.at(-1)):null;
  const rootIds=new Set();for(const a of roots)for(const id of i.artists.get(a)?.tracks||[])rootIds.add(id);const co=coPlaylist(playlists,rootIds),rows=[];
  for(const p of pool){
   const root=p.names.some(a=>roots.has(a)),album=albumKeys.has(p.albumKey),gs=i.profile(p),style=i.affinity(focus,gs),relation=max(p.names.map(a=>rels.scores.get(a)||0)),hint=p.names.some(a=>hinted.has(a));
@@ -303,12 +306,12 @@ function djPolicy(i,pool,model,playlists,f,s,seeds,limit,random,trace){
   // Subgenre match is stronger than shared parent genre; a regional scene
   // must not collapse into all of "reggaeton" or "latin pop".
   const near=freedom>=.35&&exact&&p.styles.length>0||freedom>=.80&&style>=.68&&p.styles.length>0&&(!focus.some(g=>/ mexicano| chileno| colombiano/.test(g))||exact);
-  const aiNear=freedom>=.55&&similar&&hint&&(collab||exact||style===null);
+  const aiNear=freedom>=.55&&similar&&hint&&(collab||exact||style===null&&freedom>=.85);
   let eligible=false,direct=false,path=[],affinity=0;
   if(missingAlbum)continue;
   if(albumKeys.size){eligible=direct=album;if(album)path=[{type:'album',label:i.albums.get(p.albumKey)?.label||p.t.album},trackNode(p)]}
   else if(artistMode){
-   eligible=root||collab||near||aiNear;direct=root;if(explicitGenre&&!genre&&(!similar||freedom<.70||genreFit<.68))eligible=false;
+   eligible=root||collab||near||aiNear;direct=root;if(similar&&ref&&roots.has(ref.main)&&style===0)eligible=false;if(explicitGenre&&!genre&&(!similar||freedom<.70||genreFit<.68))eligible=false;
    if(root){affinity=1;path=[artistNode(i,p.names.find(a=>roots.has(a))),trackNode(p)]}
    else if(collab){const a=p.names.reduce((x,y)=>(rels.scores.get(y)||0)>(rels.scores.get(x)||0)?y:x,p.main);affinity=relation;path=[...(rels.paths.get(a)||[]).map((n,j)=>artistNode(i,n,j?rels.scores.get(n):undefined)),trackNode(p)]}
    else if(near){let best=0,tag='';for(const x of focus)for(const y of gs){const v=i.pair(x,y);if(v>best){best=v;tag=y}}const a=[...roots][0],al=[...(i.artists.get(a)?.albums||[])].map(k=>i.albums.get(k)).find(al=>[...al.styles.keys()].some(g=>i.pair(g,tag)>=.68));affinity=style||0;path=[artistNode(i,a),...(al?[{type:'album',label:al.label,weight:.9}]:[]),genreNode(tag,best),trackNode(p)]}
