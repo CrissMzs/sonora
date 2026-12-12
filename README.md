@@ -1,4 +1,7 @@
-# Nøise 3.21.54
+# Nøise 3.21.55
+
+- Nøise DJ sustituye Intensidad por Libertad en nodo (65% predeterminado). Explora colaboradores, artistas relacionados y géneros específicos; las peticiones exclusivas conservan sus límites.
+- La IA puede sugerir artistas relacionados en peticiones de similitud sin nuevas llamadas al proveedor. Flow y reproducción automática conservan su afinación.
 
 - Cola de reproducción con carga de una sola fila cada 190 ms y fade de 160 ms; espera a que termine la apertura de la ventana y pausa durante los gestos.
 - Conserva filas existentes, limita la página a 24 canciones y cancela la carga pendiente al cerrar. La cola de audio completa permanece intacta.
