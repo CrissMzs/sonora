@@ -1,4 +1,6 @@
-# Nøise 3.25.5
+# Nøise 3.25.6
+
+- Sin internet o en modo sin conexión, el índice de recomendaciones, sus semillas y las relaciones de playlists se restringen a descargas confirmadas. Al reconectar vuelve a utilizar el catálogo completo. Se conserva el motor de audio y la afinación existente.
 
 - Importación manual y Tienda comparten el analizador de álbumes y el índice R2 existente. Si falla temporalmente Deezer, se conserva una referencia pequeña y se vuelve a intentar en los vaciados de la cola de metadatos. Las coincidencias confirmadas contienen `read: 1` y todos los metadatos disponibles de álbum y canción; las pistas sin coincidencia quedan disponibles para el analizador.
 

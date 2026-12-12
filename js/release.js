@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.25.5',changes:Object.freeze(['Subidas manuales y Tienda comparten el análisis de metadatos por álbum en el índice R2.','Los análisis interrumpidos se recuperan mediante referencias, sin guardar archivos de audio.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.25.6',changes:Object.freeze(['Sin conexión, los nodos de Flow, DJ y reproducción automática utilizan únicamente las canciones descargadas.','El grafo y sus referencias se actualizan al cambiar la conexión o las descargas.'])});
