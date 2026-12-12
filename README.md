@@ -1,4 +1,6 @@
-# Nøise 3.21.41
+# Nøise 3.21.42
+
+- DJ con control de consulta, historial reiniciable y reproducción posterior a la apertura del player. Modo infinito en Afinar sesión, Nøise Stats y Tienda en Ajustes.
 
 - Optimización de memoria del DJ, liberación de grafos inactivos, animaciones más ligeras en iOS y protección de memoria en crossfade.
 

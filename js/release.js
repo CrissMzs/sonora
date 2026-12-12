@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.41',changes:Object.freeze(["DJ: grafo musical compacto, liberación de memoria y diagnósticos con rutas ligeras.","Menos trabajo de animación en iOS y límite de memoria para la decodificación del crossfade."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.42',changes:Object.freeze(["DJ: envío bloqueado con spinner, limpiar historial y reproducción sincronizada con apertura y tooltip.","Modo infinito en afinación, inicio personalizado y acceso a Nøise Stats y Tienda renovados."])});

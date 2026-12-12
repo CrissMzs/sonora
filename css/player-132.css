@@ -457,3 +457,17 @@ body:has(#dj-tune-panel:not([hidden])) #settings-drawer-edge,body:has(#queue-she
  body.dj-playback #now-playing.manual-flow .flow-seek-effects svg{filter:none}
  body.dj-playback #now-playing.manual-flow .flow-art-aura::before{filter:none}
 }
+
+.dj-composer .dj-suggestions[hidden]{display:none!important}
+.dj-input-shell .dj-submit[aria-busy=true]{opacity:1;cursor:wait}
+.dj-send-spinner{width:18px;height:18px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:dj-send-spin .7s linear infinite}
+@keyframes dj-send-spin{to{transform:rotate(360deg)}}
+#dj-actions{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px}
+#dj-actions:empty{display:none}#dj-actions .secondary,#dj-actions .primary{font-size:12px;padding:8px 12px;min-height:34px}
+.dj-tune-options{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dj-tune-options label{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:clamp(10px,3vw,13px)}
+.dj-tune-infinite{margin-left:auto}
+.home-module-row input.accent-check,.dj-tune-options input.accent-check{appearance:auto!important;-webkit-appearance:checkbox!important;accent-color:var(--accent);width:21px;height:21px;min-width:21px;flex:0 0 21px;margin:0;padding:0;cursor:pointer}
+.home-module-row input.accent-check::before,.home-module-row input.accent-check::after,.dj-tune-options input.accent-check::before,.dj-tune-options input.accent-check::after{content:none!important}
+.home-reset-wrap{margin-top:16px}.home-reset-wrap button{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:48px;border-radius:15px;background:var(--raised);font-weight:700}
+.profile-quick-links{display:grid;gap:10px;margin:18px 0}.profile-quick-links .wrapped-entry{width:100%;margin:0}

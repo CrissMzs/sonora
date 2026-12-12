@@ -1,7 +1,8 @@
 import {compactPlayerThreshold,compactPlayerMode} from './player-compact.js';
 // Native upward scrolling, interactive downward dismissal at the top.
 export function createPlayerSheet(sheet){
- let gesture=null,closingTimer=0,suppressUntil=0;
+ let gesture=null,closingTimer=0,suppressUntil=0,opening=null;
+ function settleOpen(ok){const task=opening;if(!task)return;opening=null;clearTimeout(task.timer);if(task.frame)cancelAnimationFrame(task.frame);sheet.removeEventListener('transitionend',task.end);task.done(ok)}
  // All views follow the device orientation; no portrait lock on close.
  try{screen.orientation?.unlock?.()}catch{}
  const reduced=()=>document.documentElement.dataset.disableGeneralMotion==='true'||window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -61,12 +62,13 @@ export function createPlayerSheet(sheet){
  window.visualViewport?.addEventListener('resize',syncViewport);
  if(artSpace&&typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(sizeCover);observer.observe(artSpace);if(meta)observer.observe(meta);if(compactHeader)observer.observe(compactHeader)}
  function reset(){sheet.classList.remove('sheet-dragging','sheet-closing');offset(0)}
- function open(immediate=false){
-  clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();setCompact(false,false);cancelAnimations();sheet.scrollTop=0;syncViewport();paintCompact();
-  if(!immediate&&!reduced()){sheet.classList.add('sheet-dragging');offset(sheet.clientHeight||window.innerHeight);sheet.getBoundingClientRect();sheet.classList.remove('sheet-dragging');offset(0)}
+ function open(immediate=false,onOpened=null){
+  settleOpen(false);clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();setCompact(false,false);cancelAnimations();sheet.scrollTop=0;syncViewport();paintCompact();
+  const animated=!immediate&&!reduced();if(animated){sheet.classList.add('sheet-dragging');offset(sheet.clientHeight||window.innerHeight);sheet.getBoundingClientRect();sheet.classList.remove('sheet-dragging');offset(0)}
+  if(onOpened){const task={done:onOpened,timer:0,frame:0,end:e=>{if(e.target===sheet&&e.propertyName==='transform')settleOpen(!sheet.hidden&&!sheet.classList.contains('sheet-closing'))}};opening=task;if(animated){sheet.addEventListener('transitionend',task.end);task.timer=setTimeout(()=>settleOpen(!sheet.hidden&&!sheet.classList.contains('sheet-closing')),380)}else task.frame=requestAnimationFrame(()=>settleOpen(!sheet.hidden&&!sheet.classList.contains('sheet-closing')))}
  }
  function close(immediate=false){
-  clearTimeout(closingTimer);gesture=null;sheet.classList.remove('sheet-dragging');
+  settleOpen(false);clearTimeout(closingTimer);gesture=null;sheet.classList.remove('sheet-dragging');
   if(sheet.hidden||immediate||reduced()){sheet.hidden=true;setCompact(false,false);cancelAnimations();reset();return}
   sheet.classList.add('sheet-closing');offset(sheet.clientHeight||window.innerHeight);
   closingTimer=setTimeout(()=>{sheet.hidden=true;setCompact(false,false);cancelAnimations();reset();sheet.scrollTop=0},310);
