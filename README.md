@@ -1,4 +1,8 @@
-# Nøise 3.21.52
+# Nøise 3.21.53
+
+- Reproducción automática regenera las recomendaciones al aplicar ajustes o abrir la cola pausada, sin iniciar el audio.
+- Los controles flexibles admiten todo el catálogo disponible; la afinación intermedia prioriza coincidencias reales y los valores altos conservan filtros estrictos.
+- Nuevo perfil predeterminado: similitud artística 60%, género 65%, continuidad 70%, variedad 65%, descubrimiento 40%.
 
 - Similitud de género independiente de la similitud artística en reproducción automática (60% predeterminado).
 - Cola con inserción progresiva de cuatro filas cada 40 ms y fade suave; las canciones ya montadas conservan sus elementos.
