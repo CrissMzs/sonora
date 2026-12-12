@@ -1,4 +1,9 @@
-# Nøise 3.21.7
+# Nøise 3.21.8
+
+### Novedades de 3.21.8
+- Dev Tooltips opcional en Servicios > IA, desactivado de forma predeterminada.
+- Pulsa una respuesta híbrida para ver JSON, tiempos reales y rutas de afinidad con pesos de nodos.
+- Diagnósticos locales por colección, sin nuevas consultas a IA ni transmisión de datos.
 
 ### Novedades de 3.21.7
 - DJ híbrido muestra una respuesta natural generada por IA en el mismo JSON de intención.

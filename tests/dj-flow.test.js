@@ -84,3 +84,9 @@ test('multiple genres retain diversity and perpetual exclusions',()=>{
  const rows=[...Array.from({length:10},(_,i)=>({...t('j'+i,['Jazz '+i]),genres:['Jazz']})),...Array.from({length:10},(_,i)=>({...t('b'+i,['Blues '+i]),genres:['Blues']}))];
  const session=createDJSessionCatalog(rows),g=createDJLocalGraph(rows,'Jazz y Blues'),first=g.select(session.all());assert.equal(first.length,9);assert.ok(first.some(t=>t.id.startsWith('j'))&&first.some(t=>t.id.startsWith('b')));session.consume(first.map(t=>t.id));const next=g.select(session.all(),{seeds:first});assert.equal(next.length,9);assert.ok(next.every(t=>!first.some(x=>x.id===t.id)))
 });
+
+test('developer trace records actual graph paths and selected scores without changing selection',()=>{
+ const rows=[t('seed',['Yeyo','El Bogueto']),t('bridge',['El Bogueto','Uzielito Mix']),...Array.from({length:9},(_,i)=>t('u'+i,['Uzielito Mix']))],ids=rows.filter(t=>t.id.startsWith('u')).map(t=>t.id);
+ const g=createDJLocalGraph(rows,'Yeyo',{diagnostics:true}),trace={},selected=g.select(ids,{trace});
+ assert.equal(selected.length,9);assert.equal(trace.selected.length,9);assert.equal(trace.evaluated,9);assert.ok(trace.nodes>9);assert.ok(trace.selected.every(r=>r.path[0].type==='artist'&&r.path.at(-1).type==='track'&&r.path.some(n=>n.label==='El Bogueto')&&r.path.slice(1).every(n=>n.weight>0)));assert.deepEqual(selected.map(t=>t.id),createDJLocalGraph(rows,'Yeyo').select(ids).map(t=>t.id))
+});
