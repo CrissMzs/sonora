@@ -4,7 +4,7 @@ const storageKey=scope=>'noise.ai.services.v1.'+encodeURIComponent(scope);
 export function readAI(scope){try{const v=JSON.parse(localStorage.getItem(storageKey(scope))||'{}');return {provider:Object.hasOwn(AI_PROVIDERS,v.provider)?v.provider:'openai',credentials:v.credentials&&typeof v.credentials==='object'?v.credentials:{},useDJ:v.useDJ===true,devDJ:v.devDJ===true}}catch{return {provider:'openai',credentials:{},useDJ:false,devDJ:false}}}
 export function saveAI(scope,value){localStorage.setItem(storageKey(scope),JSON.stringify(value))}
 export function createAIClient({scope,account,config,token,offline}){
- async function post(body,signal){if(offline())throw Error('Disponible al conectarte a internet');if(!account())throw Error('Inicia sesión para usar IA');const jwt=await token();const r=await fetch(config.supabaseUrl+'/functions/v1/noise-ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+jwt,apikey:config.supabaseKey},body:JSON.stringify(body),signal});if(!r.ok){let error;try{error=(await r.json()).error}catch{}const e=Error(error||'No se pudo conectar con IA (HTTP '+r.status+')');e.status=Number(String(error||'').match(/HTTP\s+(\d{3})/i)?.[1])||r.status;const retry=r.headers.get('Retry-After');if(retry){const seconds=Number(retry);e.retryAfter=Number.isFinite(seconds)?Math.max(0,seconds*1000):Math.max(0,Date.parse(retry)-Date.now())}throw e}return r}
+ async function post(body,signal){if(offline())throw Error('Disponible al conectarte a internet');if(!account())throw Error('Inicia sesión para usar IA');const jwt=await token();const r=await fetch(config.supabaseUrl+'/functions/v1/noise-ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+jwt,apikey:config.supabaseKey},body:JSON.stringify(body),signal});if(!r.ok){let packet;try{packet=await r.json()}catch{}const error=packet?.error,e=Error(error||'No se pudo conectar con IA (HTTP '+r.status+')');e.status=Number(packet?.upstreamStatus)||Number(String(error||'').match(/HTTP\s+(\d{3})/i)?.[1])||r.status;e.code=packet?.code||'';const retry=r.headers.get('Retry-After');if(retry){const seconds=Number(retry);e.retryAfter=Number.isFinite(seconds)?Math.max(0,seconds*1000):Math.max(0,Date.parse(retry)-Date.now())}throw e}return r}
  return {
   async seal(provider,key,signal){const r=await post({action:'seal',provider,key},signal);const v=await r.json();if(typeof v.credential!=='string')throw Error('Credencial no guardada');return v.credential},
   async generate(kind,context,onText=()=>{},signal){const v=readAI(scope()),provider=v.provider,credential=v.credentials[provider];if(!credential)throw Error('Configura una API key en Ajustes > Servicios > IA');const r=await post({action:'generate',kind,context,provider,credential},signal);if(['dj_intent','dj_intent_v2','dj_intent_v3','dj_intent_v4','dj_intent_v5'].includes(kind)&&r.headers.get('Content-Type')?.includes('application/json')){const packet=await r.json(),text=JSON.stringify(packet);parseDJIntent(text,kind!=='dj_intent',kind==='dj_intent_v3'||kind==='dj_intent_v4'||kind==='dj_intent_v5');return {text,provider}}if(!r.body)throw Error('Respuesta vacía');const reader=r.body.getReader(),decoder=new TextDecoder();let pending='',result='',last=0,finished=false;
@@ -76,6 +76,7 @@ export async function resolveDJIntent(prompt,{generate,available=()=>true,signal
 // A malformed response or an empty selection is never a reason to switch offline.
 export function djProviderFailure(error){
  const status=Number(error?.status)||Number(String(error?.message||'').match(/HTTP\s+(\d{3})/i)?.[1]),message=String(error?.message||'');
+ if(error?.code==='invalid_response'||/JSON de intención|respuesta (?:de IA )?incompleta|respuesta inválida|no devolvió artistas/i.test(message))return 'response';
  if(status===429||status===402||/insufficient_quota|quota.exceeded|resource_exhausted|cuota agotada|billing.hard.limit/i.test(message))return 'quota';
  if([408,425,500,502,503,504].includes(status)||error?.name==='TimeoutError'||error instanceof TypeError||/failed to fetch|networkerror|network request failed|load failed|disponible al conectarte a internet/i.test(message))return 'connection';
  return 'response';
@@ -99,7 +100,28 @@ export async function resolveDJHybrid(prompt,{generate,available=()=>true,signal
    if(kind==='connection')connectionFailures++;else connectionFailures=0;
    if(djIntentPermanentError(error))throw error;
    if(attempt===3){if(connectionFailures===3)return {intent:null,local:true,reason:'connection',retryAfter:30000};throw error}
-   const delay=Math.min(12000,djIntentRetryDelay(error,attempt));onRetry(error,attempt+1,delay);await wait(delay,signal);
+   const delay=Math.max(Math.min(12000,djIntentRetryDelay(error,attempt)),Number(error.retryAfter)||0);if(delay>60000)throw error;onRetry(error,attempt+1,delay);await wait(delay,signal);
+  }
+ }
+}
+export function aiUserMessage(error){
+ const kind=djProviderFailure(error);
+ if(kind==='quota')return 'Límite de IA alcanzado. Inténtalo cuando se renueve tu cuota.';
+ if(kind==='connection')return 'El proveedor de IA no está disponible temporalmente. Inténtalo más tarde.';
+ if(error?.name==='AbortError')return 'Generación cancelada';
+ return error?.message||'No se pudo completar la generación.';
+}
+// Retry only temporary failures; use the same provider/key, with no background polling.
+export async function generateNoiseDataWithRetry(kind,context,{generate,signal,onText=()=>{},onRetry=()=>{},wait=waitDJRetry,available=()=>true}){
+ for(let attempt=1;attempt<=3;attempt++){
+  if(signal.aborted)throw signal.reason;if(!available())throw Error('Disponible al conectarte a internet');
+  try{return await generate(kind,context,onText,AbortSignal.any([signal,AbortSignal.timeout(60000)]))}
+  catch(error){
+   if(signal.aborted)throw signal.reason;
+   if(attempt===3||djProviderFailure(error)!=='connection'||!available())throw error;
+   const delay=Math.max(attempt===1?3000:7000,Number(error.retryAfter)||0);
+   if(delay>30000)throw error;
+   onRetry(attempt+1,delay);await wait(delay,signal);
   }
  }
 }

@@ -1,4 +1,6 @@
-# Nøise 3.21.45
+# Nøise 3.21.46
+
+- Reintentos acotados para Nøise Data y manejo de HTTP 503, Retry-After y respuestas inválidas en el relay de IA.
 
 - Revertido el parche de posición y karaoke de 3.21.44. Se conserva el comportamiento del reproductor de 3.21.43 y su crossfade.
 

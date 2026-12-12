@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.45',changes:Object.freeze(["Revertido el parche de búsqueda de posición y karaoke de 3.21.44; restaurado el comportamiento de audio y Media Session de 3.21.43."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.46',changes:Object.freeze(["Nøise Data: hasta tres intentos ante fallos temporales, conservación de descripciones y mensajes claros.","IA: distinción de errores de cuota, conexión y respuesta inválida; sin cambios de modelo ni reproducción."])});

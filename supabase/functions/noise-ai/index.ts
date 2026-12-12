@@ -1,6 +1,13 @@
 // BYOK relay: no provider API key is stored in the database or returned in plaintext.
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store','Access-Control-Expose-Headers':'Retry-After'};
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json'}});
+function providerError(upstream,provider,model,kind){
+ const status=upstream.status,retry=upstream.headers.get('Retry-After');
+ const code=status===429||status===402?'quota':status===401||status===403?'credentials':[408,425,500,502,503,504].includes(status)?'unavailable':'provider_error';
+ console.warn('Noise AI upstream',kind,provider,model,status);
+ const error=code==='quota'?'Cuota o límite del proveedor alcanzado':code==='credentials'?'API key rechazada por el proveedor':'Error del proveedor (HTTP '+status+')';
+ return new Response(JSON.stringify({error,code,upstreamStatus:status}),{status:[400,401,402,403,404,408,425,429,500,502,503,504].includes(status)?status:502,headers:{...headers,'Content-Type':'application/json',...(retry?{'Retry-After':retry}:{})}});
+}
 const encoder=new TextEncoder(),decoder=new TextDecoder();
 const providers={openai:{url:'https://api.openai.com/v1/chat/completions',model:'gpt-4.1-mini'},gemini:{url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',model:'gemini-3.8-flash'}};
 const b64=bytes=>btoa(String.fromCharCode(...bytes)),unb64=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
@@ -58,11 +65,11 @@ Deno.serve(async req=>{
    const gemini=provider==='gemini',model=gemini?'gemini-3.5-flash-lite':providers.openai.model;
    const requestBody=gemini?{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:body.context}]}],generationConfig:{responseMimeType:'application/json',responseJsonSchema:schema,thinkingConfig:{thinkingLevel:'MINIMAL'},maxOutputTokens:chat?640:512}}:{model,messages:[{role:'system',content:system},{role:'user',content:body.context}],stream:false,response_format:{type:'json_schema',json_schema:{name:'music_intent',strict:true,schema:{...schema,additionalProperties:false}}},max_tokens:chat?640:512};
    const upstream=await fetch(gemini?'https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent':providers.openai.url,{method:'POST',headers:{'Content-Type':'application/json',...(gemini?{'x-goog-api-key':key}:{Authorization:'Bearer '+key})},body:JSON.stringify(requestBody),signal:AbortSignal.any([req.signal,AbortSignal.timeout(55000)])});
-   if(!upstream.ok){console.warn('DJ intent upstream',provider,model,upstream.status);await upstream.body?.cancel();const status=upstream.status;const retry=upstream.headers.get('Retry-After');return new Response(JSON.stringify({error:status===401||status===403?'API key rechazada por el proveedor':status===429?'Cuota o límite del proveedor alcanzado':'Error del proveedor (HTTP '+status+')'}),{status:[400,401,403,404,429].includes(status)?status:502,headers:{...headers,'Content-Type':'application/json',...(retry?{'Retry-After':retry}:{})}})}
+   if(!upstream.ok){const response=providerError(upstream,provider,model,body.kind);await upstream.body?.cancel().catch(()=>{});return response}
    const packet=await upstream.json(),candidate=gemini?packet.candidates?.[0]:packet.choices?.[0],finish=gemini?candidate?.finishReason:candidate?.finish_reason;
    const answer=gemini?candidate?.content?.parts?.filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join(''):candidate?.message?.content;
-   if(typeof answer!=='string'||!answer.trim()||['MAX_TOKENS','length','SAFETY','content_filter'].includes(finish)){console.warn('DJ intent incomplete',provider,model,finish||'missing');return json({error:'Respuesta de IA incompleta'},502)}
-   let intent;try{intent=JSON.parse(answer.trim());if(!validDJPacket(intent,chat,commands,ask))throw Error('schema');}catch{console.warn('DJ intent invalid JSON',provider,model);return json({error:'JSON de intención inválido'},502)}
+   if(typeof answer!=='string'||!answer.trim()||['MAX_TOKENS','length','SAFETY','content_filter'].includes(finish)){console.warn('DJ intent incomplete',provider,model,finish||'missing');return json({error:'Respuesta de IA incompleta',code:'invalid_response'},502)}
+   let intent;try{intent=JSON.parse(answer.trim());if(!validDJPacket(intent,chat,commands,ask))throw Error('schema');}catch{console.warn('DJ intent invalid JSON',provider,model);return json({error:'JSON de intención inválido',code:'invalid_response'},502)}
    // Older installed clients require the historical sentinel; it is never sent to the model.
    if(body.kind==='dj_intent_v3'&&intent.comand==='')intent.comand='search';
    console.info('DJ intent valid',provider,model);return json(intent);
@@ -72,13 +79,13 @@ Deno.serve(async req=>{
   const gemini=provider==='gemini',model=gemini?'gemini-3.5-flash-lite':providers.openai.model;
   const payload=gemini?{systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text:body.context}]}],generationConfig:{thinkingConfig:{thinkingLevel:'MINIMAL'},maxOutputTokens:768}}:{model,messages:[{role:'system',content:system},{role:'user',content:body.context}],stream:false,max_tokens:768};
   const upstream=await fetch(gemini?'https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent':providers.openai.url,{method:'POST',headers:{'Content-Type':'application/json',...(gemini?{'x-goog-api-key':key}:{Authorization:'Bearer '+key})},body:JSON.stringify(payload),signal:AbortSignal.any([req.signal,AbortSignal.timeout(55000)])});
-  if(!upstream.ok){await upstream.body?.cancel();return json({error:upstream.status===401||upstream.status===403?'API key rechazada por el proveedor':upstream.status===429?'Cuota o límite del proveedor alcanzado':'Error del proveedor (HTTP '+upstream.status+')'},upstream.status===429?429:502)}
+  if(!upstream.ok){const response=providerError(upstream,provider,model,body.kind);await upstream.body?.cancel().catch(()=>{});return response}
   const packet=await upstream.json(),candidate=gemini?packet.candidates?.[0]:packet.choices?.[0],finish=gemini?candidate?.finishReason:candidate?.finish_reason;
   const answer=gemini?candidate?.content?.parts?.filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join(''):candidate?.message?.content;
-  if((gemini?finish!=='STOP':finish!=='stop')||typeof answer!=='string'||!answer.trim()||answer.length>12000){console.warn('Noise Data incomplete',provider,finish||'missing');return json({error:'Respuesta de IA incompleta. Puedes volver a generar.'},502)}
+  if((gemini?finish!=='STOP':finish!=='stop')||typeof answer!=='string'||!answer.trim()||answer.length>12000){console.warn('Noise Data incomplete',provider,finish||'missing');return json({error:'Respuesta de IA incompleta. Puedes volver a generar.',code:'invalid_response'},502)}
   // Preserve the existing SSE protocol for installed clients, without exposing
   // incomplete output to their local cache.
   const events='data: '+JSON.stringify({choices:[{delta:{content:answer.trim()},finish_reason:null}]})+'\n\ndata: '+JSON.stringify({choices:[{delta:{},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n';
   return new Response(events,{headers:{...headers,'Content-Type':'text/event-stream; charset=utf-8','X-Accel-Buffering':'no'}});
- }catch{return json({error:'No se pudo completar la solicitud de IA'},500)}
+ }catch(error){if(error?.name==='TimeoutError'||error?.name==='AbortError'||error instanceof TypeError){console.warn('Noise AI transport',error?.name);return json({error:'Proveedor de IA no disponible temporalmente',code:'unavailable'},503)}console.warn('Noise AI internal',error?.name);return json({error:'No se pudo completar la solicitud de IA',code:'internal_error'},500)}
 });
