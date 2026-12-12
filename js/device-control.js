@@ -3,12 +3,13 @@ export const DEVICE_LEASE_MS=180000, DEVICE_HEARTBEAT_MS=45000;
 export function devicePosition(s,serverMs,received,now=Date.now()){
  const p=s?.state||{};return Math.max(0,Math.min(Number(p.duration)||Infinity,(Number(p.position)||0)+(p.playing?Math.max(0,serverMs-(s.updated_ms||serverMs)+now-received)/1000:0)))
 }
-export function createDeviceControl({config,account,token,allowed,player,track,label,realtime=()=>false,onChange=()=>{},onNotice=()=>{},onRemote=()=>{},id=crypto.randomUUID()}){
- let uid=null,session=null,serverMs=0,received=0,epoch=0,lease=0,timer=0,signalTimer=0,flight=Promise.resolve(),syncing=false,claiming=null,executing=false,internal=0,last=null,lastRenew=0,remoteEntry='',remoteKey='',commands=new Set(),remoteWas=false;
+function installDeviceId(){try{let id=sessionStorage.getItem('noise.device.control.id');if(!/^[a-f0-9-]{36}$/i.test(id||'')){id=crypto.randomUUID();sessionStorage.setItem('noise.device.control.id',id)}return id}catch{return crypto.randomUUID()}}
+export function createDeviceControl({config,account,token,allowed,player,track,label,realtime=()=>false,onChange=()=>{},onNotice=()=>{},onRemote=()=>{},id=installDeviceId()}){
+ let uid=null,session=null,serverMs=0,received=0,epoch=0,lease=0,timer=0,signalTimer=0,flight=Promise.resolve(),syncing=false,claiming=null,executing=false,internal=0,last=null,lastRenew=0,remoteEntry='',remoteKey='',commands=new Set(),remoteWas=false,ready=false;
  const permitted=()=>!!account()?.id&&allowed(),owns=()=>session?.device===id,remote=()=>permitted()&&!!session&&session.device!==id&&Date.now()<lease;
  const info=()=>({remote:remote(),owner:owns(),label:session?.label||'',playing:remote()&&!!session.state?.playing,position:devicePosition(session,serverMs,received),duration:Number(session?.state?.duration)||0});
  function run(fn){internal++;try{return fn()}finally{internal--}}
- function clear(){epoch++;clearTimeout(timer);clearTimeout(signalTimer);timer=signalTimer=0;session=null;last=null;lease=0;lastRenew=0;remoteEntry=remoteKey='';claiming=null;syncing=false;commands.clear();flight=Promise.resolve();remoteWas=false;uid=account()?.id||null}
+ function clear(){epoch++;clearTimeout(timer);clearTimeout(signalTimer);timer=signalTimer=0;session=null;last=null;lease=0;lastRenew=0;remoteEntry=remoteKey='';claiming=null;syncing=false;commands.clear();flight=Promise.resolve();remoteWas=false;ready=false;uid=account()?.id||null}
  function ensure(){if(uid!==account()?.id)clear();return permitted()}
  function request(action,args={}){
   const g=epoch,who=uid;
@@ -27,10 +28,10 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
   },delay)
  }
  function merge(d){
-  const old=session,wasOwner=owns();session=d.session||null;serverMs=Number(d.server_ms)||Date.now();received=Date.now();lease=session?received+Math.max(0,Number(session.expires_ms)-serverMs):0;
+  ready=true;const old=session,wasOwner=owns();session=d.session||null;serverMs=Number(d.server_ms)||Date.now();received=Date.now();lease=session?received+Math.max(0,Number(session.expires_ms)-serverMs):0;
   const isRemote=remote();
   if(isRemote){
-   if(!remoteWas){remoteWas=true;run(()=>{player.pause();onRemote()})}
+   if(!remoteWas){remoteWas=true;run(()=>{onRemote();player.pause()})}
    const s=session.state||{},key=(s.track||'')+'|'+(s.entry||'');
    if(s.track&&key!==remoteKey){const t=track(s.track);if(t){remoteKey=key;run(()=>player.restore(t,[t],devicePosition(session,serverMs,received),null,null,s.entry||null))}}
   }else{remoteWas=false;remoteKey='';if(wasOwner&&!owns()&&player.wantPlay)run(()=>player.pause())}
@@ -51,7 +52,7 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
   if(!last||n.track!==last.track||n.entry!==last.entry||n.playing!==last.playing||Math.abs(n.duration-last.duration)>1||seek&&Math.abs(n.position-expected)>.5)void publish();
   else if(n.playing&&now-lastRenew>=DEVICE_HEARTBEAT_MS)void publish(true)
  }
- async function sync(){if(!ensure()||syncing)return;syncing=true;const g=epoch;try{await request('snapshot')}catch{schedule()}finally{if(g===epoch)syncing=false}}
+ async function sync(){if(!ensure()||syncing)return;syncing=true;const g=epoch;try{await request('snapshot');if(!session&&player.wantPlay){await request('claim',{p_label:label()});if(owns())void publish()}}catch{schedule()}finally{if(g===epoch)syncing=false}}
  function signal(record){if(record?.sender===id||!ensure())return;clearTimeout(signalTimer);signalTimer=setTimeout(()=>{signalTimer=0;void sync()},90)}
  async function command(type,value){if(!remote())return;try{await request('command',{p_command:{type,track:type==='select'||type==='enqueue'?value?.id:null,position:type==='seek'||type==='repeat'?Number(value)||0:0}})}catch(e){onNotice(e.message)}}
  function gate(type,value){if(internal||!ensure()||!remote())return false;if(type==='ended'||type==='playSource')return true;void command(type==='load'?'select':type,value);return true}
@@ -70,6 +71,6 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
    if(g!==epoch||!owns())break;await request('ack',{p_ack:c.id});observe(true)
   }}catch{schedule()}finally{executing=false;if(g===epoch&&owns()&&session.commands?.some(c=>!commands.has(c.id)))queueMicrotask(()=>void execute())}
  }
- function stop(){if(ensure()&&owns())void request('release').catch(()=>{});clear()}
- return {id,info,remote,authorize,gate,observe,sync,signal,stop,position:()=>remote()?devicePosition(session,serverMs,received):player.position}
+ async function stop(){if(ensure()&&owns())try{await request('release')}catch{}clear()}
+ return {id,info,ready:()=>ready,remote,authorize,gate,observe,sync,signal,stop,position:()=>remote()?devicePosition(session,serverMs,received):player.position}
 }
