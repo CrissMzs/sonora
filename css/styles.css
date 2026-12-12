@@ -1304,8 +1304,8 @@ body.chat-route #view>.back-link{flex:none;align-self:flex-start}
 @media(max-width:390px){.flow-card{padding:12px;gap:10px}.flow-orbit{font-size:44px}.flow-copy h2{font-size:21px}#now-playing .now-tools{gap:7px}#now-playing .now-tools>#share-invite-button{flex:1.5 1 0}}
 
 /* DJ responses: local grapheme reveal and floating player feedback. */
-.dj-text-letter{animation:dj-text-reveal 220ms ease-out both}
-@keyframes dj-text-reveal{from{opacity:0;filter:blur(2px)}to{opacity:1;filter:blur(0)}}
+.dj-text-letter{animation:dj-text-reveal 220ms ease-out both;filter:none}
+@keyframes dj-text-reveal{from{opacity:0}to{opacity:1}}
 .dj-player-response{position:fixed;z-index:2147483000;transform:translateX(-50%);width:max-content;max-width:min(310px,calc(100vw - 24px));padding:11px 14px;border:1px solid var(--line);border-radius:15px;background:var(--panel);color:var(--text);box-shadow:0 6px 24px #0003;font-size:13px;line-height:1.42;overflow-wrap:anywhere;text-align:left;pointer-events:none;transition:opacity 250ms ease,transform 250ms ease;isolation:isolate}
 .dj-player-response[hidden]{display:none}
 .dj-player-response::after{content:"";position:absolute;left:var(--dj-tip-arrow,50%);bottom:-5px;width:9px;height:9px;background:var(--panel);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:translateX(-50%) rotate(45deg)}

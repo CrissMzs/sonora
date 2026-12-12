@@ -1,4 +1,8 @@
-# Nøise 3.21.11
+# Nøise 3.21.12
+
+### Novedades de 3.21.12
+- El reproductor se abre al iniciar la selección de cada nueva petición del DJ.
+- Texto nítido sin desenfoque durante y después de la aparición progresiva, tanto en el chat como en el tooltip.
 
 ### Novedades de 3.21.11
 - Texto del DJ con aparición gradual y desvanecimiento suave.
