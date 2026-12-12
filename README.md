@@ -1,4 +1,8 @@
-# Nøise 3.24.12
+# Nøise 3.25.0
+
+- Importaciones: originales manuales en IndexedDB, recuperación por cuenta, pausa y reanudación; Tienda recupera la consulta de Telegram y reutiliza artefactos disponibles.
+- El índice de R2 conserva metadatos disponibles de Deezer y `read: 1` en coincidencias confirmadas. Actualizar `cloud/worker.js` para habilitar el índice ampliado.
+- Álbumes por año descendente y etiquetas de año/género; afinidad de intensidad cuando existe un valor medido.
 
 - Nøise Share y Party conservan la membresía y votos del invitado mientras la sala del anfitrión siga vigente. Recuperación del audio en curso con gesto si iOS lo requiere. Cierre del anfitrión por keepalive o caducidad de 90 segundos. Migración: `supabase/noise-share-reconnect.sql`.
 

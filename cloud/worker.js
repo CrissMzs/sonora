@@ -343,9 +343,10 @@ async function personalData(req,env,u,json,reply){
 
 
 const GENRE_KEY='music/metadata/genres-v1.json',GENRE_LIMIT=8*1024*1024;
-const validGenreRow=(id,r)=>validId(id)&&Array.isArray(r?.genres)&&r.genres.length>0&&r.genres.length<=8&&r.genres.every(g=>typeof g==='string'&&g.trim()&&g.length<=100);
+const validGenreRow=(id,r)=>validId(id)&&Array.isArray(r?.genres)&&(r.genres.length>0||r.read===1)&&r.genres.length<=8&&r.genres.every(g=>typeof g==='string'&&g.trim()&&g.length<=100);
 const validGenreSource=r=>r?.source==='deezer-album'?/^\d{1,20}$/.test(r.deezerAlbumId||'')&&/^\d{1,20}$/.test(r.deezerTrackId||''):['spotify-track','spotify-artist','spotify-search'].includes(r?.source)&&/^[A-Za-z0-9]{22}$/.test(r.spotifyId||'');
-function genreRecord(r,pending=false){return {genres:[...new Set(r.genres.map(g=>g.trim()))],source:r.source,...(r.source==='deezer-album'?{deezerAlbumId:r.deezerAlbumId,deezerTrackId:r.deezerTrackId}:{spotifyId:r.spotifyId}),...(pending?{pending:true}:{})}}
+function safeMusicMetadata(v){const out={};if(!v||typeof v!=='object'||Array.isArray(v))return out;for(const [k,x] of Object.entries(v)){if(!/^[a-zA-Z][a-zA-Z0-9_]{0,39}$/.test(k)||['constructor','prototype'].includes(k))continue;if(typeof x==='string'&&x.length<=500||typeof x==='number'&&Number.isFinite(x)||typeof x==='boolean')out[k]=x;else if(Array.isArray(x)&&x.length<=30&&x.every(y=>typeof y==='string'&&y.length<=150))out[k]=x}return out}
+function genreRecord(r,pending=false){return {genres:[...new Set(r.genres.map(g=>g.trim()))],source:r.source,...(r.read===1?{read:1}:{}),...(r.metadata?{metadata:safeMusicMetadata(r.metadata)}:{}),...(r.source==='deezer-album'?{deezerAlbumId:r.deezerAlbumId,deezerTrackId:r.deezerTrackId}:{spotifyId:r.spotifyId}),...(pending?{pending:true}:{})}}
 async function mergeGenreIndex(bucket,incoming=[],{onlyMissing=false,remove=[],activate=[]}={}){
  const fail=(message,status)=>Object.assign(Error(message),{status});
  for(let attempt=0;attempt<5;attempt++){
@@ -1012,7 +1013,8 @@ if(u.pathname==='/genre-deezer'&&req.method==='GET'){
   if(!genres.length&&idOK(album.genre_id)&&Number(album.genre_id)>0){const g=await request('genre/'+album.genre_id);if(typeof g?.name==='string')genres=[g.name]}
   let tracks=Array.isArray(album.tracks?.data)?album.tracks.data.slice():[],offset=tracks.length,next=album.tracks?.next;
   while(next&&offset<Math.min(Number(album.nb_tracks)||1000,1000)){const p=await request('album/'+id+'/tracks',{index:String(offset),limit:'100'});if(!Array.isArray(p?.data)||!p.data.length)break;tracks.push(...p.data);offset+=p.data.length;next=p.next}
-  return json({album:{id,title:album.title,artists,genres,tracks:tracks.filter(t=>idOK(t.id)&&t.title).map(t=>({id:String(t.id),title:t.title,artist:t.artist?.name||'',duration:Number(t.duration)||0}))}});
+  const albumMeta=safeMusicMetadata({release_date:album.release_date,year:Number(String(album.release_date||'').slice(0,4))||undefined,label:album.label,upc:album.upc,record_type:album.record_type,track_count:album.nb_tracks,album_duration:album.duration,fans:album.fans,rating:album.rating,album_explicit:album.explicit_lyrics,album_link:album.link,genre_id:album.genre_id,contributors:artists,available:album.available,album_title:album.title});
+  return json({album:{id,title:album.title,artists,genres,metadata:albumMeta,tracks:tracks.filter(t=>idOK(t.id)&&t.title).map(t=>({id:String(t.id),title:t.title,artist:t.artist?.name||'',duration:Number(t.duration)||0,metadata:safeMusicMetadata({title_short:t.title_short,title_version:t.title_version,duration:t.duration,rank:t.rank,explicit_lyrics:t.explicit_lyrics,explicit_content_lyrics:t.explicit_content_lyrics,explicit_content_cover:t.explicit_content_cover,isrc:t.isrc,bpm:t.bpm,gain:t.gain,energy:t.energy,intensity:t.intensity,track_position:t.track_position,disk_number:t.disk_number,readable:t.readable,track_link:t.link,artist_id:t.artist?.id,track_release_date:t.release_date,contributors:Array.isArray(t.contributors)?t.contributors.map(x=>x.name):undefined})}))}});
  }catch(e){return new Response(JSON.stringify({error:e.status===429?'Deezer limitó temporalmente las consultas':'Deezer no está disponible'}),{status:e.status===429?429:502,headers:{...cors,'Content-Type':'application/json','Access-Control-Expose-Headers':'Retry-After',...(e.retry?{'Retry-After':e.retry}:{})}})}
 }
 if(u.pathname==='/genre-index'&&req.method==='PUT'){
@@ -1041,8 +1043,8 @@ async function publishedGenreIndex(bucket){
   const o=await bucket.get('music/metadata/genres-v1.json');if(!o||o.size>8*1024*1024)return null;
   const v=await o.json();if(v?.schema!==1||!Number.isSafeInteger(v.track_count)||v.track_count<=0||!v.tracks||Array.isArray(v.tracks)||typeof v.tracks!=='object')return null;
   const entries=Object.entries(v.tracks);if(entries.length!==v.track_count)return null;
-  const compact=Object.create(null);for(const [id,row] of entries){if(!validId(id)||!Array.isArray(row?.genres)||!row.genres.length||row.genres.length>8||!row.genres.every(x=>typeof x==='string'&&x.trim()&&x.length<=100))return null;if(!row.pending)compact[id]=row.genres}
-  return compact;
+  const compact=Object.create(null),metadata=Object.create(null);for(const [id,row] of entries){if(!validGenreRow(id,row))return null;if(!row.pending){compact[id]=row.genres;if(row.read===1||row.metadata)metadata[id]={read:row.read===1?1:0,metadata:safeMusicMetadata(row.metadata)}}}
+  return {genres:compact,metadata};
  }catch{return null}
 }
 if(u.pathname==='/catalog'&&req.method==='GET'){
@@ -1050,7 +1052,7 @@ if(u.pathname==='/catalog'&&req.method==='GET'){
   const cursor=u.searchParams.get('cursor')||undefined;
   stage='R2 catalog';const page=await env.MUSIC.list({prefix:'music/uploads/',include:['customMetadata'],limit:100,...(cursor?{cursor}:{})});
   const [tracks,genreIndex]=await Promise.all([Promise.all(page.objects.map(trackFrom).filter(t=>t&&t.visible===true).map(decorate)),cursor?Promise.resolve(null):publishedGenreIndex(env.MUSIC)]);
-  return json({tracks,cursor:page.truncated?page.cursor:null,...(genreIndex?{genreIndex}:{})});
+  return json({tracks,cursor:page.truncated?page.cursor:null,...(genreIndex?{genreIndex:genreIndex.genres,metadataIndex:genreIndex.metadata}:{})});
 }
 
 if(u.pathname==='/delete'&&req.method==='DELETE'){

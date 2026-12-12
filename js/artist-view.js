@@ -12,9 +12,10 @@ export function artistHighlights(tracks,stats=[],recent=[]){
  const recentCount=shown.filter(t=>recentIndex.has(t.id)).length;
  return {order,shown,title:listened?'Más escuchadas':recentCount?'Escuchadas recientemente':'Añadidas recientemente',note:listened&&listened<limit?'Según tus escuchas, completadas con canciones recientes.':listened?'Según tu historial de reproducción.':recentCount&&recentCount<limit?'Completadas con las últimas canciones añadidas.':''};
 }
+export function albumYear(rows){const counts=new Map();for(const t of rows){const y=Number(t.year??t.musicMetadata?.year??String(t.release_date||'').slice(0,4));if(Number.isInteger(y)&&y>=1800&&y<=2100)counts.set(y,(counts.get(y)||0)+1)}return [...counts].sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0]?.[0]||0}
 export function artistAlbumGroups(tracks){
  const map=new Map();for(const t of tracks){const k=albumId(t);if(!map.has(k))map.set(k,[]);map.get(k).push(t)}
- return [...map.entries()].map(([id,rows])=>({id,title:albumName(rows[0]),tracks:rows.sort(albumSort)})).sort((a,b)=>nameKey(a.title).localeCompare(nameKey(b.title),'es',{numeric:true})||a.id.localeCompare(b.id));
+ return [...map.entries()].map(([id,rows])=>({id,title:albumName(rows[0]),year:albumYear(rows),tracks:rows.sort(albumSort)})).sort((a,b)=>b.year-a.year||nameKey(a.title).localeCompare(nameKey(b.title),'es',{numeric:true})||a.id.localeCompare(b.id));
 }
 
 export function splitArtistAlbums(tracks,artist){

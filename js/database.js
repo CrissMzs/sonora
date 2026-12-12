@@ -91,3 +91,9 @@ export const putRecovery=(key,value)=>tx('state','readwrite',s=>s.put(value,'rec
 
 // Startup reads are bounded; slow or locked IndexedDB cannot leave the UI waiting forever.
 export function readStartupLocal(task,ms=650){let timer;return Promise.race([Promise.resolve(task),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Almacenamiento local ocupado')),ms)})]).finally(()=>clearTimeout(timer))}
+
+ // Manual originals and small checkpoints are committed per track, never as one giant blob.
+const manualPrefix=scope=>'manual-import:v1:'+JSON.stringify(scope)+':';
+export const putManualImport=(scope,row)=>tx('state','readwrite',s=>s.put(row,manualPrefix(scope)+row.id));
+export const listManualImports=scope=>{const p=manualPrefix(scope);return tx('state','readonly',s=>s.getAll(IDBKeyRange.bound(p,p+'\uffff')))};
+export const clearManualImports=scope=>{const p=manualPrefix(scope);return tx('state','readwrite',s=>s.delete(IDBKeyRange.bound(p,p+'\uffff')))};

@@ -233,6 +233,8 @@ function taste(i,stats,favorites,recent){
  return {score,heard,rank,has:tracks.size+fav.size+rank.size>0}
 }
 const sameArtist=(a,b)=>a.names.some(n=>b.names.includes(n));
+function measuredIntensity(t){const raw=t?.energy??t?.intensity??t?.audioFeatures?.energy;if(raw!==undefined&&raw!==null&&raw!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0&&Number(raw)<=1)return Number(raw);return null}
+function intensityAffinity(a,b){const x=measuredIntensity(a?.t),y=measuredIntensity(b?.t);return x===null||y===null?0:(1-Math.abs(x-y))*.45}
 function transition(i,a,b){if(!a||!b)return null;const v=i.affinity(a.styles,b.styles);if(v!==null)return v;const inherited=i.affinity(i.profile(a),i.profile(b));return inherited===null?(sameArtist(a,b)?.62:null):Math.max(sameArtist(a,b)?.62:0,inherited*.8)}
 function coPlaylist(playlists,ids){const m=new Map();if(!ids.size)return m;for(const p of playlists){const ts=Array.isArray(p.tracks)?p.tracks:[],n=ts.reduce((s,id)=>s+Number(ids.has(id)),0);if(n)for(const id of ts)put(m,id,Math.min(1,n/2)*Math.min(1,Math.sqrt(30/ts.length)))}return m}
 function candidates(i,catalog,blocked){const deny=new Set(blocked),seen=new Set(),out=[];for(const t of catalog){if(!t?.id||t.visible===false||deny.has(t.id)||seen.has(t.id))continue;seen.add(t.id);out.push({...i.info(t),t})}return out}
@@ -256,7 +258,7 @@ function sequence(i,rows,{limit,previous=null,continuity=.75,variety=.55,discove
   const knownOpportunity=novelEvery&&!explore&&pool.some((r,k)=>ok(r,k)&&model.heard.has(r.p.id));
   const wantRelated=preferRoot&&out.length>0&&related<Math.floor(n*freedom*.70)&&pool.some((r,k)=>!r.root&&ok(r,k));
   const first=preferRoot&&!out.length&&pool.some((r,k)=>r.root&&ok(r,k));let best=-1,value=-Infinity;
-  for(let k=0;k<pool.length;k++){const r=pool[k],p=r.p;if(!ok(r,k)||first&&!r.root||wantRelated&&r.root)continue;const link=links[k],fresh=!model.heard.has(p.id),v=r.score+(link===null?-.1:link-.35)*continuity*1.55-((counts.get(p.main)||0)*.18+(previous?.main===p.main?.20:0))*variety-(albums.get(p.albumKey)||0)*variety*.10+(hasNew&&fresh?.85:0)+(knownOpportunity&&!fresh?.32:0)+(fresh?discovery*.12:0);if(v>value){value=v;best=k}}
+  for(let k=0;k<pool.length;k++){const r=pool[k],p=r.p;if(!ok(r,k)||first&&!r.root||wantRelated&&r.root)continue;const link=links[k],fresh=!model.heard.has(p.id),v=r.score+intensityAffinity(previous,p)*continuity+(link===null?-.1:link-.35)*continuity*1.55-((counts.get(p.main)||0)*.18+(previous?.main===p.main?.20:0))*variety-(albums.get(p.albumKey)||0)*variety*.10+(hasNew&&fresh?.85:0)+(knownOpportunity&&!fresh?.32:0)+(fresh?discovery*.12:0);if(v>value){value=v;best=k}}
   if(best<0&&strict&&previous){const next=rows.find(r=>!pooled.has(r.p.id)&&(transition(i,previous,r.p)??0)>=.48);if(next){pooled.add(next.p.id);pool.push(next);continue}}
   if(best<0)break;const [r]=pool.splice(best,1);out.push(r.p.t);if(!model.heard.has(r.p.id))freshCount++;if(!r.root)related++;add(counts,r.p.main);add(albums,r.p.albumKey);previous=r.p;
   if(trace)trace.selected.push({id:r.p.id,title:r.p.t.title,score:r.score,finalScore:value,affinity:r.affinity||0,feedback:0,direct:!!r.root,nodeRelated:!r.root,genres:r.p.raw,path:r.path||[],feedbackPath:[],artists:r.p.names.map(a=>({label:i.labels.get(a)||a,weight:a===r.p.main?1:.8}))})
@@ -277,7 +279,7 @@ function radioContext(i,anchor,seeds){
  for(const p of all.values()){for(const a of p.names)add(artists,a);addGroup(groups,i.profile(p));addGroup(artistGroups,[...(i.artists.get(p.main)?.styles.keys()||i.profile(p))])}
  const relations=i.relations(new Set(artists.keys()),2),memo=new Map(),artistMemo=new Map();
  function measure(map,xs,cache){const key=signature(xs);if(cache.has(key))return cache.get(key);let best=0,sum=0,total=0;for(const row of map.values()){const v=i.affinity(row.styles,xs);if(v===null)continue;best=Math.max(best,v);sum+=v*row.weight;total+=row.weight}const result=total?{best,mean:sum/total}:null;cache.set(key,result);return result}
- return {ids:new Set(all.keys()),artists,relations,style:xs=>measure(groups,xs,memo),artistStyle:xs=>measure(artistGroups,xs,artistMemo),peak:max([...artists.values()])||1}
+ const intensities=[...all.values()].map(p=>measuredIntensity(p.t)).filter(x=>x!==null);return {intensity:intensities.length?intensities.reduce((a,b)=>a+b,0)/intensities.length:null,ids:new Set(all.keys()),artists,relations,style:xs=>measure(groups,xs,memo),artistStyle:xs=>measure(artistGroups,xs,artistMemo),peak:max([...artists.values()])||1}
 }
 function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random){
  const context=radioContext(i,anchor,seeds),co=coPlaylist(playlists,context.ids);
@@ -291,7 +293,8 @@ function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random){
   if(!flex&&style===0&&g>=.35)continue;
   const compatible=style>=.60||same&&style!==0||rel>=.72&&style!==0,adjacent=style>=.48;
   const blended=style===null?0:.40*style+.60*mean;
-  const score=blended*(1+2.4*g)+artist*(.45+2*a)+mean*c*.65+support*a*.55+(compatible?(a+g)*.35:0)+model.score(p)*.35+(co.get(p.id)||0)*(compatible?.22:0)-(model.rank.has(p.id)?.26:0)+random()*.08;
+  const energy=measuredIntensity(p.t),energyScore=context.intensity===null||energy===null?0:(1-Math.abs(context.intensity-energy))*.45*c;
+  const score=energyScore+blended*(1+2.4*g)+artist*(.45+2*a)+mean*c*.65+support*a*.55+(compatible?(a+g)*.35:0)+model.score(p)*.35+(co.get(p.id)||0)*(compatible?.22:0)-(model.rank.has(p.id)?.26:0)+random()*.08;
   rows.push({p,score,root:same,affinity:Math.max(artist,style||0),compatible,adjacent})
  }
  let eligible=rows;if(!flex&&(a>=.35||g>=.35||c>=.5)){const close=rows.filter(r=>r.compatible||r.adjacent);if(close.length)eligible=close;else if(a>=.35||g>=.35){const supported=rows.filter(r=>r.affinity>=.35);if(supported.length)eligible=supported;else return []}}
