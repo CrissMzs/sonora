@@ -303,7 +303,7 @@ function djPolicy(i,pool,model,playlists,f,s,seeds,limit,random,trace){
  for(const p of pool){
   const root=p.names.some(a=>roots.has(a)),album=albumKeys.has(p.albumKey),gs=i.profile(p),style=i.affinity(focus,gs),relation=max(p.names.map(a=>rels.scores.get(a)||0)),hint=p.names.some(a=>hinted.has(a));
   const genre=genres.some(g=>p.raw.some(h=>canonical(h)===g||genreRelated(canonical(h),g))||p.styles.includes(g)||g==='regional mexican'&&gs.some(h=>family(h).some(k=>families[k].has('regional mexican')))||['urbano latino','latin urban'].includes(g)&&gs.some(h=>family(h).some(k=>families[k].has('reggaeton')))),genreFit=max(genres.filter(g=>!broad.has(g)).map(g=>max(gs.map(h=>i.pair(g,h)))));
-  const exact=focus.some(g=>gs.includes(g)),collab=freedom>0&&relation>=(freedom>=.70?.48:.72)&&style!==0;
+  const exact=focus.some(g=>gs.includes(g)),collab=freedom>0&&relation>=(freedom>=.70?.40:.72)&&style!==0;
   // Subgenre match is stronger than shared parent genre; a regional scene
   // must not collapse into all of "reggaeton" or "latin pop".
   const near=freedom>=.35&&exact&&p.styles.length>0||freedom>=.80&&style>=.68&&p.styles.length>0&&(!focus.some(g=>/ mexicano| chileno| colombiano/.test(g))||exact);
