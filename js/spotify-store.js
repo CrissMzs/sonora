@@ -350,6 +350,13 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
   catch(e){if(alive()&&rev===revision&&!expire(e))playlistState=e.message}
   finally{if(alive()&&rev===revision){playlistLoading=false;renderContent()}}
  }
+ async function importPlaylistLink(id){
+  if(!idOK(id))throw Error('Playlist inválida.');
+  if(!token||!profile)throw Error('Conecta Spotify para preparar la playlist.');
+  if(running||rechecking||pendingBatch||playlistJob)throw Error('Termina o retira la importación pendiente.');
+  if(!canRun())throw Error('Conecta Telegram y termina la importación activa.');
+  await startPlaylist({id,name:'Playlist de Spotify'});
+ }
  async function startPlaylist(p){
   if(running||rechecking||pendingBatch||playlistJob||!token)return;
   if(!canRun()){status('Conecta Telegram y termina la importación activa.');return}
@@ -567,5 +574,5 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
  likes.onclick=openLikes;controls();selectTab('recommendations');void autoResume();
  function confirmRecovered(boundary,info,outcome){const batch=pendingBatch||playlistJob?.batch;if(!batch||batch.boundary!==boundary||!info||!['imported','duplicate'].includes(outcome))return;const matches=batch.entries.filter(e=>!e.outcome&&e.track&&spotifyIdentityMatch(e.track,info));if(new Set(matches.map(e=>e.track.id)).size!==1)return;for(const e of matches)e.outcome=outcome;if(batch===pendingBatch){persistBatch();commitProgress()}else persistPlaylist()}
  function clearTasks(){if(running||rechecking||connecting)return false;if(pendingBatch&&key)commitProgress();pendingBatch=null;playlistJob=null;invalidatePreview();if(key){persistBatch();persistPlaylist()}else{const prefix='noise.spotify.likes.v1.'+encodeURIComponent(scope)+'.';for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k?.startsWith(prefix)&&(k.endsWith('.batch')||k.endsWith('.playlist-job')))localStorage.removeItem(k)}}status('Tareas borradas. Se conserva el avance confirmado.');controls();updateModal();renderContent();return true}
- return {clearTasks,accept,pause,selectTab,connect:()=>connect.click(),connecting:()=>connecting,connected:()=>!!profile,confirmRecovered,hasPending:()=>!!pendingBatch||!!playlistJob,resume(){if(alive()){controls();renderContent();void autoResume()}},dispose(){disposed=true;paused=true;authController?.abort();invalidatePreview();controller?.abort();revision++;modal?.remove();modal=null}};
+ return {clearTasks,accept,pause,selectTab,importPlaylistLink,connect:()=>connect.click(),connecting:()=>connecting,connected:()=>!!profile,confirmRecovered,hasPending:()=>!!pendingBatch||!!playlistJob,resume(){if(alive()){controls();renderContent();void autoResume()}},dispose(){disposed=true;paused=true;authController?.abort();invalidatePreview();controller?.abort();revision++;modal?.remove();modal=null}};
 }
