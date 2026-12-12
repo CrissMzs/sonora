@@ -427,3 +427,5 @@ input.seek[type=range],#now-playing .full-timeline .seek{touch-action:none}
 .dj-proactive-note{margin-top:8px}.dj-proactive-note .dj-assistant-bubble{font-size:13px;color:var(--muted)}
 @media(prefers-reduced-motion:reduce){.dj-tune-panel{animation:none}}
 :root[data-disable-general-motion=true] .dj-tune-panel{animation:none!important}
+
+body.dj-route.dj-keyboard-open .dj-tune-panel{max-height:min(440px,max(100px,calc(var(--dj-viewport-height,100dvh) - 150px)))}

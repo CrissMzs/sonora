@@ -158,10 +158,10 @@ export function djTrackIntensity(t){
 }
 export function djProactiveMessage(t,{stats=[],favorites=[],recent=[],previous=null,now=new Date()}={}){
  if(!t?.id||!t.title)return '';
- const rows=stats.filter(r=>r?.id===t.id),seconds=rows.reduce((n,r)=>n+(Number(r.seconds)||0),0),plays=rows.reduce((n,r)=>n+(Number(r.plays)||0),0),last=rows.map(r=>String(r.day||'')).sort().pop(),cut=new Date(now);cut.setDate(cut.getDate()-30);
+ const rows=stats.filter(r=>r?.id===t.id),seconds=rows.reduce((n,r)=>n+(Number(r.seconds)||0),0),plays=rows.reduce((n,r)=>n+(Number(r.plays)||0),0),today=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0'),last=rows.map(r=>String(r.day||'')).filter(day=>day&&day<today).sort().pop(),cut=new Date(now);cut.setDate(cut.getDate()-30);
  const day=cut.getFullYear()+'-'+String(cut.getMonth()+1).padStart(2,'0')+'-'+String(cut.getDate()).padStart(2,'0');
  const title=String(t.title).slice(0,100);
- if(last&&last<day&&!recent.slice(0,30).includes(t.id))return 'Hace tiempo que no escuchabas '+title+'. Buena oportunidad para redescubrirla.';
+ if(last&&last<day&&!recent.filter((id,i)=>i!==0||id!==t.id).slice(0,30).includes(t.id)&&!rows.some(r=>r.day===today&&(Number(r.plays)>1||Number(r.seconds)>120)))return 'Hace tiempo que no escuchabas '+title+'. Buena oportunidad para redescubrirla.';
  if(favorites.includes(t.id))return title+' está entre tus favoritas. Un toque conocido para esta sesión.';
  if(seconds<90&&plays<=1)return 'Quizá te guste '+title+'. Tiene poca actividad en tu historial y encaja en esta selección.';
  const shared=djGenres(t).filter(g=>djGenres(previous||{}).some(h=>genreRelated(g,h)));
@@ -252,7 +252,7 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
    candidates.push({t,score,direct,identity,genre,hint,matched,origin,learned,artists:p.artists,genres:p.genres,album:p.album,energy:tuned?djTrackIntensity(t):null})}
   if(trace){trace.evaluated=seen.size;trace.affine=candidates.length;trace.anchors=anchors.size;trace.nodes=nodes.size;trace.selected=[]}const directCount=candidates.filter(r=>r.direct).length;if(!flow&&directCount>=min){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].direct)candidates.splice(i,1)}else if(!flow&&explicitIdentity&&explicitGenre){const compatible=candidates.filter(r=>r.identity||r.genre);if(compatible.length>=min){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].identity&&!candidates[i].genre)candidates.splice(i,1)}}
   if(trace){trace.eligible=candidates.length;trace.direct=directCount}candidates.sort((a,b)=>b.score-a.score);const out=[],counts=new Map(),albums=new Map(),coverage=new Map();let previous=[],previousGenres=[],previousEnergy=null;
-  if(flow||tuned){for(const seed of (flow?flowSeeds:transitionSeeds).slice().reverse()){const t=rows.get(typeof seed==='string'?seed:seed?.id)||(typeof seed==='object'?seed:null);const gs=djGenres(t||{});if(t){if(tuned)previousEnergy=djTrackIntensity(t);previousGenres=gs;previous=djNames(t);break}}}
+  if(flow||tuned){for(const seed of (flow?flowSeeds:transitionSeeds).slice().reverse()){const t=rows.get(typeof seed==='string'?seed:seed?.id)||(typeof seed==='object'?seed:null);const gs=djGenres(t||{});if(t&&(tuned||gs.length)){if(tuned)previousEnergy=djTrackIntensity(t);previousGenres=gs;previous=djNames(t);break}}}
   const pairCache=new Map(),continuity=gs=>{if(!previousGenres.length)return 0;return flowGenreAffinity(previousGenres,gs,(a,b)=>{const k=JSON.stringify([a,b].sort());if(!pairCache.has(k))pairCache.set(k,nodes.get(djNodeKey('genre',a))?.edges.get(djNodeKey('genre',b))||0);return pairCache.get(k)})};
   while(candidates.length&&out.length<Math.min(max,target)){
    let best=0,bestScore=-Infinity;

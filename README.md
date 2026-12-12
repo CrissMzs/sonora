@@ -1,4 +1,7 @@
-# Nøise 3.21.27
+# Nøise 3.21.28
+
+### Novedades de 3.21.28
+- Ajustes del DJ estables al renderizar y con teclado abierto; redescubrimiento toma en cuenta las escuchas anteriores a hoy.
 
 ### Novedades de 3.21.27
 - DJ proactivo con comentarios locales ocasionales y control de activación.
