@@ -1,7 +1,7 @@
 import {createKaraokeRelay} from './noise-k-relay.js';
 import {bindVoiceSlider} from './noise-k-voice-slider.js';
 import './release.js';
-import {createGenreJob,resolveTrackGenre,sameGenres,retryAfterMs,genreWait} from './genre-sync.js';
+import {createGenreJob,spotifyGenreJob,resolveTrackGenre,sameGenres,retryAfterMs,genreWait} from './genre-sync.js';
 import {flowBatch,contextualFlowBatch,djFlowRank,createDJSessionCatalog,createDJLocalGraph,recentArtists,createBookmarks} from './music-discovery.js';
 import {referenceCode,parseReference,referenceURL,incomingReference,referenceRoute,shareCacheKey,snapshotFingerprint} from './social-links.js';
 import {createChatStore} from './social-chat.js';
@@ -226,11 +226,11 @@ function paintGenreSync(){
  $('#genre-sync-percent').textContent=percent+'%';$('#genre-sync-progress').value=percent;
  $('#genre-sync-count').textContent=done+' de '+total+' canciones procesadas';
  $('#genre-sync-current').textContent=s?.message||(s?.phase==='finished'?'Sincronización terminada':running?'Preparando…':'Busca canciones por título y artista en Spotify.');
- $('#genre-sync-results').textContent=(s?Object.keys(s.tracks).length+' con género nuevo · '+s.unchanged+' sin cambios · '+s.missing+' sin género · '+s.errors+' con error':'')+(s?.phase==='finished'?' · '+s.affected+' canciones afectadas en R2':'');
+ $('#genre-sync-results').textContent=(s?Math.max(0,Object.keys(s.tracks).length-s.unchanged)+' con género nuevo · '+s.unchanged+' sin cambios · '+s.missing+' sin género · '+s.errors+' con error':'')+(s?.phase==='finished'?' · '+s.affected+' canciones afectadas en R2':'');
  $('#genre-sync-start').disabled=running;$('#genre-sync-start').textContent=s?.phase==='publish'?'Reintentar subida':s?.phase==='finished'?'Volver a sincronizar':s?.cursor?'Continuar':'Iniciar sincronización';
  $('#genre-sync-pause').disabled=!running||s?.phase==='publish';$('#genre-sync-reset').hidden=running||!s;
 }
-async function openGenreSync(){if(!isOwner())return;const scope=genreScope();if(!genreSyncController){genreSyncState=await getGenreJob(scope);if(scope!==genreScope()||!isOwner())return}const dialog=$('#genre-sync-dialog');if(!dialog.open)dialog.showModal();paintGenreSync()}
+async function openGenreSync(){if(!isOwner())return;const scope=genreScope();if(!genreSyncController){genreSyncState=spotifyGenreJob(await getGenreJob(scope));if(scope!==genreScope()||!isOwner())return}const dialog=$('#genre-sync-dialog');if(!dialog.open)dialog.showModal();paintGenreSync()}
 async function resetGenreSync(){if(!isOwner()||genreSyncController)return;const scope=genreScope();await putGenreJob(scope,null);if(scope!==genreScope())return;genreSyncState=null;paintGenreSync()}
 async function startGenreSync(initialToken=null){
  if(!isOwner()||genreSyncController)return;if(offlineSearch())return notify('Conéctate a internet para sincronizar géneros');
@@ -239,7 +239,7 @@ async function startGenreSync(initialToken=null){
  let token=initialToken||spotifyStoreAuthorization(uid),s=genreSyncState;
  const persist=async()=>{if(scope!==genreScope())throw Error('La sesión cambió');await putGenreJob(scope,s)};
  try{
-  if(initialToken&&!s){s=genreSyncState=await getGenreJob(scope);if(!alive())return}
+  if(initialToken&&!s){s=genreSyncState=spotifyGenreJob(await getGenreJob(scope));if(!alive())return}
   if(!s||s.phase!=='publish'){
    if(!token){const auth=await authorizeSpotify(spotifyClientId(),null,uid,null,false,{purpose:'genres',signal});if(!auth)return;token=auth.token}
    if(!alive())return;
@@ -260,9 +260,9 @@ async function startGenreSync(initialToken=null){
     if(!alive())throw Error('Sincronización pausada');if(offlineSearch())throw Error('Sin conexión. Pulsa Continuar.');
     const t=byId.get(s.ids[s.cursor]);s.message=t?'Buscando '+t.title+' · '+displayArtists(t):'Canción no disponible';paintGenreSync();
     if(t){let result;
-     try{result=await resolveTrackGenre(t,{get,cache:s.artistCache,signal,lookup:async(track)=>{for(;;){await genreWait(3200,signal);try{return await cloud.genreLookup({...track,artists:artistNames(track)},signal)}catch(e){if(e.status!==429)throw e;s.message='iTunes limitó las consultas. Esperando…';paintGenreSync();await genreWait(60000,signal)}}}})}
+     try{result=await resolveTrackGenre(t,{get,cache:s.artistCache,hints:s.genreHints,signal,pace:()=>genreWait(350,signal)})}
      catch(e){if(!alive()||e.pause||offlineSearch())throw e;throw Error((e.message||'Consulta fallida')+' · Pulsa Continuar para reintentar esta canción.')}
-     if(!alive())throw Error('Sincronización pausada');if(result){if(sameGenres(trackGenres(t),result.genres))s.unchanged++;else s.tracks[t.id]=result}else s.missing++;
+     if(!alive())throw Error('Sincronización pausada');if(result){if(sameGenres(trackGenres(t),result.genres))s.unchanged++;s.tracks[t.id]=result}else s.missing++;
     }else s.missing++;
     s.cursor++;await persist();paintGenreSync();if(s.cursor<s.ids.length)await genreWait(300,signal);
    }

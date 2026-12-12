@@ -1,4 +1,9 @@
-# Nøise 3.21.0
+# Nøise 3.21.1
+
+### Novedades de 3.21.1
+- Sincronización de géneros exclusivamente con Spotify; elimina la consulta alternativa a iTunes.
+- Si falta el género, verifica filtros de género de Spotify contra la misma canción y reutiliza pistas de artistas.
+- El índice de R2 solo acepta nuevas entradas de Spotify; reinicia tareas temporales anteriores incompatibles.
 
 ### Novedades de 3.21.0
 - Sincronización de géneros desde Álbumes, exclusiva del administrador.

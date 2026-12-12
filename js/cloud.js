@@ -436,10 +436,6 @@ export async function playlistPreviews(codes){
  if(account()?.id!==uid||!r.ok)throw Error('Vista previa no disponible');return r.json()
 }
 
-export async function genreLookup(track,signal){
- const u=workerEndpoint('/genre-lookup');u.searchParams.set('title',track.title);u.searchParams.set('artist',Array.isArray(track.artists)&&track.artists.length?track.artists[0]:track.artist);
- const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal});if(!r.ok){const e=await workerFailure(r);e.status=r.status;throw e}return r.json()
-}
 export async function publishGenreIndex(tracks,signal){
  const r=await fetch(workerEndpoint('/genre-index'),{method:'PUT',headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify({schema:1,tracks}),signal});if(!r.ok)throw await workerFailure(r);return r.json()
 }
