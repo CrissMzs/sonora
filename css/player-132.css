@@ -489,3 +489,31 @@ body:has(#dj-tune-panel:not([hidden])) #settings-drawer-edge,body:has(#queue-she
 #queue-sheet .queue-enter-soft{animation:queue-enter-soft 160ms ease-out}
 @media(prefers-reduced-motion:reduce){#queue-sheet .queue-enter-soft{animation:none}}
 :root[data-disable-general-motion="true"] #queue-sheet .queue-enter-soft{animation:none}
+
+/* Nøise Party: a single lightweight draggable card and horizontally scrolling ballot. */
+.noise-party-card[hidden]{display:none!important}
+.noise-party-card{position:fixed;z-index:150;left:max(12px,calc((100vw - 520px)/2));right:max(12px,calc((100vw - 520px)/2));bottom:calc(132px + env(safe-area-inset-bottom,0px));height:var(--party-height,52px);max-height:25dvh;overflow:hidden;border-radius:19px 19px 16px 16px;background:var(--raised);color:var(--text);border:1px solid var(--line);box-shadow:0 -6px 24px #0003;transition:height .24s cubic-bezier(.2,.75,.25,1);isolation:isolate}
+body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+.noise-party-card.party-expanded{height:var(--party-height,25dvh)}
+.noise-party-card:has(.party-handle:active){transition:none}
+.party-handle{display:block;width:100%;height:52px;min-height:52px;text-align:left;padding:5px 14px 4px;touch-action:none;user-select:none}
+.party-grip{display:block;width:34px;height:4px;border-radius:8px;background:var(--muted);opacity:.55;margin:0 auto 4px}
+.party-header-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.party-header-row strong{font-size:14px;color:var(--accent)}
+.party-countdown{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:63%;font-size:11px;font-variant-numeric:tabular-nums}
+#noise-party-summary{font-size:10px;display:block;line-height:12px}
+.party-ribbon{height:calc(100% - 52px);display:flex;align-items:stretch;gap:10px;padding:4px 12px 10px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none;touch-action:pan-x;overscroll-behavior-x:contain}
+.party-candidate{flex:0 0 82px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:3px;border:1px solid transparent;border-radius:12px;scroll-snap-align:start;text-align:center;overflow:hidden}
+.party-candidate:disabled{opacity:1;cursor:default}
+.party-candidate.party-voted,.party-candidate.party-winner{border-color:var(--accent);background:var(--accent-soft)}
+.party-cover{width:clamp(38px,8dvh,66px);aspect-ratio:1;position:relative;border-radius:10px;flex-shrink:0}
+.party-cover>.noise-cover-art{display:block;width:100%;height:100%;border-radius:inherit;overflow:hidden}
+.party-proposers{position:absolute;right:-3px;bottom:-4px;display:flex}
+.party-proposers .share-avatar{width:19px;height:19px;border:1px solid var(--raised);font-size:10px}
+.party-proposers .share-avatar+.share-avatar{margin-left:-6px}
+.party-candidate strong,.party-candidate small{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px;line-height:12px}
+.party-votes{font-size:10px;color:var(--accent);white-space:nowrap}
+.party-empty{align-self:center;color:var(--muted);font-size:12px;padding:5px 8px}
+.party-guest .full-controls [data-action="next"],.party-guest .full-controls [data-action="prev"],.party-guest .full-controls [data-action="shuffle"],.party-guest .full-controls [data-action="repeat"]{opacity:.35}
+@media(prefers-reduced-motion:reduce){.noise-party-card{transition:none}}
+:root[data-disable-general-motion="true"] .noise-party-card{transition:none}
