@@ -13,22 +13,28 @@ export const SHARE_LEASE_MS=90000;
 export function shareWaiting(room,pending=false){return !!(pending||room?.mode==='both'&&(room.phase==='preparing'||room.phase==='scheduled'&&room.started_count<room.joined_count))}
 export function shareTransportChanged(next,last,now,seek=false){return !last||next.track!==last.track||next.entry!==last.entry||next.playing!==last.playing||seek&&shareNeedsPublish(next,last,now)}
 export function createNoiseShare({config,account,token,allowed,player,track,shareable,realtime=()=>false,onChange=()=>{},onInvite=()=>{},onNotice=()=>{}}){
- let room=null,members=[],invites=[],roster='',uid=null,epoch=0,timer=0,flight=false,dirty=false,work=[],last=null,error='',phase='idle',preferred='both',notified=new Set(),receivedAt=0,serverMs=0,leaseAt=0,readyKey='',startedKey='',loadingKey='',startTimer=0,startedAt=0,appliedEntry='',commandId='',blockedKey='',internal=0,guestUnlocked=false,observing=false,gestureRequired=false,uiBusy=false,retryAfter=0,pendingRemote=null,remoteTimer=0,commandRunning=false,abandoned=null,partyTimer=0,partyPending='',partyDurationPending='',partyApplied=new Set();
- const permitted=()=>!!account()?.id&&allowed(),host=()=>!!room&&room.host===uid,guest=()=>!!room&&!host(),both=()=>room?.mode==='both';
+ let room=null,members=[],invites=[],roster='',uid=null,epoch=0,timer=0,flight=false,dirty=false,work=[],last=null,error='',phase='idle',preferred='both',notified=new Set(),receivedAt=0,serverMs=0,leaseAt=0,readyKey='',startedKey='',loadingKey='',startTimer=0,startedAt=0,appliedEntry='',commandId='',blockedKey='',internal=0,guestUnlocked=false,observing=false,gestureRequired=false,uiBusy=false,retryAfter=0,pendingRemote=null,remoteTimer=0,commandRunning=false,abandoned=null,partyTimer=0,partyPending='',partyDurationPending='',partyApplied=new Set(),lastAccess=null,exiting=false,recoveringKey='',resumeKey='';
+ const permitted=()=>!exiting&&!!account()?.id&&allowed(),host=()=>!!room&&room.host===uid,guest=()=>!!room&&!host(),both=()=>room?.mode==='both';
  const info=()=>({room,members,invites,party:room?.party||null,host:host(),phase,error,busy:uiBusy,waiting:shareWaiting(room,!!pendingRemote),mode:room?.mode||preferred,needsPlay:!!room&&both()&&(!guestUnlocked&&guest()||gestureRequired)});
  const emit=()=>onChange();
  const run=fn=>{internal++;try{return fn()}finally{internal--}};
- function clear(){clearTimeout(partyTimer);partyTimer=0;partyPending=partyDurationPending='';partyApplied.clear();clearTimeout(remoteTimer);pendingRemote=null;commandRunning=false;clearTimeout(timer);clearTimeout(startTimer);timer=startTimer=0;epoch++;if(guest()||both())run(()=>player.pause());room=null;members=[];invites=[];roster='';for(const item of work)item.reject(Error('Sesión interrumpida'));work=[];flight=dirty=false;last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';error='';phase='idle';notified.clear();guestUnlocked=gestureRequired=uiBusy=false;retryAfter=0;uid=account()?.id||null;player.shareBarrier=false;player.audio.preload='none';emit()}
+ function clear(){clearTimeout(partyTimer);partyTimer=0;partyPending=partyDurationPending='';partyApplied.clear();clearTimeout(remoteTimer);pendingRemote=null;commandRunning=false;clearTimeout(timer);clearTimeout(startTimer);timer=startTimer=0;epoch++;if(guest()||both())run(()=>player.pause());room=null;members=[];invites=[];roster='';for(const item of work)item.reject(Error('Sesión interrumpida'));work=[];flight=dirty=false;last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';error='';phase='idle';notified.clear();guestUnlocked=gestureRequired=uiBusy=false;retryAfter=0;lastAccess=null;recoveringKey=resumeKey='';uid=account()?.id||null;player.shareBarrier=false;player.audio.preload='none';emit()}
  const abandonKey=()=> 'noise.share.abandon.'+(account()?.id||uid||'local');
- function disconnect(){if(room){abandoned={room:room.id,uid};try{localStorage.setItem(abandonKey(),JSON.stringify(abandoned))}catch{};run(()=>player.pause());onNotice(host()?'Nøise Share finalizado por falta de conexión.':'Saliste de Nøise Share por falta de conexión.')}clear()}
+ function markHostAbandoned(){if(!host())return null;abandoned={room:room.id,uid};try{localStorage.setItem(abandonKey(),JSON.stringify(abandoned))}catch{}return abandoned}
+ function disconnect(){if(room){if(host()){markHostAbandoned();onNotice('Nøise Share finalizado por falta de conexión.')}else onNotice('Sin conexión. Se recuperará la sesión al volver.');run(()=>player.pause())}clear()}
+ // Guest exit never sends leave. Host exit is best effort; server lease covers OS termination.
+ function releaseOnExit(event){if(event?.persisted||exiting)return;const leave=markHostAbandoned(),jwt=lastAccess;exiting=true;clearTimeout(timer);clearTimeout(startTimer);clearTimeout(partyTimer);if(!leave||!jwt)return;
+  try{const base=config.supabaseUrl.endsWith('/')?config.supabaseUrl.slice(0,-1):config.supabaseUrl;void fetch(base+'/rest/v1/rpc/noise_share_v3',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:JSON.stringify({p_action:'abandon',p_room:leave.room,p_roster:''}),keepalive:true}).catch(()=>{})}catch{}
+ }
+ function wake(){if(exiting){exiting=false;clear()}sync()}
  function schedule(ms){clearTimeout(timer);timer=0;if(permitted())timer=setTimeout(()=>{timer=0;dirty=true;void drain()},ms)}
  async function rpc(action,args,g){
   const who=uid,body={p_action:action,p_roster:roster,...args};
   const request=jwt=>fetch(config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/noise_share_v3',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
   let jwt=await token();if(g!==epoch||who!==account()?.id)throw Error('La cuenta cambió');
-  let res=await request(jwt);if(res.status===401){jwt=await token(jwt);if(g!==epoch||who!==account()?.id)throw Error('La cuenta cambió');res=await request(jwt)}
+  lastAccess=jwt;let res=await request(jwt);if(res.status===401){jwt=await token(jwt);if(g!==epoch||who!==account()?.id)throw Error('La cuenta cambió');lastAccess=jwt;res=await request(jwt)}
   if(!res.ok){const e=await res.json().catch(()=>({}));throw Error(e.message||'Nøise Share no disponible')}
-  const data=await res.json();if(g!==epoch||who!==account()?.id)throw Error('La cuenta cambió');return data
+  const data=await res.json();if(g!==epoch||who!==account()?.id||exiting)throw Error('La cuenta cambió');return data
  }
  function transport(playing){const t=player.track,ok=t&&shareable(t);return {track:ok?t.id:null,entry:ok?String(player.currentEntryId||t.id):null,position:ok?Math.min(86400,Math.max(0,Number(player.position)||0)):0,playing:playing??!!(ok&&!player.loading&&player.wantPlay&&!player.audio.paused&&!player.audio.ended)}}
  const argsFor=t=>({p_room:room?.id,p_track:t.track,p_entry:t.entry,p_position:t.position,p_playing:t.playing,p_duration:Math.max(0,Number(player.duration)||Number(player.track?.duration)||0)});
@@ -41,7 +47,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   if(data.roster!==roster){roster=data.roster||'';members=Array.isArray(data.members)?data.members:[]}
   invites=Array.isArray(data.invites)?data.invites:[];phase='live';retryAfter=0;error='';
   if(old?.id!==room?.id){clearTimeout(remoteTimer);pendingRemote=null;last=null;readyKey=startedKey=loadingKey=appliedEntry=commandId=blockedKey='';if(old&&!room){if(old.host!==uid||old.mode==='both')run(()=>player.pause());guestUnlocked=gestureRequired=false;onNotice('Terminó tu sesión de Nøise Share.')}}
-  if(oldKey!==key()){clearTimeout(startTimer);startTimer=0;readyKey=startedKey=blockedKey=''}
+  if(oldKey!==key()){clearTimeout(startTimer);startTimer=0;readyKey=startedKey=blockedKey=recoveringKey=resumeKey=''}
   player.shareBarrier=both();player.audio.preload=both()?'auto':'none';if(both()&&(old?.mode!=='both'||oldKey!==key()))player.cancelCrossfade();
   for(const i of invites)if(!notified.has(i.id)){notified.add(i.id);onInvite(i)}const current=new Set(invites.map(i=>i.id));for(const i of notified)if(!current.has(i))notified.delete(i);
   if(pendingRemote?.id&&room?.command_result?.id===pendingRemote.id){if(!room.command_result.ok)onNotice('El anfitrión no pudo completar el cambio.');clearTimeout(remoteTimer);pendingRemote=null}
@@ -68,6 +74,19 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   run(()=>player.pause());t.position=Math.max(0,Math.min(86400,Number(position)||0));last=null;
   send('prepare',argsFor(t),true)
  }
+ async function recoverGuest(r,k){
+  if(!guest()||!guestUnlocked||gestureRequired||recoveringKey===k)return;
+  const t=track(r.track_id);if(!t||!shareable(t))return;recoveringKey=k;
+  try{
+   const pos=()=>Math.min(Math.max(0,Number(t.duration)||86400),sharePosition(room,serverMs,receivedAt));
+   if(player.track?.id!==t.id||!player.audio.getAttribute('src')||appliedEntry!==r.entry_id){appliedEntry=r.entry_id||'';await run(()=>player.load(t,[t],false,pos(),false));if(key()!==k||!permitted())return}
+   if(!player.audio.getAttribute('src')){error='Audio no disponible. Pulsa Sincronizar audio.';gestureRequired=true;return}
+   run(()=>player.seek(pos()));resumeKey=k;await run(()=>player.resume());if(key()!==k||!permitted())return;
+   if(player.audio.paused||!player.wantPlay){gestureRequired=true;guestUnlocked=false;error='Pulsa Sincronizar audio para recuperar la reproducción.';return}
+   readyKey=startedKey=k;startedAt=Date.now();send('started',{p_room:r.id,p_generation:r.generation});
+  }catch(e){if(key()===k){gestureRequired=true;error=e.message}}
+  finally{if(recoveringKey===k)recoveringKey='';if(resumeKey===k)resumeKey='';emit()}
+ }
  async function reconcile(){
   const r=room;if(!r||!permitted()||commandRunning)return;const k=key(r);
   if(r.mode==='single'){
@@ -93,11 +112,11 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   }
   if(r.phase==='scheduled'){
    if(host()&&player.track?.id!==r.track_id)return;
-   if(readyKey!==k&&startedKey!==k){if(host())prepareHost(sharePosition(r,serverMs,receivedAt));else if(blockedKey!==k){blockedKey=k;send('blocked',{p_room:r.id,p_generation:r.generation})}return}
+   if(readyKey!==k&&startedKey!==k){if(host())prepareHost(sharePosition(r,serverMs,receivedAt));else if(Number(r.start_ms)<=serverMs+Date.now()-receivedAt)void recoverGuest(r,k);return}
    if(startedKey===k){if(!player.loading&&!player.audio.paused&&Math.abs(player.position-sharePosition(r,serverMs,receivedAt))>2.5)run(()=>player.seek(sharePosition(r,serverMs,receivedAt)));return}
    if(startTimer)return;
    const remaining=Number(r.start_ms)-serverMs-(Date.now()-receivedAt);
-   if(remaining<-2000){if(blockedKey!==k){blockedKey=k;send('blocked',{p_room:r.id,p_generation:r.generation})}return}
+   if(remaining<-2000){if(guest())void recoverGuest(r,k);else if(blockedKey!==k){blockedKey=k;send('blocked',{p_room:r.id,p_generation:r.generation})}return}
    const delay=Math.max(0,remaining);
    startTimer=setTimeout(async()=>{startTimer=0;if(key()!==k||room.phase!=='scheduled'||!permitted())return;if(!localReady(room)){blockedKey=k;send('blocked',{p_room:r.id,p_generation:r.generation});return}startedKey=k;startedAt=Date.now();await run(()=>player.resume());if(key()!==k)return;if(player.audio.paused||!player.wantPlay){gestureRequired=true;guestUnlocked=false;blockedKey=k;send('blocked',{p_room:r.id,p_generation:r.generation});error='Pulsa Sincronizar audio para volver a preparar la sesión.';emit()}else send('started',{p_room:r.id,p_generation:r.generation})},delay)
   }
@@ -138,6 +157,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
  function gate(type,value){
   if(internal||!room)return false;
   if(guest()){
+   if(type==='playSource'&&resumeKey&&resumeKey===key()&&player.track?.id===room.track_id)return false;
    if(type==='ended'||type==='playSource')return true;
    if(type==='load'){if(shareable(value)){if(room.party)void propose(value).catch(e=>onNotice(e.message));else void remoteCommand('select',0,value);}else onNotice('Esta canción no está disponible para compartir.');return true}
    return control(type,value)
@@ -150,7 +170,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   return false
  }
  player.shareGate=gate;
- function sync(){if(!permitted()){if(room)disconnect();else if(uid!==account()?.id)clear();return}if(uid!==account()?.id)clear();try{const saved=JSON.parse(localStorage.getItem(abandonKey())||'null');if(saved?.uid===uid)abandoned=saved}catch{}if(!timer&&!flight)signal()}
+ function sync(){if(exiting)return;if(!permitted()){if(room)disconnect();else if(uid!==account()?.id)clear();return}if(uid!==account()?.id)clear();try{const saved=JSON.parse(localStorage.getItem(abandonKey())||'null');if(saved?.uid===uid)abandoned=saved}catch{}if(!timer&&!flight)signal()}
  async function action(a,id){
   if(!permitted())throw Error('Conecta tu cuenta para usar Nøise Share.');if(uid!==account()?.id)clear();if(uiBusy)return;
   uiBusy=true;emit();const g=epoch;
@@ -189,5 +209,5 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
  }
  async function propose(t){const p=room?.party;if(!p||p.closed)throw Error('La votación terminó');if(!t||!shareable(t))throw Error('Esta canción no está disponible para compartir.');const result=await enqueue('party_propose',{p_room:room.id,p_entry:p.round,p_track:t.id},true);if(result!==false)onNotice('Propuesta enviada')}
  async function vote(id){const p=room?.party;if(!p||p.closed)throw Error('La votación terminó');await enqueue('party_vote',{p_room:room.id,p_entry:p.round,p_track:id})}
- return {info,sync,signal,observe,action,unlock,disconnect,stop:clear,guest,control,propose,vote,partyRemaining:()=>room?.party?Math.max(0,Math.ceil(Number(room.party.duration||0)-20-sharePosition(room,serverMs,receivedAt))):0,position:()=>guest()&&!both()&&room?sharePosition(room,serverMs,receivedAt):player.position};
+ return {info,sync,signal,observe,action,unlock,disconnect,releaseOnExit,wake,stop:clear,guest,control,propose,vote,partyRemaining:()=>room?.party?Math.max(0,Math.ceil(Number(room.party.duration||0)-20-sharePosition(room,serverMs,receivedAt))):0,position:()=>guest()&&!both()&&room?sharePosition(room,serverMs,receivedAt):player.position};
 }

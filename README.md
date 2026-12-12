@@ -1,4 +1,6 @@
-# Nøise 3.24.11
+# Nøise 3.24.12
+
+- Nøise Share y Party conservan la membresía y votos del invitado mientras la sala del anfitrión siga vigente. Recuperación del audio en curso con gesto si iOS lo requiere. Cierre del anfitrión por keepalive o caducidad de 90 segundos. Migración: `supabase/noise-share-reconnect.sql`.
 
 - Radio automática: mantiene hasta 16 recomendaciones pendientes y añade solo las que faltan conforme avanza. Afinidad por todos los artistas y géneros de la cola retenida, sin reiniciar por la última pista. Flow y DJ mantienen sus políticas independientes.
 

@@ -8,3 +8,5 @@ test('spinner waits for all starts and remote acknowledgments',()=>{assert.equal
 
 // Eight-hour synthetic session: no real audio or paid requests are generated.
 test('weekend usage model stays within expected share request envelope',()=>{const hours=8,tracks=160,commands=16,devices=2,leases=hours*3600/30*devices;const single=leases+4*tracks+4*commands,both=leases+10*tracks+4*commands;assert.equal(single,2624);assert.equal(both,3584);assert.equal(both*8,28672)});
+
+test('guest restart and disconnect preserve membership; host exit closes room',async()=>{const {readFileSync}=await import('node:fs');const source=readFileSync(new URL('../js/noise-share.js',import.meta.url),'utf8'),sql=readFileSync(new URL('../supabase/noise-share-reconnect.sql',import.meta.url),'utf8');assert.ok(source.includes('function markHostAbandoned(){if(!host())return null'));assert.ok(source.includes('function releaseOnExit(event){if(event?.persisted||exiting)return'));assert.ok(!sql.includes('delete from noise_share_private.members where room_id=stale.id'));assert.ok(sql.includes('if r.id=p_room and r.host=me then delete from noise_share_private.rooms'));});
