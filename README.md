@@ -1,4 +1,9 @@
-# Nøise 3.17.7
+# Nøise 3.17.8
+
+### Novedades de 3.17.8
+- Nøise DJ prioriza artistas y colaboraciones mediante un grafo de afinidad de dos niveles, géneros, etiquetas y playlists.
+- Integra señales locales de Nøise Flow para reducir el catálogo enviado a IA sin imponer coincidencias literales.
+- Amplía automáticamente al catálogo completo si la IA no consigue seis pistas nuevas; mantiene selección final por IA y no repite.
 
 ### Novedades de 3.17.7
 - Nøise DJ evalúa todo el catálogo disponible mediante IA, sin filtros locales por artista ni límite de 200 canciones.

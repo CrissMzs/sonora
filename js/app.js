@@ -1,7 +1,7 @@
 import {createKaraokeRelay} from './noise-k-relay.js';
 import {bindVoiceSlider} from './noise-k-voice-slider.js';
 import './release.js';
-import {flowBatch,contextualFlowBatch,recentArtists,createBookmarks} from './music-discovery.js';
+import {flowBatch,contextualFlowBatch,djFlowRank,djFlowShortlist,recentArtists,createBookmarks} from './music-discovery.js';
 import {referenceCode,parseReference,referenceURL,incomingReference,referenceRoute,shareCacheKey,snapshotFingerprint} from './social-links.js';
 import {createChatStore} from './social-chat.js';
 const APP_BASE=new URL('../',import.meta.url);
@@ -1082,20 +1082,20 @@ async function requestDJ(prompt,continuation=false){
  if(!readAI(aiScope()).credentials[readAI(aiScope()).provider]){notify('Configura IA en Ajustes > Servicios');return}
  if(Date.now()<d.retryAfter)return notify('Espera un momento antes de reintentar');
  if(!continuation){const next=String(prompt||'').trim().slice(0,1000);if(!next)return;if(d.job&&d.sessionPrompt===next)return;cancelDJSession(d);djArchive(d);d.localOnly=false;d.prompt='';d.sessionPrompt=next;d.continuationTurn=false;d.part=0;d.message='Perfecto, te crearé una selección de música de tu biblioteca.';d.status='';d.expanded=true;d.lastRequestEntry=null;d.exhausted=false;d.startedAt=0;d.seen=[];d.rows=[];const input=$('#dj-prompt');if(input){input.value='';input.blur()}paintDJ(true,true)}if(!d.sessionPrompt)return;
- const excluded=continuation?[...d.seen,...player.queue.map(t=>t.id),...(player.queueExcluded||[])]:[],pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)).map(t=>({...t,artists:artistNames(t)})),resolvedPrompt=d.sessionPrompt,rows=djCandidates(pool,resolvedPrompt,excluded);
+ const excluded=continuation?[...d.seen,...player.queue.map(t=>t.id),...(player.queueExcluded||[])]:[],pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)).map(t=>({...t,artists:artistNames(t)})),resolvedPrompt=d.sessionPrompt,rows=djFlowRank(pool,resolvedPrompt,{excluded,seeds:continuation?player.queue.slice(Math.max(0,player.index-8),player.index+1):[],stats:librarySync.stats(),favorites:state.favorites,recent:state.recent,playlists:state.playlists});
  const nextPart=continuation?Math.max(2,d.part+1):1,previous=continuation?(d.rows.length?d.rows:d.history.at(-1)?.rowIds.map(track).filter(Boolean)||[]).slice(0,DJ_BATCH_MAX).map(t=>({title:t.title,artist:displayArtists(t),genre:t.genre})):[];
  if(continuation){if(d.rows.length)djArchive(d);d.continuationTurn=true;d.rows=[];d.expanded=true;d.message='Voy a preparar la parte '+nextPart+' de tu colección, con la misma temática y sin repetir canciones.';d.status='';}if(rows.length<DJ_BATCH_MIN){d.status='No hay suficientes canciones nuevas';d.message='Solo hay '+rows.length+' canciones disponibles sin repetir en tu biblioteca. Se necesitan al menos seis.';d.exhausted=true;paintDJ(true,true);return}
  const job={controller:new AbortController(),scope:aiScope(),generation:player.generation,origin:playbackOrigin,continuation};if(continuation)d.lastRequestEntry=player.currentEntryId;d.job=job;d.phase='thinking';if(!continuation)d.message='Perfecto, te crearé una selección de música de tu biblioteca.';d.status=continuation?'Preparando la siguiente tanda…':'Seleccionando música…';paintDJ(true,true);
  try{
-  let parsed,selected,scanIndex=0;const batches=djCatalogBatches(rows),shortlist=[];
+  let parsed,selected,scanIndex=0,expanded=false;const initial=djFlowShortlist(rows),batches=djCatalogBatches(rows),shortlist=[];
   for(let attempt=0;;attempt++){
    try{
-    if(batches.length>1){for(;scanIndex<batches.length;scanIndex++){const batch=batches[scanIndex];d.status='Analizando biblioteca · '+(scanIndex+1)+'/'+batches.length;paintDJ();const scan=await aiClient.generate('dj_scan',djScanContext(resolvedPrompt,batch,continuation,previous),()=>{},AbortSignal.any([job.controller.signal,AbortSignal.timeout(65000)]));if(dj!==d||d.job!==job)return;shortlist.push(...parseDJ(scan.text,batch).tracks)}}
-    const candidates=batches.length>1?djCandidates(shortlist,resolvedPrompt):rows;
+    if(expanded&&batches.length>1){for(;scanIndex<batches.length;scanIndex++){const batch=batches[scanIndex];d.status='Analizando biblioteca · '+(scanIndex+1)+'/'+batches.length;paintDJ();const scan=await aiClient.generate('dj_scan',djScanContext(resolvedPrompt,batch,continuation,previous),()=>{},AbortSignal.any([job.controller.signal,AbortSignal.timeout(65000)]));if(dj!==d||d.job!==job)return;shortlist.push(...parseDJ(scan.text,batch).tracks)}}
+    const candidates=expanded?(batches.length>1?djCandidates(shortlist,resolvedPrompt):rows):initial;
     if(candidates.length<DJ_BATCH_MIN){parsed={message:'La IA no encontró seis canciones relevantes en tu biblioteca.',tracks:[]};selected=[];break}
     const signal=AbortSignal.any([job.controller.signal,AbortSignal.timeout(65000)]);
     const result=await aiClient.generate('dj',djContext(resolvedPrompt,candidates,continuation,nextPart,previous),text=>{if(dj===d&&d.job===job){const message=djMessage(text);if(message&&message!==d.message){d.phase='speaking';d.message=message}paintDJ()}},signal);
-    parsed=parseDJ(result.text,candidates);selected=completeDJBatch(parsed.tracks,candidates).map(t=>track(t.id)).filter(t=>t&&player.isPlayable(t)&&t.visible!==false);if(parsed.tracks.length&&selected.length<DJ_BATCH_MIN)throw Error('Colección inferior al mínimo de seis canciones');break;
+    parsed=parseDJ(result.text,candidates);selected=completeDJBatch(parsed.tracks,candidates).map(t=>track(t.id)).filter(t=>t&&player.isPlayable(t)&&t.visible!==false);if(selected.length<DJ_BATCH_MIN&&!expanded&&initial.length<rows.length){expanded=true;d.status='Ampliando búsqueda en tu biblioteca…';paintDJ();attempt--;continue}if(parsed.tracks.length&&selected.length<DJ_BATCH_MIN)throw Error('Colección inferior al mínimo de seis canciones');break;
    }catch(e){
     if(job.controller.signal.aborted||d.job!==job||dj!==d)throw e;
     const delay=djRetryDelay(e,attempt);if(!delay&&!offlineSearch())throw e;
