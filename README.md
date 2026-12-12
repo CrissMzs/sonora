@@ -1,4 +1,8 @@
-# Nøise 3.24.2
+# Nøise 3.24.3
+
+- Identidad de reproducción persistente por instalación, migrada desde la sesión anterior cuando está disponible. Cerrar y reabrir la PWA no crea un dispositivo fantasma.
+- Liberación de prioridad al cerrar el documento mediante keepalive, con protección ante solicitudes tardías; la reproducción en segundo plano no se libera al ocultar la app.
+- Aislamiento de pestañas simultáneas mediante Web Locks cuando están disponibles.
 
 - Chip de reproducción remota y confirmación para escuchar en el dispositivo actual, conservando canción y posición cuando están disponibles.
 - Transferencia atómica de prioridad y cancelación del audio anterior mediante Realtime; caducidad de sesiones pausadas tras 20 segundos y activas sin renovación tras 90 segundos. Renovación activa cada 30 segundos.
