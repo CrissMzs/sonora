@@ -26,8 +26,11 @@ const pendingKey='sonora.spotify.pending.v1';
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 let cached=null;
+const spotifySessionKey=(account,clientId=spotifyClientId())=>'noise.spotify.authorization.v1.'+encodeURIComponent(JSON.stringify([account,clientId]));
+function persistSpotifySession(value){if(!value?.account||!value.refresh||!STORE_SPOTIFY_SCOPES.split(' ').every(s=>value.scopes?.includes(s)))return;try{localStorage.setItem(spotifySessionKey(value.account,value.clientId),JSON.stringify({refresh:value.refresh,scopes:value.scopes}))}catch{}}
+function restoreSpotifySession(account){if(!account||!spotifyClientId())return null;try{const v=JSON.parse(localStorage.getItem(spotifySessionKey(account))||'null');if(typeof v?.refresh==='string'&&v.refresh&&Array.isArray(v.scopes)&&STORE_SPOTIFY_SCOPES.split(' ').every(s=>v.scopes.includes(s)))return {account,clientId:spotifyClientId(),token:null,expires:0,refresh:v.refresh,scopes:v.scopes}}catch{}return null}
 export const STORE_SPOTIFY_SCOPES='playlist-read-private playlist-read-collaborative user-library-read user-top-read playlist-modify-private playlist-modify-public';
-export function clearSpotifyAuthorization(){cached=null}
+export function clearSpotifyAuthorization(account=cached?.account){if(account)try{localStorage.removeItem(spotifySessionKey(account))}catch{}cached=null}
 export function spotifyStoreAuthorization(account){return cached?.account===account&&cached.clientId===spotifyClientId()&&cached.expires>Date.now()+60000&&STORE_SPOTIFY_SCOPES.split(' ').every(s=>cached.scopes?.includes(s))?cached.token:null}
 export function spotifyCallbackPayload(url){
  const u=new URL(url),state=u.searchParams.get('state'),code=u.searchParams.get('code'),error=u.searchParams.get('error');
@@ -53,7 +56,7 @@ async function exchange(pending,code,error,signal){
  const token=await res.json();if(!token.access_token)throw Error('Spotify no devolvió autorización');
  if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
  cached={account:pending.account,clientId:pending.clientId,token:token.access_token,scopes:String(token.scope||pending.scopes||'').split(/\s+/),refresh:token.refresh_token||null,expires:Date.now()+Math.max(0,Number(token.expires_in)||0)*1000};
- return authorization(pending,token.access_token);
+ persistSpotifySession(cached);return authorization(pending,token.access_token);
 }
 function waitForPopup(popup,state,signal){
  return new Promise((resolve,reject)=>{
@@ -130,7 +133,7 @@ export async function readSpotifyCover(id,token,request=fetch){
 let genreRefresh=null;
 export async function refreshSpotifyStoreAuthorization(account,signal){
  const token=spotifyStoreAuthorization(account);if(token)return token;
- const current=cached;if(!current?.refresh||current.account!==account||current.clientId!==spotifyClientId())return null;
- if(!genreRefresh){genreRefresh=(async()=>{const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:current.refresh,client_id:current.clientId}),signal});if(!r.ok){if([400,401].includes(r.status)&&cached===current)cached=null;return null}const v=await r.json();if(cached!==current||!v.access_token)return null;cached={...current,token:v.access_token,refresh:v.refresh_token||current.refresh,expires:Date.now()+Math.max(0,Number(v.expires_in)||0)*1000};return cached.token})().finally(()=>{genreRefresh=null})}
+ if(!account||!spotifyClientId())return null;if(!cached?.refresh||cached.account!==account||cached.clientId!==spotifyClientId()||!STORE_SPOTIFY_SCOPES.split(' ').every(s=>cached.scopes?.includes(s)))cached=restoreSpotifySession(account);const current=cached;if(!current?.refresh)return null;
+ if(!genreRefresh){genreRefresh=(async()=>{const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:current.refresh,client_id:current.clientId}),signal});if(!r.ok){if([400,401].includes(r.status)&&cached===current)clearSpotifyAuthorization(account);return null}const v=await r.json();if(cached!==current||!v.access_token)return null;cached={...current,token:v.access_token,refresh:v.refresh_token||current.refresh,expires:Date.now()+Math.max(0,Number(v.expires_in)||0)*1000};persistSpotifySession(cached);return cached.token})().finally(()=>{genreRefresh=null})}
  return genreRefresh
 }

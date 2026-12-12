@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.34',changes:Object.freeze(["Tienda pública y servicios de Spotify y Telegram independientes, con guías de configuración.","Nøise Moments: recomendaciones locales por día y aprendizaje de franjas horarias."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.35',changes:Object.freeze(["Inicio personalizable, Moments con aprendizaje y perfil con credenciales.","Afinación DJ estricta y conexiones de Tienda corregidas."])});

@@ -1,4 +1,7 @@
-# Nøise 3.21.34
+# Nøise 3.21.35
+
+### Novedades de 3.21.35
+- Inicio configurable, perfil con credenciales, Moments tras aprendizaje y afinación estricta del DJ. Conexiones de Tienda corregidas.
 
 ### Novedades de 3.21.34
 - Tienda accesible para colaboradores; configuración independiente de Telegram y Spotify. Moments utiliza estadísticas diarias y aprende franjas de seis horas localmente sin consultas nuevas.

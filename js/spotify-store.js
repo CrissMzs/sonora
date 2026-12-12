@@ -203,7 +203,7 @@ function storageKey(scope,profile){return 'noise.spotify.likes.v1.'+encodeURICom
 function load(key,total){try{return likeCheckpoint(JSON.parse(localStorage.getItem(key)||'null'),total)}catch{return likeCheckpoint(null,total)}}
 function save(key,value){localStorage.setItem(key,JSON.stringify(value))}
 const uniqueTracks=rows=>[...new Map(rows.filter(t=>idOK(t?.id)&&t.name&&names(t).length).map(t=>[t.id,t])).values()];
-export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,playCatalogTrack,live,canRun,setActive,importLikedBatch,onSkipBatch=()=>{},onBatchComplete=()=>{},onSelectTrack,autoConnect=()=>true,onConnection=()=>{}}){
+export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,playCatalogTrack,live,canRun,setActive,importLikedBatch,onSkipBatch=()=>{},onBatchComplete=()=>{},onSelectTrack,autoConnect=()=>true,autoAuthorize=()=>false,onConnection=()=>{}}){
  const $=s=>host.querySelector(s),connectHost=$('[data-spotify-connect]'),tabs=$('[data-spotify-tabs]'),content=$('[data-spotify-content]'),downloads=$('[data-store-downloads]');
  let pendingBatch=null,token=null,profile=null,total=0,key='',checkpoint=likeCheckpoint(null,0),activeTab='recommendations',connecting=false,running=false,paused=false,disposed=false,revision=0,controller=null,modal=null,modalStatus=null,modalProgress=null,slider=null,start=null,pauseButton=null,retryButton=null,removeButton=null,playlistLink=null,rangeLabel=null,sizeSelect=null,anchorWarning=false,libraryOffset=0,top=[],recommendations=[],newReleases=[],discoverState='',libraryRows=[],libraryState='',libraryLoaded=false,topOffset=0,topTotal=0,topLoading=false,topLoaded=false,topState='',recPage=0,releasePage=0,discoveryArtists=[],discoveryLoading=false,discoverySeen=[],discoveryReady=false,releaseExpanded=false,recExpanded=false,featuredIndex=0,artistFilter='';
  let playlistJob=null,playlistRows=[],playlistOffset=0,playlistTotal=0,playlistLoading=false,playlistLoaded=false,playlistState='';
@@ -461,7 +461,7 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
   libraryLoaded=false;resetDiscovery();activity.textContent='';void loadInitialDiscovery(rev);if(activeTab==='library'){void loadLibrary(0);void loadPlaylists(0)}if(activeTab==='trends')void loadTop(0);
  }catch(e){if(alive()&&rev===revision){token=null;profile=null;status(e.message)}}finally{if(alive()&&rev===revision){connecting=false;controls();renderContent()}}}
  connect.onclick=async()=>{if(connecting||!alive()||!account()||!spotifyClientId())return;connecting=true;controls();try{const auth=await authorizeSpotify(spotifyClientId(),null,account(),null,false,{purpose:'store'});if(auth&&alive())await accept(auth.token)}catch(e){if(alive())status(e.message)}finally{connecting=false;controls()}};
- disconnect.onclick=()=>{if(running||rechecking)return;controller?.abort();revision++;clearSpotifyAuthorization();pendingBatch=null;playlistJob=null;playlistRows=[];playlistLoaded=false;playlistLoading=false;invalidatePreview();token=null;profile=null;key='';checkpoint=likeCheckpoint(null,0);resetDiscovery();libraryRows=[];libraryLoaded=false;modal?.remove();modal=null;modalStatus=null;activity.textContent='';controls();renderContent()};
+ disconnect.onclick=()=>{if(running||rechecking)return;controller?.abort();revision++;clearSpotifyAuthorization(account());pendingBatch=null;playlistJob=null;playlistRows=[];playlistLoaded=false;playlistLoading=false;invalidatePreview();token=null;profile=null;key='';checkpoint=likeCheckpoint(null,0);resetDiscovery();libraryRows=[];libraryLoaded=false;modal?.remove();modal=null;modalStatus=null;activity.textContent='';controls();renderContent()};
  function updateModal(){if(!modal)return;slider.max=String(total);slider.disabled=running||!!pendingBatch;sizeSelect.disabled=running||!!pendingBatch;rangeLabel.textContent=(Number(slider.value)>=total?'Todos los Likes procesados':'Continuar desde Like '+(Number(slider.value)+1))+' · '+total.toLocaleString('es-MX')+' total';modalProgress.max=Math.max(1,total);modalProgress.value=checkpoint.offset;start.disabled=running||rechecking||!token||!profile||(!pendingBatch&&Number(slider.value)>=total);start.textContent=pendingBatch?'Continuar tanda':'Continuar';retryButton.hidden=running||!pendingBatch?.id||!pendingBatch.boundary;retryButton.disabled=rechecking;removeButton.hidden=running||!pendingBatch;removeButton.disabled=rechecking;playlistLink.hidden=!pendingBatch?.id;if(pendingBatch?.id)playlistLink.href='https://open.spotify.com/playlist/'+pendingBatch.id;else playlistLink.removeAttribute('href');pauseButton.hidden=!running;pauseButton.disabled=paused;pauseButton.textContent=paused?'Pausa solicitada':'Pausar';modal.querySelector('[data-likes-count]').textContent='Acumulado · '+checkpoint.imported+' importadas · '+checkpoint.duplicates+' existentes · '+checkpoint.missing+' no encontradas u omitidas';requestModalPreview();renderBatchDetail();}
  function openLikes(){if(!token||!profile||!alive())return;if(playlistJob){status('Termina la playlist pendiente antes de importar Likes.');return}if(modal?.open)return;if(modal){modal.showModal();updateModal();return}
   modal=el('dialog',undefined,'noise-likes-dialog');modal.setAttribute('aria-label','Importar Likes de Spotify');const h=el('div',undefined,'dialog-header');h.append(el('h2','Tus Likes de Spotify'));const close=button('Cerrar');close.onclick=()=>{modal.close()};h.append(close);const body=el('div',undefined,'dialog-body');rangeLabel=el('strong');slider=el('input');slider.type='range';slider.min='0';slider.step='1';slider.max=String(total);slider.value=String(checkpoint.offset);slider.setAttribute('aria-label','Posición inicial de los Likes');slider.oninput=updateModal;
@@ -546,8 +546,26 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
   }catch(e){if(alive()&&rev===revision&&!expire(e))status(e.message+' · avance hasta '+checkpoint.offset+'.')}
   finally{running=false;setActive(false);if(alive()){controls();updateModal();if(modal?.open&&!token)modal.close();renderContent()}}
  }
- let autoAttempt='';
- async function autoResume(){if(!autoConnect()||!alive()||!account()||!spotifyClientId()||token||connecting)return;const key=account()+'|'+spotifyClientId();if(autoAttempt===key)return;autoAttempt=key;const existing=spotifyStoreAuthorization(account());try{const saved=existing||await refreshSpotifyStoreAuthorization(account());if(saved&&alive()&&autoConnect()&&spotifyClientId())await accept(saved)}catch(e){if(alive())status('Conecta Spotify desde Servicios.')} }
+ let autoAttempt='',autoFlight=false;
+ async function autoResume(){
+  if(!autoConnect()||!alive()||!account()||!spotifyClientId()||token||connecting||autoFlight)return;
+  const uid=account(),clientId=spotifyClientId(),key=uid+'|'+clientId,guard='noise.spotify.auto.v1.'+encodeURIComponent(key);
+  if(autoAttempt===key&&!autoAuthorize())return;
+  autoAttempt=key;autoFlight=true;connecting=true;controls();
+  const current=()=>alive()&&account()===uid&&spotifyClientId()===clientId&&autoConnect();
+  try{
+   const saved=spotifyStoreAuthorization(uid)||await refreshSpotifyStoreAuthorization(uid);
+   if(!current())return;
+   if(saved){await accept(saved);return}
+   if(!autoAuthorize())return;
+   let attempted=false;try{attempted=sessionStorage.getItem(guard)==='1'}catch{}
+   if(attempted)return;
+   try{sessionStorage.setItem(guard,'1')}catch{}
+   const auth=await authorizeSpotify(clientId,null,uid,null,false,{purpose:'store',forceRedirect:true});
+   if(auth&&current())await accept(auth.token);
+  }catch(e){if(current())status('Conecta Spotify desde Servicios.')}
+  finally{autoFlight=false;if(alive()){connecting=false;controls();renderContent()}}
+ }
  likes.onclick=openLikes;controls();selectTab('recommendations');void autoResume();
  function confirmRecovered(boundary,info,outcome){const batch=pendingBatch||playlistJob?.batch;if(!batch||batch.boundary!==boundary||!info||!['imported','duplicate'].includes(outcome))return;const matches=batch.entries.filter(e=>!e.outcome&&e.track&&spotifyIdentityMatch(e.track,info));if(new Set(matches.map(e=>e.track.id)).size!==1)return;for(const e of matches)e.outcome=outcome;if(batch===pendingBatch){persistBatch();commitProgress()}else persistPlaylist()}
  function clearTasks(){if(running||rechecking||connecting)return false;if(pendingBatch&&key)commitProgress();pendingBatch=null;playlistJob=null;invalidatePreview();if(key){persistBatch();persistPlaylist()}else{const prefix='noise.spotify.likes.v1.'+encodeURIComponent(scope)+'.';for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k?.startsWith(prefix)&&(k.endsWith('.batch')||k.endsWith('.playlist-job')))localStorage.removeItem(k)}}status('Tareas borradas. Se conserva el avance confirmado.');controls();updateModal();renderContent();return true}
