@@ -1,4 +1,7 @@
-# Nøise 3.21.53
+# Nøise 3.21.54
+
+- Cola de reproducción con carga de una sola fila cada 190 ms y fade de 160 ms; espera a que termine la apertura de la ventana y pausa durante los gestos.
+- Conserva filas existentes, limita la página a 24 canciones y cancela la carga pendiente al cerrar. La cola de audio completa permanece intacta.
 
 - Reproducción automática regenera las recomendaciones al aplicar ajustes o abrir la cola pausada, sin iniciar el audio.
 - Los controles flexibles admiten todo el catálogo disponible; la afinación intermedia prioriza coincidencias reales y los valores altos conservan filtros estrictos.
