@@ -1,4 +1,8 @@
-# Nøise 3.21.21
+# Nøise 3.21.22
+
+### Novedades de 3.21.22
+- Respaldo de configuración, sesión y cola en IndexedDB; restauración sin consultar la red.
+- Un cierre de sesión explícito invalida el respaldo. Las lecturas de catálogo no eliminan favoritos, descargas ni playlists.
 
 ### Novedades de 3.21.21
 - Animación del icono DJ sincronizada con la aparición del texto en los reproductores.

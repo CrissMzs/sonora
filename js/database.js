@@ -83,3 +83,8 @@ const uploadGenrePrefix=scope=>'genre-upload:'+scope+':';
 export const putUploadGenre=(scope,id,row)=>tx('state','readwrite',s=>s.put({id,row},uploadGenrePrefix(scope)+id));
 export const listUploadGenres=scope=>{const p=uploadGenrePrefix(scope);return tx('state','readonly',s=>s.getAll(IDBKeyRange.bound(p,p+'\uffff')))};
 export async function removeUploadGenres(scope,ids){const d=await db;return new Promise((resolve,reject)=>{const t=d.transaction('state','readwrite'),s=t.objectStore('state');for(const id of ids)s.delete(uploadGenrePrefix(scope)+id);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})}
+
+// Small recovery records in the existing state store, independent of localStorage.
+// A logout tombstone is retained rather than deleting the record.
+export const getRecovery=key=>tx('state','readonly',s=>s.get('recovery:'+key));
+export const putRecovery=(key,value)=>tx('state','readwrite',s=>s.put(value,'recovery:'+key));

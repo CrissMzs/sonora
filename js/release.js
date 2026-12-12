@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.21',changes:Object.freeze(["El icono del DJ se anima en los reproductores mientras se revela el texto del tooltip, incluso después de finalizar la petición."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.22',changes:Object.freeze(["Recuperación local de sesión y cola mediante una copia de respaldo en IndexedDB, respetando el cierre de sesión explícito.","Protección de la biblioteca frente a respuestas incompletas del catálogo y renovación de credenciales coordinada."])});

@@ -1,18 +1,35 @@
-import {putUploadGenre,listUploadGenres,removeUploadGenres} from './database.js';
-import {config,sessionKey,jwtPayload} from './config.js';
+import {putUploadGenre,listUploadGenres,removeUploadGenres,getRecovery,putRecovery} from './database.js';
+import {config,sessionKey,jwtPayload,restoreConfig} from './config.js';
 const base=()=>config.supabaseUrl.replace(/\/$/,'');
 export const enabled=()=>!!(config.supabaseUrl&&config.supabaseKey&&config.workerUrl&&config.ownerId);
-let session=null;
-try{
- if(enabled()){
-  session=JSON.parse(localStorage.getItem(sessionKey())||'null');
-  if(!session){const legacy=JSON.parse(localStorage.getItem('sonora.session')||'null'),claims=jwtPayload(legacy?.access_token||'');
-   if(claims?.iss===base()+'/auth/v1'&&claims.sub===legacy?.user?.id){session=legacy;localStorage.setItem(sessionKey(),JSON.stringify(session))}
-  }
-  localStorage.removeItem('sonora.session');
- }
-}catch{session=null}
-const save=v=>{session=v;if(v)localStorage.setItem(sessionKey(),JSON.stringify(v));else{localStorage.removeItem(sessionKey());localStorage.removeItem('sonora.session')}return v};
+let session=null,sessionChangedAt=0;
+const readLocal=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}};
+const validSession=v=>{const claims=jwtPayload(v?.access_token||'');return !!(v?.user?.id&&typeof v.refresh_token==='string'&&v.refresh_token&&claims?.iss===base()+'/auth/v1'&&claims.sub===v.user.id)};
+function readSession(){
+ if(!enabled())return null;const key=sessionKey(),v=readLocal(key),legacy=readLocal('sonora.session'),logout=Number(readLocal(key+'.logout'))||0;
+ if(validSession(v)&&(!logout||Number(v._noiseSavedAt)>logout))return v;
+ if(!logout&&validSession(legacy))return legacy;return null
+}
+session=readSession();sessionChangedAt=Number(session?._noiseSavedAt)||0;
+function save(v){
+ const key=sessionKey(),at=Math.max(Date.now(),sessionChangedAt+1);sessionChangedAt=at;
+ session=v?{...v,_noiseSavedAt:at}:null;
+ try{if(session){localStorage.setItem(key,JSON.stringify(session));localStorage.removeItem(key+'.logout')}else{localStorage.setItem(key+'.logout',JSON.stringify(at));localStorage.removeItem(key)}localStorage.removeItem('sonora.session')}catch(e){console.warn('Session local storage unavailable',e?.name)}
+ void putRecovery(key,{at,session}).catch(()=>{});
+ return session
+}
+export async function restoreSession(){
+ await restoreConfig();if(!enabled())return;
+ const key=sessionKey(),local=readSession(),logout=Number(readLocal(key+'.logout'))||0;let backup=null;
+ try{backup=await getRecovery(key)}catch{}
+ if(key!==sessionKey())return;
+ const localAt=Number(local?._noiseSavedAt)||0,backupAt=Number(backup?.at)||0;
+ // A deliberate logout always wins over an older authentication backup.
+ if(backupAt>=localAt&&backupAt>logout&&backup?.session===null){session=null;sessionChangedAt=backupAt;try{localStorage.setItem(key+'.logout',JSON.stringify(backupAt));localStorage.removeItem(key)}catch{}return}
+ if(backupAt>Math.max(localAt,logout)&&validSession(backup?.session)){session=backup.session;sessionChangedAt=backupAt;try{localStorage.setItem(key,JSON.stringify(session))}catch{}return}
+ session=local;sessionChangedAt=Math.max(localAt,logout,backupAt);
+ if(local){const migrated=localAt?local:{...local,_noiseSavedAt:Math.max(Date.now(),sessionChangedAt+1)};session=migrated;sessionChangedAt=migrated._noiseSavedAt;try{localStorage.setItem(key,JSON.stringify(migrated));localStorage.removeItem('sonora.session')}catch{}try{await putRecovery(key,{at:sessionChangedAt,session:migrated})}catch{}}
+}
 export const account=()=>session?.user;
 async function auth(path,body){if(!enabled())throw Error('Configura Credenciales primero');const r=await fetch(base()+'/auth/v1/'+path,{method:'POST',headers:{apikey:config.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});const j=await r.json();if(!r.ok)throw Error(j.msg||j.message||j.error_description||'Error de acceso');return j}
 export async function signIn(email,password){
@@ -21,7 +38,7 @@ export async function signIn(email,password){
  const response=await fetch(workerEndpoint('/me'),{headers:{Authorization:'Bearer '+next.access_token},cache:'no-store',signal:AbortSignal.timeout(12000)});
  if(!response.ok)throw Error(response.status===403?'Esta cuenta no tiene acceso a Nøise.':'No se pudo verificar el acceso a Nøise.');
  const me=await response.json();if(me.id!==next.user?.id)throw Error('Respuesta de autorización inválida');
- return save(next);
+ const saved=save(next);try{await putRecovery(sessionKey(),{at:sessionChangedAt,session:saved})}catch{}return saved;
 }
 let refreshTask=null;
 export async function token(rejectedAccess=null){
@@ -31,14 +48,14 @@ export async function token(rejectedAccess=null){
   const original=session;
   if(!refreshTask||refreshTask.original!==original){
    const task={original,promise:null};
-   task.promise=auth('token?grant_type=refresh_token',{refresh_token:original.refresh_token}).then(x=>{if(session!==original)throw Error('La sesión cambió');save({...session,...x})}).finally(()=>{if(refreshTask===task)refreshTask=null});
+   task.promise=(async()=>{const refresh=async()=>{if(session!==original)throw Error('La sesión cambió');const newer=readSession();if(newer&&newer.user.id===original.user.id&&newer.refresh_token!==original.refresh_token&&Number(newer._noiseSavedAt)>Number(original._noiseSavedAt||0)){session=newer;sessionChangedAt=Number(newer._noiseSavedAt);return}const x=await auth('token?grant_type=refresh_token',{refresh_token:original.refresh_token});if(session!==original)throw Error('La sesión cambió');if(!validSession({...original,...x}))throw Error('Respuesta de sesión inválida');save({...original,...x});try{await putRecovery(sessionKey(),{at:sessionChangedAt,session})}catch{}};if(navigator.locks?.request)await navigator.locks.request('noise-auth:'+sessionKey(),refresh);else await refresh()})().finally(()=>{if(refreshTask===task)refreshTask=null});
    refreshTask=task;
   }
   await refreshTask.promise;
  }
  if(!session)throw Error('Inicia sesión primero');return session.access_token;
 }
-export async function signOut(){try{if(session&&navigator.onLine)await fetch(base()+'/auth/v1/logout',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+await token()}})}finally{save(null)}}
+export async function signOut(){try{if(session&&navigator.onLine)await fetch(base()+'/auth/v1/logout',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+await token()}})}finally{save(null);try{await putRecovery(sessionKey(),{at:sessionChangedAt,session:null})}catch{}}}
 async function rest(method,query,body){const r=await fetch(base()+'/rest/v1/sonora_library'+query,{method,headers:{apikey:config.supabaseKey,Authorization:'Bearer '+await token(),'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:body?JSON.stringify(body):undefined});if(!r.ok)throw Error('Sincronización: HTTP '+r.status);return method==='GET'?r.json():null}
 export async function push(library){await rest('POST','?on_conflict=user_id',{user_id:account().id,data:library,updated_at:new Date().toISOString()})}
 export async function pull(){const rows=await rest('GET','?select=data&user_id=eq.'+encodeURIComponent(account().id));return rows[0]?.data||null}

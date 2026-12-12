@@ -1,3 +1,4 @@
+import {getRecovery,putRecovery} from './database.js';
 // Deployment configuration is local to this browser. Never store private server keys here.
 const STORAGE='sonora.deployment.v2';
 const blank={supabaseUrl:'',supabaseKey:'',workerUrl:'',ownerId:''};
@@ -11,7 +12,8 @@ export function validateConfig(v){
  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(ownerId))throw Error('UUID de propietario no válido');
  return {supabaseUrl,supabaseKey,workerUrl,ownerId};
 }
-export function saveConfig(v){const next=validateConfig(v);localStorage.setItem(STORAGE,JSON.stringify(next));return next}
+export function saveConfig(v){const next=validateConfig(v);localStorage.setItem(STORAGE,JSON.stringify(next));void putRecovery(STORAGE,next).catch(()=>{});return next}
+export async function restoreConfig(){if(config.supabaseUrl){void putRecovery(STORAGE,{...config}).catch(()=>{});return}try{const next=validateConfig(await getRecovery(STORAGE));Object.assign(config,next);try{localStorage.setItem(STORAGE,JSON.stringify(next))}catch{}}catch{}}
 export const sessionKey=()=> 'sonora.session.v2.'+encodeURIComponent(config.supabaseUrl)+'|'+encodeURIComponent(config.workerUrl);
 export async function testConfig(v){
  const c=validateConfig(v),options={cache:'no-store',signal:AbortSignal.timeout(12000)};

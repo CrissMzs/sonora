@@ -1,6 +1,6 @@
 {
   "name": "noise",
-  "version": "3.21.21",
+  "version": "3.21.22",
   "private": true,
   "type": "module",
   "scripts": {
