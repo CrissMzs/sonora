@@ -28,7 +28,7 @@ export function createNeuralPlayback(player){
   }
  }
  function schedule(checkDrift=false){
-  const j=job,ctx=player.context,a=player.audio;if(!j||j.key!==identity()||!active()||(!j.realtime&&!j.complete)||!ctx||ctx.state!=='running'||a.paused||a.ended||a.seeking||a.readyState<3||player.pendingPosition!==null||player.loading||!player.wantPlay){if(nodes.size||anchor||graph)clearAudio();return}
+  const j=job,ctx=player.context,a=player.audio;if(!j||j.key!==identity()||!active()||(!j.realtime&&!j.complete)||!ctx||ctx.state!=='running'||player.seekMuted||a.paused||a.ended||a.seeking||a.readyState<3||player.pendingPosition!==null||player.loading||!player.wantPlay){if(nodes.size||anchor||graph)clearAudio();return}
   const g=player.graphs.get(a);if(!g?.dry||!g?.wet)return;
   // Read the confirmed native transport time, never the slider preview or pending target.
   const rate=a.playbackRate||1,now=ctx.currentTime,pos=Math.max(0,Number(a.currentTime)||0);
