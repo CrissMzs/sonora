@@ -1,4 +1,6 @@
-# Nøise 3.21.50
+# Nøise 3.21.51
+
+- Al agotar la cola de reproducción automática, vuelve a buscar coincidencias tomando como referencia la última canción, sin repetir canciones de la cola retenida ni relajar la afinación.
 
 - Radio automática con similitud artística estricta: prioriza el artista original y estilos específicos compatibles, sin usar etiquetas genéricas para mezclar artistas.
 - La selección de canciones individuales conserva una cola original de una canción y vuelve a admitir reproducción automática.
