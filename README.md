@@ -1,4 +1,6 @@
-# Nøise 3.21.42
+# Nøise 3.21.43
+
+- DJ híbrido valida la intención musical y no rellena con géneros ajenos. Offline ante cuota o tres fallos de conexión, reintento al recuperar disponibilidad. Crossfade con superposición restaurada.
 
 - DJ con control de consulta, historial reiniciable y reproducción posterior a la apertura del player. Modo infinito en Afinar sesión, Nøise Stats y Tienda en Ajustes.
 

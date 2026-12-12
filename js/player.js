@@ -1,4 +1,4 @@
-import {singleMediaPlatform,decodeTail,fitsTailDecodeBudget} from './audio-preferences.js';
+import {singleMediaPlatform,decodeTail} from './audio-preferences.js';
 import {getAudio} from './database.js';
 import {audioURL} from './cloud.js';
 import {defaultEQ,normalizeEQ,createEQBus,applyEQ} from './equalizer.js';
@@ -211,7 +211,7 @@ export class Player extends EventTarget{
   const valid=()=>this.fadePending===item&&this.generation===item.generation&&this.audio===item.from;
   try{
    const current=this.track,ctx=this.context,source=this.audio.getAttribute('src');
-   if(!ctx||!source||!current||this.duration>480||!fitsTailDecodeBudget(this.duration,ctx.sampleRate,current.channels??current.audioFeatures?.channels))throw Error('Tail unavailable');
+   if(!ctx||!source||!current||this.duration>480)throw Error('Tail unavailable');
    const local=await getAudio(track.id);if(!valid())return;
    if(local){item.blob=local.blob;item.url=URL.createObjectURL(local.blob);item.src=item.url;item.quality=(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado';item.metadata=local.track||track}
    else{if(this.offline||!navigator.onLine)throw Error('No local audio');const variants=track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('No source');item.src=await audioURL(variants[q]);if(!valid())return;item.quality=(q==='original'?'Original':q+' kbps')+' · Streaming';item.metadata=track}

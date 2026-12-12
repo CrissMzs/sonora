@@ -73,6 +73,36 @@ export async function resolveDJIntent(prompt,{generate,available=()=>true,signal
   catch(error){if(signal.aborted)throw signal.reason;if(!available())return null;if(djIntentPermanentError(error)||commands&&attempt>=3)throw error;const delay=djIntentRetryDelay(error,attempt);onRetry(error,attempt+1,delay);await wait(delay,signal)}
  }
 }
+// A malformed response or an empty selection is never a reason to switch offline.
+export function djProviderFailure(error){
+ const status=Number(error?.status)||Number(String(error?.message||'').match(/HTTP\s+(\d{3})/i)?.[1]),message=String(error?.message||'');
+ if(status===429||status===402||/insufficient_quota|quota.exceeded|resource_exhausted|cuota agotada|billing.hard.limit/i.test(message))return 'quota';
+ if([408,425,500,502,503,504].includes(status)||error?.name==='TimeoutError'||error instanceof TypeError||/failed to fetch|networkerror|network request failed|load failed|disponible al conectarte a internet/i.test(message))return 'connection';
+ return 'response';
+}
+export async function resolveDJHybrid(prompt,{generate,available=()=>true,signal,previous=null,onRetry=()=>{},wait=waitDJRetry}){
+ const context=djConversationInput(prompt,previous);if(!context)throw Error('Petición vacía');
+ let connectionFailures=0;
+ for(let attempt=1;attempt<=3;attempt++){
+  if(signal.aborted)throw signal.reason;if(!available())return {intent:null,local:true,reason:'offline'};
+  try{
+   const result=await generate('dj_intent_v5',context,()=>{},AbortSignal.any([signal,AbortSignal.timeout(65000)]));
+   if(signal.aborted)throw signal.reason;
+   const intent=parseDJIntent(result.text,true,true);
+   if(!intent.comand&&!intent.Artist.length&&!intent.Album.length&&!intent.Genre.length)throw Error('La IA no devolvió artistas, álbumes ni géneros válidos.');
+   return {intent,local:false};
+  }catch(error){
+   if(signal.aborted)throw signal.reason;
+   if(!available())return {intent:null,local:true,reason:'offline'};
+   const kind=djProviderFailure(error);
+   if(kind==='quota')return {intent:null,local:true,reason:'quota',retryAfter:Math.max(60000,Number(error.retryAfter)||0)};
+   if(kind==='connection')connectionFailures++;else connectionFailures=0;
+   if(djIntentPermanentError(error))throw error;
+   if(attempt===3){if(connectionFailures===3)return {intent:null,local:true,reason:'connection',retryAfter:30000};throw error}
+   const delay=Math.min(12000,djIntentRetryDelay(error,attempt));onRetry(error,attempt+1,delay);await wait(delay,signal);
+  }
+ }
+}
 export function shouldRefillDJ({upcoming}){return Number.isInteger(upcoming)&&upcoming>=0&&upcoming<=2}
 
 // Retry transient failures only, with bounded attempts and backoff.
