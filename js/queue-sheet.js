@@ -1,6 +1,6 @@
 import {patchMarkup} from './dom-patch.js';
 export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange,canEdit=()=>true}){
- const list=dialog.querySelector('.queue-list'),top=dialog.querySelector('.queue-top');let signature=null,drag=null,suppress=false,sheetDrag=null,closing=false,closeTimer=0,page=0,gestureFrame=0,swipe=null,settling=false,suppressTimer=0,paintTimer=0,paintGeneration=0,scrollAt=-Infinity,openAt=0;const PAGE=24,PAINT_INTERVAL=190;
+ const list=dialog.querySelector('.queue-list'),top=dialog.querySelector('.queue-top');let signature=null,drag=null,suppress=false,sheetDrag=null,closing=false,closeTimer=0,page=0,gestureFrame=0,swipe=null,settling=false,suppressTimer=0,paintTimer=0,paintGeneration=0,scrollAt=-Infinity,openAt=0,lastPager='',lastEdit=null;const PAGE=24,PAINT_INTERVAL=190;
  function render(force=false){
   if(!dialog.open||closing||drag||swipe||settling)return;
   const plan=player.shuffle?player.plan():null,key=[player.queue,player.queue.length,player.currentEntryId,player.index,plan,player.shuffle,player.repeat,canEdit(),page];
@@ -16,15 +16,16 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
   // queue intact; DOM insertion and artwork loading are independent.
   clearTimeout(paintTimer);paintTimer=0;const generation=++paintGeneration;
   const existing=shells(),mounted=new Set(existing.map(row=>row.dataset.queueRow));
-  let prefix=0;for(let i=0;i<rows.length;i++)if(mounted.has(rows[i].queueId))prefix=i+1;
+  let prefix=0;while(prefix<rows.length&&mounted.has(rows[prefix].queueId))prefix++;
   // The currently playing song is always available immediately.
   if(rows.length)prefix=Math.max(1,prefix);
-  const desiredPrefix=rows.slice(0,prefix),currentPager=list.querySelector('.queue-pager');
-  const stable=existing.length===prefix&&existing.every((row,i)=>row.dataset.queueRow===desiredPrefix[i]?.queueId&&row.classList.contains('queue-current-shell')===(i===0))&&(!pager&&!currentPager||!!pager&&!!currentPager&&currentPager.outerHTML===pager);
+  const desiredPrefix=rows.slice(0,prefix),editable=canEdit();
+  const stable=existing.length===prefix&&existing.every((row,i)=>row.dataset.queueRow===desiredPrefix[i]?.queueId&&row.classList.contains('queue-current-shell')===(i===0))&&lastPager===pager&&lastEdit===editable;
   if(!stable||!rows.length){
    patchMarkup(list,rows.length?pager+desiredPrefix.map(rowMarkup).join('')+pager:'<p class="queue-empty">La cola está vacía.</p>');
-   list.scrollTop=top;
+   if(list.scrollTop!==top)list.scrollTop=top;
   }
+  lastPager=pager;lastEdit=editable;
   function schedule(delay=PAINT_INTERVAL){paintTimer=setTimeout(paintNext,delay)}
   function paintNext(){
    paintTimer=0;if(generation!==paintGeneration||!dialog.open||closing)return;
@@ -193,6 +194,6 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
   e.preventDefault();const id=handle.dataset.queueDrag,up=player.upcomingTracks(),i=up.findIndex(t=>t.queueId===id),target=up[i+(e.key==='ArrowUp'?-1:1)];
   if(target&&player.moveUpcoming(id,target.queueId)){const moved=player.upcomingTracks().findIndex(t=>t.queueId===id);page=Math.max(0,Math.floor(moved/PAGE));render(true);[...list.querySelectorAll('[data-queue-drag]')].find(b=>b.dataset.queueDrag===id)?.focus();onChange?.()}
  });
- dialog.addEventListener('close',()=>{if(dialog.open)return;resetSheet();++paintGeneration;clearTimeout(paintTimer);paintTimer=0;drag=null;swipe=null;settling=false;clearVisuals();clearTimeout(suppressTimer);suppress=false;signature=null;list.replaceChildren()});
+ dialog.addEventListener('close',()=>{if(dialog.open)return;resetSheet();++paintGeneration;clearTimeout(paintTimer);paintTimer=0;drag=null;swipe=null;settling=false;clearVisuals();clearTimeout(suppressTimer);suppress=false;signature=null;lastPager='';lastEdit=null;list.replaceChildren()});
  return {open,close,render};
 }
