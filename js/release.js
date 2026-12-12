@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.50',changes:Object.freeze(["Similitud artística estricta en reproducción automática, sin mezclar artistas por géneros genéricos.","Reproducir a continuación vuelve a funcionar después de seleccionar una canción individual."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.51',changes:Object.freeze(["Reproducir a continuación busca nuevas coincidencias desde la última canción al agotar las recomendaciones, respetando la afinación artística."])});
