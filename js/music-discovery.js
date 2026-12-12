@@ -338,7 +338,7 @@ export function graphAutoplayBatch(catalog,stats,favorites,recent,playlists,anch
 }
 
  // Execute allowlisted DJ commands entirely on device; no stats go to the relay.
- export function selectDJCommand(catalog,intent,{stats=[],favorites=[],recent=[],playlists=[],seeds=[],excluded=[],limit=9,random=Math.random,now=new Date()}={}){
+ export function selectDJCommand(catalog,intent,{stats=[],favorites=[],recent=[],playlists=[],seeds=[],excluded=[],limit=9,random=Math.random,now=new Date(),tuning=DJ_TUNING_DEFAULTS,indexSource=catalog}={}){
   const cmd=intent?.comand;if(!cmd||cmd==='search')return [];
   const deny=new Set(excluded),fav=new Set(favorites),rec=new Map(recent.map((id,i)=>[id,i])),by=new Map(catalog.filter(t=>t?.id).map(t=>[t.id,t])),all=new Map(),period=new Map(),last=new Map(),artists=new Map(),genres=new Map();
   const days=cmd==='top_week'?7:cmd==='top_month'?30:0,cut=new Date(now);cut.setDate(cut.getDate()-Math.max(0,days-1));const day=cut.getFullYear()+'-'+String(cut.getMonth()+1).padStart(2,'0')+'-'+String(cut.getDate()).padStart(2,'0');
@@ -346,7 +346,7 @@ export function graphAutoplayBatch(catalog,stats,favorites,recent,playlists,anch
   const wantedArtists=(intent.Artist||[]).map(djCompact),wantedAlbums=(intent.Album||[]).map(djCompact),wantedGenres=(intent.Genre||[]).map(genreKey);
   const pool=[...by.values()].filter(t=>!deny.has(t.id)&&(!wantedArtists.length||djNames(t).some(a=>wantedArtists.includes(a)))&&(!wantedAlbums.length||wantedAlbums.includes(djCompact(t.album)))&&(!wantedGenres.length||djGenres(t).some(g=>wantedGenres.some(h=>genreRelated(g,h)))));
   const unheard=t=>!all.has(t.id)&&!fav.has(t.id)&&!rec.has(t.id);
-  if(cmd==='discover'||cmd==='similar_current'){const ids=pool.filter(t=>cmd==='discover'?unheard(t):!seeds.some(s=>s.id===t.id));if(cmd==='similar_current'&&!seeds.length)return [];const allowed=new Set(ids.map(t=>t.id)),blocked=[...by.keys()].filter(id=>!allowed.has(id));if(cmd==='similar_current')return graphAutoplayBatch([...by.values()],stats,favorites,recent,playlists,seeds.at(-1),seeds,blocked,limit,AUTOPLAY_TUNING_DEFAULTS,random);return graphFlowBatch([...by.values()],stats,favorites,recent,playlists,seeds,blocked,limit,random)}
+  if(cmd==='discover'||cmd==='similar_current'){const ids=pool.filter(t=>cmd==='discover'?unheard(t):!seeds.some(s=>s.id===t.id));if(cmd==='similar_current'&&!seeds.length)return [];const allowed=new Set(ids.map(t=>t.id)),blocked=[...by.keys()].filter(id=>!allowed.has(id));if(cmd==='similar_current'){const seed=seeds.at(-1),names=Array.isArray(seed.artists)&&seed.artists.length?seed.artists:[seed.artist].filter(Boolean);if(!names.length)return [];const graph=createDJLocalGraph(indexSource,'parecido a '+names[0],{stats,favorites,recent,playlists,intent:{Artist:names,Album:[],Genre:intent.Genre||[]},referenceTrack:seed,random});return graph.select([...allowed],{target:limit,min:1,max:limit,tuning,transitionSeeds:seeds}).map(t=>by.get(t.id)).filter(Boolean)}return graphFlowBatch([...by.values()],stats,favorites,recent,playlists,seeds,blocked,limit,random,indexSource)}
   let rows=pool.map(t=>({t,score:0,day:last.get(t.id)||''}));
   if(['top_music','top_week','top_month'].includes(cmd)){rows=rows.filter(r=>period.has(r.t.id));for(const r of rows)r.score=period.get(r.t.id)}
   else if(cmd==='top_artists'){for(const r of rows)r.score=Math.max(0,...djNames(r.t).map(a=>artists.get(a)||0));rows=rows.filter(r=>r.score>0)}
