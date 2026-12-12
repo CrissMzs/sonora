@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.51',changes:Object.freeze(["Reproducir a continuación busca nuevas coincidencias desde la última canción al agotar las recomendaciones, respetando la afinación artística."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.52',changes:Object.freeze(["Nuevo control independiente de similitud de género en reproducción automática.","Cola con aparición progresiva y fade suave, sin cargar todas las filas de golpe.","Deslizamiento para quitar canciones con el mismo seguimiento táctil que Biblioteca y Búsqueda."])});
