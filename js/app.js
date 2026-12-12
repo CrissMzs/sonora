@@ -3,7 +3,7 @@ import {bindVoiceSlider} from './noise-k-voice-slider.js';
 import './release.js';
 import {snapshotDJ,restoreDJ,trimDJHistory} from './dj-session.js';
 import {createDeezerGenreJob,deezerGenreJob,groupGenreAlbums,matchDeezerGenreAlbum,sameGenres,deezerRetryAt,genreResumeDue} from './genre-sync.js';
-import {graphFlowBatch,graphAutoplayBatch,normalizeAutoplayTuning,AUTOPLAY_TUNING_DEFAULTS,createDJSessionCatalog,createDJLocalGraph,selectDJCommand,normalizeDJTuning,DJ_TUNING_DEFAULTS,djProactiveMessage,recentArtists,createBookmarks} from './music-discovery.js';
+import {graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,normalizeAutoplayTuning,AUTOPLAY_TUNING_DEFAULTS,createDJSessionCatalog,createDJLocalGraph,selectDJCommand,normalizeDJTuning,DJ_TUNING_DEFAULTS,djProactiveMessage,recentArtists,createBookmarks} from './music-discovery.js';
 import {referenceCode,parseReference,referenceURL,incomingReference,referenceRoute,shareCacheKey,snapshotFingerprint} from './social-links.js';
 import {createChatStore} from './social-chat.js';
 const APP_BASE=new URL('../',import.meta.url);
@@ -822,11 +822,14 @@ function refillFlow(force=false,allowPaused=false){
  if(!force&&autoFlowAttempt&&stamp.every((v,i)=>v===autoFlowAttempt[i]))return;
  autoFlowAttempt=stamp;autoFlowGuard=true;
  try{
-  const upcoming=player.upcomingTracks().filter(t=>player.isPlayable(t)&&(!share.room||isCloudTrack(t)&&t.visible!==false));
+  let upcoming=player.upcomingTracks().filter(t=>player.isPlayable(t)&&(!share.room||isCloudTrack(t)&&t.visible!==false));
   const active=player.track.autoFlow===true;
   // Wait for the original collection to finish, then keep a rolling radio window.
   if(!active&&upcoming.some(t=>!t.autoFlow))return;
-  const needed=Math.max(0,16-upcoming.filter(t=>t.autoFlow).length);if(!needed)return;
+  // Enforce the cap on restored queues too, without changing manual entries or the current track.
+  const excess=new Set(autoplayQueueOverflow(player.upcomingTracks()).map(t=>t.queueId));
+  if(excess.size){player.queue=player.queue.filter(t=>!excess.has(t.queueId));if(player.shufflePlan)player.shufflePlan=player.shufflePlan.filter(id=>!excess.has(id));player.shuffleHistory=player.shuffleHistory.filter(id=>!excess.has(id));player.reindex();upcoming=upcoming.filter(t=>!excess.has(t.queueId))}
+  const needed=Math.max(0,16-upcoming.filter(t=>t.autoFlow).length);if(!needed){if(excess.size)player.emit('update');return}
   // Every retained queue entry contributes, independent of its position.
   const seeds=player.queue.filter(t=>t?.id&&player.isPlayable(t)&&(!share.room||isCloudTrack(t)&&t.visible!==false));
   const blocked=[...new Set([player.track.id,...player.queue.map(t=>t.id)])];
@@ -834,8 +837,8 @@ function refillFlow(force=false,allowPaused=false){
   const anchor=track(anchorId)||player.queue.find(t=>t.id===anchorId)||player.track,tuning=normalizeAutoplayTuning(state.settings.autoFlowTuning);
   const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)&&(!share.room||isCloudTrack(t))&&!player.queueExcluded?.has(t.id));
   const recentRadio=player.shuffle?player.shuffleHistory.slice(-8).map(id=>player.queue.find(t=>t.queueId===id)).filter(Boolean):player.queue.slice(Math.max(0,player.index-8),player.index);
-  const ts=graphAutoplayBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,anchor,seeds,blocked,needed,tuning,Math.random,djGraphRows(pool),[...recentRadio,player.track,...upcoming]);
-  if(!ts.length)return;
+  const ts=graphAutoplayBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,anchor,seeds,blocked,needed,tuning,Math.random,djGraphRows(pool),[...recentRadio,player.track,...upcoming],player.upcomingTracks().filter(t=>t.autoFlow));
+  if(!ts.length){if(excess.size)player.emit('update');return}
   const entries=ts.map(t=>player.entry({...t,autoFlow:true,autoFlowAnchor:anchor.id})),plan=player.shuffle?[...player.plan()]:null;
   // Retain a bounded history during continuous play; never discard an original upcoming track.
   if(active&&!player.shuffle&&player.index>70){player.queue=player.queue.slice(player.index-50);player.reindex()}

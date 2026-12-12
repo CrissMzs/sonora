@@ -1,4 +1,6 @@
-# Nøise 3.25.3
+# Nøise 3.25.4
+
+- Límite estricto de cuatro canciones automáticas pendientes por artista, también al recuperar la cola; no modifica playlists, canciones añadidas manualmente, Flow ni DJ. La cola puede tener menos de 16 recomendaciones si no hay suficientes artistas compatibles.
 
 - Recuperación de respuestas faltantes en Telegram con relectura del historial de la consulta, contador de audios y errores, y reintentos espaciados.
 - Radio automática: diversidad de artistas en una ventana de 16 canciones, manteniendo la afinidad de la cola completa.
