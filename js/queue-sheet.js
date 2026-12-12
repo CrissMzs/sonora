@@ -18,15 +18,17 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
   let prefix=0;for(let i=0;i<rows.length;i++)if(mounted.has(rows[i].queueId))prefix=i+1;
   patchMarkup(list,rows.length?pager+rows.slice(0,prefix).map(rowMarkup).join('')+pager:'<p class="queue-empty">La cola está vacía.</p>');
   list.scrollTop=top;
-  function paintNext(){
+  let lastPaint=0;
+  function paintNext(now=performance.now()){
    paintFrame=0;if(generation!==paintGeneration||!dialog.open)return;
+   if(lastPaint&&now-lastPaint<40){paintFrame=requestAnimationFrame(paintNext);return}
    if(drag||swipe||settling){paintFrame=requestAnimationFrame(paintNext);return}
    const end=Math.min(rows.length,prefix+PAINT_BATCH),template=list.ownerDocument.createElement('template');
    template.innerHTML=rows.slice(prefix,end).map((t,i)=>rowMarkup(t,prefix+i)).join('');
    const fresh=[...template.content.children],bottom=pager?list.lastElementChild:null;
    list.insertBefore(template.content,bottom);
    if(!reduced())for(let i=0;i<fresh.length;i++)fresh[i].animate?.([{opacity:0},{opacity:1}],{duration:190,delay:i*22,easing:'ease-out',fill:'backwards'});
-   prefix=end;if(prefix<rows.length)paintFrame=requestAnimationFrame(paintNext);
+   prefix=end;lastPaint=now;if(prefix<rows.length)paintFrame=requestAnimationFrame(paintNext);
   }
   if(prefix<rows.length)paintNext();
  }
