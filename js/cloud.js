@@ -1,3 +1,4 @@
+import {putUploadGenre,listUploadGenres,removeUploadGenres} from './database.js';
 import {config,sessionKey,jwtPayload} from './config.js';
 const base=()=>config.supabaseUrl.replace(/\/$/,'');
 export const enabled=()=>!!(config.supabaseUrl&&config.supabaseKey&&config.workerUrl&&config.ownerId);
@@ -92,7 +93,7 @@ export async function remoteCatalog(signal=AbortSignal.timeout(120000)){
     result.push(...page.tracks);cursor=page.cursor;
     if(cursor){if(seen.has(cursor))throw Error('Paginación inválida');seen.add(cursor)}
   }while(cursor);
-  const byId=new Map();for(const t of result){const g=genreIndex&&Object.hasOwn(genreIndex,t.id)?genreIndex[t.id]:null;const gs=Array.isArray(g)?[...new Set(g.filter(v=>typeof v==='string'&&v.trim()&&v.length<=100))].slice(0,8):[];const row=gs.length?{...t,genre:gs[0],genres:gs}:t;if(!byId.has(t.id)||t.quality==='128')byId.set(t.id,row)}return [...byId.values()].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  const byId=new Map();for(const remote of result){const {genre,genres,genreSource,deezerAlbumId,deezerTrackId,...t}=remote;const g=genreIndex&&Object.hasOwn(genreIndex,t.id)?genreIndex[t.id]:null;const gs=Array.isArray(g)?[...new Set(g.filter(v=>typeof v==='string'&&v.trim()&&v.length<=100))].slice(0,8):[];const row=gs.length?{...t,genre:gs[0],genres:gs}:t;if(!byId.has(t.id)||t.quality==='128')byId.set(t.id,row)}return [...byId.values()].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
 }
 async function recoverUpload(id,{store=false}={}){
   // A lost response does not necessarily mean the upload failed.
@@ -444,4 +445,24 @@ export async function deezerGenreAlbum(group,rows,signal){
  const u=workerEndpoint('/genre-deezer');u.searchParams.set('title',group.single?rows[0].title:group.name);u.searchParams.set('artist',group.artist);if(group.single)u.searchParams.set('single','1');
  const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal:AbortSignal.any([signal,AbortSignal.timeout(60000)]),cache:'no-store'});
  if(!r.ok){const e=await workerFailure(r);e.status=r.status;e.retryAfter=r.headers.get('Retry-After');throw e}return (await r.json()).album
+}
+
+const uploadGenreFlights=new Map(),uploadGenreMemory=new Map();
+const uploadGenreScope=()=>account()?.id?JSON.stringify([account().id,config.workerUrl]):null;
+export async function queueUploadGenre(id,row){
+ const scope=uploadGenreScope();if(!scope||!row)return false;
+ try{await putUploadGenre(scope,id,row)}catch(e){let entries=uploadGenreMemory.get(scope);if(!entries)uploadGenreMemory.set(scope,entries=new Map());entries.set(id,row);console.warn('Genre queue storage',e)}
+ return true
+}
+export async function flushUploadGenres(){
+ const scope=uploadGenreScope();if(!scope||!navigator.onLine)return;
+ if(uploadGenreFlights.has(scope))return uploadGenreFlights.get(scope);
+ const task=(async()=>{let stored=[];try{stored=await listUploadGenres(scope)}catch(e){console.warn('Genre queue read',e)}
+  const pending=new Map(stored.map(({id,row})=>[id,row]));for(const [id,row] of uploadGenreMemory.get(scope)||[])pending.set(id,row);
+  const entries=[...pending];for(let i=0;i<entries.length;i+=10){if(uploadGenreScope()!==scope)return;const batch=entries.slice(i,i+10),access=await token();if(uploadGenreScope()!==scope)return;
+   const r=await fetch(workerEndpoint('/genre-index'),{method:'PUT',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({schema:1,mode:'upload',tracks:Object.fromEntries(batch)}),signal:AbortSignal.timeout(30000)});
+   if(!r.ok)throw await workerFailure(r);const data=await r.json(),done=new Set([...(data.accepted||[]),...(data.skipped||[])]),ids=batch.map(([id])=>id).filter(id=>done.has(id));if(ids.length!==batch.length)throw Error('No se confirmó el índice de géneros');
+   await removeUploadGenres(scope,ids);for(const id of ids)uploadGenreMemory.get(scope)?.delete(id);
+  }
+ })().finally(()=>uploadGenreFlights.delete(scope));uploadGenreFlights.set(scope,task);return task
 }

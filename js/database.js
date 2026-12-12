@@ -78,3 +78,8 @@ export const putNoiseData=(scope,kind,id,value)=>tx('state','readwrite',s=>s.put
 const genreJobKey=scope=>'noise.genre-sync.v1.'+scope;
 export const getGenreJob=scope=>tx('state','readonly',s=>s.get(genreJobKey(scope)));
 export const putGenreJob=(scope,value)=>tx('state','readwrite',s=>s.put(value,genreJobKey(scope)));
+
+const uploadGenrePrefix=scope=>'genre-upload:'+scope+':';
+export const putUploadGenre=(scope,id,row)=>tx('state','readwrite',s=>s.put({id,row},uploadGenrePrefix(scope)+id));
+export const listUploadGenres=scope=>{const p=uploadGenrePrefix(scope);return tx('state','readonly',s=>s.getAll(IDBKeyRange.bound(p,p+'\uffff')))};
+export async function removeUploadGenres(scope,ids){const d=await db;return new Promise((resolve,reject)=>{const t=d.transaction('state','readwrite'),s=t.objectStore('state');for(const id of ids)s.delete(uploadGenrePrefix(scope)+id);t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})}

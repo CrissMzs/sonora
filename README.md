@@ -1,4 +1,9 @@
-# Nøise 3.21.4
+# Nøise 3.21.5
+
+### Novedades de 3.21.5
+- Géneros unificados en el índice de R2: sincronización y nuevas subidas utilizan el mismo archivo.
+- Subidas manuales y masivas publican por lotes con cola local recuperable; sin duplicar metadatos en el audio.
+- Aprobaciones y eliminaciones mantienen el índice coherente; actualizaciones simultáneas se fusionan sin sobrescribir otras canciones.
 
 ### Novedades de 3.21.4
 - Elimina las autorizaciones de Spotify destinadas a sincronizar géneros; conserva importación de playlists.

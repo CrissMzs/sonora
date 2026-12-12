@@ -340,6 +340,28 @@ async function personalData(req,env,u,json,reply){
  if(!written)return reply('Concurrent sync; retry',409);return json({version:written.etag})
 }
 
+
+const GENRE_KEY='music/metadata/genres-v1.json',GENRE_LIMIT=8*1024*1024;
+const validGenreRow=(id,r)=>validId(id)&&Array.isArray(r?.genres)&&r.genres.length>0&&r.genres.length<=8&&r.genres.every(g=>typeof g==='string'&&g.trim()&&g.length<=100);
+const validGenreSource=r=>r?.source==='deezer-album'?/^\d{1,20}$/.test(r.deezerAlbumId||'')&&/^\d{1,20}$/.test(r.deezerTrackId||''):['spotify-track','spotify-artist','spotify-search'].includes(r?.source)&&/^[A-Za-z0-9]{22}$/.test(r.spotifyId||'');
+function genreRecord(r,pending=false){return {genres:[...new Set(r.genres.map(g=>g.trim()))],source:r.source,...(r.source==='deezer-album'?{deezerAlbumId:r.deezerAlbumId,deezerTrackId:r.deezerTrackId}:{spotifyId:r.spotifyId}),...(pending?{pending:true}:{})}}
+async function mergeGenreIndex(bucket,incoming=[],{onlyMissing=false,remove=[],activate=[]}={}){
+ const fail=(message,status)=>Object.assign(Error(message),{status});
+ for(let attempt=0;attempt<5;attempt++){
+  const old=await bucket.get(GENRE_KEY);let previous={schema:1,tracks:{},track_count:0};
+  if(old){if(old.size>GENRE_LIMIT)throw fail('Genre index too large',409);try{previous=await old.json();if(previous.schema!==1||!previous.tracks||Array.isArray(previous.tracks)||typeof previous.tracks!=='object'||Object.keys(previous.tracks).length!==previous.track_count||Object.entries(previous.tracks).some(([id,row])=>!validGenreRow(id,row)))throw Error('invalid')}catch{throw fail('Existing genre file invalid; preserved',409)}}
+  const tracks={...previous.tracks};let affected=0;
+  for(const [id,r] of incoming){if(onlyMissing&&Object.hasOwn(tracks,id))continue;if(JSON.stringify(tracks[id])===JSON.stringify(r))continue;tracks[id]=r;affected++}
+  for(const id of activate){if(tracks[id]?.pending){const {pending,...row}=tracks[id];tracks[id]=row;affected++}}
+  for(const id of remove){if(Object.hasOwn(tracks,id)){delete tracks[id];affected++}}
+  if(!affected)return {affected:0,track_count:Object.keys(tracks).length};
+  const payload=JSON.stringify({...previous,schema:1,track_count:Object.keys(tracks).length,tracks,updated_at:new Date().toISOString()});if(enc.encode(payload).length>GENRE_LIMIT)throw fail('Genre index too large',413);
+  const saved=await bucket.put(GENRE_KEY,payload,{httpMetadata:{contentType:'application/json'},onlyIf:old?{etagMatches:old.etag}:{etagDoesNotMatch:'*'}});if(saved)return {affected,track_count:Object.keys(tracks).length}
+ }
+ throw fail('Genre index changed; retry',409)
+}
+function legacyUploadGenre(params,id){try{const raw=params.get('genreData');if(!raw||raw.length>1800)return null;const r=JSON.parse(raw);return validGenreRow(id,r)&&r.source==='deezer-album'&&validGenreSource(r)?r:null}catch{return null}}
+
 export default {async fetch(req,env){
 const u=new URL(req.url),origin=req.headers.get('Origin');
 const appOrigin=String(env.APP_ORIGIN||'').trim().replace(/\/+$/,'');
@@ -926,7 +948,7 @@ if(u.pathname==='/approvals'&&req.method==='PUT'){
   decision=await readDecision(env,uid,id);
  }
  if(decision?.action!==action){if(obj?.body)await obj.body.cancel().catch(()=>{});return reply('A different decision was already recorded',409);}
- if(action==='reject'){if(obj?.body)await obj.body.cancel().catch(()=>{});await env.MUSIC.delete(pk);return json({id,visible:false,rejected:true})}
+ if(action==='reject'){if(obj?.body)await obj.body.cancel().catch(()=>{});await env.MUSIC.delete(pk);try{await mergeGenreIndex(env.MUSIC,[],{remove:[id]})}catch(e){return reply(e.message,e.status||503)}return json({id,visible:false,rejected:true})}
  let approved=await env.MUSIC.head(pub);
  if(approved){
   if(obj?.body)await obj.body.cancel().catch(()=>{});
@@ -940,6 +962,7 @@ if(u.pathname==='/approvals'&&req.method==='PUT'){
   approved=await env.MUSIC.head(pub);
   const published=approved&&trackFrom(approved);if(!published?.visible||published.uploadedBy!==uid)return reply('Track ID conflict',409);
  }
+ try{await mergeGenreIndex(env.MUSIC,[],{activate:[id]})}catch(e){return reply(e.message,e.status||503)}
  await env.MUSIC.delete(pk);
  return json({id,visible:true});
 }
@@ -992,32 +1015,32 @@ if(u.pathname==='/genre-deezer'&&req.method==='GET'){
  }catch(e){return new Response(JSON.stringify({error:e.status===429?'Deezer limitó temporalmente las consultas':'Deezer no está disponible'}),{status:e.status===429?429:502,headers:{...cors,'Content-Type':'application/json','Access-Control-Expose-Headers':'Retry-After',...(e.retry?{'Retry-After':e.retry}:{})}})}
 }
 if(u.pathname==='/genre-index'&&req.method==='PUT'){
- const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
- const key='music/metadata/genres-v1.json',limit=8*1024*1024;
- let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBody(req,limit)))}catch{return reply('Invalid genre file',400)}
- const validRow=(id,r)=>validId(id)&&Array.isArray(r?.genres)&&r.genres.length>0&&r.genres.length<=8&&r.genres.every(g=>typeof g==='string'&&g.trim()&&g.length<=100);
+ const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
+ let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBody(req,GENRE_LIMIT)))}catch{return reply('Invalid genre file',400)}
+ const upload=input?.mode==='upload';if(!upload&&!actor.admin)return reply('Unauthorized',403);
  if(input?.schema!==1||!input.tracks||typeof input.tracks!=='object'||Array.isArray(input.tracks))return reply('Invalid genre file',400);
  const incoming=Object.entries(input.tracks);
- if(!incoming.length||incoming.length>50000||incoming.some(([id,r])=>!validRow(id,r)||!(r.source==='deezer-album'?/^\d{1,20}$/.test(r.deezerAlbumId||'')&&/^\d{1,20}$/.test(r.deezerTrackId||''):['spotify-track','spotify-artist','spotify-search'].includes(r.source)&&/^[A-Za-z0-9]{22}$/.test(r.spotifyId||''))))return reply('Invalid genre rows',400);
- for(let attempt=0;attempt<3;attempt++){
-  const old=await env.MUSIC.get(key);let previous={schema:1,tracks:{},track_count:0};
-  if(old){if(old.size>limit)return reply('Existing genre file too large',409);try{previous=await old.json();if(previous.schema!==1||!previous.tracks||Array.isArray(previous.tracks)||typeof previous.tracks!=='object'||Object.keys(previous.tracks).length!==previous.track_count||Object.entries(previous.tracks).some(([id,row])=>!validRow(id,row)))throw Error('invalid')}catch{return reply('Existing genre file invalid; preserved',409)}}
-  const tracks={...previous.tracks};let affected=0;const norm=gs=>[...new Set(gs.map(g=>g.trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()))].sort().join('|');
-  for(const [id,r] of incoming){const oldRow=tracks[id];if(oldRow&&norm(oldRow.genres)===norm(r.genres)&&oldRow.source===r.source&&oldRow.spotifyId===r.spotifyId&&oldRow.deezerAlbumId===r.deezerAlbumId&&oldRow.deezerTrackId===r.deezerTrackId)continue;tracks[id]={genres:r.genres,source:r.source,...(r.source==='deezer-album'?{deezerAlbumId:r.deezerAlbumId,deezerTrackId:r.deezerTrackId}:{spotifyId:r.spotifyId})};affected++}
-  if(!affected)return json({affected:0,track_count:Object.keys(tracks).length});
-  const payload=JSON.stringify({...previous,schema:1,track_count:Object.keys(tracks).length,tracks,updated_at:new Date().toISOString()});if(enc.encode(payload).length>limit)return reply('Genre index too large',413);
-  const saved=await env.MUSIC.put(key,payload,{httpMetadata:{contentType:'application/json'},onlyIf:old?{etagMatches:old.etag}:{etagDoesNotMatch:'*'}});if(saved)return json({affected,track_count:Object.keys(tracks).length})
+ if(!incoming.length||incoming.length>(upload?10:50000)||incoming.some(([id,r])=>!validGenreRow(id,r)||!validGenreSource(r)||(upload&&r.source!=='deezer-album')))return reply('Invalid genre rows',400);
+ const rows=[],skipped=[];
+ for(const [id,r] of incoming){
+  if(upload){const pub=await env.MUSIC.head('music/uploads/'+id+'.mp3'),t=pub&&trackFrom(pub);let pending=false;
+   if(!t?.visible){const p=await env.MUSIC.head(pendingKey(actor.id,id)),pt=p&&trackFrom(p);if(!pt||pt.uploadedBy!==actor.id){skipped.push(id);continue}pending=true}
+   else if(!actor.admin&&t.uploadedBy!==actor.id){skipped.push(id);continue}
+   rows.push([id,genreRecord(r,pending)])
+  }else rows.push([id,genreRecord(r)])
  }
- return reply('Genre index changed; retry',409)
+ try{const result=await mergeGenreIndex(env.MUSIC,rows,{onlyMissing:upload});
+  if(upload){const ready=[];for(const [id,r] of rows){if(r.pending){const pub=await env.MUSIC.head('music/uploads/'+id+'.mp3');if(pub&&trackFrom(pub)?.visible)ready.push(id)}}if(ready.length)await mergeGenreIndex(env.MUSIC,[],{activate:ready})}
+  return json({...result,...(upload?{accepted:rows.map(([id])=>id),skipped}:{})})
+ }catch(e){return reply(e.message,e.status||503)}
 }
-
 // The published genre index is a separate R2 object. Never read staged migration data.
 async function publishedGenreIndex(bucket){
  try{
   const o=await bucket.get('music/metadata/genres-v1.json');if(!o||o.size>8*1024*1024)return null;
   const v=await o.json();if(v?.schema!==1||!Number.isSafeInteger(v.track_count)||v.track_count<=0||!v.tracks||Array.isArray(v.tracks)||typeof v.tracks!=='object')return null;
   const entries=Object.entries(v.tracks);if(entries.length!==v.track_count)return null;
-  const compact=Object.create(null);for(const [id,row] of entries){if(!validId(id)||!Array.isArray(row?.genres)||!row.genres.length||row.genres.length>8||!row.genres.every(x=>typeof x==='string'&&x.trim()&&x.length<=100))return null;compact[id]=row.genres}
+  const compact=Object.create(null);for(const [id,row] of entries){if(!validId(id)||!Array.isArray(row?.genres)||!row.genres.length||row.genres.length>8||!row.genres.every(x=>typeof x==='string'&&x.trim()&&x.length<=100))return null;if(!row.pending)compact[id]=row.genres}
   return compact;
  }catch{return null}
 }
@@ -1036,7 +1059,7 @@ if(u.pathname==='/delete'&&req.method==='DELETE'){
   stage='R2 delete';const keys=[];
   for(const ext of Object.keys(TYPES)){const key='music/uploads/'+id+'.'+ext;const o=await env.MUSIC.head(key);if(o&&trackFrom(o)?.id===id)keys.push(key)}
   // Legacy covers belong to a single track. Shared content-addressed covers are retained so concurrent imports and other songs remain safe.
-  keys.push('music/covers/'+id+'.jpg');await env.MUSIC.delete(keys);return json({deleted:true,id});
+  keys.push('music/covers/'+id+'.jpg');await env.MUSIC.delete(keys);try{await mergeGenreIndex(env.MUSIC,[],{remove:[id]})}catch(e){return reply(e.message,e.status||503)}return json({deleted:true,id});
 }
 if(u.pathname==='/upload'&&req.method==='PUT'){
   stage='upload authorization';const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
@@ -1051,7 +1074,7 @@ if(u.pathname==='/upload'&&req.method==='PUT'){
   }
   if(replaceKey&&!Object.keys(TYPES).some(e=>replaceKey==='music/uploads/'+id+'.'+e))return reply('Invalid replacement',400);
   stage='R2 lookup';const previous=await env.MUSIC.head(key);const prior=previous&&trackFrom(previous);
-  if(previous&&(!replaceKey||prior?.quality==='128'))return prior?json(actor.admin?await decorate(prior):prior):reply('Object already exists',409);
+  if(previous&&(!replaceKey||prior?.quality==='128')){if(!prior)return reply('Object already exists',409);const g=legacyUploadGenre(u.searchParams,id);if(g)try{await mergeGenreIndex(env.MUSIC,[[id,genreRecord(g,!actor.admin)]],{onlyMissing:true})}catch(e){return reply(e.message,e.status||503)}return json(actor.admin?await decorate(prior):prior)}
   const old=replaceKey?(replaceKey===key?previous:await env.MUSIC.head(replaceKey)):null;
   const oldTrack=old&&trackFrom(old);
   if(replaceKey&&(!oldTrack||oldTrack.id!==id||oldTrack.quality==='128'))return reply('Original track not found or already optimized',409);
@@ -1084,15 +1107,10 @@ if(u.pathname==='/upload'&&req.method==='PUT'){
   }
   let structured;try{const raw=u.searchParams.get('artists');structured=metadata({artist:u.searchParams.get('artist')||undefined,artists:raw?JSON.parse(raw):undefined,albumArtist:u.searchParams.get('albumArtist')??undefined,trackNumber:u.searchParams.get('trackNumber')??undefined,discNumber:u.searchParams.get('discNumber')??undefined},oldTrack||{})}catch{return reply('Invalid structured metadata',400)}
   const track={id,title:clean(u.searchParams.get('title'),'Sin título'),...structured,album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',coverKey,color:'#44533d',tags:['importada'],quality,bitrate:Math.round(data.byteLength*8/duration/1000),size:data.byteLength,createdAt:oldTrack?.createdAt||new Date().toISOString(),visible:actor.admin,uploadedBy:oldTrack?.uploadedBy||actor.id};
-  // Genre metadata travels with the new audio object, including pending approval.
-  // Recompression keeps existing genres. Optional enrichment never blocks upload.
-  let enrichment=null;
-  if(oldTrack?.genres?.length||oldTrack?.genre){const gs=Array.isArray(oldTrack.genres)?oldTrack.genres:[oldTrack.genre];enrichment={genres:gs,genreSource:oldTrack.genreSource,deezerAlbumId:oldTrack.deezerAlbumId,deezerTrackId:oldTrack.deezerTrackId}}
-  else try{const raw=u.searchParams.get('genreData');if(raw&&raw.length<=1800){const g=JSON.parse(raw);if(g.source==='deezer-album'&&/^\d{1,20}$/.test(g.deezerAlbumId||'')&&/^\d{1,20}$/.test(g.deezerTrackId||'')&&Array.isArray(g.genres)&&g.genres.length<=8&&g.genres.every(x=>typeof x==='string'&&x.trim()&&x.length<=100)){enrichment={genres:[...new Set(g.genres.map(x=>x.trim()))],genreSource:g.source,deezerAlbumId:g.deezerAlbumId,deezerTrackId:g.deezerTrackId}}}}catch{}
-  if(enrichment?.genres?.length){const next={...track,...enrichment,genre:enrichment.genres[0]};if(enc.encode(JSON.stringify(next)).length<=1800)Object.assign(track,next)}
   if(new TextEncoder().encode(JSON.stringify(track)).length>1800)return reply('Track metadata too large',400);
   stage='R2 write';const obj=await env.MUSIC.put(key,data,{httpMetadata:{contentType:TYPES[ext]},customMetadata:{sonora:JSON.stringify(track)},onlyIf:previous?{etagMatches:previous.etag}:{etagDoesNotMatch:'*'}});
-  if(!obj){const existing=await env.MUSIC.head(key);const t=existing&&trackFrom(existing);return t?json(actor.admin?await decorate(t):t):reply('Upload conflict',409)}
+  if(!obj){const existing=await env.MUSIC.head(key);const t=existing&&trackFrom(existing);if(!t)return reply('Upload conflict',409);const g=legacyUploadGenre(u.searchParams,id);if(g)try{await mergeGenreIndex(env.MUSIC,[[id,genreRecord(g,!actor.admin)]],{onlyMissing:true})}catch(e){return reply(e.message,e.status||503)}return json(actor.admin?await decorate(t):t)}
+  const legacyGenre=legacyUploadGenre(u.searchParams,id);if(legacyGenre)try{await mergeGenreIndex(env.MUSIC,[[id,genreRecord(legacyGenre,!actor.admin)]],{onlyMissing:true})}catch(e){return reply(e.message,e.status||503)}
   if(old&&replaceKey!==key){stage='R2 remove original';await env.MUSIC.delete(replaceKey)}
   if(!actor.admin){
    const decision=await readDecision(env,actor.id,id);

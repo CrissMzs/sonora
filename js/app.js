@@ -286,9 +286,9 @@ async function startGenreSync(){
  }catch(e){if(scope===genreScope()&&isOwner()){if(s){if(!signal.aborted&&(offlineSearch()||e.status===503)){s.autoResume=true;s.retryAt=Date.now()+10000;s.message='Esperando conexión para continuar.'}else{s.autoResume=false;s.message=signal.aborted?'Sincronización pausada. Puedes continuar.':e.message||'No se pudo sincronizar'}try{await persist()}catch{}}if(!signal.aborted&&!s?.autoResume)notify(e.message||'Error de sincronización')}}
  finally{if(genreSyncController===controller){genreSyncController=null;scheduleGenreResume()}}
 }
-window.addEventListener('online',()=>{if(genreSyncState)scheduleGenreResume();else void restoreGenreSync()});
+window.addEventListener('online',()=>{if(genreSyncState)scheduleGenreResume();else void restoreGenreSync();void cloud.flushUploadGenres().catch(e=>console.warn('Genre index pending',e))});
 window.addEventListener('pageshow',()=>{if(genreSyncState)scheduleGenreResume();else void restoreGenreSync()});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(genreSyncState)scheduleGenreResume();else void restoreGenreSync()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(genreSyncState)scheduleGenreResume();else void restoreGenreSync();void cloud.flushUploadGenres().catch(e=>console.warn('Genre index pending',e))}});
 
 let artistPicker=null;
 function clearArtistPicker(){
@@ -2686,7 +2686,7 @@ function flushImportedTracks(uid,paint=true){
 }
 window.addEventListener('pagehide',()=>flushImportedTracks(cloud.account()?.id,false));
 const importer=createImporter({
- inspect:inspectImport,getCover:async file=>file?(await extractTags(file)).cover:null,onBlock:uid=>flushImportedTracks(uid),getCatalog:()=>catalog,getStoreCatalog:()=>initialized&&catalogScope===(cloud.account()?.id||'local')+'|'+config.workerUrl?catalog:null,refreshCatalog:verifiedImportCatalog,onBatch:offerImportedPlaylist,onProgress:updateManualTransfer,onUploadStart:()=>{if(notifications.allowed('notifyUploads'))void completionChime.unlock()},onUploadComplete:count=>{notifications.send('notifyUploads','Nøise · Subida completada',count===1?'Canción subida correctamente.':count+' canciones subidas correctamente.','settings')},notify,icon,esc,fmt,bytes,
+ inspect:inspectImport,getCover:async file=>file?(await extractTags(file)).cover:null,onBlock:async uid=>{flushImportedTracks(uid);if(uid===cloud.account()?.id)await cloud.flushUploadGenres().catch(e=>console.warn('Genre index pending',e))},getCatalog:()=>catalog,getStoreCatalog:()=>initialized&&catalogScope===(cloud.account()?.id||'local')+'|'+config.workerUrl?catalog:null,refreshCatalog:verifiedImportCatalog,onBatch:offerImportedPlaylist,onProgress:updateManualTransfer,onUploadStart:()=>{if(notifications.allowed('notifyUploads'))void completionChime.unlock()},onUploadComplete:count=>{notifications.send('notifyUploads','Nøise · Subida completada',count===1?'Canción subida correctamente.':count+' canciones subidas correctamente.','settings')},notify,icon,esc,fmt,bytes,
  canStart:()=>{
   if(uploadBusy||deleting||maintenance){notify('Espera a que termine la otra operación');return false}
   if(!navigator.onLine||player.offline){notify('Desactiva el modo sin conexión para subir música');return false}
@@ -2752,7 +2752,7 @@ async function init(){
  lastVisibilityRefresh=Date.now();lastPeriodicSync=Date.now();social.sync();noiseShare.sync();void librarySync.flush();void refreshApprovals();void finishSpotifyImport();lyrics.retry();
  // The opening animation and restored local session never await this work.
  void loadCatalog().then(()=>{
-  void restoreGenreSync();downloadContinuity.recover();
+  void restoreGenreSync();void cloud.flushUploadGenres().catch(e=>console.warn('Genre index pending',e));downloadContinuity.recover();
   if(route==='search'&&$('#search-results'))refreshSearch();else render();
   // When no cached metadata existed, recover the saved player only if no
   // intervening user playback action has taken place.
