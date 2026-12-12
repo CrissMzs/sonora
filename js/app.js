@@ -2,7 +2,7 @@ import {createKaraokeRelay} from './noise-k-relay.js';
 import {bindVoiceSlider} from './noise-k-voice-slider.js';
 import './release.js';
 import {createDeezerGenreJob,deezerGenreJob,groupGenreAlbums,matchDeezerGenreAlbum,sameGenres,deezerRetryAt,genreResumeDue} from './genre-sync.js';
-import {flowBatch,contextualFlowBatch,djFlowRank,createDJSessionCatalog,createDJLocalGraph,recentArtists,createBookmarks} from './music-discovery.js';
+import {graphFlowBatch,djFlowRank,createDJSessionCatalog,createDJLocalGraph,recentArtists,createBookmarks} from './music-discovery.js';
 import {referenceCode,parseReference,referenceURL,incomingReference,referenceRoute,shareCacheKey,snapshotFingerprint} from './social-links.js';
 import {createChatStore} from './social-chat.js';
 const APP_BASE=new URL('../',import.meta.url);
@@ -373,7 +373,7 @@ const librarySync=createSync({
 let recapAudio=null;
 const recapStarts=new Map();
 const todayKey=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-const tracker=listenTracker(player,(...args)=>{if(!recapAudio)librarySync.record(...args)});
+const tracker=listenTracker(player,(t,...args)=>{if(!recapAudio){const genres=trackGenres(track(t.id));librarySync.record(genres.length?{...t,genres}:t,...args)}});
 function recapStats(){
  const rows=librarySync.stats(),labels=canonicalNames([...catalog,...rows]);
  return monthlySummary(rows.map(r=>{const t=track(r.id);return {...r,artists:canonicalArtists(t?.artists?t:r,labels)}}));
@@ -413,7 +413,7 @@ function finishRecapAudio(){
 function startLibrarySync(){
  const uid=cloud.account()?.id;let seed=false;
  if(uid){try{const previous=localStorage.getItem('sonora.library.owner');seed=(!previous&&isOwner())||previous===uid;localStorage.setItem('sonora.library.owner',uid)}catch{seed=isOwner()}}
- librarySync.init(uid,seed);
+ librarySync.init(uid,seed);librarySync.annotate(catalog);
 }
 function syncLabel(){
  const x=librarySync.info();return offlineSearch()?'Modo local · cambios guardados en este dispositivo':!cloud.account()?'Solo en este dispositivo':({pending:'Cambios pendientes',syncing:'Sincronizando…',synced:'Sincronizado',error:'No se pudo sincronizar',local:'Solo en este dispositivo'})[x.status]||'Pendiente';
@@ -738,7 +738,7 @@ function friendHeroChoice(ts){if(offlineSearch())return null;const info=social.i
 // listening journal. Keep a small look-ahead and a bounded playback history.
 function flowCandidates(blocked=[],limit=20,respectRemoved=false){
  const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t));
- return flowBatch(pool,librarySync.stats(),state.favorites,state.recent,respectRemoved?[...blocked,...(player.queueExcluded||[])]:blocked,limit)
+ return graphFlowBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,[],respectRemoved?[...blocked,...(player.queueExcluded||[])]:blocked,limit)
 }
 function startFlow(){
  if(noiseShare.info().room)return notify('Finaliza Nøise Share para iniciar Flow');
@@ -793,8 +793,8 @@ function refillFlow(force=false){
   const history=player.shuffle?player.shuffleHistory.slice(-4).map(id=>player.queue.find(t=>t.queueId===id)).filter(Boolean):player.queue.slice(Math.max(0,player.index-4),player.index);
   const seeds=[...history,player.track],blocked=[...new Set([player.track.id,...upcoming.map(t=>t.id),...seeds.map(t=>t.id)])];
   const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)&&(!share.room||isCloudTrack(t))&&!player.queueExcluded?.has(t.id));
-  let ts=contextualFlowBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,seeds,blocked,16);
-  if(!ts.length)ts=contextualFlowBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,seeds,[player.track.id,...upcoming.map(t=>t.id)],16);
+  let ts=graphFlowBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,seeds,blocked,16);
+  if(!ts.length)ts=graphFlowBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,seeds,[player.track.id,...upcoming.map(t=>t.id)],16);
   if(!ts.length)return;
   const entries=ts.map(t=>player.entry({...t,autoFlow:true})),plan=player.shuffle?[...player.plan()]:null;
   // Retain a bounded history during continuous play; never discard an original upcoming track.
@@ -1495,12 +1495,12 @@ function insightStatsMarkup(rows){const today=todayKey(),r=listeningRecords(rows
  return '<section class="wrapped-panel insights-panel"><h3>Mapa de calor · últimos 84 días</h3><p class="sub">Tiempo escuchado por día.</p><div class="heatmap-calendar"><div class="heatmap-weekdays" aria-hidden="true">'+['L','M','X','J','V','S','D'].map(x=>'<small>'+x+'</small>').join('')+'</div><div class="listening-heatmap" style="--heat-weeks:'+calendar.weeks+'">'+calendar.cells.map(x=>x?'<button type="button" class="heatmap-cell" data-level="'+x.level+'" data-action="heatmap-day" data-id="'+esc(date(x.day)+' · '+listenTime(x.seconds))+'" '+(x.day===today?'data-today="true" ':'')+'title="'+esc(date(x.day)+' · '+listenTime(x.seconds))+'" aria-label="'+esc(date(x.day)+' · '+listenTime(x.seconds))+'"></button>':'<span class="heatmap-padding" aria-hidden="true"></span>').join('')+'</div></div><p class="sub heatmap-detail" id="heatmap-detail" aria-live="polite">Toca un día para ver su tiempo.</p><div class="heatmap-legend"><small>0</small>'+[0,1,2,3,4].map((x,i)=>'<i data-level="'+x+'" title="'+['Sin escuchas','Menos de 15 min','15–59 min','1–3 h','3 h o más'][i]+'"></i>').join('')+'<small>3 h+</small></div></section><section class="wrapped-panel insights-panel"><h3>Récords personales · global</h3><div class="insight-records">'+metric(r.current+' días','Racha actual')+metric(r.longest+' días','Racha más larga')+metric(r.bestDay?listenTime(r.bestDay.seconds):'—','Día más musical',date(r.bestDay?.day))+metric(String(r.mostPlays),'Reproducciones de una canción en un día')+metric(r.loop?r.loop.count+' veces':'—','Mayor bucle',r.loop?.name||'Desde esta actualización')+metric(String(r.activeDays),'Días activos')+'</div></section>'}
 function wrappedPage(){
  tracker.flush();
- const labels=canonicalNames([...catalog,...librarySync.stats()]),rows=librarySync.stats().map(r=>{const t=track(r.id);return {...r,artists:canonicalArtists(t?.artists?t:r,labels)}}),s=summarize(rows,wrappedPeriod),peak=Math.max(1,...s.daily.map(x=>x.seconds));
+ const labels=canonicalNames([...catalog,...librarySync.stats()]),rows=librarySync.stats().map(r=>{const t=track(r.id),genres=trackGenres(r);return {...r,artists:canonicalArtists(t?.artists?t:r,labels),genres:genres.length?genres:trackGenres(t)}}),s=summarize(rows,wrappedPeriod),peak=Math.max(1,...s.daily.map(x=>x.seconds));
  const periods=[['today','Hoy'],['week','7 días'],['month','30 días'],['all','Siempre']];
  const metrics=[[listenTime(s.seconds),'Tiempo escuchado'],[s.plays.toLocaleString('es-MX'),'Reproducciones'],[s.artists.toLocaleString('es-MX'),'Artistas escuchados'],[s.offline+'%','Desde descargas']];
  const rank=(items,artist=false)=>items.length?'<div class="wrapped-ranking">'+items.map((x,i)=>'<div class="wrapped-rank"><span class="rank-number">'+(i+1)+'</span>'+(!artist?'<span class="rank-art">'+art(track(x.id))+'</span>':'')+'<span class="rank-copy"><strong>'+esc(x.name)+'</strong><small>'+esc(artist?x.plays+' reproducciones':x.artist+' · '+x.plays+' reproducciones')+'</small></span><strong>'+listenTime(x.seconds)+'</strong></div>').join('')+'</div>':'<p class="sub">Todavía no hay escuchas registradas.</p>';
  const charts=s.daily.map(x=>{const d=new Date(x.day+'T12:00:00');const label=s.daily.length>7?String(d.getDate()):new Intl.DateTimeFormat('es-MX',{weekday:'short'}).format(d).replace('.','');return '<div class="wrapped-day" title="'+esc(x.day+' · '+listenTime(x.seconds))+'" aria-label="'+esc(x.day+' '+listenTime(x.seconds))+'"><div class="wrapped-bar-track"><i style="height:'+Math.round(x.seconds/peak*100)+'%"></i></div><small>'+esc(label)+'</small></div>'}).join('');
- return backTo('settings','Perfil')+heading('','Nøise Wrapped','Tu historia musical, siempre disponible')+'<div class="wrapped-periods">'+periods.map(([id,label])=>'<button data-action="wrapped-period" data-id="'+id+'" class="'+(wrappedPeriod===id?'selected':'')+'">'+label+'</button>').join('')+'</div><div class="wrapped-panel"><p class="wrapped-kicker">Tu actividad · '+esc(periods.find(p=>p[0]===wrappedPeriod)?.[1])+'</p><div class="wrapped-metrics">'+metrics.map(([value,label])=>'<div><strong>'+esc(value)+'</strong><small>'+esc(label)+'</small></div>').join('')+'</div><div class="wrapped-divider"></div><h3>Tiempo de escucha diario'+(wrappedPeriod==='all'?' · últimos 7 días':'')+'</h3><div class="wrapped-chart '+(s.daily.length>7?'many-days':'')+'">'+charts+'</div><p class="sub">Escucha real registrada desde esta actualización. Una reproducción cuenta tras 30 segundos (o el 80% de una pista corta).</p></div>'+insightStatsMarkup(rows)+section('Tus artistas más escuchados',rank(s.topArtists,true))+section('Tus canciones más escuchadas',rank(s.topSongs))+ '<div class="wrapped-sync"><p>'+esc(syncLabel())+'</p>'+(cloud.account()?secondary('cloud','sync-now','Sincronizar ahora'):primary('user','login','Iniciar sesión'))+'</div>';
+ return backTo('settings','Perfil')+heading('','Nøise Wrapped','Tu historia musical, siempre disponible')+'<div class="wrapped-periods">'+periods.map(([id,label])=>'<button data-action="wrapped-period" data-id="'+id+'" class="'+(wrappedPeriod===id?'selected':'')+'">'+label+'</button>').join('')+'</div><div class="wrapped-panel"><p class="wrapped-kicker">Tu actividad · '+esc(periods.find(p=>p[0]===wrappedPeriod)?.[1])+'</p><div class="wrapped-metrics">'+metrics.map(([value,label])=>'<div><strong>'+esc(value)+'</strong><small>'+esc(label)+'</small></div>').join('')+'</div><div class="wrapped-divider"></div><h3>Tiempo de escucha diario'+(wrappedPeriod==='all'?' · últimos 7 días':'')+'</h3><div class="wrapped-chart '+(s.daily.length>7?'many-days':'')+'">'+charts+'</div><p class="sub">Escucha real registrada desde esta actualización. Una reproducción cuenta tras 30 segundos (o el 80% de una pista corta).</p></div>'+insightStatsMarkup(rows)+section('Tus artistas más escuchados',rank(s.topArtists,true)) +section('Tus géneros más escuchados',s.topGenres.length?rank(s.topGenres,true)+'<p class="sub">Cada género recibe el tiempo de las canciones que lo incluyen; los tiempos pueden coincidir.</p>':'<p class="sub">Todavía no hay escuchas con género identificado.</p>')+section('Tus canciones más escuchadas',rank(s.topSongs))+ '<div class="wrapped-sync"><p>'+esc(syncLabel())+'</p>'+(cloud.account()?secondary('cloud','sync-now','Sincronizar ahora'):primary('user','login','Iniciar sesión'))+'</div>';
 }
 
 function deviceName(){

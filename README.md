@@ -1,4 +1,9 @@
-# Nøise 3.21.12
+# Nøise 3.21.13
+
+### Novedades de 3.21.13
+- Flow y continuación automática seleccionan por nodos, géneros, favoritos e historial local.
+- Estadísticas por género con el mismo JSON privado, sincronización y contadores existentes.
+- Sin llamadas adicionales a IA.
 
 ### Novedades de 3.21.12
 - El reproductor se abre al iniciar la selección de cada nueva petición del DJ.

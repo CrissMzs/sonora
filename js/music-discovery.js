@@ -121,7 +121,7 @@ function djGraphTerms(prompt){
  const groups=djMoodGroups.filter(group=>group.some(matches));
  return {terms,phrases,groups,text};
 }
-export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorites=[],recent=[],intent=null,diagnostics=false}={}){
+export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorites=[],recent=[],intent=null,diagnostics=false,flow=false,flowSeeds=[],random=Math.random}={}){
  const nodes=new Map(),rows=new Map(),members=new Map(),anchors=new Map(),personal=new Map(),fav=new Set(favorites),recentIds=new Set(recent.slice(0,30)),q=djGraphTerms(prompt);
  const ensure=(key,type,label)=>{if(!nodes.has(key))nodes.set(key,{type,label,edges:new Map()});return key};
  const setMax=(map,k,v)=>{if(v>(map.get(k)||0))map.set(k,v)};
@@ -173,21 +173,43 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
     for(const [b,w] of node.edges){const strength=value*w*.84*hub;if(strength>=.045&&strength>(scores.get(b)||0)+.00001){setMax(next,b,strength);setMax(scores,b,strength);if(paths)paths.set(b,[...(paths.get(a)||[a]),b])}}}frontier=next}
   return scores
  }
+ if(flow){
+  anchors.clear();
+  const weights=new Map(),genres=new Map(),context=flowSeeds.length>0;
+  for(const r of stats){const v=Math.max(0,Number(r.seconds)||0)/60+2*Math.max(0,Number(r.plays)||0);if(!v)continue;const saved=musicGenreKeys(r);for(const g of saved.length?saved:djGenres(rows.get(r.id)||{}))genres.set(g,(genres.get(g)||0)+v)}
+  for(const id of rows.keys()){const v=Math.log1p(personal.get(id)||0)+(fav.has(id)?3:0)+(recentIds.has(id)?.5:0);if(v>0)weights.set(id,v)}
+  const ordered=[...weights].sort((a,b)=>b[1]-a[1]).slice(0,40),peak=ordered[0]?.[1]||1;
+  for(const [id,w] of ordered)setMax(anchors,trackKey(id),(context?.30:.65)*(.45+.55*w/peak));
+  const gs=[...genres].filter(([g])=>nodes.has(djNodeKey('genre',g))).sort((a,b)=>b[1]-a[1]).slice(0,8),max=gs[0]?.[1]||1;
+  for(const [g,w] of gs)setMax(anchors,djNodeKey('genre',g),(context?.42:.86)*(.35+.65*Math.log1p(w)/Math.log1p(max)));
+  for(const [i,t] of flowSeeds.slice(-5).entries()){const id=typeof t==='string'?t:t.id,k=trackKey(id);if(rows.has(id))setMax(anchors,k,.78+.055*i);else if(typeof t==='object'){for(const g of djGenres(t))if(nodes.has(djNodeKey('genre',g)))setMax(anchors,djNodeKey('genre',g),.85);for(const a of djNames(t))if(nodes.has(djNodeKey('artist',a)))setMax(anchors,djNodeKey('artist',a),.85)}}
+ }
  const basePaths=diagnostics?new Map():null,base=propagate(anchors,5,basePaths);
  const genreSnapshot=new Map([...rows].map(([id,t])=>[id,djGenres(t).sort().join('|')]));
  function select(ids,{seeds=[],target=9,min=6,max=13,trace=null}={}){
   const feedback=new Map();for(const id of seeds.slice(-18)){const k=trackKey(typeof id==='string'?id:id?.id),strength=base.get(k)||0;if(strength>=.09)setMax(feedback,k,Math.min(.65,strength*.9))}
   const adaptivePaths=diagnostics&&trace?new Map():null,adaptive=propagate(feedback,3,adaptivePaths),seen=new Set(),candidates=[];
   for(const id of ids){if(seen.has(id)||!rows.has(id))continue;seen.add(id);const t=rows.get(id),key=trackKey(id),origin=base.get(key)||0,learned=adaptive.get(key)||0;
-   if(Math.max(origin,learned)<.075)continue;
+   if(Math.max(origin,learned)<(flow?.035:.075))continue;
    const p=profiles.get(id),matched=p.genres.filter(g=>requestedGenres.some(h=>genreRelated(g,h))),genre=matched.length>0,identity=!!(p.artist||p.explicitAlbum),hint=!!(p.hint||p.hintAlbum);const direct=explicitIdentity?identity&&(!explicitGenre||genre):explicitGenre?genre:genre||hint;
-   const score=origin+(identity?1.15:0)+(p.explicitAlbum?.3:0)+(genre?.82:0)+(hint?.38:0)+Math.min(.15,matched.length*.05)+Math.min(.12,learned*.18)+Math.min(.07,Math.log1p(personal.get(id)||0)*.009)+(fav.has(id)?.035:0)-(recentIds.has(id)?.025:0);
+   const score=origin+(flow?(fav.has(id)?.035:0)-(recentIds.has(id)?.10:0)+random()*.055:0)+(identity?1.15:0)+(p.explicitAlbum?.3:0)+(genre?.82:0)+(hint?.38:0)+Math.min(.15,matched.length*.05)+Math.min(.12,learned*.18)+Math.min(.07,Math.log1p(personal.get(id)||0)*.009)+(fav.has(id)?.035:0)-(recentIds.has(id)?.025:0);
    candidates.push({t,score,direct,identity,genre,hint,matched,origin,learned,artists:p.artists,album:p.album})}
-  if(trace){trace.evaluated=seen.size;trace.affine=candidates.length;trace.anchors=anchors.size;trace.nodes=nodes.size;trace.selected=[]}const directCount=candidates.filter(r=>r.direct).length;if(directCount>=min){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].direct)candidates.splice(i,1)}else if(explicitIdentity&&explicitGenre){const compatible=candidates.filter(r=>r.identity||r.genre);if(compatible.length>=min){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].identity&&!candidates[i].genre)candidates.splice(i,1)}}
+  if(trace){trace.evaluated=seen.size;trace.affine=candidates.length;trace.anchors=anchors.size;trace.nodes=nodes.size;trace.selected=[]}const directCount=candidates.filter(r=>r.direct).length;if(!flow&&directCount>=min){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].direct)candidates.splice(i,1)}else if(!flow&&explicitIdentity&&explicitGenre){const compatible=candidates.filter(r=>r.identity||r.genre);if(compatible.length>=min){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].identity&&!candidates[i].genre)candidates.splice(i,1)}}
   if(trace){trace.eligible=candidates.length;trace.direct=directCount}candidates.sort((a,b)=>b.score-a.score);const out=[],counts=new Map(),albums=new Map(),coverage=new Map();let previous=[];
   while(candidates.length&&out.length<Math.min(max,target)){let best=0,bestScore=-Infinity;for(let i=0;i<candidates.length;i++){const r=candidates[i],artist=r.artists[0]||r.t.id,repeat=counts.get(artist)||0,overlap=r.artists.some(a=>previous.includes(a)),albumKey=JSON.stringify([artist,r.album]),variety=r.matched.length?Math.max(...r.matched.map(g=>.18/(1+(coverage.get(g)||0)))):0,value=r.score+variety-repeat*.085-(overlap?.075:0)-(r.album?(albums.get(albumKey)||0)*.045:0);if(value>bestScore){best=i;bestScore=value}}
    const [r]=candidates.splice(best,1),artist=r.artists[0]||r.t.id,albumKey=JSON.stringify([artist,r.album]);counts.set(artist,(counts.get(artist)||0)+1);albums.set(albumKey,(albums.get(albumKey)||0)+1);previous=r.artists;for(const g of r.matched)coverage.set(g,(coverage.get(g)||0)+1);out.push(r.t);if(trace&&basePaths){const key=trackKey(r.t.id),describe=path=>(path||[]).map((id,i,list)=>({type:nodes.get(id)?.type||'track',label:nodes.get(id)?.label||id,weight:i?nodes.get(list[i-1])?.edges.get(id):undefined}));const path=basePaths.get(key),feedbackPath=adaptivePaths?.get(key);const artists=r.artists.map(id=>({label:nodes.get(djNodeKey('artist',id))?.label||id,weight:nodes.get(key)?.edges.get(djNodeKey('artist',id))}));trace.selected.push({id:r.t.id,title:r.t.title,score:r.score,finalScore:bestScore,affinity:r.origin,feedback:r.learned,direct:r.direct,genres:r.matched,path:describe(path),feedbackPath:describe(feedbackPath),artists})}}
   if(out.length<min){if(trace)trace.selected=[];return []}return out
  }
  return {select,diagnostics,has:id=>rows.has(id),matchesGenres:t=>genreSnapshot.get(t.id)===djGenres(t).sort().join('|'),size:()=>nodes.size,evidence:()=>anchors.size}
+}
+
+// Flow and automatic continuation use the same weighted node graph as DJ.
+export function graphFlowBatch(catalog,stats,favorites,recent,playlists,seeds=[],blocked=[],limit=20,random=Math.random){
+ const deny=new Set(blocked),pool=[...new Map(catalog.filter(t=>t?.id).map(t=>[t.id,t])).values()],ids=pool.filter(t=>!deny.has(t.id)).map(t=>t.id);
+ if(!ids.length||limit<=0)return [];
+ const graph=createDJLocalGraph(pool,'',{stats,favorites,recent,playlists,flow:true,flowSeeds:seeds,random});
+ const selected=graph.evidence()?graph.select(ids,{target:limit,min:1,max:limit}):[];
+ if(selected.length>=limit)return selected;
+ const excluded=[...deny,...selected.map(t=>t.id)],fallback=seeds.length?contextualFlowBatch(pool,stats,favorites,recent,playlists,seeds,excluded,limit-selected.length,random):flowBatch(pool,stats,favorites,recent,excluded,limit-selected.length,random);
+ return [...selected,...fallback]
 }
