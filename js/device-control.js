@@ -22,7 +22,7 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
  }
  function schedule(){
   clearTimeout(timer);timer=0;if(!permitted())return;
-  const delay=owns()?Math.min(DEVICE_HEARTBEAT_MS,Math.max(500,lease-Date.now())):remote()?Math.min(realtime()?90000:30000,Math.max(500,lease-Date.now()+50)):120000;
+  const remaining=lease-Date.now();const delay=owns()?remaining<=0?5000:Math.min(DEVICE_HEARTBEAT_MS,Math.max(500,remaining)):remote()?Math.min(realtime()?60000:30000,Math.max(500,remaining+50)):session?15000:120000;
   timer=setTimeout(()=>{timer=0;if(!ensure())return;
    if(owns()&&player.wantPlay){void publish(true)}else void sync();
   },delay)
@@ -31,10 +31,10 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
   ready=true;const old=session,wasOwner=owns();session=d.session||null;serverMs=Number(d.server_ms)||Date.now();received=Date.now();lease=session?received+Math.max(0,Number(session.expires_ms)-serverMs):0;
   const isRemote=remote();
   if(isRemote){
-   if(!remoteWas){remoteWas=true;run(()=>{onRemote();player.pause();if(wasOwner&&player.loading){const t=player.track;if(t)player.restore(t,[t],player.position);else player.stop()}})}
+   if(!remoteWas){remoteWas=true;run(()=>{onRemote();if(wasOwner||player.loading)player.suspend();else player.pause()})}
    const s=session.state||{},key=(s.track||'')+'|'+(s.entry||'');
    if(s.track&&key!==remoteKey){const t=track(s.track);if(t){remoteKey=key;run(()=>player.restore(t,[t],devicePosition(session,serverMs,received),null,null,s.entry||null))}}
-  }else{remoteWas=false;remoteKey='';if(wasOwner&&!owns()&&player.wantPlay){run(()=>player.pause())}}
+  }else{remoteWas=false;remoteKey='';if(wasOwner&&!owns()&&(player.wantPlay||player.loading)){run(()=>player.suspend())}}
   if(owns()&&Array.isArray(session.commands)&&session.commands.length)queueMicrotask(()=>void execute());
   if(old?.device!==session?.device||old?.state?.track!==session?.state?.track||old?.state?.entry!==session?.state?.entry||old?.state?.playing!==session?.state?.playing||isRemote)onChange();
   schedule()
@@ -43,7 +43,7 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
  let publishing=false,again=false;
  async function publish(heartbeat=false){if(!ensure()||!owns())return;if(publishing){again=true;return}publishing=true;
   const state=transport();last={...state,at:Date.now()};lastRenew=Date.now();
-  try{await request(heartbeat?'heartbeat':'publish',{p_state:state})}catch(e){last=null;if(Date.now()>=lease)run(()=>player.pause());schedule()}
+  try{await request(heartbeat?'heartbeat':'publish',{p_state:state})}catch(e){last=null;if(Date.now()>=lease)run(()=>player.suspend());schedule()}
   finally{publishing=false;if(again){again=false;observe()}}
  }
  function observe(seek=false){if(internal||!ensure()||!owns())return;
@@ -63,7 +63,7 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
  const pos=state.track?Number(state.position)||0:Number(position)||0;
  const start=Number(t.duration)>0&&pos>=Number(t.duration)-.25?0:pos;
  await player.load(t,[t],true,start,false);
- observe(true);return true
+ observe(true);return !!player.wantPlay
  }
  async function sync(){if(!ensure()||syncing)return;syncing=true;const g=epoch;try{await request('snapshot');if(!session&&player.wantPlay){await request('claim',{p_label:label()});if(owns())void publish()}else if(owns())observe()}catch{schedule()}finally{if(g===epoch)syncing=false}}
  function signal(record){if(record?.sender===id||!ensure())return;clearTimeout(signalTimer);signalTimer=setTimeout(()=>{signalTimer=0;void sync()},90)}
