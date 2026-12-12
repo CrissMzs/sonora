@@ -1079,7 +1079,7 @@ const partyCard=$('#noise-party-card'),partyHandle=$('#noise-party-handle'),part
 function expandParty(v){partyExpanded=!!v;partyCard.classList.toggle('party-expanded',partyExpanded);partyHandle.setAttribute('aria-expanded',String(partyExpanded));partyCard.style.removeProperty('--party-height')}
 function partyCountdown(s=noiseShare.info()){
  const p=s.party,el=$('#noise-party-countdown');if(!p||!el)return;
- const remaining=Math.max(0,Math.ceil((Number(p.duration)||0)-20-noiseShare.position()));
+ const remaining=noiseShare.partyRemaining();
  const msg=p.closed?(p.winner?'Ganó '+(track(p.winner)?.title||'una canción'):'Sin ganador'):!p.duration?'Preparando votación':remaining>0?'Cierra en '+fmt(remaining):'Cerrando votación…';
  if(el.textContent!==msg)el.textContent=msg;
 }
@@ -1101,7 +1101,7 @@ partyHandle.addEventListener('pointerdown',e=>{if(e.button!==0)return;partyDrag=
 partyHandle.addEventListener('pointermove',e=>{if(!partyDrag||partyDrag.id!==e.pointerId)return;const dy=partyDrag.y-e.clientY;if(Math.abs(dy)>5)partyDrag.moved=true;if(partyDrag.moved)partyCard.style.setProperty('--party-height',Math.max(52,Math.min(innerHeight*.25,partyDrag.height+dy))+'px')});
 function finishPartyDrag(e){if(!partyDrag||partyDrag.id!==e.pointerId)return;const d=partyDrag;partyDrag=null;if(e.type==='pointercancel'){expandParty(partyExpanded);return}expandParty(d.moved?d.y-e.clientY>0:!partyExpanded)}
 partyHandle.addEventListener('pointerup',finishPartyDrag);partyHandle.addEventListener('pointercancel',finishPartyDrag);
-partyHandle.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();expandParty(!partyExpanded)}});
+partyHandle.addEventListener('click',e=>{if(e.detail===0)expandParty(!partyExpanded)});
 let shareLocalClock=0;
 function shareClock(active){if(active&&!shareLocalClock)shareLocalClock=setInterval(()=>{if(!document.hidden){paintTimeline();partyCountdown()}},500);else if(!active&&shareLocalClock){clearInterval(shareLocalClock);shareLocalClock=0}}
 function openNoiseShare(){if(playbackOrigin?.kind==='dj')return notify('Detén Nøise DJ para usar Share');shareViewSignature='';dialog('Nøise Share','<div id="noise-share-content">'+shareMenuMarkup()+'</div>');void social.loadFriends();noiseShare.signal();paintNoiseShare()}
