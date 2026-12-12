@@ -113,13 +113,15 @@ function djGraphTerms(prompt){
  const groups=djMoodGroups.filter(group=>group.some(matches));
  return {terms,phrases,groups,text};
 }
-export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorites=[],recent=[]}={}){
+export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorites=[],recent=[],intent=null}={}){
  const nodes=new Map(),rows=new Map(),members=new Map(),anchors=new Map(),personal=new Map(),fav=new Set(favorites),recentIds=new Set(recent.slice(0,30)),q=djGraphTerms(prompt);
  const ensure=(key,type,label)=>{if(!nodes.has(key))nodes.set(key,{type,label,edges:new Map()});return key};
  const setMax=(map,k,v)=>{if(v>(map.get(k)||0))map.set(k,v)};
  const connect=(a,b,w)=>{if(a===b)return;setMax(nodes.get(a).edges,b,w);setMax(nodes.get(b).edges,a,w)};
  const trackKey=id=>djNodeKey('track',id);
- const artistMatch=a=>{if(q.phrases.has(a)||q.phrases.has(djArtistAlias(a)))return 1;for(const p of q.phrases)if(djNear(djArtistAlias(a),p))return .84;return 0};
+ const hintArtists=(intent?.Artist||[]).map(djCompact).filter(Boolean),hintAlbums=new Set((intent?.Album||[]).map(djCompact).filter(Boolean)),hintGenres=(intent?.Genre||[]).map(v=>djWords(v).join(' ')).filter(Boolean);
+ const artistMatch=a=>{if(q.phrases.has(a)||q.phrases.has(djArtistAlias(a)))return 1;for(const p of q.phrases)if(djNear(djArtistAlias(a),p))return .84;for(const p of hintArtists){if(a===p||djArtistAlias(a)===djArtistAlias(p))return .88;if(djNear(djArtistAlias(a),djArtistAlias(p)))return .72}return 0};
+ const genreHint=g=>hintGenres.some(h=>g===h||(' '+g+' ').includes(' '+h+' ')||(' '+h+' ').includes(' '+g+' '))?.88:0;
  const termMatch=label=>{const ws=djWords(label),phrase=ws.join(' ');if(!phrase)return 0;
   if(q.text.includes(' '+phrase+' ')||q.phrases.has(ws.join('')))return 1;
   if(q.groups.some(group=>group.some(x=>(' '+phrase+' ').includes(' '+x+' '))))return .8;
@@ -130,10 +132,10 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
   const add=(type,id,label,w)=>{if(!id)return;const node=ensure(djNodeKey(type,id),type,label);connect(key,node,w);related.push(node);return node};
   const artistNodes=names.map(a=>add('artist',a,a,.93));for(const a of artistNodes)for(const b of artistNodes)if(a!==b)connect(a,b,.86);
   for(const a of artistNodes){const strength=artistMatch(nodes.get(a).label);if(strength)setMax(anchors,a,strength)}
-  for(const g of genres){const node=add('genre',g,g,.70),strength=termMatch(g);if(strength)setMax(anchors,node,strength*.96)}
+  for(const g of genres){const node=add('genre',g,g,.70),strength=Math.max(termMatch(g),genreHint(g));if(strength)setMax(anchors,node,strength*.96)}
   const album=djCompact(t.album);if(album&&!['sencillos','singles','unknown','desconocido'].includes(album))add('album',JSON.stringify([album,names[0]||'']),String(t.album),.52);
   const title=termMatch(t.title);if(title)setMax(anchors,key,title*.76);
-  const albumMatch=termMatch(t.album);if(albumMatch)setMax(anchors,key,albumMatch*.60);
+  const albumMatch=termMatch(t.album);if(albumMatch)setMax(anchors,key,albumMatch*.60);if(album&&hintAlbums.has(album))setMax(anchors,key,.95);
   members.set(t.id,related);
  }
  for(const [i,p] of playlists.entries()){

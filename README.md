@@ -1,4 +1,10 @@
-# Nøise 3.18.0
+# Nøise 3.19.0
+
+### Novedades de 3.19.0
+- DJ híbrido: una interpretación JSON de la petición, sin transmitir el catálogo ni el historial.
+- Colecciones y modo perpetuo completamente locales; máximo dos intentos de IA por petición.
+- Ajustes > Servicios > IA > Usar IA para DJ, desactivado por defecto.
+- El grafo utiliza artistas y álbumes sugeridos y admite géneros cuando estén disponibles.
 
 ### Novedades de 3.18.0
 - Nøise DJ activa automáticamente un recomendador local por nodos si la IA no está disponible o no está configurada.

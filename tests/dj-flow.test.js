@@ -49,3 +49,14 @@ test('local graph follows two-hop collaborations and playlist name; uses only pa
  assert.equal(selected.length,9);assert.deepEqual(new Set(selected.map(x=>x.id)),new Set(ids));
  const p=createDJLocalGraph(rows,'fiesta',{playlists:[{name:'Antro y fiesta',tracks:ids}]});assert.equal(p.select(ids).length,9);
 });
+
+test('hybrid graph uses artist hints without genre metadata',()=>{
+ const rows=[...Array.from({length:10},(_,i)=>t('y'+i,['Yeyo'])),...Array.from({length:8},(_,i)=>t('z'+i,['Unrelated']))];
+ const g=createDJLocalGraph(rows,'música de antro',{intent:{Artist:['Yeyo'],Album:[],Genre:['Reggaetón']}});
+ const result=g.select(rows.map(t=>t.id));assert.equal(result.length,9);assert.ok(result.every(t=>t.id.startsWith('y')));
+});
+test('album and genre hints anchor matching local nodes',()=>{
+ const rows=[...Array.from({length:8},(_,i)=>({...t('a'+i,['A']),album:'Exact Album'})),...Array.from({length:9},(_,i)=>t('j'+i,['B'],'Jazz'))];
+ assert.equal(createDJLocalGraph(rows,'música',{intent:{Album:['Exact Album']}}).select(rows.map(t=>t.id)).length,8);
+ assert.equal(createDJLocalGraph(rows,'música',{intent:{Genre:['Jazz']}}).select(rows.map(t=>t.id)).length,9);
+});
