@@ -1,4 +1,9 @@
-# Nøise 3.21.1
+# Nøise 3.21.2
+
+### Novedades de 3.21.2
+- Sincronización Spotify agrupada por álbum y artista, hasta tres álbumes en paralelo.
+- Caché de géneros por artista y verificación de pistas del álbum; sencillos sin álbum se buscan individualmente.
+- Pausa compartida y menor concurrencia ante límites de Spotify; conserva progreso y publicación única en R2.
 
 ### Novedades de 3.21.1
 - Sincronización de géneros exclusivamente con Spotify; elimina la consulta alternativa a iTunes.

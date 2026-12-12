@@ -1,4 +1,4 @@
-import {nameKey,artistNames} from './music-metadata.js';
+import {nameKey,artistNames,albumName,albumArtist,albumId} from './music-metadata.js';
 import {spotifyTitleKey} from './spotify-store.js';
 const idOK=id=>/^[A-Za-z0-9]{22}$/.test(String(id||''));
 export const cleanGenres=values=>[...new Map((Array.isArray(values)?values:[]).filter(x=>typeof x==='string'&&x.trim()&&x.trim().length<=100&&!/^(music|musica|música|unknown|desconocido)$/i.test(x.trim())).map(x=>[nameKey(x),x.trim()])).values()].slice(0,8);
@@ -43,3 +43,51 @@ export async function resolveTrackGenre(track,{get,cache={},hints={},signal,pace
 export function sameGenres(a,b){const norm=v=>cleanGenres(v).map(nameKey).sort().join('|');return norm(a)===norm(b)}
 export function retryAfterMs(value){const n=Number(value);return Number.isFinite(n)&&n>0?Math.max(1000,n*1000):60000}
 export function genreWait(ms,signal){return new Promise((resolve,reject)=>{if(signal.aborted)return reject(signal.reason);const done=()=>{clearTimeout(timer);signal.removeEventListener('abort',abort)},abort=()=>{done();reject(signal.reason)},timer=setTimeout(()=>{done();resolve()},ms);signal.addEventListener('abort',abort,{once:true})})}
+
+// Generic local "Singles" containers are not real Spotify albums.
+export function groupGenreAlbums(rows){
+ const groups=new Map();for(const t of rows){if(!t?.id)continue;const name=albumName(t),artist=albumArtist(t)||'',single=/^(sencillos|singles|unknown|desconocido|varios|sin album)$/.test(nameKey(name)),key=single?'single:'+t.id:albumId(t);
+ if(!groups.has(key))groups.set(key,{key,name,artist,single,ids:[]});const g=groups.get(key);if(!g.ids.includes(t.id))g.ids.push(t.id)}
+ return [...groups.values()]
+}
+const searchPath=(q,type)=>'/search?'+new URLSearchParams({q,type,limit:'10'});
+const quoted=v=>'"'+String(v||'').replace(/"/g,'').slice(0,105)+'"';
+export function albumGenreSearchPath(group){return searchPath('album:'+quoted(group.name)+' artist:'+quoted(group.artist),'album')}
+export function matchGenreAlbum(group,items){
+ const name=spotifyTitleKey(group.name),artist=nameKey(group.artist);
+ return (Array.isArray(items)?items:[]).filter(a=>idOK(a?.id)&&spotifyTitleKey(a.name)===name&&a.artists?.some(x=>nameKey(x.name)===artist)).sort((a,b)=>Number(b.total_tracks||0)-Number(a.total_tracks||0))[0]||null
+}
+// Coalesce concurrent artist lookups, including negative results.
+export function createSpotifyArtistGenreResolver(get,cache={}){
+ const pending=new Map();
+ return async artist=>{
+  const id=artist?.id;if(!idOK(id))return null;
+  if(Object.hasOwn(cache,id))return cache[id];
+  if(pending.has(id))return pending.get(id);
+  const task=(async()=>{const detail=await get('/artists/'+id),genres=cleanGenres(detail?.genres);if(genres.length){return cache[id]={genres,source:'spotify-artist'}}
+   for(const genre of genreTerms){const page=await get(searchPath('artist:'+quoted(artist.name)+' genre:'+quoted(genre),'artist'));
+    if((page?.artists?.items||[]).some(a=>a?.id===id))return cache[id]={genres:[genre],source:'spotify-search'}
+   }
+   return cache[id]=null
+  })();pending.set(id,task);try{return await task}finally{pending.delete(id)}
+ }
+}
+export async function resolveGenreAlbum(group,rows,{get,artistGenre}){
+ if(!rows.length)return [];
+ let items=[];
+ if(group.single){const page=await get(genreSearchPath(rows[0]));items=page?.tracks?.items||[]}
+ else{
+  const page=await get(albumGenreSearchPath(group)),album=matchGenreAlbum(group,page?.albums?.items);if(!album)return [];
+  const detail=await get('/albums/'+album.id);if(detail?.id!==album.id)return [];
+  let tracks=detail.tracks;if(!Array.isArray(tracks?.items))return [];
+  items=tracks.items.slice();let offset=items.length;
+  // Only fixed Spotify paths; never follow arbitrary URLs from responses.
+  while(tracks.next&&offset<Math.min(Number(detail.total_tracks)||1000,1000)){tracks=await get('/albums/'+album.id+'/tracks?limit=50&offset='+offset);if(!Array.isArray(tracks?.items)||!tracks.items.length)break;items.push(...tracks.items);offset+=tracks.items.length}
+ }
+ const out=[];
+ for(const t of rows){const match=matchGenreTrack(t,items);if(!match)continue;
+  const genres=cleanGenres(match.genres),info=genres.length?{genres,source:'spotify-track'}:await artistGenre(match.artists[0]);
+  if(info?.genres?.length)out.push({id:t.id,row:{genres:info.genres,source:info.source,spotifyId:match.id}})
+ }
+ return out
+}
