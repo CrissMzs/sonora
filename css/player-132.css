@@ -417,3 +417,13 @@ input.seek[type=range],#now-playing .full-timeline .seek{touch-action:none}
 [data-dj-player].dj-speaking>.dj-brand-wave rect:nth-child(3){animation-delay:-.24s}
 @media(prefers-reduced-motion:reduce){[data-dj-player].dj-speaking>.dj-brand-wave rect{animation:none!important}}
 :root[data-disable-general-motion=true] [data-dj-player].dj-speaking>.dj-brand-wave rect{animation:none!important}
+
+/* Local session tuning popover, anchored next to Send. */
+.dj-tune-wrap{position:relative;flex:none;align-self:center;z-index:12}
+.dj-tune-button{display:grid;place-items:center;width:34px;height:36px;min-width:34px;padding:0;background:none;color:var(--accent);border:0;border-radius:50%}
+.dj-tune-button svg{width:20px;height:20px}.dj-tune-button[aria-expanded=true]{background:var(--accent-soft)}
+.dj-tune-panel{position:absolute;bottom:calc(100% + 13px);right:-40px;width:min(315px,calc(100vw - 38px));max-height:min(440px,55dvh);overflow:auto;overscroll-behavior:contain;display:grid;gap:10px;padding:13px;border:1px solid var(--line);border-radius:18px;background:var(--raised);color:var(--text);box-shadow:0 10px 35px #0005;z-index:25;animation:dj-text-reveal .18s ease-out both}
+.dj-tune-panel[hidden]{display:none!important}.dj-tune-head{display:flex;align-items:center;justify-content:space-between}.dj-tune-head button{background:none;border:0;color:var(--muted);padding:4px}.dj-tune-head svg{width:18px;height:18px}.dj-tune-panel p{font-size:11px;color:var(--muted);margin:0}.dj-tune-field{display:grid;gap:3px}.dj-tune-field>span,.dj-tune-field small{display:flex;justify-content:space-between;gap:8px}.dj-tune-field output{color:var(--accent);font-variant-numeric:tabular-nums}.dj-tune-field small{font-size:10px;color:var(--muted);font-weight:400}.dj-tune-field input{width:100%;height:20px;accent-color:var(--accent);touch-action:none}.dj-tune-proactive{display:flex;align-items:center;gap:7px}.dj-tune-proactive input{accent-color:var(--accent)}.dj-tune-actions{display:flex;gap:7px}.dj-tune-actions button{flex:1;padding:8px;min-height:34px;font-size:12px}
+.dj-proactive-note{margin-top:8px}.dj-proactive-note .dj-assistant-bubble{font-size:13px;color:var(--muted)}
+@media(prefers-reduced-motion:reduce){.dj-tune-panel{animation:none}}
+:root[data-disable-general-motion=true] .dj-tune-panel{animation:none!important}

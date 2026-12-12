@@ -1,4 +1,8 @@
-# Nøise 3.21.26
+# Nøise 3.21.27
+
+### Novedades de 3.21.27
+- DJ proactivo con comentarios locales ocasionales y control de activación.
+- Afinar sesión: intensidad estimada por metadatos/género, continuidad, variedad y descubrimiento; ajuste de próximas canciones sin interrumpir el audio ni consultar IA.
 
 ### Novedades de 3.21.26
 - Comandos DJ específicos; campo vacío para peticiones musicales normales y selección por nodos. Compatibilidad con clientes anteriores.

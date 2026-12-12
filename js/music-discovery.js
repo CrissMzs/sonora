@@ -146,6 +146,28 @@ function djGraphTerms(prompt){
  const groups=djMoodGroups.filter(group=>group.some(matches));
  return {terms,phrases,groups,text};
 }
+export const DJ_TUNING_DEFAULTS=Object.freeze({intensity:50,continuity:75,variety:50,discovery:30});
+export function normalizeDJTuning(v={}){return Object.fromEntries(Object.entries(DJ_TUNING_DEFAULTS).map(([k,d])=>[k,Number.isFinite(v?.[k])?Math.max(0,Math.min(100,Math.round(v[k]))):d]))}
+export function djTrackIntensity(t){
+ const raw=t?.energy??t?.audioFeatures?.energy;if(raw!=null&&raw!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0&&Number(raw)<=1)return {value:Number(raw),confidence:1};
+ const bpm=Number(t?.bpm??t?.tempo??t?.audioFeatures?.tempo);const gs=djGenres(t||{}),values=[];
+ for(const g of gs){if(/\b(?:ambient|classical|clasica|acoustic|acustic[ao]|ballad|balada|sleep|lo fi|lofi|bolero|bossa nova)\b/.test(g))values.push(.22);else if(/\b(?:metal|hardcore|punk|hard rock|techno|drum and bass|hardstyle|dubstep)\b/.test(g))values.push(.86);else if(/\b(?:reggaeton|dembow|dance|house|salsa|electronic|edm|merengue)\b/.test(g))values.push(.72);else if(/\b(?:rock|hip hop|rap|trap|pop|funk|cumbia|jazz|soul|rnb|bachata)\b/.test(g))values.push(.52)}
+ const estimate=values.length?values.reduce((a,b)=>a+b,0)/values.length:null;
+ if(Number.isFinite(bpm)&&bpm>=40&&bpm<=240){const speed=Math.max(.12,Math.min(.95,(bpm-55)/115));return {value:estimate==null?speed:estimate*.65+speed*.35,confidence:estimate==null?.45:.6}}
+ return estimate==null?{value:.5,confidence:0}:{value:estimate,confidence:.42}
+}
+export function djProactiveMessage(t,{stats=[],favorites=[],recent=[],previous=null,now=new Date()}={}){
+ if(!t?.id||!t.title)return '';
+ const rows=stats.filter(r=>r?.id===t.id),seconds=rows.reduce((n,r)=>n+(Number(r.seconds)||0),0),plays=rows.reduce((n,r)=>n+(Number(r.plays)||0),0),last=rows.map(r=>String(r.day||'')).sort().pop(),cut=new Date(now);cut.setDate(cut.getDate()-30);
+ const day=cut.getFullYear()+'-'+String(cut.getMonth()+1).padStart(2,'0')+'-'+String(cut.getDate()).padStart(2,'0');
+ const title=String(t.title).slice(0,100);
+ if(last&&last<day&&!recent.slice(0,30).includes(t.id))return 'Hace tiempo que no escuchabas '+title+'. Buena oportunidad para redescubrirla.';
+ if(favorites.includes(t.id))return title+' está entre tus favoritas. Un toque conocido para esta sesión.';
+ if(seconds<90&&plays<=1)return 'Quizá te guste '+title+'. Tiene poca actividad en tu historial y encaja en esta selección.';
+ const shared=djGenres(t).filter(g=>djGenres(previous||{}).some(h=>genreRelated(g,h)));
+ if(shared.length)return 'Seguimos en una línea de '+shared[0]+', sin cambiar de ambiente de golpe.';
+ return '';
+}
 export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorites=[],recent=[],intent=null,diagnostics=false,flow=false,flowSeeds=[],random=Math.random}={}){
  const nodes=new Map(),rows=new Map(),members=new Map(),anchors=new Map(),personal=new Map(),fav=new Set(favorites),recentIds=new Set(recent.slice(0,30)),q=djGraphTerms(prompt);
  const ensure=(key,type,label)=>{if(!nodes.has(key))nodes.set(key,{type,label,edges:new Map()});return key};
@@ -214,32 +236,34 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
  // A discovery is a track absent from actual listening history, favourites and
  // recent plays; familiar artists can be a bridge to less familiar artists.
  const heardArtists=new Set(),heardTracks=new Set(),allRecent=new Set(recent);
- if(flow){
+ {
   for(const r of stats){if(!r?.id||!(Number(r.seconds)>0||Number(r.plays)>0))continue;heardTracks.add(r.id);for(const a of djNames(rows.get(r.id)||r))heardArtists.add(a)}
   for(const id of [...fav,...allRecent])for(const a of djNames(rows.get(id)||{}))heardArtists.add(a);
  }
  const discovery=r=>!heardTracks.has(r.t.id)&&!fav.has(r.t.id)&&!allRecent.has(r.t.id);
- function select(ids,{seeds=[],target=9,min=6,max=13,trace=null}={}){
+ function select(ids,{seeds=[],target=9,min=6,max=13,trace=null,tuning=null,transitionSeeds=[]}={}){
+  const tuned=!flow&&!!tuning,settings=normalizeDJTuning(tuning),energyTarget=settings.intensity/100,cohesion=settings.continuity/100,diversity=settings.variety/100,novelty=settings.discovery/100;
   const feedback=new Map();for(const id of seeds.slice(-18)){const k=trackKey(typeof id==='string'?id:id?.id),strength=base.get(k)||0;if(strength>=.09)setMax(feedback,k,Math.min(.65,strength*.9))}
   const adaptivePaths=diagnostics&&trace?new Map():null,adaptive=propagate(feedback,3,adaptivePaths),seen=new Set(),candidates=[];
   for(const id of ids){if(seen.has(id)||!rows.has(id))continue;seen.add(id);const t=rows.get(id),key=trackKey(id),origin=base.get(key)||0,learned=adaptive.get(key)||0;
    if(!flow&&Math.max(origin,learned)<.075)continue;
    const p=profiles.get(id),matched=p.genres.filter(g=>requestedGenres.some(h=>genreRelated(g,h))),genre=matched.length>0,identity=!!(p.artist||p.explicitAlbum),hint=!!(p.hint||p.hintAlbum);const direct=explicitIdentity?identity&&(!explicitGenre||genre):explicitGenre?genre:genre||hint;
    const score=origin+(flow?(fav.has(id)?.035:0)-(recentIds.has(id)?.10:0)+random()*.055:0)+(identity?1.15:0)+(p.explicitAlbum?.3:0)+(genre?.82:0)+(hint?.38:0)+Math.min(.15,matched.length*.05)+Math.min(.12,learned*.18)+Math.min(.07,Math.log1p(personal.get(id)||0)*.009)+(fav.has(id)?.035:0)-(recentIds.has(id)?.025:0);
-   candidates.push({t,score,direct,identity,genre,hint,matched,origin,learned,artists:p.artists,genres:p.genres,album:p.album})}
+   candidates.push({t,score,direct,identity,genre,hint,matched,origin,learned,artists:p.artists,genres:p.genres,album:p.album,energy:tuned?djTrackIntensity(t):null})}
   if(trace){trace.evaluated=seen.size;trace.affine=candidates.length;trace.anchors=anchors.size;trace.nodes=nodes.size;trace.selected=[]}const directCount=candidates.filter(r=>r.direct).length;if(!flow&&directCount>=min){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].direct)candidates.splice(i,1)}else if(!flow&&explicitIdentity&&explicitGenre){const compatible=candidates.filter(r=>r.identity||r.genre);if(compatible.length>=min){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].identity&&!candidates[i].genre)candidates.splice(i,1)}}
-  if(trace){trace.eligible=candidates.length;trace.direct=directCount}candidates.sort((a,b)=>b.score-a.score);const out=[],counts=new Map(),albums=new Map(),coverage=new Map();let previous=[],previousGenres=[];
-  if(flow){for(const seed of flowSeeds.slice().reverse()){const t=rows.get(typeof seed==='string'?seed:seed?.id)||(typeof seed==='object'?seed:null);const gs=djGenres(t||{});if(gs.length){previousGenres=gs;previous=djNames(t);break}}}
+  if(trace){trace.eligible=candidates.length;trace.direct=directCount}candidates.sort((a,b)=>b.score-a.score);const out=[],counts=new Map(),albums=new Map(),coverage=new Map();let previous=[],previousGenres=[],previousEnergy=null;
+  if(flow||tuned){for(const seed of (flow?flowSeeds:transitionSeeds).slice().reverse()){const t=rows.get(typeof seed==='string'?seed:seed?.id)||(typeof seed==='object'?seed:null);const gs=djGenres(t||{});if(t){if(tuned)previousEnergy=djTrackIntensity(t);previousGenres=gs;previous=djNames(t);break}}}
   const pairCache=new Map(),continuity=gs=>{if(!previousGenres.length)return 0;return flowGenreAffinity(previousGenres,gs,(a,b)=>{const k=JSON.stringify([a,b].sort());if(!pairCache.has(k))pairCache.set(k,nodes.get(djNodeKey('genre',a))?.edges.get(djNodeKey('genre',b))||0);return pairCache.get(k)})};
   while(candidates.length&&out.length<Math.min(max,target)){
    let best=0,bestScore=-Infinity;
-   const links=flow&&previousGenres.length?candidates.map(r=>continuity(r.genres)):null,hasBridge=!!links?.some(v=>v>=.45);
+   const links=(flow||tuned)&&previousGenres.length?candidates.map(r=>continuity(r.genres)):null,hasBridge=!!links?.some(v=>v>=.45);
+   const strictBridge=flow&&hasBridge;
    // Roughly one discovery opportunity every four songs, with no hard quota
    // when the current genre has no unexplored compatible tracks.
-   const explore=!!(flow&&hasBridge&&out.length%4===3),options=[];
-   for(let i=0;i<candidates.length;i++){if(hasBridge&&links[i]<.45)continue;const r=candidates[i],artist=r.artists[0]||r.t.id,repeat=counts.get(artist)||0,overlap=r.artists.some(a=>previous.includes(a)),albumKey=JSON.stringify([artist,r.album]),variety=r.matched.length?Math.max(...r.matched.map(g=>.18/(1+(coverage.get(g)||0)))):0,value=r.score+variety-repeat*.085-(overlap?.075:0)-(r.album?(albums.get(albumKey)||0)*.045:0)+(links?links[i]*.58:0);if(value>bestScore){best=i;bestScore=value}if(explore&&links[i]>=.45&&discovery(r)){const unfamiliar=r.artists.length&&!r.artists.some(a=>heardArtists.has(a)||counts.has(a));options.push({i,score:value+(unfamiliar?.13:0)})}}
+   const explore=!!(flow&&hasBridge&&out.length%4===3||tuned&&novelty>0&&out.length%Math.max(2,Math.round(7-5*novelty))===Math.max(2,Math.round(7-5*novelty))-1),options=[];
+   for(let i=0;i<candidates.length;i++){if(strictBridge&&links[i]<.45)continue;const r=candidates[i],artist=r.artists[0]||r.t.id,repeat=counts.get(artist)||0,overlap=r.artists.some(a=>previous.includes(a)),albumKey=JSON.stringify([artist,r.album]),variety=r.matched.length?Math.max(...r.matched.map(g=>.18/(1+(coverage.get(g)||0)))):0,value=r.score+variety-repeat*(tuned?.035+diversity*.19:.085)-(overlap?(tuned?.03+diversity*.14:.075):0)-(r.album?(albums.get(albumKey)||0)*(tuned?.025+diversity*.085:.045):0)+(links?links[i]*(tuned?.12+cohesion*.62:.58):0)+(tuned?((.5-Math.abs(r.energy.value-energyTarget))*r.energy.confidence*(.35+Math.abs(energyTarget-.5)*1.7))-(previousEnergy?Math.abs(r.energy.value-previousEnergy.value)*Math.min(r.energy.confidence,previousEnergy.confidence)*cohesion*.55:0)+(discovery(r)?novelty*.12:0):0);if(value>bestScore){best=i;bestScore=value}if(explore&&(!links||links[i]>=.45)&&discovery(r)&&(!tuned||value>=candidates[0].score-.85)){const unfamiliar=r.artists.length&&!r.artists.some(a=>heardArtists.has(a)||counts.has(a));options.push({i,score:value+(unfamiliar?.13:0)})}}
    if(options.length){options.sort((a,b)=>b.score-a.score);const peak=options[0].score;const plausible=options.filter(o=>o.score>=peak-.22).slice(0,8);const weights=plausible.map(o=>Math.exp((o.score-peak)*5));let pick=Math.max(0,Math.min(.999999,random()))*weights.reduce((a,b)=>a+b,0);let chosen=plausible[0];for(let j=0;j<plausible.length;j++){chosen=plausible[j];pick-=weights[j];if(pick<0)break}best=chosen.i;bestScore=chosen.score}
-   const [r]=candidates.splice(best,1),artist=r.artists[0]||r.t.id,albumKey=JSON.stringify([artist,r.album]);counts.set(artist,(counts.get(artist)||0)+1);albums.set(albumKey,(albums.get(albumKey)||0)+1);previous=r.artists;if(flow&&r.genres.length)previousGenres=r.genres;for(const g of r.matched)coverage.set(g,(coverage.get(g)||0)+1);out.push(r.t);if(trace&&basePaths){const key=trackKey(r.t.id),describe=path=>(path||[]).map((id,i,list)=>({type:nodes.get(id)?.type||'track',label:nodes.get(id)?.label||id,weight:i?nodes.get(list[i-1])?.edges.get(id):undefined}));const path=basePaths.get(key),feedbackPath=adaptivePaths?.get(key);const artists=r.artists.map(id=>({label:nodes.get(djNodeKey('artist',id))?.label||id,weight:nodes.get(key)?.edges.get(djNodeKey('artist',id))}));trace.selected.push({id:r.t.id,title:r.t.title,score:r.score,finalScore:bestScore,affinity:r.origin,feedback:r.learned,direct:r.direct,genres:r.matched,path:describe(path),feedbackPath:describe(feedbackPath),artists})}}
+   const [r]=candidates.splice(best,1),artist=r.artists[0]||r.t.id,albumKey=JSON.stringify([artist,r.album]);counts.set(artist,(counts.get(artist)||0)+1);albums.set(albumKey,(albums.get(albumKey)||0)+1);previous=r.artists;if((flow||tuned)&&r.genres.length)previousGenres=r.genres;if(tuned&&r.energy.confidence)previousEnergy=r.energy;for(const g of r.matched)coverage.set(g,(coverage.get(g)||0)+1);out.push(r.t);if(trace&&basePaths){const key=trackKey(r.t.id),describe=path=>(path||[]).map((id,i,list)=>({type:nodes.get(id)?.type||'track',label:nodes.get(id)?.label||id,weight:i?nodes.get(list[i-1])?.edges.get(id):undefined}));const path=basePaths.get(key),feedbackPath=adaptivePaths?.get(key);const artists=r.artists.map(id=>({label:nodes.get(djNodeKey('artist',id))?.label||id,weight:nodes.get(key)?.edges.get(djNodeKey('artist',id))}));trace.selected.push({id:r.t.id,title:r.t.title,score:r.score,finalScore:bestScore,affinity:r.origin,feedback:r.learned,direct:r.direct,genres:r.matched,path:describe(path),feedbackPath:describe(feedbackPath),artists})}}
   if(out.length<min){if(trace)trace.selected=[];return []}return out
  }
  return {select,diagnostics,has:id=>rows.has(id),matchesGenres:t=>genreSnapshot.get(t.id)===djGenres(t).sort().join('|'),size:()=>nodes.size,evidence:()=>anchors.size}
