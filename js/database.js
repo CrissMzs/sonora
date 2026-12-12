@@ -30,28 +30,9 @@ export const getCatalogCache=key=>tx('state','readonly',s=>s.get('catalog-cache:
 export const putCatalogCache=(key,rows)=>tx('state','readwrite',s=>s.put(rows,'catalog-cache:'+key));
 
 
-const retryIndexKey='store-retry:index:v1',retryPrefix='store-retry:artifact:v1:',retryLimit=256*1024*1024,retryCountLimit=40,retryTtl=7*24*60*60*1000;
-const retryKey=(scope,id)=>retryPrefix+JSON.stringify([scope,String(id)]);
-export async function getStoreRetry(scope,id){const v=await tx('state','readonly',s=>s.get(retryKey(scope,id)));return v&&Date.now()-Number(v.savedAt||0)<=retryTtl?v:null}
-async function mutateStoreRetry(scope,id,artifact=null){
- const d=await db,key=retryKey(scope,id),size=artifact?(artifact.blob?.size||artifact.file?.size||0)+(artifact.r?.cover?.size||0):0;
- if(artifact&&(!size||size>retryLimit))return false;
- return new Promise((resolve,reject)=>{
-  const t=d.transaction('state','readwrite'),s=t.objectStore('state'),r=s.get(retryIndexKey);
-  r.onsuccess=()=>{
-   const now=Date.now(),list=Array.isArray(r.result)?r.result:[];
-   const keep=[];let used=0;
-   for(const e of list){if(e.key===key||now-e.time>retryTtl){s.delete(e.key);continue}keep.push(e);used+=e.size}
-   if(artifact){while(keep.length&&(keep.length>=retryCountLimit||used+size>retryLimit)){const old=keep.shift();used-=old.size;s.delete(old.key)}s.put({...artifact,savedAt:now},key);keep.push({key,size,time:now})}
-   else s.delete(key);
-   s.put(keep,retryIndexKey);
-  };
-  t.oncomplete=()=>resolve(true);t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error);
- });
-}
-export const putStoreRetry=(scope,id,artifact)=>mutateStoreRetry(scope,id,artifact);
-export const removeStoreRetry=(scope,id)=>mutateStoreRetry(scope,id);
-
+// Retire the old import audio cache. Range deletion does not read any blobs.
+const retiredStorePrefix='store-retry:artifact:v1:',retiredStoreIndex='store-retry:index:v1';
+export function clearStoreRetryArtifacts(){return tx('state','readwrite',s=>{s.delete(IDBKeyRange.bound(retiredStorePrefix,retiredStorePrefix+'\uffff'));return s.delete(retiredStoreIndex)})}
 
 // Neural stems are independent of ordinary downloads. Metadata can be listed
 // without loading audio blobs; deletion and writes commit atomically.
@@ -94,6 +75,18 @@ export function readStartupLocal(task,ms=650){let timer;return Promise.race([Pro
 
  // Manual originals and small checkpoints are committed per track, never as one giant blob.
 const manualPrefix=scope=>'manual-import:v1:'+JSON.stringify(scope)+':';
-export const putManualImport=(scope,row)=>tx('state','readwrite',s=>s.put(row,manualPrefix(scope)+row.id));
+// Strict allowlist: no File, Blob, PCM, preview URLs, or cover copies.
+export function manualImportReference(row){
+ const out={};for(const k of ['id','order','fileName','size','lastModified','title','artist','album','albumArtist','trackNumber','discNumber','duration','hash','status','progress','detail','resultId','metadataReady','single','pendingApproval']){const x=row[k];if(typeof x==='string'||typeof x==='boolean'||typeof x==='number'&&Number.isFinite(x))out[k]=x}
+ if(!out.lastModified&&Number.isFinite(row.file?.lastModified))out.lastModified=row.file.lastModified;
+ if(Array.isArray(row.artists))out.artists=row.artists.filter(x=>typeof x==='string');
+ return out
+}
+export const putManualImport=(scope,row)=>{const ref=manualImportReference(row);return tx('state','readwrite',s=>s.put(ref,manualPrefix(scope)+ref.id))};
+let importCleanup;
+export function cleanLegacyImportStorage(){
+ if(importCleanup)return importCleanup;
+ importCleanup=(async()=>{await clearStoreRetryArtifacts();const d=await db;await new Promise((resolve,reject)=>{const t=d.transaction('state','readwrite'),s=t.objectStore('state'),prefix='manual-import:v1:',r=s.openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));r.onsuccess=()=>{const c=r.result;if(!c)return;const v=c.value;if(v&&('file'in v||'cover'in v||'preview'in v||'coverSource'in v))c.update(manualImportReference(v));c.continue()};t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})})().catch(e=>{importCleanup=null;throw e});return importCleanup
+}
 export const listManualImports=scope=>{const p=manualPrefix(scope);return tx('state','readonly',s=>s.getAll(IDBKeyRange.bound(p,p+'\uffff')))};
 export const clearManualImports=scope=>{const p=manualPrefix(scope);return tx('state','readwrite',s=>s.delete(IDBKeyRange.bound(p,p+'\uffff')))};

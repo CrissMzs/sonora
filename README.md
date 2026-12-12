@@ -1,4 +1,6 @@
-# Nøise 3.25.1
+# Nøise 3.25.2
+
+- Las tareas de Tienda conservan solo referencias de Telegram, subidas confirmadas y estado de pausa; se vuelven a descargar los audios pendientes. Los archivos manuales se seleccionan de nuevo si el navegador se cierra. La limpieza elimina exclusivamente las antiguas copias temporales y no toca las descargas de biblioteca.
 
 - Recuperación segura de archivos pendientes de lectura, reanudación de Tienda y propagación de intensidad al grafo.
 
