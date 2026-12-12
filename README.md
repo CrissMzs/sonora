@@ -1,4 +1,10 @@
-# Nøise 3.20.0
+# Nøise 3.21.0
+
+### Novedades de 3.21.0
+- Sincronización de géneros desde Álbumes, exclusiva del administrador.
+- Busca título y artista en Spotify, con respaldo de iTunes; progreso y pausa recuperables.
+- Publica un único índice en R2 y muestra las canciones afectadas, sin reescribir audios.
+- Corrige el actualizador deshabilitado por un changelog demasiado largo.
 
 ### Novedades de 3.20.0
 - Biblioteca → Géneros: colecciones virtualizadas, reproducción y descarga por género.

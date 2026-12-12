@@ -52,7 +52,7 @@ async function exchange(pending,code,error,signal){
  if(!res.ok)throw Error('No se pudo autorizar Spotify: HTTP '+res.status);
  const token=await res.json();if(!token.access_token)throw Error('Spotify no devolvió autorización');
  if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
- cached={account:pending.account,clientId:pending.clientId,token:token.access_token,scopes:String(token.scope||pending.scopes||'').split(/\s+/),expires:Date.now()+Math.max(0,Number(token.expires_in)||0)*1000};
+ cached={account:pending.account,clientId:pending.clientId,token:token.access_token,scopes:String(token.scope||pending.scopes||'').split(/\s+/),refresh:token.refresh_token||null,expires:Date.now()+Math.max(0,Number(token.expires_in)||0)*1000};
  return authorization(pending,token.access_token);
 }
 function waitForPopup(popup,state,signal){
@@ -75,7 +75,7 @@ function waitForPopup(popup,state,signal){
 export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false,{forceRedirect=false,signal,purpose='playlist'}={}){
  if(!/^[a-f0-9]{32}$/i.test(clientId))throw Error('Configura el Client ID en Ajustes > Servicios');
  if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
- const scopes=purpose==='store'?STORE_SPOTIFY_SCOPES:'playlist-read-private playlist-read-collaborative';
+ const scopes=['store','genres'].includes(purpose)?STORE_SPOTIFY_SCOPES:'playlist-read-private playlist-read-collaborative';
  const request={clientId,playlistId,account,targetPlaylist,saveArtwork:saveArtwork===true,purpose,scopes};
  if(!forceRedirect&&cached?.account===account&&cached.clientId===clientId&&cached.expires>Date.now()+60000&&scopes.split(' ').every(s=>cached.scopes?.includes(s)))return authorization(request,cached.token);
  cached=null;
@@ -123,4 +123,12 @@ export async function readSpotifyCover(id,token,request=fetch){
  const r=await request('https://api.spotify.com/v1/playlists/'+id+'/images',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
  if(r.status===401)clearSpotifyAuthorization();if(!r.ok)throw Error('No se pudo renovar la portada: HTTP '+r.status);
  const images=await r.json();return spotifyCoverURL(images?.[0]?.url);
+}
+
+let genreRefresh=null;
+export async function refreshSpotifyStoreAuthorization(account,signal){
+ const token=spotifyStoreAuthorization(account);if(token)return token;
+ const current=cached;if(!current?.refresh||current.account!==account||current.clientId!==spotifyClientId())return null;
+ if(!genreRefresh){genreRefresh=(async()=>{const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:current.refresh,client_id:current.clientId}),signal});if(!r.ok){if([400,401].includes(r.status)&&cached===current)cached=null;return null}const v=await r.json();if(cached!==current||!v.access_token)return null;cached={...current,token:v.access_token,refresh:v.refresh_token||current.refresh,expires:Date.now()+Math.max(0,Number(v.expires_in)||0)*1000};return cached.token})().finally(()=>{genreRefresh=null})}
+ return genreRefresh
 }

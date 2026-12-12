@@ -960,6 +960,38 @@ if(u.pathname==='/migrate-visibility'&&req.method==='PUT'){
  }
  return json({updated,skipped,conflicts,cursor:page.truncated?page.cursor:null});
 }
+// Owner-only genre enrichment; the published object is merged atomically.
+// Audio objects and their custom metadata are never rewritten.
+if(u.pathname==='/genre-lookup'&&req.method==='GET'){
+ const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const title=(u.searchParams.get('title')||'').trim(),artist=(u.searchParams.get('artist')||'').trim();
+ if(!title||!artist||title.length>300||artist.length>200)return reply('Invalid search',400);
+ const url=new URL('https://itunes.apple.com/search');url.search=new URLSearchParams({term:title+' '+artist,country:'MX',media:'music',entity:'song',limit:'20'}).toString();
+ const r=await fetch(url.href,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});if(!r.ok)return reply('iTunes HTTP '+r.status,r.status===429?429:502);
+ const data=await r.json(),norm=v=>String(v||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/\s+/g,' ');
+ const found=(Array.isArray(data.results)?data.results:[]).find(x=>x.kind==='song'&&norm(x.trackName)===norm(title)&&norm(x.artistName)===norm(artist)&&typeof x.primaryGenreName==='string'&&x.primaryGenreName.trim());
+ return json(found?{genres:[found.primaryGenreName.trim().slice(0,100)],itunesId:String(found.trackId||'') }:{genres:[]});
+}
+if(u.pathname==='/genre-index'&&req.method==='PUT'){
+ const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const key='music/metadata/genres-v1.json',limit=8*1024*1024;
+ let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBody(req,limit)))}catch{return reply('Invalid genre file',400)}
+ const validRow=(id,r)=>validId(id)&&Array.isArray(r?.genres)&&r.genres.length>0&&r.genres.length<=8&&r.genres.every(g=>typeof g==='string'&&g.trim()&&g.length<=100);
+ if(input?.schema!==1||!input.tracks||typeof input.tracks!=='object'||Array.isArray(input.tracks))return reply('Invalid genre file',400);
+ const incoming=Object.entries(input.tracks);
+ if(!incoming.length||incoming.length>50000||incoming.some(([id,r])=>!validRow(id,r)||!['spotify-track','spotify-artist','itunes-track'].includes(r.source)||!/^[A-Za-z0-9]{22}$/.test(r.spotifyId||'')||(r.itunesId&&!/^\d{1,20}$/.test(r.itunesId))))return reply('Invalid genre rows',400);
+ for(let attempt=0;attempt<3;attempt++){
+  const old=await env.MUSIC.get(key);let previous={schema:1,tracks:{},track_count:0};
+  if(old){if(old.size>limit)return reply('Existing genre file too large',409);try{previous=await old.json();if(previous.schema!==1||!previous.tracks||Array.isArray(previous.tracks)||typeof previous.tracks!=='object'||Object.keys(previous.tracks).length!==previous.track_count||Object.entries(previous.tracks).some(([id,row])=>!validRow(id,row)))throw Error('invalid')}catch{return reply('Existing genre file invalid; preserved',409)}}
+  const tracks={...previous.tracks};let affected=0;const norm=gs=>[...new Set(gs.map(g=>g.trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()))].sort().join('|');
+  for(const [id,r] of incoming){const oldRow=tracks[id];if(oldRow&&norm(oldRow.genres)===norm(r.genres))continue;tracks[id]={genres:r.genres,source:r.source,spotifyId:r.spotifyId,...(r.itunesId?{itunesId:r.itunesId}:{})};affected++}
+  if(!affected)return json({affected:0,track_count:Object.keys(tracks).length});
+  const payload=JSON.stringify({...previous,schema:1,track_count:Object.keys(tracks).length,tracks,updated_at:new Date().toISOString()});if(enc.encode(payload).length>limit)return reply('Genre index too large',413);
+  const saved=await env.MUSIC.put(key,payload,{httpMetadata:{contentType:'application/json'},onlyIf:old?{etagMatches:old.etag}:{etagDoesNotMatch:'*'}});if(saved)return json({affected,track_count:Object.keys(tracks).length})
+ }
+ return reply('Genre index changed; retry',409)
+}
+
 // The published genre index is a separate R2 object. Never read staged migration data.
 async function publishedGenreIndex(bucket){
  try{

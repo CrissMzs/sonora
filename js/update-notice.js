@@ -5,7 +5,7 @@ export function compareVersions(a,b){
  const x=a.split('.').map(Number),y=b.split('.').map(Number);
  for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i]?1:-1;return 0
 }
-export function validRelease(value){return !!value&&typeof value.version==='string'&&/^\d+\.\d+\.\d+$/.test(value.version)&&Array.isArray(value.changes)&&value.changes.length<=4&&value.changes.every(x=>typeof x==='string'&&x.length<=160)}
+export function validRelease(value){return !!value&&typeof value.version==='string'&&/^\d+\.\d+\.\d+$/.test(value.version)&&Array.isArray(value.changes)&&value.changes.length<=20&&value.changes.every(x=>typeof x==='string'&&x.length<=300)}
 const SEEN='noise.release.seen.v2',LEGACY_SEEN='noise.release.seen.v1',LAST_CHECK='noise.release.last-check.v1',LAST_NOTICE='noise.release.last-notice.v1';
 export const UPDATE_INTERVAL=2*60*60*1000;
 export function updateDue(last,now=Date.now()){return !Number.isFinite(last)||last<=0||now<last||now-last>=UPDATE_INTERVAL}
@@ -35,7 +35,7 @@ export function createUpdateNotice({release,dialog,canCheck,canRestart,beforeRes
   if(document.querySelector('dialog[open]:not(#update-dialog)')){clearTimeout(timer);timer=setTimeout(paint,2000);return}
   const {info,mode}=pending;title.textContent=mode==='installed'?'Nøise actualizado':'Actualización necesaria';label.textContent='Versión '+info.version;
   description.textContent=mode==='installed'?'Esta versión ya está instalada. Estas son las novedades.':'Reinicia la aplicación para aplicar las mejoras. Tu biblioteca y tus descargas se conservan.';
-  list.replaceChildren(...info.changes.map(change=>{const li=document.createElement('li');li.textContent=change;return li}));
+  list.replaceChildren(...info.changes.slice(0,4).map(change=>{const li=document.createElement('li');li.textContent=change;return li}));
   status.textContent='';restart.textContent=mode==='installed'?'Continuar':'Reiniciar ahora';later.hidden=mode==='installed';restart.disabled=false;later.disabled=false;
   dialog.showModal();manualNotice=false;if(mode==='restart'){lastNotice=Date.now();writeTime(LAST_NOTICE,lastNotice)}
  }

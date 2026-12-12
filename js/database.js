@@ -74,3 +74,7 @@ export async function removeNeuralStem(scope,id,mode){
 const noiseDataKey=(scope,kind,id)=>'noise-data:v1:'+JSON.stringify([scope,kind,String(id)]);
 export const getNoiseData=(scope,kind,id)=>tx('state','readonly',s=>s.get(noiseDataKey(scope,kind,id)));
 export const putNoiseData=(scope,kind,id,value)=>tx('state','readwrite',s=>s.put({text:String(value.text).slice(0,1200),provider:value.provider,at:Date.now()},noiseDataKey(scope,kind,id)));
+
+const genreJobKey=scope=>'noise.genre-sync.v1.'+scope;
+export const getGenreJob=scope=>tx('state','readonly',s=>s.get(genreJobKey(scope)));
+export const putGenreJob=(scope,value)=>tx('state','readwrite',s=>s.put(value,genreJobKey(scope)));
