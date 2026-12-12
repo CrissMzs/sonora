@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.10',changes:Object.freeze(['Modo carro: aleatorio y repetición en reproducción normal.','El icono animado de Nøise DJ solo aparece durante la reproducción DJ.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.11',changes:Object.freeze(['Reproducción automática: reposición de canciones conforme avanza la cola, hasta 16 pendientes.','Recomendaciones basadas en artistas y géneros de toda la cola, sin depender de la última canción.'])});

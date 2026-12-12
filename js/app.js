@@ -818,22 +818,22 @@ function refillFlow(force=false,allowPaused=false){
  const share=noiseShare.info();
  if(state.settings.autoFlow===false||player.repeat!==0||share.room&&!share.host){if(clearAutoFlow())player.emit('update');return}
  if(!player.wantPlay&&!force&&!allowPaused)return;
- const stamp=[player.generation,player.queue,player.queue.length,player.index,player.shuffle,player.shufflePlan,offlineSearch(),catalog,downloads.metadataRevision,share.room?.id,share.host];
+ const stamp=[player.generation,player.currentEntryId,player.queue,player.queue.length,player.index,player.shuffle,player.shufflePlan,offlineSearch(),catalog,downloads.metadataRevision,share.room?.id,share.host];
  if(!force&&autoFlowAttempt&&stamp.every((v,i)=>v===autoFlowAttempt[i]))return;
  autoFlowAttempt=stamp;autoFlowGuard=true;
  try{
   const upcoming=player.upcomingTracks().filter(t=>player.isPlayable(t)&&(!share.room||isCloudTrack(t)&&t.visible!==false));
   const active=player.track.autoFlow===true;
-  if(!active&&upcoming.some(t=>!t.autoFlow)||upcoming.length>(active?4:0))return;
-  const history=player.shuffle?player.shuffleHistory.slice(-4).map(id=>player.queue.find(t=>t.queueId===id)).filter(Boolean):player.queue.slice(Math.max(0,player.index-4),player.index);
-  const seeds=[...history,player.track,...upcoming].slice(-5),blocked=[...new Set([player.track.id,...upcoming.map(t=>t.id),...history.map(t=>t.id),...(active?player.queue.map(t=>t.id):[])])];
-  // Keep the existing radio anchor while its recommendations remain, but
-   // at the end of a radio batch restart matching from the last played song.
-   const exhausted=active&&upcoming.length===0;
-   const anchorId=active&&!exhausted?player.track.autoFlowAnchor||history.slice().reverse().find(t=>!t.autoFlow)?.id||player.queue.slice(0,player.index).reverse().find(t=>!t.autoFlow)?.id||player.track.id:player.track.id;
+  // Wait for the original collection to finish, then keep a rolling radio window.
+  if(!active&&upcoming.some(t=>!t.autoFlow))return;
+  const needed=Math.max(0,16-upcoming.filter(t=>t.autoFlow).length);if(!needed)return;
+  // Every retained queue entry contributes, independent of its position.
+  const seeds=player.queue.filter(t=>t?.id&&player.isPlayable(t)&&(!share.room||isCloudTrack(t)&&t.visible!==false));
+  const blocked=[...new Set([player.track.id,...player.queue.map(t=>t.id)])];
+  const anchorId=active?player.track.autoFlowAnchor||player.track.id:player.track.id;
   const anchor=track(anchorId)||player.queue.find(t=>t.id===anchorId)||player.track,tuning=normalizeAutoplayTuning(state.settings.autoFlowTuning);
   const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)&&(!share.room||isCloudTrack(t))&&!player.queueExcluded?.has(t.id));
-  const ts=graphAutoplayBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,anchor,seeds,blocked,16,tuning,Math.random,djGraphRows(pool));
+  const ts=graphAutoplayBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,anchor,seeds,blocked,needed,tuning,Math.random,djGraphRows(pool));
   if(!ts.length)return;
   const entries=ts.map(t=>player.entry({...t,autoFlow:true,autoFlowAnchor:anchor.id})),plan=player.shuffle?[...player.plan()]:null;
   // Retain a bounded history during continuous play; never discard an original upcoming track.

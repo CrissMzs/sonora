@@ -1,4 +1,6 @@
-# Nøise 3.24.10
+# Nøise 3.24.11
+
+- Radio automática: mantiene hasta 16 recomendaciones pendientes y añade solo las que faltan conforme avanza. Afinidad por todos los artistas y géneros de la cola retenida, sin reiniciar por la última pista. Flow y DJ mantienen sus políticas independientes.
 
 - Modo carro: controles de aleatorio y repetición a los lados de la barra durante reproducción normal; icono DJ exclusivo de la reproducción DJ. Sin cambios al motor de audio.
 
