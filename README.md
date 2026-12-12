@@ -1,4 +1,7 @@
-# Nøise 3.21.31
+# Nøise 3.21.32
+
+### Novedades de 3.21.32
+- Dora usa `ef_dora` de Kokoro-82M y el fonetizador multilingüe [ephone 1.0.2](https://github.com/sjmik/ephone-js) (GPL-3.0-or-later, código fuente enlazado), con el paquete romance y español explícito. El DJ espera el PCM español antes de iniciar una nueva selección o mostrar su tooltip. No usa un fallback inglés.
 
 ### Novedades de 3.21.31
 - Síntesis de Dora independiente de la selección musical y recuperación del audio ante fallos observables de Web Audio.

@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.31',changes:Object.freeze(["Dora: la voz local ya no bloquea el DJ ni su cola; diagnóstico y caché de voz mejorados.","Recuperación automática del audio en iOS y sincronización del estado de reproducción."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.32',changes:Object.freeze(["Dora: fonetizador español eSpeak NG con paquete romance, validación de audio y espera antes de iniciar el DJ.","Se conserva la recuperación automática de audio en iOS."])});
