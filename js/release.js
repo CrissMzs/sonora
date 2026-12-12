@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.17.5',changes:Object.freeze(["Corrige el error de iteración de los controles del reproductor que bloqueaba toda la aplicación.","Verifica los controles normales y del DJ, incluso sin canción activa."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.17.6',changes:Object.freeze(["Colecciones DJ de 6 a 13 canciones únicas, con objetivo de 9.","El DJ reactiva la reproducción y abre el reproductor al recibir una colección en pausa.","Las solicitudes automáticas de modo perpetuo se envían sin mostrarse en el chat."])});

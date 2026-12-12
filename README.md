@@ -1,4 +1,9 @@
-# Nøise 3.17.5
+# Nøise 3.17.6
+
+### Novedades de 3.17.6
+- Colecciones DJ de 6 a 13 canciones únicas, con objetivo de 9.
+- El DJ reactiva la reproducción y abre el reproductor al recibir una colección en pausa.
+- Las solicitudes automáticas de modo perpetuo se envían sin mostrarse en el chat.
 
 ### Novedades de 3.17.5
 - Corrige el error de iteración de los controles del reproductor que bloqueaba toda la aplicación.
