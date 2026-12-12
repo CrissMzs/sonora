@@ -1,4 +1,8 @@
-# Nøise 3.21.18
+# Nøise 3.21.19
+
+### Novedades de 3.21.19
+- Comandos DJ: top musical, semana, mes, artistas, géneros, favoritos, recientes, redescubrimientos, descubrimientos, mezcla y similares a la pista actual. Selección local; interpretación híbrida solo si es necesaria.
+- Slider de reproducción con previsualización y salto al soltar; corrección de registros repetidos de Media Session.
 
 ### Novedades de 3.21.18
 - Flow intercala oportunidades de descubrimiento aproximadamente cada cuatro canciones, solo cuando existen pistas no escuchadas de géneros compatibles.

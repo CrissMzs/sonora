@@ -398,3 +398,6 @@ body.chat-route.chat-keyboard-open #player,body.chat-route.chat-keyboard-open #m
 body.chat-route.chat-keyboard-open .shell>.main{height:100%;min-height:0;padding-bottom:0!important}
 body.chat-route.chat-keyboard-open #view{padding-bottom:4px}
 body.chat-route.chat-keyboard-open #chat-form textarea{font-size:16px}
+
+/* Scrubbing owns the horizontal touch gesture, not the sheet or browser pan. */
+input.seek[type=range],#now-playing .full-timeline .seek{touch-action:none}
