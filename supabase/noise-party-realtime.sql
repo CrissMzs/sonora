@@ -48,10 +48,10 @@ begin
   pos:=r.position+case when r.playing then greatest(0,extract(epoch from now_at-coalesce(r.start_at,r.updated_at))) else 0 end;
   if not coalesce((s->>'closed')::boolean,false) and duration>0 and pos>=greatest(0,duration-20) then
    -- Count only candidates still proposed; ties use earliest proposal then ID.
-   select c.value->>'track' into winner from jsonb_each(candidates) c
-   where exists(select 1 from jsonb_each_text(votes) v where v.value=c.value->>'track')
-   group by c.value->>'track'
-   order by (select count(*) from jsonb_each_text(votes) v where v.value=c.value->>'track') desc,min((c.value->>'at')::numeric),c.value->>'track' limit 1;
+   select c.track into winner
+   from (select value->>'track' as track,min((value->>'at')::numeric) as first_at from jsonb_each(candidates) group by value->>'track') c
+   join (select value as track,count(*) as total from jsonb_each_text(votes) group by value) v on v.track=c.track
+   order by v.total desc,c.first_at,c.track limit 1;
    s:=s||jsonb_build_object('closed',true,'winner',winner);changed:=true;
   end if;
   if p_action in ('party_propose','party_vote') then
