@@ -1,4 +1,9 @@
-# Nøise 3.21.5
+# Nøise 3.21.6
+
+### Novedades de 3.21.6
+- DJ y Flow utilizan todos los géneros del índice central, no solo el primero.
+- Los nodos del DJ priorizan géneros solicitados por el usuario o interpretados por IA y actualizan su grafo cuando cambia el catálogo.
+- Nuevo filtro Géneros en Buscar, resultados por nombre y acceso a sus colecciones.
 
 ### Novedades de 3.21.5
 - Géneros unificados en el índice de R2: sincronización y nuevas subidas utilizan el mismo archivo.

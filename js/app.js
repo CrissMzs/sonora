@@ -151,6 +151,7 @@ function namedSearchGroups(value,rows=available()){
  const q=nameKey(value);if(!q)return [];
  const result=[];
  for(const [n,ts] of groups('artist',rows)){const k=nameKey(n);if(k.includes(q))result.push({key:'artist:'+encodeURIComponent(n),label:n,type:'Artista',rank:k===q?0:k.startsWith(q)?1:2,art:()=>artistArt(n,ts[0]),rows:()=>collectionTracks('artist',n)})}
+ for(const [n,ts] of groups('genre',rows)){const k=nameKey(n);if(k.includes(q))result.push({key:'genre:'+encodeURIComponent(n),label:n,type:'Género',rank:k===q?0:k.startsWith(q)?1:2,art:()=>art(ts[0]),rows:()=>collectionTracks('genre',n)})}
  for(const [n,ts] of groups('album',rows)){const label=albumName(ts[0]),k=nameKey(label);if(k.includes(q))result.push({key:'album:'+encodeURIComponent(n),label,type:'Álbum',rank:k===q?0:k.startsWith(q)?1:2,art:()=>art(ts[0]),rows:()=>collectionTracks('album',n)})}
  return result.sort((a,b)=>a.rank-b.rank||a.label.localeCompare(b.label,'es'));
 }
@@ -847,23 +848,25 @@ function refreshSearch(){clearTimeout(searchTimer);searchTimer=0;const el=$('#se
 function searchResults(){
  const q=nameKey(query),ts=filter==='playlists'?[]:matchingTracks(),localOnly=offlineSearch();
  if((q||filter!=='all')&&filter!=='playlists'&&catalogLoading&&!localOnly&&!ts.length)return ghostRows();
+ const genreRows=filter==='all'||filter==='genres'?groups('genre',available()).filter(([n])=>!q||nameKey(n).includes(q)):[];
  const limited=ts.slice(0,searchLimit),more=ts.length>searchLimit?'<button class="secondary search-more" data-action="search-more">Mostrar más · '+ts.length+' resultados</button>':'';
 
  const ps=filter==='all'||filter==='playlists'?state.playlists.filter(p=>nameKey(p.name).includes(q)&&(!localOnly||p.tracks.some(id=>has(id)))):[];
  if(!q&&filter==='all'){
   const rec=tracks(state.recent).filter(t=>!localOnly||has(t.id)).slice(0,5);
-  return '<div class="search-overview">'+recentSearchMarkup()+(rec.length?section('Escuchado recientemente',list(rec,'recent'),'recent'):'')+section('Explorar biblioteca',`<div class="explore-grid">${[['songs','music','Canciones',ts.length],['albums','disc','Álbumes',groupCount('album',ts)],['artists','user','Artistas',groupCount('artist',ts)],['playlists','queue','Playlists',ps.length]].map(([r,i,n,count])=>`<button class="explore-tile" data-nav="${r}">${icon(i)}<strong>${n}</strong><small>${count}</small></button>`).join('')}</div>`)+'</div>'+(ts.length?section('Todas las canciones',list(limited,'search')+more):'');
+  return '<div class="search-overview">'+recentSearchMarkup()+(rec.length?section('Escuchado recientemente',list(rec,'recent'),'recent'):'')+section('Explorar biblioteca',`<div class="explore-grid">${[['songs','music','Canciones',ts.length],['albums','disc','Álbumes',groupCount('album',ts)],['artists','user','Artistas',groupCount('artist',ts)],['genres','music','Géneros',groupCount('genre',ts)],['playlists','queue','Playlists',ps.length]].map(([r,i,n,count])=>`<button class="explore-tile" data-nav="${r}">${icon(i)}<strong>${n}</strong><small>${count}</small></button>`).join('')}</div>`)+'</div>'+(ts.length?section('Todas las canciones',list(limited,'search')+more):'');
  }
- const featured=q&&['all','artists','albums'].includes(filter)?namedSearchGroups(query).find(e=>(filter==='all'||(filter==='artists'?e.type==='Artista':e.type==='Álbum'))):null;
+ const featured=q&&['all','artists','albums','genres'].includes(filter)?namedSearchGroups(query).find(e=>(filter==='all'||e.type===({artists:'Artista',albums:'Álbum',genres:'Género'})[filter])):null;
  let out=featured?section('Destacado',`<button class="search-featured ${featured.type==='Artista'?'is-artist':''}" data-nav="${esc(featured.key)}"><span class="search-featured-art">${featured.art()}</span><span class="search-featured-copy"><strong>${esc(featured.label)}</strong><small>${esc(featured.type)}</small></span>${icon('chevron')}</button>`):'';
  if(filter==='all'||filter==='songs')if(ts.length||filter==='songs')out+=section('Canciones',list(limited,'search')+(filter==='songs'?more:''));
  if(filter==='all'||filter==='albums')if(ts.length||filter==='albums')out+=section('Álbumes',ts.length?`<div class="cards">${groups('album',ts).slice(0,searchLimit).map(([n,a])=>groupCard(albumName(a[0]),displayAlbumArtist(a[0]),a[0],'album:'+encodeURIComponent(n))).join('')}</div>`:empty('disc','Sin álbumes','No encontramos coincidencias.'));
  if(filter==='all'||filter==='artists')if(ts.length||filter==='artists')out+=section('Artistas',ts.length?`<div class="cards artist-grid">${groups('artist',ts).slice(0,searchLimit).map(([n,a])=>groupCard(n,a.length+' canciones',a[0],'artist:'+encodeURIComponent(n))).join('')}</div>`:empty('user','Sin artistas','No encontramos coincidencias.'));
+ if(filter==='all'||filter==='genres')if(genreRows.length||filter==='genres')out+=section('Géneros',genreRows.length?'<div class="cards">'+genreRows.slice(0,searchLimit).map(x=>collectionCard(x,'genre')).join('')+'</div>':empty('music','Sin géneros','No encontramos coincidencias.'));
  if(filter==='all'||filter==='playlists')if(ps.length||filter==='playlists')out+=section('Playlists',ps.length?playlistRows(ps.slice(0,searchLimit)):empty('queue','Sin playlists','No encontramos coincidencias.'));
- const extra=filter==='playlists'?ps.length:filter==='albums'?groupCount('album',ts):filter==='artists'?groupCount('artist',ts):filter==='all'?Math.max(ts.length,ps.length,groupCount('album',ts),groupCount('artist',ts)):ts.length;return (out||empty('search','Sin resultados',localOnly?'Busca entre tus descargas.':'Prueba con otro nombre.'))+(filter!=='songs'&&extra>searchLimit?'<button class="secondary search-more" data-action="search-more">Mostrar más</button>':'');
+ const extra=filter==='playlists'?ps.length:filter==='albums'?groupCount('album',ts):filter==='artists'?groupCount('artist',ts):filter==='genres'?genreRows.length:filter==='all'?Math.max(ts.length,ps.length,genreRows.length,groupCount('album',ts),groupCount('artist',ts)):ts.length;return (out||empty('search','Sin resultados',localOnly?'Busca entre tus descargas.':'Prueba con otro nombre.'))+(filter!=='songs'&&extra>searchLimit?'<button class="secondary search-more" data-action="search-more">Mostrar más</button>':'');
 }
 function chips(options){return `<div class="chips">${options.map(([id,n,i])=>`<button class="chip ${filter===id?'active':''}" data-action="filter" data-id="${id}">${i?icon(i):''}${n}</button>`).join('')}</div>`}
-function search(){if(query&&searchQueryScope!==recentSearchKey()){query='';filter='all';searchLimit=40}return heading('','Buscar',offlineSearch()?'Modo local · buscando en descargas':'')+`<div class="search-box main-search-box">${icon('search')}<input id="search-input" type="search" placeholder="Canción, artista, álbum o playlist" value="${esc(query)}" autocomplete="off" aria-label="Buscar música"><button type="button" class="search-clear" data-action="search-clear" aria-label="Limpiar búsqueda" title="Limpiar búsqueda" ${query?'':'hidden'}>${icon('close')}</button></div>`+chips([['all','Todo'],['songs','Canciones','music'],['artists','Artistas','user'],['albums','Álbumes','disc'],['playlists','Playlists','queue']])+`<div id="search-results">${searchResults()}</div>`}
+function search(){if(query&&searchQueryScope!==recentSearchKey()){query='';filter='all';searchLimit=40}return heading('','Buscar',offlineSearch()?'Modo local · buscando en descargas':'')+`<div class="search-box main-search-box">${icon('search')}<input id="search-input" type="search" placeholder="Canción, artista, álbum, género o playlist" value="${esc(query)}" autocomplete="off" aria-label="Buscar música"><button type="button" class="search-clear" data-action="search-clear" aria-label="Limpiar búsqueda" title="Limpiar búsqueda" ${query?'':'hidden'}>${icon('close')}</button></div>`+chips([['all','Todo'],['songs','Canciones','music'],['artists','Artistas','user'],['albums','Álbumes','disc'],['genres','Géneros','music'],['playlists','Playlists','queue']])+`<div id="search-results">${searchResults()}</div>`}
 function hubRow(r,i,title,sub){return `<button class="hub-row" data-nav="${r}"><span class="hub-icon">${icon(i)}</span><span class="hub-copy"><strong>${esc(title)}</strong><small>${esc(sub)}</small></span>${icon('chevron')}</button>`}
 function library(){return heading('','Biblioteca','Tu música, en un solo lugar')+'<div class="library-overview">'+`<div class="library-hub">${hubRow('songs','music','Música',available().length+' canciones')}${hubRow('playlists','queue','Playlists',(state.playlists.length+linkedRows().length)+' playlists')}${hubRow('albums','disc','Álbumes',groupCount('album')+' álbumes')}${hubRow('artists','user','Artistas',groupCount('artist')+' artistas')}${hubRow('genres','music','Géneros',groupCount('genre')+' géneros')}${hubRow('downloads','download','Música descargada',downloads.items.size+' canciones')}${hubRow('favorites','heart','Favoritos',tracks(state.favorites).length+' canciones')}${hubRow('bookmarks','bookmark','Marcadores',musicBookmarks.list().length+' guardados')}</div>`+(catalog.length?section('Añadido recientemente',horizontal(recentAdded().slice(0,10)),'songs'):'')+'</div>'+section('Tus playlists',state.playlists.length?playlistRows(state.playlists):empty('queue','Tu primera playlist','Organiza las canciones que más te gustan.'),'playlists')+linkedMarkup()+`<div class="inline-buttons">${primary('plus','new-playlist','Nueva playlist')}</div>`}
 function backTo(r,label){return `<button class="back-link" data-back="${r}">${icon('arrow')}${esc(previousLabel(r,label))}</button>`}
@@ -1151,7 +1154,7 @@ function paintDJ(full=false,scroll=false){
  if(scroll||near)thread.scrollTop=thread.scrollHeight;
 }
 function cancelDJSession(d,status='Sesión finalizada'){
- const job=d.job;d.job=null;d.phase='';if(job)job.controller.abort();d.active=false;d.waitingEnd=false;d.localRows=[];d.candidateCatalog=null;d.localGraph=null;d.intent=null;d.intentResolved=false;d.failed=false;d.status=status;
+ const job=d.job;d.job=null;d.phase='';if(job)job.controller.abort();d.active=false;d.waitingEnd=false;d.localRows=[];d.candidateCatalog=null;d.localGraph=null;d.graphCatalog=null;d.intent=null;d.intentResolved=false;d.failed=false;d.status=status;
 }
 function setDJPerpetual(value){const d=ensureDJ();d.perpetual=!!value;try{localStorage.setItem(djPerpetualKey(d.scope),d.perpetual?'1':'0')}catch{}if(!d.perpetual&&d.job?.continuation){const job=d.job;d.job=null;d.phase='';d.waitingEnd=false;d.lastRequestEntry=null;job.controller.abort();d.status='Modo perpetuo desactivado';d.message='La siguiente colección se canceló. Tu cola actual se conserva.';paintDJ(true)}else if(d.perpetual){d.lastRequestEntry=null;d.failed=false;d.exhausted=false;refillDJ(player.audio.ended)} }
 function stopDJ(){const d=ensureDJ();cancelDJSession(d,'Sesión detenida');paintDJ(true)}
@@ -1176,23 +1179,23 @@ async function requestDJ(prompt,continuation=false){
   const excluded=continuation?[...d.seen,...player.queue.map(t=>t.id),...(player.queueExcluded||[])]:[],pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)),byId=new Map(pool.map(t=>[t.id,t])),resolvedPrompt=d.sessionPrompt;
   const options={stats:librarySync.stats(),favorites:state.favorites,recent:state.recent,playlists:state.playlists};
   const rankPrompt=[resolvedPrompt,...(d.intent?.Artist||[]),...(d.intent?.Album||[]),...(d.intent?.Genre||[])].join(', ');
-  const rank=()=>djFlowRank(pool.map(t=>({...t,artists:artistNames(t)})),rankPrompt,{...options,excluded,seeds:continuation?player.queue.slice(Math.max(0,player.index-8),player.index+1):[]});
+  const rank=()=>djFlowRank(pool.map(t=>({...t,artists:artistNames(t)})),rankPrompt,{...options,intent:d.intent,excluded,seeds:continuation?player.queue.slice(Math.max(0,player.index-8),player.index+1):[]});
   if(!d.candidateCatalog)d.candidateCatalog=createDJSessionCatalog(rank());
   const sessionCatalog=d.candidateCatalog;sessionCatalog.reconcile(byId.keys(),excluded,fresh=>{const ids=new Set(fresh);return rank().filter(t=>ids.has(t.id))});
   const ids=sessionCatalog.all();
   if(ids.length<DJ_BATCH_MIN){d.failed=true;d.exhausted=true;d.status='No hay suficientes canciones nuevas';d.message='Solo hay '+ids.length+' canciones disponibles sin repetir '+(offlineSearch()?'entre tus descargas.':'en tu biblioteca.')+' Se necesitan al menos seis.';return}
   d.status='Seleccionando música · '+djMode(d);paintDJ();
-  if(!d.localGraph||ids.some(id=>!d.localGraph.has(id))){
+  if(!d.localGraph||d.graphCatalog!==catalog||pool.some(t=>!d.localGraph.matchesGenres(t))){
    const full=new Map([...catalog,...pool].filter(t=>t?.id&&t.visible!==false).map(t=>[t.id,{...t,artists:artistNames(t)}]));
-   d.localGraph=createDJLocalGraph([...full.values()],resolvedPrompt,{...options,intent:d.intent});
+   d.localGraph=createDJLocalGraph([...full.values()],resolvedPrompt,{...options,intent:d.intent});d.graphCatalog=catalog;
   }
   const blocked=new Set(excluded),eligible=ids.filter(id=>!blocked.has(id)&&byId.has(id)),allowed=new Set(eligible);
   const select=list=>d.localGraph.select(list.filter(id=>allowed.has(id)),{seeds:d.seen,target:9,min:DJ_BATCH_MIN,max:DJ_BATCH_MAX}).map(t=>byId.get(t.id)).filter(t=>t&&t.visible!==false&&player.isPlayable(t));
   const window=sessionCatalog.candidates();
-  let selected=select(window);if(selected.length<9&&eligible.length>window.length){const broader=select(eligible);if(broader.length>selected.length)selected=broader}
+  let selected=select(window);if(eligible.length>window.length&&(selected.length<9||d.intent?.Genre?.length||pool.some(t=>trackGenres(t).length))){const broader=select(eligible);if(broader.length>=selected.length)selected=broader}
   if(selected.length<DJ_BATCH_MIN)selected=[];
-  const names=[...new Set(selected.flatMap(t=>artistNames(t)))].slice(0,3).join(', ');
-  const parsed={message:selected.length?(continuation?'Continuamos con la parte '+nextPart+'. ':'Te preparé esta colección. ')+(names?'Incluye '+names+'.':'Con música de tu biblioteca.'):'No encontré seis canciones con afinidad suficiente '+(offlineSearch()?'entre tus descargas.':'en tu biblioteca.')};
+  const names=[...new Set(selected.flatMap(t=>artistNames(t)))].slice(0,3).join(', '),genreCounts=new Map();for(const t of selected)for(const g of trackGenres(t))genreCounts.set(g,(genreCounts.get(g)||0)+1);const genreSummary=[...genreCounts].sort((a,b)=>b[1]-a[1]).slice(0,2).map(([g])=>g).join(', ');
+  const parsed={message:selected.length?(continuation?'Continuamos con la parte '+nextPart+'. ':'Te preparé esta colección. ')+(names?'Incluye '+names+'.':'Con música de tu biblioteca.')+(genreSummary?' Géneros: '+genreSummary+'.':''):'No encontré seis canciones con afinidad suficiente '+(offlineSearch()?'entre tus descargas.':'en tu biblioteca.')};
   if(dj!==d||d.job!==job||job.scope!==aiScope())return;
   d.message=parsed.message||d.message;d.rows=continuation?[]:selected;d.failed=!selected.length;d.exhausted=false;if(!d.localOnly)d.retryAfter=0;
   if(!selected.length){d.status='Sin suficientes coincidencias · '+djMode(d);d.message=parsed.message||'No encontré suficientes canciones para esta petición.';d.failed=true;return}

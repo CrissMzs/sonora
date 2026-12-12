@@ -60,3 +60,13 @@ test('album and genre hints anchor matching local nodes',()=>{
  assert.equal(createDJLocalGraph(rows,'música',{intent:{Album:['Exact Album']}}).select(rows.map(t=>t.id)).length,8);
  assert.equal(createDJLocalGraph(rows,'música',{intent:{Genre:['Jazz']}}).select(rows.map(t=>t.id)).length,9);
 });
+
+test('all indexed genres participate, including a secondary label and AI aliases',()=>{
+ const rows=[...Array.from({length:10},(_,i)=>({...t('j'+i,['Jazz '+i],'Pop'),genres:['Pop','Jazz']})),...Array.from({length:10},(_,i)=>({...t('r'+i,['Rock '+i],'Rock'),genres:['Rock'],tags:['importada']}))];
+ const g=createDJLocalGraph(rows,'música',{intent:{Genre:['Jazz']}});
+ assert.equal(g.select(rows.map(t=>t.id)).length,9);assert.ok(g.select(rows.map(t=>t.id)).every(t=>t.id.startsWith('j')));
+ assert.equal(g.matchesGenres({...rows[0],genres:['Pop']}),false);
+ const ranked=djFlowRank(rows,'Jazz',{random:()=>0});assert.ok(ranked[0].id.startsWith('j'));
+ const rap=Array.from({length:9},(_,i)=>({...t('h'+i,['Artist '+i]),genres:['Rap/Hip Hop']}));
+ assert.equal(createDJLocalGraph(rap,'hip hop').select(rap.map(t=>t.id)).length,9);
+});
