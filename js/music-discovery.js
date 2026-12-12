@@ -119,7 +119,7 @@ export function createDJSessionCatalog(ranked,{target=320,low=96}={}){
  function reconcile(availableIds,blocked=[],rankNew=ids=>ids){
   consume(blocked);const available=new Set(availableIds);pending=pending.filter(id=>available.has(id));reserve=reserve.filter(id=>available.has(id));
   const known=new Set([...pending,...reserve,...used]),fresh=[...available].filter(id=>!known.has(id));
-  if(fresh.length){const allowed=new Set(fresh);const ordered=unique(rankNew(fresh)).filter(id=>allowed.has(id));reserve.push(...ordered,...fresh.filter(id=>!ordered.includes(id)))}
+  if(fresh.length){const allowed=new Set(fresh);const ordered=unique(rankNew(fresh)).filter(id=>allowed.has(id)),orderedSet=new Set(ordered);reserve.push(...ordered,...fresh.filter(id=>!orderedSet.has(id)))}
  }
  function expand(size=target){const count=Math.min(reserve.length,Math.max(0,size-pending.length));if(count)pending.push(...reserve.splice(0,count));return pending.slice(0,size)}
  function candidates(){if(pending.length<low)expand(target);return pending.slice(0,target)}
@@ -169,7 +169,7 @@ export function djProactiveMessage(t,{stats=[],favorites=[],recent=[],previous=n
  return '';
 }
 export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorites=[],recent=[],intent=null,diagnostics=false,flow=false,flowSeeds=[],random=Math.random}={}){
- const nodes=new Map(),rows=new Map(),members=new Map(),anchors=new Map(),personal=new Map(),fav=new Set(favorites),recentIds=new Set(recent.slice(0,30)),q=djGraphTerms(prompt);
+ const nodes=new Map(),rows=new Map(),anchors=new Map(),personal=new Map(),fav=new Set(favorites),recentIds=new Set(recent.slice(0,30)),q=djGraphTerms(prompt);
  const ensure=(key,type,label)=>{if(!nodes.has(key))nodes.set(key,{type,label,edges:new Map()});return key};
  const setMax=(map,k,v)=>{if(v>(map.get(k)||0))map.set(k,v)};
  const connect=(a,b,w)=>{if(a===b)return;setMax(nodes.get(a).edges,b,w);setMax(nodes.get(b).edges,a,w)};
@@ -186,8 +186,8 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
   return ws.some(w=>q.terms.has(w))?.65:0};
  for(const r of stats)if(r?.id)personal.set(r.id,(personal.get(r.id)||0)+Math.max(0,Number(r.seconds)||0)/60+2*Math.max(0,Number(r.plays)||0));
  for(const t of catalog){
-  if(!t?.id||rows.has(t.id))continue;rows.set(t.id,t);const key=ensure(trackKey(t.id),'track',String(t.title||'')),names=djNames(t),genres=djGenres(t),related=[];
-  const add=(type,id,label,w)=>{if(!id)return;const node=ensure(djNodeKey(type,id),type,label);connect(key,node,w);related.push(node);return node};
+  if(!t?.id||rows.has(t.id))continue;rows.set(t.id,t);const key=ensure(trackKey(t.id),'track',String(t.title||'')),names=djNames(t),genres=djGenres(t);
+  const add=(type,id,label,w)=>{if(!id)return;const node=ensure(djNodeKey(type,id),type,label);connect(key,node,w);return node};
   const artistNodes=names.map(a=>add('artist',a,(Array.isArray(t.artists)?t.artists:[t.artist]).find(label=>djCompact(label)===a)||a,.93));for(const a of artistNodes)for(const b of artistNodes)if(a!==b)connect(a,b,.86);
   for(const a of artistNodes){const strength=artistMatch(a.slice('artist:'.length));if(strength)setMax(anchors,a,strength)}
   for(const g of genres){const direct=promptGenres.has(g),hint=genreHint(g);if(direct)explicitGenres.add(g);if(direct||hint)directGenres.add(g);const node=add('genre',g,g,.88),strength=Math.max(direct?1:0,termMatch(g),hint);if(strength)setMax(anchors,node,strength);genreCounts.set(g,(genreCounts.get(g)||0)+1)}
@@ -195,7 +195,7 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
   const album=djCompact(t.album);if(album&&!['sencillos','singles','unknown','desconocido'].includes(album))add('album',JSON.stringify([album,names[0]||'']),String(t.album),.52);
   const title=termMatch(t.title);if(title)setMax(anchors,key,title*.76);
   const albumMatch=termMatch(t.album);if(albumMatch)setMax(anchors,key,albumMatch*.60);if(album&&hintAlbums.has(album))setMax(anchors,key,.95);
-  members.set(t.id,related);profiles.set(t.id,{artists:names,genres,album,artist:Math.max(0,...names.map(explicitArtist)),hint:Math.max(0,...names.map(aiArtist)),explicitAlbum:album&&q.phrases.has(album)?1:0,hintAlbum:album&&hintAlbums.has(album)?1:0});
+  profiles.set(t.id,{artists:names,genres,album,artist:Math.max(0,...names.map(explicitArtist)),hint:Math.max(0,...names.map(aiArtist)),explicitAlbum:album&&q.phrases.has(album)?1:0,hintAlbum:album&&hintAlbums.has(album)?1:0});
  }
  // Genre-to-genre connections are learned from repeated actual co-occurrence.
  for(const [pair,count] of genrePairs){if(count<2)continue;const [x,y]=JSON.parse(pair),similarity=count/Math.sqrt(genreCounts.get(x)*genreCounts.get(y));if(similarity>=.12)connect(djNodeKey('genre',x),djNodeKey('genre',y),Math.min(.68,similarity*.8))}
@@ -204,7 +204,7 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
  for(const [i,p] of playlists.entries()){
   const ids=[...new Set(Array.isArray(p.tracks)?p.tracks:[])].filter(id=>rows.has(id));if(!ids.length)continue;
   const key=ensure(djNodeKey('playlist',String(i)),'playlist',String(p.name||'')),strength=termMatch(p.name),weight=.64*Math.min(1,Math.sqrt(60/ids.length));
-  if(strength)setMax(anchors,key,strength*.95);for(const id of ids){connect(trackKey(id),key,weight);members.get(id).push(key)}
+  if(strength)setMax(anchors,key,strength*.95);for(const id of ids){connect(trackKey(id),key,weight)}
  }
  // Personal requests can use actual favourites/history as seed nodes. Do not
  // pretend an unknown named artist or genre matches unrelated music.
@@ -215,9 +215,9 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
   for(const id of ordered.slice(0,35)){const strength=Math.min(.9,.35+Math.log1p(personal.get(id)||0)*.09+(fav.has(id)?.3:0));if(personal.has(id)||fav.has(id))setMax(anchors,trackKey(id),strength)}
  }
  function propagate(seed,steps=5,paths=null){
-  const scores=new Map(seed);let frontier=new Map(seed);if(paths)for(const k of seed.keys())paths.set(k,[k]);
+  const scores=new Map(seed);let frontier=new Map(seed);if(paths)for(const k of seed.keys())paths.set(k,{id:k,previous:null});
   for(let hop=0;hop<steps&&frontier.size;hop++){const next=new Map();for(const [a,value] of frontier){const node=nodes.get(a);if(!node)continue;const hub=node.type==='track'?1:Math.max(.42,Math.min(1,Math.sqrt(24/Math.max(1,node.edges.size))));
-    for(const [b,w] of node.edges){const strength=value*w*.84*hub;if(strength>=.045&&strength>(scores.get(b)||0)+.00001){setMax(next,b,strength);setMax(scores,b,strength);if(paths)paths.set(b,[...(paths.get(a)||[a]),b])}}}frontier=next}
+    for(const [b,w] of node.edges){const strength=value*w*.84*hub;if(strength>=.045&&strength>(scores.get(b)||0)+.00001){setMax(next,b,strength);setMax(scores,b,strength);if(paths)paths.set(b,{id:b,previous:paths.get(a)||{id:a,previous:null}})}}}frontier=next}
   return scores
  }
  if(flow){
@@ -232,7 +232,7 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
   for(const [i,t] of flowSeeds.slice(-5).entries()){const id=typeof t==='string'?t:t.id,k=trackKey(id);if(rows.has(id))setMax(anchors,k,.78+.055*i);else if(typeof t==='object'){for(const g of djGenres(t))if(nodes.has(djNodeKey('genre',g)))setMax(anchors,djNodeKey('genre',g),.85);for(const a of djNames(t))if(nodes.has(djNodeKey('artist',a)))setMax(anchors,djNodeKey('artist',a),.85)}}
  }
  const basePaths=diagnostics?new Map():null,base=propagate(anchors,5,basePaths);
- const genreSnapshot=new Map([...rows].map(([id,t])=>[id,djGenres(t).sort().join('|')]));
+ const genreSnapshot=new Map();for(const [id,p] of profiles)genreSnapshot.set(id,p.genres.slice().sort().join('|'));
  // A discovery is a track absent from actual listening history, favourites and
  // recent plays; familiar artists can be a bridge to less familiar artists.
  const heardArtists=new Set(),heardTracks=new Set(),allRecent=new Set(recent);
@@ -289,7 +289,7 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
     else adjustment-=.06;
    }const overlap=r.artists.some(a=>previous.includes(a)),albumKey=JSON.stringify([artist,r.album]),variety=r.matched.length?Math.max(...r.matched.map(g=>.18/(1+(coverage.get(g)||0)))):0,value=r.score+adjustment+variety-repeat*(tuned?.035+diversity*.19:.085)-(overlap?(tuned?.03+diversity*.14:.075):0)-(r.album?(albums.get(albumKey)||0)*(tuned?.025+diversity*.085:.045):0)+(links?links[i]*(tuned?.12+cohesion*.62:.58):0)+(tuned?((.5-Math.abs(r.energy.value-energyTarget))*r.energy.confidence*(.35+Math.abs(energyTarget-.5)*1.7))-(previousEnergy?Math.abs(r.energy.value-previousEnergy.value)*Math.min(r.energy.confidence,previousEnergy.confidence)*cohesion*.55:0)+(discovery(r)?novelty*.12:0):0);if(value>bestScore){best=i;bestScore=value}if(explore&&(!links||links[i]>=.45)&&discovery(r)&&(!tuned||value>=candidates[0].score-.85)){const unfamiliar=r.artists.length&&!r.artists.some(a=>heardArtists.has(a)||counts.has(a));options.push({i,score:value+(unfamiliar?.13:0)})}}
    if(options.length){options.sort((a,b)=>b.score-a.score);const peak=options[0].score;const plausible=options.filter(o=>o.score>=peak-.22).slice(0,8);const weights=plausible.map(o=>Math.exp((o.score-peak)*5));let pick=Math.max(0,Math.min(.999999,random()))*weights.reduce((a,b)=>a+b,0);let chosen=plausible[0];for(let j=0;j<plausible.length;j++){chosen=plausible[j];pick-=weights[j];if(pick<0)break}best=chosen.i;bestScore=chosen.score}
-   if(best<0)break;const [r]=candidates.splice(best,1),artist=r.artists[0]||r.t.id,albumKey=JSON.stringify([artist,r.album]);if(tune&&discovery(r))tune.newUsed++;counts.set(artist,(counts.get(artist)||0)+1);albums.set(albumKey,(albums.get(albumKey)||0)+1);previous=r.artists;if((flow||tuned)&&r.genres.length)previousGenres=r.genres;if(tuned&&r.energy.confidence)previousEnergy=r.energy;for(const g of r.matched)coverage.set(g,(coverage.get(g)||0)+1);out.push(r.t);if(trace&&basePaths){const key=trackKey(r.t.id),describe=path=>(path||[]).map((id,i,list)=>({type:nodes.get(id)?.type||'track',label:nodes.get(id)?.label||id,weight:i?nodes.get(list[i-1])?.edges.get(id):undefined}));const path=basePaths.get(key),feedbackPath=adaptivePaths?.get(key);const artists=r.artists.map(id=>({label:nodes.get(djNodeKey('artist',id))?.label||id,weight:nodes.get(key)?.edges.get(djNodeKey('artist',id))}));trace.selected.push({id:r.t.id,title:r.t.title,score:r.score,finalScore:bestScore,affinity:r.origin,feedback:r.learned,direct:r.direct,genres:r.matched,path:describe(path),feedbackPath:describe(feedbackPath),artists})}}
+   if(best<0)break;const [r]=candidates.splice(best,1),artist=r.artists[0]||r.t.id,albumKey=JSON.stringify([artist,r.album]);if(tune&&discovery(r))tune.newUsed++;counts.set(artist,(counts.get(artist)||0)+1);albums.set(albumKey,(albums.get(albumKey)||0)+1);previous=r.artists;if((flow||tuned)&&r.genres.length)previousGenres=r.genres;if(tuned&&r.energy.confidence)previousEnergy=r.energy;for(const g of r.matched)coverage.set(g,(coverage.get(g)||0)+1);out.push(r.t);if(trace&&basePaths){const key=trackKey(r.t.id),describe=path=>(path||[]).map((id,i,list)=>({type:nodes.get(id)?.type||'track',label:nodes.get(id)?.label||id,weight:i?nodes.get(list[i-1])?.edges.get(id):undefined}));const unfold=node=>{const path=[];for(let p=node;p;p=p.previous)path.push(p.id);return path.reverse()};const path=unfold(basePaths.get(key)),feedbackPath=unfold(adaptivePaths?.get(key));const artists=r.artists.map(id=>({label:nodes.get(djNodeKey('artist',id))?.label||id,weight:nodes.get(key)?.edges.get(djNodeKey('artist',id))}));trace.selected.push({id:r.t.id,title:r.t.title,score:r.score,finalScore:bestScore,affinity:r.origin,feedback:r.learned,direct:r.direct,genres:r.matched,path:describe(path),feedbackPath:describe(feedbackPath),artists})}}
   if(trace&&tune)Object.assign(trace.tuning,{count:out.length,newCount:tune.newUsed,artistCount:counts.size});if(out.length<min){if(trace)trace.selected=[];return []}return out
  }
  return {select,diagnostics,has:id=>rows.has(id),matchesGenres:t=>genreSnapshot.get(t.id)===djGenres(t).sort().join('|'),size:()=>nodes.size,evidence:()=>anchors.size}

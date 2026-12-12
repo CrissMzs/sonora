@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.40',changes:Object.freeze(["Ask: No e ignorar únicamente cierran la pregunta.","Afinación del DJ adaptable, sin cuotas rígidas ni mínimo obligatorio de seis canciones; variedad cero conserva un género exacto."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.41',changes:Object.freeze(["DJ: grafo musical compacto, liberación de memoria y diagnósticos con rutas ligeras.","Menos trabajo de animación en iOS y límite de memoria para la decodificación del crossfade."])});

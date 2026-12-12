@@ -94,8 +94,8 @@ export function createLyricWaves(panel,player){
 
 /* Closed, smooth rounded-square ribbons driven by the same mixed-audio RMS
    envelope as the lyric visualizer. No audio graph or network of their own. */
-export function coverWaveShape(phase,energy=0,layer=0){
- const e=clamp(Number.isFinite(energy)?energy:0),p=Number.isFinite(phase)?phase:0,n=64,points=[],power=5.2;
+export function coverWaveShape(phase,energy=0,layer=0,segments=64){
+ const e=clamp(Number.isFinite(energy)?energy:0),p=Number.isFinite(phase)?phase:0,n=Math.max(24,Math.min(64,Math.round(segments)||64)),points=[],power=5.2;
  const amplitude=2+e*(layer?12:15),radius=165+layer*6+e*2;
  for(let i=0;i<n;i++){
   const a=i/n*Math.PI*2,c=Math.cos(a),s=Math.sin(a);
@@ -123,21 +123,22 @@ export function createFlowCoverWaves(sheet,player){
   if(sheet.classList.contains('car-active'))return carRoot&&!carRoot.hidden&&carRoot.dataset.view==='player'?car:null;
   return sheet.classList.contains('now-compact')?null:normal
  }
- function draw(el,e){if(!el)return;const a=coverWaveShape(phase,e,0),b=coverWaveShape(phase*.84+.6,e,1);for(const path of el.querySelectorAll('[data-flow-ring]'))path.setAttribute('d',path.dataset.flowRing==='a'?a:b);el.style.setProperty('--flow-energy',e.toFixed(3));el.style.setProperty('--flow-wave-opacity',String(.46+e*.30));if(el===normal){const a=seekWaveShape(phase*2.4,seekLevel,0),b=seekWaveShape(phase*2.4,seekLevel,1);for(const path of seekPaths)path.setAttribute('d',path.dataset.seekWave==='a'?a:b)}}
- function reset(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;if(source)player.releaseVisualAnalyser?.(source,owner);source=null;samples=null;key='';level=0;seekLevel=0;average=.03;envelope=createMusicEnvelope();if(target)draw(target,0);painted=false}
+ const economical=()=>player.singleMedia&&document.body.classList.contains('dj-playback');
+ const rings=new WeakMap();function draw(el,e){if(!el)return;const segments=economical()?32:64,a=coverWaveShape(phase,e,0,segments),b=coverWaveShape(phase*.84+.6,e,1,segments);let paths=rings.get(el);if(!paths){paths=Array.from(el.querySelectorAll('[data-flow-ring]'));rings.set(el,paths)}for(const path of paths)path.setAttribute('d',path.dataset.flowRing==='a'?a:b);el.style.setProperty('--flow-energy',e.toFixed(3));el.style.setProperty('--flow-wave-opacity',String(.46+e*.30));if(el===normal){const a=seekWaveShape(phase*2.4,seekLevel,0),b=seekWaveShape(phase*2.4,seekLevel,1);for(const path of seekPaths)path.setAttribute('d',path.dataset.seekWave==='a'?a:b)}}
+ function reset(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;if(source)player.releaseVisualAnalyser?.(source,owner);source=null;samples=null;key='';level=0;seekLevel=0;average=.03;envelope=createMusicEnvelope();if(target&&painted)draw(target,0);painted=false}
  function live(){return !!target&&!reduced.matches&&!!player.track&&!player.audio.paused&&!player.audio.ended&&!player.loading}
  function step(now){
   frame=0;const next=visibleTarget();if(next!==target){reset();target=next;if(target)draw(target,0)}
   if(!live()){reset();return}
-  if(!last||now-last>=30){
-   const dt=last?Math.min(80,now-last):32;last=now;
+  if(!last||now-last>=(economical()?50:30)){
+   const dt=last?Math.min(100,now-last):32;last=now;
    const a=player.visualAnalyser?.(owner);
    if(a&&typeof a.getFloatTimeDomainData==='function'){
     const id=String(player.generation??'')+'|'+String(player.track?.id??'');
     if(a!==source||key!==id){if(source&&source!==a)player.releaseVisualAnalyser?.(source,owner);source=a;samples=new Float32Array(a.fftSize);key=id;envelope=createMusicEnvelope();level=0}
     a.getFloatTimeDomainData(samples);const rms=musicEnergy(samples);average+=(rms-average)*.025;const targetEnergy=rms<.002?0:clamp(rms/Math.max(.015,average)*.48);seekLevel+=(targetEnergy-seekLevel)*(targetEnergy>seekLevel?.70:.30);level=envelope.update(rms,dt);phase=(phase+dt*RHYTHM_GAIN*(.00065*level+.0019*level*level))%(Math.PI*200);
     draw(target,level);painted=true
-   }else if(painted||source){reset();draw(target,0)}
+   }else{reset();return}
   }
   frame=requestAnimationFrame(step)
  }
@@ -167,8 +168,8 @@ export function createDJHeroWaves(player){
  function step(now){
   frame=0;const next=visible();if(next!==target){stop();target=next}
   if(!target||!playing()){stop();return}
-  if(!last||now-last>=30){
-   const dt=last?Math.min(80,now-last):32;last=now;
+  if(!last||now-last>=(player.singleMedia?50:30)){
+   const dt=last?Math.min(100,now-last):32;last=now;
    const a=player.visualAnalyser?.(owner);
    if(a&&typeof a.getFloatTimeDomainData==='function'){
     const id=String(player.generation??'')+'|'+String(player.track?.id??'');
@@ -177,7 +178,7 @@ export function createDJHeroWaves(player){
     phase=(phase+dt*RHYTHM_GAIN*(.00075*level+.00245*level*level))%(Math.PI*200);
     target.dataset.musicLive='true';target.style.setProperty('--dj-energy',level.toFixed(3));
     for(let i=0;i<5;i++){const pulse=.5+.5*Math.sin(phase*2+i*.83);target.style.setProperty('--dj-bar-'+(i+1),(.72+level*(.18+.28*pulse)).toFixed(3))}
-   }else if(source||target.hasAttribute('data-music-live'))stop();
+   }else{stop();return}
   }
   frame=requestAnimationFrame(step)
  }

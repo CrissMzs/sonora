@@ -450,3 +450,10 @@ body:has(#dj-tune-panel:not([hidden])) #settings-drawer-edge,body:has(#queue-she
 .account-reference>.sub{font-size:14px;line-height:1.5}.account-sync-button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:45px;border:1px solid var(--line);background:var(--accent-soft);border-radius:12px;font-weight:700}
 .account-action-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:8px}.account-action-grid button{min-height:60px;display:grid;place-items:center;align-content:center;gap:5px;background:var(--soft);border:1px solid var(--line);border-radius:13px;font-size:11px;font-weight:650}.account-action-grid button svg{width:21px;height:21px}.account-logout{color:#e28b8b}.profile-credentials-sub{margin:0 0 12px}
 @media(prefers-reduced-motion:reduce){.moment-learning{animation:none}}
+
+/* Preserve the DJ's rings, avoid stacked blur render targets on touch Apple devices. */
+@supports (-webkit-touch-callout:none){
+ body.dj-playback #now-playing.manual-flow .flow-art-aura>svg{filter:none}
+ body.dj-playback #now-playing.manual-flow .flow-seek-effects svg{filter:none}
+ body.dj-playback #now-playing.manual-flow .flow-art-aura::before{filter:none}
+}

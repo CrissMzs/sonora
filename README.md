@@ -1,4 +1,6 @@
-# Nøise 3.21.40
+# Nøise 3.21.41
+
+- Optimización de memoria del DJ, liberación de grafos inactivos, animaciones más ligeras en iOS y protección de memoria en crossfade.
 
 - Ajuste de la afinación del DJ: objetivos ponderados, colecciones cortas cuando hay pocas coincidencias y conservación de cola si no hay resultados. No en Ask solo cierra la pregunta.
 

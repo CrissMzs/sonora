@@ -4,3 +4,8 @@ export function persistAudioPreferences(settings,storage){const v=audioPreferenc
 export function singleMediaPlatform(nav){return /iPhone|iPad|iPod/i.test(nav.userAgent||'')||(/Mac/i.test(nav.platform||'')&&(nav.maxTouchPoints||0)>1)}
 // Decode at most one bounded file, and retain only its final few seconds.
 export async function decodeTail(ctx,blob,seconds){if(!blob||blob.size>16*1024*1024)return null;const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());if(!decoded||decoded.duration>480||decoded.duration<=0)return null;const frames=Math.min(decoded.length,Math.ceil((seconds+1)*decoded.sampleRate)),channels=Math.min(2,decoded.numberOfChannels),tail=ctx.createBuffer(channels,frames,decoded.sampleRate);for(let i=0;i<channels;i++)tail.copyToChannel(decoded.getChannelData(i).subarray(decoded.length-frames),i);return {buffer:tail,start:decoded.duration-tail.duration}}
+
+// A compressed file can expand into tens of megabytes of Float32 PCM on iOS.
+export function fitsTailDecodeBudget(duration,sampleRate=48000,channels=2,budget=80*1024*1024){
+ return Number.isFinite(duration)&&duration>0&&Number.isFinite(sampleRate)&&sampleRate>0&&duration*sampleRate*Math.max(2,Number(channels)||2)*4<=budget;
+}
