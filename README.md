@@ -1,4 +1,7 @@
-# Nøise 3.24.1
+# Nøise 3.24.2
+
+- Chip de reproducción remota y confirmación para escuchar en el dispositivo actual, conservando canción y posición cuando están disponibles.
+- Transferencia atómica de prioridad y cancelación del audio anterior mediante Realtime; caducidad de sesiones pausadas tras 20 segundos y activas sin renovación tras 90 segundos. Renovación activa cada 30 segundos.
 
 - Cerrar sesión solo revoca el dispositivo actual, sin invalidar otras sesiones.
 - Recuperación de sesión caducada sin borrar biblioteca ni descargas; renovación de tokens concurrentes deduplicada y errores definitivos sin reintentos.
