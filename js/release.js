@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.54',changes:Object.freeze(["Cola de reproducción con aparición de una canción a la vez y animación ligera.","Menos trabajo simultáneo durante la apertura, el desplazamiento y los gestos de la cola."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.55',changes:Object.freeze(["Nøise DJ: Libertad en nodo sustituye Intensidad para explorar artistas y géneros cercanos.","La IA puede sugerir colaboradores y artistas relacionados sin llamadas adicionales."])});
