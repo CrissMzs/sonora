@@ -1,4 +1,8 @@
-# Nøise 3.24.3
+# Nøise 3.24.4
+
+- Control de play/pausa resistente a órdenes pendientes; la barra conserva el destino del salto hasta la confirmación del audio.
+- El karaoke espera a que termine el desplazamiento. En iOS, las ondas no activan Web Audio por sí solas si no se usan efectos, para evitar un problema conocido de WebKit con muestras atrasadas.
+- Crossfade y su superposición conservados sin cambios. Pendiente validar el audio real en iOS.
 
 - Identidad de reproducción persistente por instalación, migrada desde la sesión anterior cuando está disponible. Cerrar y reabrir la PWA no crea un dispositivo fantasma.
 - Liberación de prioridad al cerrar el documento mediante keepalive, con protección ante solicitudes tardías; la reproducción en segundo plano no se libera al ocultar la app.
