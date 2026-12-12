@@ -429,3 +429,5 @@ input.seek[type=range],#now-playing .full-timeline .seek{touch-action:none}
 :root[data-disable-general-motion=true] .dj-tune-panel{animation:none!important}
 
 body.dj-route.dj-keyboard-open .dj-tune-panel{max-height:min(440px,max(100px,calc(var(--dj-viewport-height,100dvh) - 150px)))}
+
+.dj-player-response.dj-ask-response{pointer-events:auto;max-width:min(340px,calc(100vw - 24px))}.dj-ask-buttons{display:flex;gap:8px;margin-top:10px}.dj-ask-buttons button{flex:1;padding:8px;border-radius:10px;background:var(--raised);border:1px solid var(--line);color:var(--text)}.dj-ask-buttons button:first-child{color:var(--accent)}

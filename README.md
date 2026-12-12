@@ -1,4 +1,8 @@
-# Nøise 3.21.28
+# Nøise 3.21.29
+
+### Novedades de 3.21.29
+- Dora (ef_dora) con Kokoro-82M ONNX, fonetización española, carga diferida y caché local. La primera síntesis descarga el modelo; no hay servicio de voz remoto.
+- Ask: interpretación previa al cambio de cola, confirmación Sí/No y cambio local de género.
 
 ### Novedades de 3.21.28
 - Ajustes del DJ estables al renderizar y con teclado abierto; redescubrimiento toma en cuenta las escuchas anteriores a hoy.
