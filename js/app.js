@@ -1192,7 +1192,7 @@ function hydrateDJRows(d=ensureDJ()){if(d.restoredRowIds)d.rows=d.restoredRowIds
 function attachRestoredDJ(origin){const d=ensureDJ();if(origin?.kind==='dj'&&(d.resumeActive||d.active)&&d.sessionPrompt&&d.intentResolved){d.active=true;d.resumeActive=false;d.origin=origin}else if(d.active){d.active=false;d.origin=null}hydrateDJRows(d)}
 function djMark(){return '<svg class="dj-brand-wave" viewBox="0 0 42 36" aria-hidden="true" fill="currentColor" stroke="none"><rect x="3" y="11" width="5" height="14" rx="2.5"/><rect x="11" y="6" width="5" height="24" rx="2.5"/><rect x="19" y="1" width="5" height="34" rx="2.5"/><rect x="27" y="6" width="5" height="24" rx="2.5"/><rect x="35" y="11" width="5" height="14" rx="2.5"/></svg>'}
 function djMode(d){return d.localOnly?(d.intent?.comand&&d.intent.comand!=='search'?'Comando local':'Modo offline'):'Modo híbrido'}
-function djMinimum(d){return d.intent?.comand&&d.intent.comand!=='search'?1:DJ_BATCH_MIN}
+function djMinimum(d){return 1}
 function djPhase(d){return d.phase==='speaking'?'dj-speaking':d.phase==='thinking'||djPreflight?.d===d?'dj-thinking':''}
 function paintDJPlayer(){const active=!!player.track&&playbackOrigin?.kind==='dj',phase=active?(djTooltipSpeaking?'dj-speaking':djPhase(dj)):'';document.body.classList.toggle('dj-playback',active);const share=$('#share-invite-button');if(share){share.hidden=active;share.disabled=active}const car=$('#car-dj-button');if(car){if(!car.firstElementChild)car.innerHTML=djMark();car.classList.toggle('dj-thinking',phase==='dj-thinking');car.classList.toggle('dj-speaking',phase==='dj-speaking');car.classList.toggle('active',active);car.setAttribute('aria-busy',String(!!phase))}for(const b of $$('[data-action="shuffle"],[data-dj-player]:not([data-car-dj])')){if(active){if(!b.hasAttribute('data-dj-player')){b.dataset.djPlayer='1';b.dataset.action='dj-open';b.innerHTML=djMark();b.classList.remove('active')}b.classList.toggle('dj-thinking',phase==='dj-thinking');b.classList.toggle('dj-speaking',phase==='dj-speaking');b.setAttribute('aria-label','Abrir Nøise DJ');b.setAttribute('aria-busy',String(!!phase));b.title=phase==='dj-thinking'?'Nøise DJ · Pensando':phase==='dj-speaking'?'Nøise DJ · Respondiendo':'Abrir Nøise DJ'}else if(b.hasAttribute('data-dj-player')){delete b.dataset.djPlayer;b.dataset.action='shuffle';b.innerHTML=icon('shuffle');b.classList.remove('dj-thinking','dj-speaking');b.classList.toggle('active',player.shuffle);b.setAttribute('aria-label','Aleatorio');b.removeAttribute('aria-busy');b.removeAttribute('title')}}for(const b of $$('[data-action="repeat"]')){b.hidden=active;b.disabled=active}}
 
@@ -1227,7 +1227,7 @@ function publishDJResponse(d,value,{ask=false}={}){
  const created=performance.now();let motion=null;
  const tick=now=>{
   djTooltipFrame=0;
-  if(d!==dj||d.scope!==aiScope()||(!motion&&now-created>(ask?15000:60000))||(motion&&now>=motion.end+(ask?15000:5250))){clearDJTooltip();if(ask)refillDJ();return}
+  if(d!==dj||d.scope!==aiScope()||(!motion&&now-created>(ask?15000:60000))||(motion&&now>=motion.end+(ask?15000:5250))){clearDJTooltip();return}
   const sheet=$('#now-playing'),queue=$('#queue-sheet'),playerAnchors=document.querySelectorAll('[data-dj-player]');
   const priority=b=>queue?.open&&queue.contains(b)?0:sheet&&!sheet.hidden&&sheet.contains(b)?1:2;
   const anchor=[...Array.from(playerAnchors).sort((a,b)=>priority(a)-priority(b)),...(ask?[$('#dj-tune-button'),$('#share-player-title'),$('#mini-title')]:[])].filter(Boolean).find(b=>{
@@ -1250,9 +1250,9 @@ function publishDJResponse(d,value,{ask=false}={}){
 }
 
 async function answerDJAsk(yes){
- const a=djAsk;if(!a)return;djAsk=null;clearDJTooltip();if(!yes||a.d!==dj||a.scope!==aiScope()||a.origin!==playbackOrigin){refillDJ();return}
+ const a=djAsk;if(!a)return;djAsk=null;clearDJTooltip();if(!yes||a.d!==dj||a.scope!==aiScope()||a.origin!==playbackOrigin)return;
  const current=new Set(trackGenres(player.track||{}).map(x=>x.toLowerCase())),counts=new Map();for(const t of playable(available()))if(t.visible!==false&&player.isPlayable(t))for(const g of trackGenres(t))if(!current.has(g.toLowerCase()))counts.set(g,(counts.get(g)||0)+1);
- const genres=[...counts].filter(([,n])=>n>=DJ_BATCH_MIN).map(([g])=>g);if(!genres.length){notify('No hay otro género disponible');return}
+ const genres=[...counts].filter(([,n])=>n>0).map(([g])=>g);if(!genres.length){notify('No hay otro género disponible');return}
  const g=genres[Math.floor(Math.random()*genres.length)];await requestDJ('Cambiemos a '+g,false,false,{Artist:[],Album:[],Genre:[g],comand:'',response:'Vamos a cambiar el ambiente. Ahora un poco de '+g+'.'},true)
 }
 async function interpretDJBeforeChange(d,prompt,valid){
@@ -1318,8 +1318,8 @@ function applyDJTune(){
  if(!target||!pool.length){notify('Ajustes aplicados a la siguiente colección');return}
  const prompt=d.localOnly?djLocalFollowup(d.sessionPrompt,d.requestContext):d.sessionPrompt,options={stats:librarySync.stats(),favorites:state.favorites,recent:state.recent,playlists:state.playlists,intent:d.intent};
  const graph=createDJLocalGraph([...new Map([...catalog,...pool].filter(t=>t?.id&&t.visible!==false).map(t=>[t.id,{...t,artists:artistNames(t)}])).values()],prompt,options);
- const by=new Map(pool.map(t=>[t.id,t])),selected=graph.select([...by.keys()],{target,min:Math.min(target,6),max:target,tuning:d.tuning,transitionSeeds:past.slice(-3),seeds:past.slice(-12).map(t=>t.id)}).map(t=>by.get(t.id)).filter(Boolean);
- if(!selected.length){notify('No hay canciones que cumplan esta afinación');}
+ const by=new Map(pool.map(t=>[t.id,t])),selected=graph.select([...by.keys()],{target,min:1,max:target,tuning:d.tuning,transitionSeeds:past.slice(-3),seeds:past.slice(-12).map(t=>t.id)}).map(t=>by.get(t.id)).filter(Boolean);
+ if(!selected.length){notify('No encontré coincidencias con la nueva afinación. Se conserva tu cola.');return}
  const tail=selected.slice(0,target);player.cancelCrossfade();player.queue=[...past,...tail.map(t=>upcoming.find(x=>x.id===t.id)||player.entry(t))];player.reindex();d.seen=[...new Set([...d.seen.filter(id=>!pending.has(id)),...tail.map(t=>t.id)])];d.restoredRowIds=null;d.rows=tail.slice(0,DJ_BATCH_MAX);d.localGraph=graph;d.graphCatalog=catalog;d.lastRequestEntry=null;d.failed=false;d.exhausted=false;d.status=tail.length?'Selección ajustada · '+djMode(d):'No hay canciones que cumplan la afinación';player.emit('update');paintDJ(true);notify('Sesión ajustada')
 }
 async function observeDJProactive(){
@@ -1382,19 +1382,19 @@ async function requestDJ(prompt,continuation=false,retry=false,prepared=undefine
   if(!d.candidateCatalog)d.candidateCatalog=createDJSessionCatalog(rank());
   sessionCatalog=d.candidateCatalog;sessionCatalog.reconcile(byId.keys(),excluded,fresh=>{const ids=new Set(fresh);return rank().filter(t=>ids.has(t.id))});
   const ids=sessionCatalog.all();times.catalog=performance.now()-catalogStarted;
-  if(ids.length<DJ_BATCH_MIN){d.failed=true;d.exhausted=true;d.status='No hay suficientes canciones nuevas';d.message='Solo hay '+ids.length+' canciones disponibles sin repetir '+(offlineSearch()?'entre tus descargas.':'en tu biblioteca.')+' Se necesitan al menos seis.';snapshot();return}
+  if(!ids.length){d.failed=true;d.exhausted=true;d.status='No hay canciones nuevas disponibles';d.message='No quedan canciones disponibles sin repetir '+(offlineSearch()?'entre tus descargas.':'en tu biblioteca.');snapshot();return}
   d.status='Seleccionando música · '+djMode(d);paintDJ();
   const graphStarted=performance.now();if(!d.localGraph||d.graphCatalog!==catalog||dev&&!d.localGraph.diagnostics||pool.some(t=>!d.localGraph.matchesGenres(t))){
    const full=new Map([...catalog,...pool].filter(t=>t?.id&&t.visible!==false).map(t=>[t.id,{...t,artists:artistNames(t)}]));
    d.localGraph=createDJLocalGraph([...full.values()],resolvedPrompt,{...options,intent:d.intent,diagnostics:dev});d.graphCatalog=catalog;
   }
   times.graph=performance.now()-graphStarted;const selectionStarted=performance.now();const blocked=new Set(excluded),eligible=ids.filter(id=>!blocked.has(id)&&byId.has(id)),allowed=new Set(eligible);
-  graphTrace=dev?{}:null;const select=list=>d.localGraph.select(list.filter(id=>allowed.has(id)),{seeds:d.seen,target:9,min:DJ_BATCH_MIN,max:DJ_BATCH_MAX,trace:graphTrace,tuning:d.tuning,transitionSeeds:continuation?player.queue.slice(-3):[]}).map(t=>byId.get(t.id)).filter(t=>t&&t.visible!==false&&player.isPlayable(t));
+  graphTrace=dev?{}:null;const select=list=>d.localGraph.select(list.filter(id=>allowed.has(id)),{seeds:d.seen,target:9,min:1,max:DJ_BATCH_MAX,trace:graphTrace,tuning:d.tuning,transitionSeeds:continuation?player.queue.slice(-3):[]}).map(t=>byId.get(t.id)).filter(t=>t&&t.visible!==false&&player.isPlayable(t));
   sessionCatalog.candidates();
   selected=select(eligible);
-  if(selected.length<DJ_BATCH_MIN)selected=[];times.selection=performance.now()-selectionStarted;if(graphTrace)graphTrace.selected=(graphTrace.selected||[]).filter(r=>selected.some(t=>t.id===r.id));snapshot();}
+  times.selection=performance.now()-selectionStarted;if(graphTrace)graphTrace.selected=(graphTrace.selected||[]).filter(r=>selected.some(t=>t.id===r.id));snapshot();}
   const names=[...new Set(selected.flatMap(t=>artistNames(t)))].slice(0,3).join(', '),genreCounts=new Map();for(const t of selected)for(const g of trackGenres(t))genreCounts.set(g,(genreCounts.get(g)||0)+1);const genreSummary=[...genreCounts].sort((a,b)=>b[1]-a[1]).slice(0,2).map(([g])=>g).join(', ');
-  const parsed={message:selected.length?(continuation?['Voy agregando más música a tu cola. ','Comienzo a agregar nuevas canciones. ','Voy sumando canciones a tu cola. '][(nextPart-2)%3]:'Te preparé esta colección. ')+(names?'Incluye '+names+'.':'Con música de tu biblioteca.')+(genreSummary?' Géneros: '+genreSummary+'.':''):(command?'No encontré canciones disponibles para este comando ':'No encontré seis canciones con afinidad suficiente ')+(offlineSearch()?'entre tus descargas.':'en tu biblioteca.')};
+  const parsed={message:selected.length?(continuation?['Voy agregando más música a tu cola. ','Comienzo a agregar nuevas canciones. ','Voy sumando canciones a tu cola. '][(nextPart-2)%3]:'Te preparé esta colección. ')+(names?'Incluye '+names+'.':'Con música de tu biblioteca.')+(genreSummary?' Géneros: '+genreSummary+'.':''):(command?'No encontré canciones disponibles para este comando ':'No encontré canciones con afinidad suficiente ')+(offlineSearch()?'entre tus descargas.':'en tu biblioteca.')};
   if(dj!==d||d.job!==job||job.scope!==aiScope())return;
   const finalMessage=!continuation&&selected.length&&d.intent?.response?d.intent.response:parsed.message||d.message;d.message=finalMessage;d.rows=continuation?[]:selected;d.failed=!selected.length;d.exhausted=!!command&&!selected.length;if(!d.localOnly)d.retryAfter=0;
   if(!selected.length){d.status='Sin suficientes coincidencias · '+djMode(d);d.message=parsed.message||'No encontré suficientes canciones para esta petición.';d.failed=true;return}

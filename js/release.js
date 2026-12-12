@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.39',changes:Object.freeze(["La Tienda autoriza Spotify en otra pestaña sin recargar Nøise ni interrumpir Telegram.","Botón de conexión alternativo si el navegador bloquea la apertura automática."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.40',changes:Object.freeze(["Ask: No e ignorar únicamente cierran la pregunta.","Afinación del DJ adaptable, sin cuotas rígidas ni mínimo obligatorio de seis canciones; variedad cero conserva un género exacto."])});

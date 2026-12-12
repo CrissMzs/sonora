@@ -1,4 +1,6 @@
-# Nøise 3.21.39
+# Nøise 3.21.40
+
+- Ajuste de la afinación del DJ: objetivos ponderados, colecciones cortas cuando hay pocas coincidencias y conservación de cola si no hay resultados. No en Ask solo cierra la pregunta.
 
 - La Tienda conecta Spotify en una pestaña independiente, sin redirección de la ventana principal.
 
