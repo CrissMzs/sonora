@@ -734,7 +734,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
  q('[data-tg-combo-toggle]').onclick=()=>{if(comboOpen&&!suggest.hidden){closeCombo();return}comboOpen=true;input.focus();if(!suggestions.length&&input.value.trim().length>=3)void find(input.value);paintSuggestions()};
  const outside=e=>{if(!e.target.closest?.('.tg-combo'))closeCombo()};host.addEventListener('pointerdown',outside);
  query.addEventListener('submit',e=>{e.preventDefault();e.stopPropagation();clearTimeout(searchTimer);comboOpen=true;if(inlineEnabled)void find(input.value);else q('[data-tg-search-hint]').textContent='Búsqueda no disponible. Usa Enviar enlace.'});
- linkForm.addEventListener('submit',e=>{e.preventDefault();e.stopPropagation();const link=spotifyStoreLink(linkInput.value);if(!link){note('Introduce un enlace válido de canción, playlist o álbum de Spotify.');return}closeCombo();void submitLink(link)});
+ linkForm.addEventListener('submit',e=>{e.preventDefault();e.stopPropagation();const link=spotifyStoreLink(linkInput.value);if(!link){note('Introduce un enlace válido de canción, playlist o álbum de Spotify.');return}closeCombo();if(link.kind==='playlist'){void spotifyStore.importPlaylistLink(link.id).catch(e=>note(errorText(e)));return}void submitLink(link)});
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  async function importLikedBatch(batch,shouldStop,persist){
   if(!live()||!peer||busy||!canImport())throw Error('Telegram o el importador no está disponible.');
