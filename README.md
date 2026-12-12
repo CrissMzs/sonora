@@ -1,4 +1,9 @@
-# Nøise 3.17.9
+# Nøise 3.18.0
+
+### Novedades de 3.18.0
+- Nøise DJ activa automáticamente un recomendador local por nodos si la IA no está disponible o no está configurada.
+- Grafo musical con canciones, artistas, colaboraciones, géneros, álbumes y playlists; afinidad ponderada y diversidad.
+- El modo perpetuo conserva su catálogo y exclusiones incluso en modo local, y recupera el proveedor en una colección posterior. Sin internet usa únicamente descargas.
 
 ### Novedades de 3.17.9
 - Cada petición del DJ crea un catálogo temporal de candidatos y conserva su reserva durante el modo perpetuo.

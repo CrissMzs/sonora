@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {djFlowRank,djFlowShortlist,createDJSessionCatalog} from '../js/music-discovery.js';
+import {djFlowRank,djFlowShortlist,createDJSessionCatalog,createDJLocalGraph} from '../js/music-discovery.js';
 const t=(id,artists,genre='',title=id)=>({id,artists,genre,title});
 test('collaborations, second-degree artists and compact names survive exclusions',()=>{
  const rows=[t('a',['Yeyo','El Bogueto']),t('b',['El Bogueto','Uzielito Mix']),t('c',['Uzielito Mix']),t('d',['Yeri Mua']),t('z',['Unrelated'],'rock')];
@@ -34,4 +34,18 @@ test('session refresh handles unavailable and newly available tracks but never r
  c.reconcile([...rows.map(t=>t.id).filter(id=>id!=='1'),'new'],[],ids=>{calls++;return ids});
  assert.equal(calls,1);assert.ok(c.expand(100).includes('new'));assert.ok(!c.expand(100).includes('1'));assert.ok(!c.expand(100).includes('0'));
  c.reconcile(rows.map(t=>t.id),[],ids=>ids);assert.ok(c.expand(100).includes('1'));assert.ok(!c.expand(100).includes('0'));
+});
+
+test('local graph selects real collaborations, related genres and playlist nodes; no repeats',()=>{
+ const rows=[...Array.from({length:4},(_,i)=>t('y'+i,['Yeyo','El Bogueto'],'perreo')),...Array.from({length:8},(_,i)=>t('u'+i,['Uzielito Mix','El Bogueto'],'reggaeton')),...Array.from({length:8},(_,i)=>t('z'+i,['Unrelated'],'rock'))];
+ const session=createDJSessionCatalog(rows),g=createDJLocalGraph(rows,'pon huaracha, yeyo, bogeto, cosas de antro');
+ const first=g.select(session.all());assert.equal(first.length,9);assert.ok(first.every(x=>!x.id.startsWith('z')));session.consume(first.map(x=>x.id));
+ assert.equal(g.select(session.all(),{seeds:first}).length,0);
+ assert.equal(createDJLocalGraph(rows,'artista inexistente').select(rows.map(x=>x.id)).length,0);
+});
+test('local graph follows two-hop collaborations and playlist name; uses only passed eligible ids',()=>{
+ const rows=[t('seed',['Yeyo','El Bogueto']),t('bridge',['El Bogueto','Uzielito Mix']),...Array.from({length:9},(_,i)=>t('u'+i,['Uzielito Mix'])),...Array.from({length:9},(_,i)=>t('z'+i,['Otro'],'rock'))];
+ const g=createDJLocalGraph(rows,'Yeyo');const ids=rows.filter(x=>x.id.startsWith('u')).map(x=>x.id);const selected=g.select(ids);
+ assert.equal(selected.length,9);assert.deepEqual(new Set(selected.map(x=>x.id)),new Set(ids));
+ const p=createDJLocalGraph(rows,'fiesta',{playlists:[{name:'Antro y fiesta',tracks:ids}]});assert.equal(p.select(ids).length,9);
 });
