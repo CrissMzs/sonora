@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.19',changes:Object.freeze(["DJ interpreta comandos musicales y ejecuta selecciones personales en local; peticiones claras no necesitan IA.","Control de Media Session sin registros repetidos y desplazamiento con previsualización local y salto al soltar."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.20',changes:Object.freeze(["Nøise Data muestra un tooltip al generar sin API Key.","DJ sin credencial muestra una bienvenida animada con acceso directo a Servicios > IA, conservando el modo local."])});

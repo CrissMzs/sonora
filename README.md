@@ -1,4 +1,8 @@
-# Nøise 3.21.19
+# Nøise 3.21.20
+
+### Novedades de 3.21.20
+- Tooltip de API Key en los botones de generación de descripciones.
+- Mensaje animado de configuración en DJ con enlace directo a Servicios > IA.
 
 ### Novedades de 3.21.19
 - Comandos DJ: top musical, semana, mes, artistas, géneros, favoritos, recientes, redescubrimientos, descubrimientos, mezcla y similares a la pista actual. Selección local; interpretación híbrida solo si es necesaria.

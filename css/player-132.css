@@ -401,3 +401,12 @@ body.chat-route.chat-keyboard-open #chat-form textarea{font-size:16px}
 
 /* Scrubbing owns the horizontal touch gesture, not the sheet or browser pan. */
 input.seek[type=range],#now-playing .full-timeline .seek{touch-action:none}
+
+/* Inline configuration shortcut keeps the DJ greeting readable and actionable. */
+.dj-key-notice{flex:none}.dj-key-notice .dj-assistant-bubble{white-space:normal}
+.dj-key-link{display:inline;padding:0;min-height:0;min-width:0;border:0;background:transparent;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.dj-key-link-enter{animation:dj-text-reveal 220ms ease-out both}
+.ai-key-tooltip{animation:dj-text-reveal 180ms ease-out both}
+.ai-key-tooltip.leaving{animation:none;opacity:0}
+@media(prefers-reduced-motion:reduce){.dj-key-link-enter,.ai-key-tooltip{animation:none!important}}
+:root[data-disable-general-motion=true] :is(.dj-key-link-enter,.ai-key-tooltip){animation:none!important;transition:none!important}
