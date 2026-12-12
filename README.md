@@ -1,4 +1,7 @@
-# Nøise 3.24.0
+# Nøise 3.24.1
+
+- Cerrar sesión solo revoca el dispositivo actual, sin invalidar otras sesiones.
+- Recuperación de sesión caducada sin borrar biblioteca ni descargas; renovación de tokens concurrentes deduplicada y errores definitivos sin reintentos.
 
 - Tienda: los enlaces de playlists reutilizan el importador existente, omiten duplicados y crean tandas temporales de hasta 999 canciones.
 - Recuperación de portadas personales y avatares con caché y reintentos según visibilidad.
