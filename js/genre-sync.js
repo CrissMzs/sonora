@@ -91,3 +91,28 @@ export async function resolveGenreAlbum(group,rows,{get,artistGenre}){
  }
  return out
 }
+
+const deezerId=v=>/^\d{1,20}$/.test(String(v||''));
+export function deezerGenreJob(job){
+ if(job?.schema===3&&job.provider==='deezer'&&Array.isArray(job.ids)&&job.tracks&&Object.values(job.tracks).every(r=>spotifyGenreRow(r)||r?.source==='deezer-album'&&deezerId(r.deezerAlbumId)&&cleanGenres(r.genres).length))return job;
+ if(!spotifyGenreJob(job))return null;
+ const tracks=Object.fromEntries(Object.entries(job.tracks).filter(([id,r])=>job.ids.includes(id)&&spotifyGenreRow(r)));
+ return {schema:3,provider:'deezer',ids:job.ids.slice(),cursor:Object.keys(tracks).length,tracks,missing:0,unchanged:Math.min(job.unchanged||0,Object.keys(tracks).length),errors:0,phase:'search',affected:0,concurrency:3,autoResume:job.phase!=='finished'&&!!job.quotaUntil,retryAt:0};
+}
+export function createDeezerGenreJob(rows){return {schema:3,provider:'deezer',ids:[...new Set(rows.map(t=>t.id))],cursor:0,tracks:{},missing:0,unchanged:0,errors:0,phase:'search',affected:0,concurrency:3,autoResume:false,retryAt:0}}
+export function deezerRetryAt(header,now=Date.now(),attempt=0){
+ const seconds=Number(header),date=Date.parse(header||'');
+ const delay=header&&Number.isFinite(seconds)&&seconds>=0?seconds*1000:Number.isFinite(date)?date-now:Math.min(300000,10000*2**Math.min(5,attempt));
+ return now+Math.max(1000,delay);
+}
+export function genreResumeDue(job,now=Date.now()){return !!job?.autoResume&&job.phase!=='finished'&&(!job.retryAt||job.retryAt<=now)}
+export function matchDeezerGenreAlbum(group,rows,album){
+ if(!deezerId(album?.id))return [];
+ if(!group.single&&(nameKey(album.title)!==nameKey(group.name)||!album.artists?.some(x=>nameKey(x)===nameKey(group.artist))))return [];
+ const genres=cleanGenres(album.genres);if(!genres.length)return [];
+ const result=[];for(const t of rows){const title=spotifyTitleKey(t.title),primary=nameKey(artistNames(t)[0]);
+  const matches=(album.tracks||[]).filter(x=>deezerId(x.id)&&spotifyTitleKey(x.title)===title&&nameKey(x.artist)===primary);
+  if(!matches.length)continue;matches.sort((a,b)=>Math.abs((t.duration||0)-(a.duration||0))-Math.abs((t.duration||0)-(b.duration||0)));
+  result.push({id:t.id,row:{genres,source:'deezer-album',deezerAlbumId:String(album.id),deezerTrackId:String(matches[0].id)}})
+ }return result
+}

@@ -439,3 +439,9 @@ export async function playlistPreviews(codes){
 export async function publishGenreIndex(tracks,signal){
  const r=await fetch(workerEndpoint('/genre-index'),{method:'PUT',headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify({schema:1,tracks}),signal});if(!r.ok)throw await workerFailure(r);return r.json()
 }
+
+export async function deezerGenreAlbum(group,rows,signal){
+ const u=workerEndpoint('/genre-deezer');u.searchParams.set('title',group.single?rows[0].title:group.name);u.searchParams.set('artist',group.artist);if(group.single)u.searchParams.set('single','1');
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal:AbortSignal.any([signal,AbortSignal.timeout(60000)]),cache:'no-store'});
+ if(!r.ok){const e=await workerFailure(r);e.status=r.status;e.retryAfter=r.headers.get('Retry-After');throw e}return (await r.json()).album
+}

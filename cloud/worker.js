@@ -962,6 +962,35 @@ if(u.pathname==='/migrate-visibility'&&req.method==='PUT'){
 }
 // Owner-only genre enrichment; the published object is merged atomically.
 // Audio objects and their custom metadata are never rewritten.
+if(u.pathname==='/genre-deezer'&&req.method==='GET'){
+ const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const title=(u.searchParams.get('title')||'').trim(),artist=(u.searchParams.get('artist')||'').trim(),single=u.searchParams.get('single')==='1';
+ if(!title||!artist||title.length>300||artist.length>200)return reply('Invalid search',400);
+ const norm=v=>String(v||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/\s+/g,' ');
+ const idOK=v=>/^\d{1,20}$/.test(String(v||''));
+ const request=async(path,params={})=>{
+  const url=new URL('https://api.deezer.com/'+path);url.search=new URLSearchParams(params).toString();
+  const r=await fetch(url.href,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
+  let data;try{data=await r.json()}catch{data={}}
+  if(r.status===429||[4,700].includes(Number(data.error?.code))){const e=Error('Deezer rate limit');e.status=429;e.retry=r.headers.get('Retry-After')||'10';throw e}
+  if(r.status===404||Number(data.error?.code)===800)return null;
+  if(!r.ok||data.error||!data||!Object.keys(data).length){const e=Error('Deezer unavailable');e.status=502;throw e}return data
+ };
+ try{
+  const page=await request(single?'search':'search/album',{q:artist+' '+title,limit:'25'});
+  const candidates=(Array.isArray(page?.data)?page.data:[]).filter(x=>norm(x.title)===norm(title)&&norm(x.artist?.name)===norm(artist));
+  const found=candidates.find(x=>idOK(single?x.album?.id:x.id));if(!found)return json({album:null});
+  const id=String(single?found.album.id:found.id),album=await request('album/'+id);
+  if(!album||String(album.id)!==id)return json({album:null});
+  const artists=[album.artist?.name,...(Array.isArray(album.contributors)?album.contributors.map(a=>a.name):[])].filter(Boolean);
+  if(!single&&(norm(album.title)!==norm(title)||!artists.some(a=>norm(a)===norm(artist))))return json({album:null});
+  let genres=(Array.isArray(album.genres?.data)?album.genres.data:[]).map(g=>g.name).filter(g=>typeof g==='string'&&g.trim()).slice(0,8);
+  if(!genres.length&&idOK(album.genre_id)&&Number(album.genre_id)>0){const g=await request('genre/'+album.genre_id);if(typeof g?.name==='string')genres=[g.name]}
+  let tracks=Array.isArray(album.tracks?.data)?album.tracks.data.slice():[],offset=tracks.length,next=album.tracks?.next;
+  while(next&&offset<Math.min(Number(album.nb_tracks)||1000,1000)){const p=await request('album/'+id+'/tracks',{index:String(offset),limit:'100'});if(!Array.isArray(p?.data)||!p.data.length)break;tracks.push(...p.data);offset+=p.data.length;next=p.next}
+  return json({album:{id,title:album.title,artists,genres,tracks:tracks.filter(t=>idOK(t.id)&&t.title).map(t=>({id:String(t.id),title:t.title,artist:t.artist?.name||'',duration:Number(t.duration)||0}))}});
+ }catch(e){return new Response(JSON.stringify({error:e.status===429?'Deezer limitó temporalmente las consultas':'Deezer no está disponible'}),{status:e.status===429?429:502,headers:{...cors,'Content-Type':'application/json','Access-Control-Expose-Headers':'Retry-After',...(e.retry?{'Retry-After':e.retry}:{})}})}
+}
 if(u.pathname==='/genre-index'&&req.method==='PUT'){
  const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
  const key='music/metadata/genres-v1.json',limit=8*1024*1024;
@@ -969,12 +998,12 @@ if(u.pathname==='/genre-index'&&req.method==='PUT'){
  const validRow=(id,r)=>validId(id)&&Array.isArray(r?.genres)&&r.genres.length>0&&r.genres.length<=8&&r.genres.every(g=>typeof g==='string'&&g.trim()&&g.length<=100);
  if(input?.schema!==1||!input.tracks||typeof input.tracks!=='object'||Array.isArray(input.tracks))return reply('Invalid genre file',400);
  const incoming=Object.entries(input.tracks);
- if(!incoming.length||incoming.length>50000||incoming.some(([id,r])=>!validRow(id,r)||!['spotify-track','spotify-artist','spotify-search'].includes(r.source)||!/^[A-Za-z0-9]{22}$/.test(r.spotifyId||'')))return reply('Invalid genre rows',400);
+ if(!incoming.length||incoming.length>50000||incoming.some(([id,r])=>!validRow(id,r)||!(r.source==='deezer-album'?/^\d{1,20}$/.test(r.deezerAlbumId||'')&&/^\d{1,20}$/.test(r.deezerTrackId||''):['spotify-track','spotify-artist','spotify-search'].includes(r.source)&&/^[A-Za-z0-9]{22}$/.test(r.spotifyId||''))))return reply('Invalid genre rows',400);
  for(let attempt=0;attempt<3;attempt++){
   const old=await env.MUSIC.get(key);let previous={schema:1,tracks:{},track_count:0};
   if(old){if(old.size>limit)return reply('Existing genre file too large',409);try{previous=await old.json();if(previous.schema!==1||!previous.tracks||Array.isArray(previous.tracks)||typeof previous.tracks!=='object'||Object.keys(previous.tracks).length!==previous.track_count||Object.entries(previous.tracks).some(([id,row])=>!validRow(id,row)))throw Error('invalid')}catch{return reply('Existing genre file invalid; preserved',409)}}
   const tracks={...previous.tracks};let affected=0;const norm=gs=>[...new Set(gs.map(g=>g.trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()))].sort().join('|');
-  for(const [id,r] of incoming){const oldRow=tracks[id];if(oldRow&&norm(oldRow.genres)===norm(r.genres)&&oldRow.source===r.source&&oldRow.spotifyId===r.spotifyId)continue;tracks[id]={genres:r.genres,source:r.source,spotifyId:r.spotifyId};affected++}
+  for(const [id,r] of incoming){const oldRow=tracks[id];if(oldRow&&norm(oldRow.genres)===norm(r.genres)&&oldRow.source===r.source&&oldRow.spotifyId===r.spotifyId&&oldRow.deezerAlbumId===r.deezerAlbumId&&oldRow.deezerTrackId===r.deezerTrackId)continue;tracks[id]={genres:r.genres,source:r.source,...(r.source==='deezer-album'?{deezerAlbumId:r.deezerAlbumId,deezerTrackId:r.deezerTrackId}:{spotifyId:r.spotifyId})};affected++}
   if(!affected)return json({affected:0,track_count:Object.keys(tracks).length});
   const payload=JSON.stringify({...previous,schema:1,track_count:Object.keys(tracks).length,tracks,updated_at:new Date().toISOString()});if(enc.encode(payload).length>limit)return reply('Genre index too large',413);
   const saved=await env.MUSIC.put(key,payload,{httpMetadata:{contentType:'application/json'},onlyIf:old?{etagMatches:old.etag}:{etagDoesNotMatch:'*'}});if(saved)return json({affected,track_count:Object.keys(tracks).length})

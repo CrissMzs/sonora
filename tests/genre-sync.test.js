@@ -18,3 +18,8 @@ test('album grouping, one lookup per artist and one album detail for multiple so
  assert.equal(result.length,2);assert.equal(calls.length,3);assert.deepEqual(result.map(x=>x.row.genres),[['Rock'],['Rock']]);
  await Promise.all([resolve(match.artists[0]),resolve(match.artists[0])]);assert.equal(calls.length,3);
 });
+
+import {createDeezerGenreJob,deezerGenreJob,deezerRetryAt,genreResumeDue,matchDeezerGenreAlbum} from '../js/genre-sync.js';
+test('migration keeps verified Spotify rows, requeues missing, ignores former cooldown',()=>{const old=createGenreJob([{id:'a'},{id:'b'}]);old.cursor=2;old.tracks.a={source:'spotify-search',spotifyId:'a'.repeat(22),genres:['Rock']};old.quotaUntil=999999;const job=deezerGenreJob(old);assert.equal(job.cursor,1);assert.equal(job.tracks.a.genres[0],'Rock');assert.equal(job.retryAt,0);assert.equal(job.autoResume,true)});
+test('Deezer album validates identities and returns actual album genres',()=>{const row={...t,album:'Real Album'},group=groupGenreAlbums([row])[0],album={id:'123',title:'Real Album',artists:['Artist'],genres:['Rock'],tracks:[{id:'456',title:'Song',artist:'Artist'}]};assert.equal(matchDeezerGenreAlbum(group,[row],album)[0].row.source,'deezer-album');assert.equal(matchDeezerGenreAlbum(group,[row],{...album,artists:['Other']}).length,0);assert.equal(matchDeezerGenreAlbum(group,[row],{...album,genres:[]}).length,0)});
+test('retry schedule respects deadline and manual pause',()=>{const j=createDeezerGenreJob([t]);j.autoResume=true;j.retryAt=deezerRetryAt('10',1000);assert.equal(j.retryAt,11000);assert.equal(genreResumeDue(j,10999),false);assert.equal(genreResumeDue(j,11000),true);j.autoResume=false;assert.equal(genreResumeDue(j,12000),false)});

@@ -1,4 +1,9 @@
-# Nøise 3.21.2
+# Nøise 3.21.3
+
+### Novedades de 3.21.3
+- Sincronización de géneros mediante la API pública de Deezer, sin conectar Spotify.
+- Conserva géneros verificados de la tarea previa y retoma los pendientes por álbum.
+- Reanudación automática al vencer límites temporales, con cuenta regresiva y pausa manual.
 
 ### Novedades de 3.21.2
 - Sincronización Spotify agrupada por álbum y artista, hasta tres álbumes en paralelo.
