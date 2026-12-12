@@ -1302,3 +1302,13 @@ body.chat-route #view>.back-link{flex:none;align-self:flex-start}
 .bookmark-main{display:flex;align-items:center;gap:10px;text-align:left;flex:1;min-width:0}.bookmark-main>span:nth-child(2){flex:1;min-width:0;display:grid;gap:5px}.bookmark-main strong,.bookmark-main small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bookmark-main small{color:var(--muted)}.bookmark-main>svg{width:18px;color:var(--accent);flex:none}.bookmark-row>.icon-btn{width:30px;height:34px;flex:none}.bookmark-row>.icon-btn svg{width:17px;height:17px}
 .bookmark-editor{display:grid;gap:10px;margin:16px 0}.bookmark-editor label{display:grid;gap:6px;font-size:13px;color:var(--muted)}
 @media(max-width:390px){.flow-card{padding:12px;gap:10px}.flow-orbit{font-size:44px}.flow-copy h2{font-size:21px}#now-playing .now-tools{gap:7px}#now-playing .now-tools>#share-invite-button{flex:1.5 1 0}}
+
+/* DJ responses: local grapheme reveal and floating player feedback. */
+.dj-text-letter{animation:dj-text-reveal 220ms ease-out both}
+@keyframes dj-text-reveal{from{opacity:0;filter:blur(2px)}to{opacity:1;filter:blur(0)}}
+.dj-player-response{position:fixed;z-index:2147483000;transform:translateX(-50%);width:max-content;max-width:min(310px,calc(100vw - 24px));padding:11px 14px;border:1px solid var(--line);border-radius:15px;background:var(--panel);color:var(--text);box-shadow:0 6px 24px #0003;font-size:13px;line-height:1.42;overflow-wrap:anywhere;text-align:left;pointer-events:none;transition:opacity 250ms ease,transform 250ms ease;isolation:isolate}
+.dj-player-response[hidden]{display:none}
+.dj-player-response::after{content:"";position:absolute;left:var(--dj-tip-arrow,50%);bottom:-5px;width:9px;height:9px;background:var(--panel);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:translateX(-50%) rotate(45deg)}
+.dj-player-response.below::after{bottom:auto;top:-5px;transform:translateX(-50%) rotate(225deg)}
+.dj-player-response.leaving{opacity:0;transform:translate(-50%,-3px)}
+@media(prefers-reduced-motion:reduce){.dj-text-letter{animation:none}.dj-player-response{transition:none}}

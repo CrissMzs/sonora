@@ -1,4 +1,9 @@
-# Nøise 3.21.10
+# Nøise 3.21.11
+
+### Novedades de 3.21.11
+- Texto del DJ con aparición gradual y desvanecimiento suave.
+- Tooltip anclado al botón de IA, visible hasta cinco segundos después de terminar el texto.
+- Mensajes de ampliación de cola naturales, sin consultas adicionales de IA.
 
 ### Novedades de 3.21.10
 - El DJ conserva la conversación y el contexto musical entre peticiones nuevas.
