@@ -1,17 +1,7 @@
-# Nøise 3.21.32
+# Nøise 3.21.33
 
-### Novedades de 3.21.32
-- Dora usa `ef_dora` de Kokoro-82M y el fonetizador multilingüe [ephone 1.0.2](https://github.com/sjmik/ephone-js) (GPL-3.0-or-later, código fuente enlazado), con el paquete romance y español explícito. El DJ espera el PCM español antes de iniciar una nueva selección o mostrar su tooltip. No usa un fallback inglés.
-
-### Novedades de 3.21.31
-- Síntesis de Dora independiente de la selección musical y recuperación del audio ante fallos observables de Web Audio.
-
-### Novedades de 3.21.30
-- Cancelación segura de voz y restauración de volumen al salir; evita que el tooltip anterior interrumpa una síntesis nueva.
-
-### Novedades de 3.21.29
-- Dora (ef_dora) con Kokoro-82M ONNX, fonetización española, carga diferida y caché local. La primera síntesis descarga el modelo; no hay servicio de voz remoto.
-- Ask: interpretación previa al cambio de cola, confirmación Sí/No y cambio local de género.
+### Novedades de 3.21.33
+- Restaurada la reproducción y los tooltips de texto anteriores a la síntesis de voz; se conserva `ask` con confirmación Sí/No. Sin Kokoro ni esperas de voz.
 
 ### Novedades de 3.21.28
 - Ajustes del DJ estables al renderizar y con teclado abierto; redescubrimiento toma en cuenta las escuchas anteriores a hoy.
