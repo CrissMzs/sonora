@@ -1,4 +1,7 @@
-# Nøise 3.21.30
+# Nøise 3.21.31
+
+### Novedades de 3.21.31
+- Síntesis de Dora independiente de la selección musical y recuperación del audio ante fallos observables de Web Audio.
 
 ### Novedades de 3.21.30
 - Cancelación segura de voz y restauración de volumen al salir; evita que el tooltip anterior interrumpa una síntesis nueva.

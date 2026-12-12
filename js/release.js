@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.30',changes:Object.freeze(["Dora en español: síntesis Kokoro local, reducción temporal de música y tooltip sincronizado.","Ask: confirmación de cambio de género sin modificar la cola antes de aceptar; limpieza segura del audio."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.31',changes:Object.freeze(["Dora: la voz local ya no bloquea el DJ ni su cola; diagnóstico y caché de voz mejorados.","Recuperación automática del audio en iOS y sincronización del estado de reproducción."])});
