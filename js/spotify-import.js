@@ -58,7 +58,7 @@ async function exchange(pending,code,error,signal){
  cached={account:pending.account,clientId:pending.clientId,token:token.access_token,scopes:String(token.scope||pending.scopes||'').split(/\s+/),refresh:token.refresh_token||null,expires:Date.now()+Math.max(0,Number(token.expires_in)||0)*1000};
  persistSpotifySession(cached);return authorization(pending,token.access_token);
 }
-function waitForPopup(popup,state,signal){
+function waitForPopup(popup,state,signal,{popupOnly=false}={}){
  return new Promise((resolve,reject)=>{
   let channel,timer,settled=false;try{channel=new BroadcastChannel(state)}catch{}
   const cleanup=()=>{clearTimeout(timer);channel?.close();window.removeEventListener('message',onMessage);signal?.removeEventListener('abort',abort)};
@@ -71,19 +71,22 @@ function waitForPopup(popup,state,signal){
   function onMessage(e){if(e.origin===location.origin&&e.source===popup)accept(e.data)}
   window.addEventListener('message',onMessage);if(channel)channel.onmessage=e=>accept(e.data);
   signal?.addEventListener('abort',abort,{once:true});
-  timer=setTimeout(()=>{const e=Error('No se recibió respuesta de Spotify. Pulsa Importar nuevamente para continuar en esta ventana.');e.code='popup_timeout';fail(e)},120000);
+  timer=setTimeout(()=>{const e=Error(popupOnly?'No se recibió respuesta de Spotify. Pulsa Conectar Spotify para abrir otra pestaña.':'No se recibió respuesta de Spotify. Pulsa Importar nuevamente para continuar en esta ventana.');e.code='popup_timeout';fail(e)},120000);
   if(signal?.aborted)abort();
  });
 }
 export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false,{forceRedirect=false,signal,purpose='playlist'}={}){
  if(purpose==='genres')return null;
+ const popupOnly=purpose==='store';if(popupOnly)forceRedirect=false;
  if(!/^[a-f0-9]{32}$/i.test(clientId))throw Error('Configura el Client ID en Ajustes > Servicios');
  if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
  const scopes=purpose==='store'?STORE_SPOTIFY_SCOPES:'playlist-read-private playlist-read-collaborative';
  const request={clientId,playlistId,account,targetPlaylist,saveArtwork:saveArtwork===true,purpose,scopes};
  if(!forceRedirect&&cached?.account===account&&cached.clientId===clientId&&cached.expires>Date.now()+60000&&scopes.split(' ').every(s=>cached.scopes?.includes(s)))return authorization(request,cached.token);
  cached=null;
- let popup=null;if(!forceRedirect)try{popup=window.open('about:blank','_blank','popup,width=480,height=720')}catch{}
+ let popup=null;if(!forceRedirect)try{popup=popupOnly?window.open('about:blank','_blank'):window.open('about:blank','_blank','popup,width=480,height=720')}catch{}
+ const popupBlocked=()=>Object.assign(Error('Abre Spotify en otra pestaña con el botón Conectar Spotify.'),{code:'spotify_popup_blocked'});
+ if(popupOnly&&!popup)throw popupBlocked();
  if(popup)try{popup.document.title='Conectando con Spotify…';popup.document.body.textContent='Conectando con Spotify…'}catch{}
  const state=(popup?'sonora-popup-':'')+random(),verifier=random();
  let challenge;try{challenge=b64(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))))}catch(e){try{popup?.close()}catch{}throw e}
@@ -93,8 +96,9 @@ export async function authorizeSpotify(clientId,playlistId,account,targetPlaylis
  for(const [k,v] of Object.entries({client_id:clientId,response_type:'code',redirect_uri:redirect(),state,code_challenge_method:'S256',code_challenge:challenge,scope:scopes}))u.searchParams.set(k,v);
  if(popup){
   try{popup.location.replace(u.href)}catch{try{popup.close()}catch{}popup=null}
-  if(popup){const result=await waitForPopup(popup,state,signal);return exchange(pending,result.code,result.error,signal)}
+  if(popup){const result=await waitForPopup(popup,state,signal,{popupOnly});return exchange(pending,result.code,result.error,signal)}
  }
+ if(popupOnly)throw popupBlocked();
  pending.state=random();u.searchParams.set('state',pending.state);
  sessionStorage.setItem(pendingKey,JSON.stringify(pending));location.assign(u.href);return null;
 }

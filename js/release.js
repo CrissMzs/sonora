@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.38',changes:Object.freeze(["Restaurados los tooltips de texto y las animaciones de Nøise DJ al interpretar y responder.","Inicio personalizado ahora está en Apariencia."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.39',changes:Object.freeze(["La Tienda autoriza Spotify en otra pestaña sin recargar Nøise ni interrumpir Telegram.","Botón de conexión alternativo si el navegador bloquea la apertura automática."])});

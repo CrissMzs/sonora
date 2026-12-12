@@ -1,4 +1,6 @@
-# Nøise 3.21.38
+# Nøise 3.21.39
+
+- La Tienda conecta Spotify en una pestaña independiente, sin redirección de la ventana principal.
 
 - Corrección de los tooltips y animaciones del DJ; Inicio personalizado se encuentra en Apariencia.
 
