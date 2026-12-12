@@ -31,31 +31,69 @@ export async function restoreSession(){
  if(local){const migrated=localAt?local:{...local,_noiseSavedAt:Math.max(Date.now(),sessionChangedAt+1)};session=migrated;sessionChangedAt=migrated._noiseSavedAt;try{localStorage.setItem(key,JSON.stringify(migrated));localStorage.removeItem('sonora.session')}catch{}void putRecovery(key,{at:sessionChangedAt,session:migrated}).catch(()=>{})}
 }
 export const account=()=>session?.user;
-async function auth(path,body){if(!enabled())throw Error('Configura Credenciales primero');const r=await fetch(base()+'/auth/v1/'+path,{method:'POST',headers:{apikey:config.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});const j=await r.json();if(!r.ok)throw Error(j.msg||j.message||j.error_description||'Error de acceso');return j}
+export const sessionNeedsLogin=()=>!!session?._noiseReauth;
+const reauthError=()=>Object.assign(Error('Tu sesión caducó. Vuelve a iniciar sesión en Perfil → Ajustes → Cuenta.'),{code:'noise_reauth'});
+const terminalRefresh=e=>['refresh_token_not_found','refresh_token_already_used','session_not_found','session_expired','user_not_found'].includes(e?.code)||/invalid refresh token|refresh token not found/i.test(e?.message||'');
+async function auth(path,body){if(!enabled())throw Error('Configura Credenciales primero');const r=await fetch(base()+'/auth/v1/'+path,{method:'POST',headers:{apikey:config.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000),cache:'no-store'});const j=await r.json();if(!r.ok)throw Object.assign(Error(j.msg||j.message||j.error_description||'Error de acceso'),{code:j.error_code||j.code||j.error,status:r.status});return j}
 export async function signIn(email,password){
  const next=await auth('token?grant_type=password',{email,password});
  // Confirm SONORA membership before installing a new local session.
  const response=await fetch(workerEndpoint('/me'),{headers:{Authorization:'Bearer '+next.access_token},cache:'no-store',signal:AbortSignal.timeout(12000)});
  if(!response.ok)throw Error(response.status===403?'Esta cuenta no tiene acceso a Nøise.':'No se pudo verificar el acceso a Nøise.');
  const me=await response.json();if(me.id!==next.user?.id)throw Error('Respuesta de autorización inválida');
- const saved=save(next);try{await putRecovery(sessionKey(),{at:sessionChangedAt,session:saved})}catch{}return saved;
+ const saved=save(next);refreshCooldown=0;try{await putRecovery(sessionKey(),{at:sessionChangedAt,session:saved})}catch{}return saved;
 }
-let refreshTask=null;
+let refreshTask=null,refreshCooldown=0;
+function adoptNewer(original){
+ const newer=readSession();
+ if(newer&&newer.user.id===original.user.id&&Number(newer._noiseSavedAt)>Number(original._noiseSavedAt||0)){
+  session=newer;sessionChangedAt=Number(newer._noiseSavedAt);return true
+ }return false
+}
 export async function token(rejectedAccess=null){
  if(!navigator.onLine)throw Error('Sin conexión');
  if(!session)throw Error('Inicia sesión primero');
+ adoptNewer(session);
+ if(sessionNeedsLogin())throw reauthError();
  if(!session.expires_at||session.expires_at<Date.now()/1000+60||(rejectedAccess&&session.access_token===rejectedAccess)){
   const original=session;
   if(!refreshTask||refreshTask.original!==original){
+   if(Date.now()<refreshCooldown)throw Error('No se pudo renovar la sesión. Reintenta en unos segundos.');
    const task={original,promise:null};
-   task.promise=(async()=>{const refresh=async()=>{if(session!==original)throw Error('La sesión cambió');const newer=readSession();if(newer&&newer.user.id===original.user.id&&newer.refresh_token!==original.refresh_token&&Number(newer._noiseSavedAt)>Number(original._noiseSavedAt||0)){session=newer;sessionChangedAt=Number(newer._noiseSavedAt);return}const x=await auth('token?grant_type=refresh_token',{refresh_token:original.refresh_token});if(session!==original)throw Error('La sesión cambió');if(!validSession({...original,...x}))throw Error('Respuesta de sesión inválida');save({...original,...x});try{await putRecovery(sessionKey(),{at:sessionChangedAt,session})}catch{}};if(navigator.locks?.request)await navigator.locks.request('noise-auth:'+sessionKey(),refresh);else await refresh()})().finally(()=>{if(refreshTask===task)refreshTask=null});
-   refreshTask=task;
+   task.promise=Promise.resolve().then(async()=>{
+    const refresh=async()=>{
+     if(session!==original)throw Error('La sesión cambió');
+     if(adoptNewer(original)){if(sessionNeedsLogin())throw reauthError();return}
+     try{
+      const x=await auth('token?grant_type=refresh_token',{refresh_token:original.refresh_token});
+      if(session!==original)throw Error('La sesión cambió');
+      if(!validSession({...original,...x}))throw Error('Respuesta de sesión inválida');
+      save({...original,...x,_noiseReauth:false});refreshCooldown=0;
+     }catch(e){
+      if(session!==original)throw Error('La sesión cambió');
+      if(adoptNewer(original)){if(sessionNeedsLogin())throw reauthError();return}
+      if(terminalRefresh(e)){
+       save({...original,_noiseReauth:true});
+       window.dispatchEvent(new Event('noise-session-expired'));
+       throw reauthError()
+      }
+      refreshCooldown=Date.now()+5000;throw e
+     }
+    };
+    if(navigator.locks?.request)await navigator.locks.request('noise-auth:'+sessionKey(),refresh);else await refresh()
+   }).finally(()=>{if(refreshTask===task)refreshTask=null});
+   refreshTask=task
   }
-  await refreshTask.promise;
+  await refreshTask.promise
  }
- if(!session)throw Error('Inicia sesión primero');return session.access_token;
+ if(!session)throw Error('Inicia sesión primero');if(sessionNeedsLogin())throw reauthError();return session.access_token
 }
-export async function signOut(){try{if(session&&navigator.onLine)await fetch(base()+'/auth/v1/logout',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+await token()}})}finally{save(null);try{await putRecovery(sessionKey(),{at:sessionChangedAt,session:null})}catch{}}}
+export async function signOut(){
+ const original=session;
+ try{if(original&&navigator.onLine&&!sessionNeedsLogin()){const access=await token();if(session?.user?.id===original.user.id)await fetch(base()+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access},signal:AbortSignal.timeout(10000)})}}
+ catch{/* Local sign-out must work even when the token is already revoked. */}
+ finally{save(null);refreshCooldown=0;try{await putRecovery(sessionKey(),{at:sessionChangedAt,session:null})}catch{}}
+}
 async function rest(method,query,body){const r=await fetch(base()+'/rest/v1/sonora_library'+query,{method,headers:{apikey:config.supabaseKey,Authorization:'Bearer '+await token(),'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:body?JSON.stringify(body):undefined});if(!r.ok)throw Error('Sincronización: HTTP '+r.status);return method==='GET'?r.json():null}
 export async function push(library){await rest('POST','?on_conflict=user_id',{user_id:account().id,data:library,updated_at:new Date().toISOString()})}
 export async function pull(){const rows=await rest('GET','?select=data&user_id=eq.'+encodeURIComponent(account().id));return rows[0]?.data||null}
