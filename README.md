@@ -1,4 +1,6 @@
-# Nøise 3.21.36
+# Nøise 3.21.37
+
+- Corrección de los tooltips y animaciones del DJ; Inicio personalizado se encuentra en Apariencia.
 
 - Ajuste del agarrador lateral y protección contra reconexiones repetidas.
 
