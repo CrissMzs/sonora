@@ -1,4 +1,7 @@
-# Nøise 3.21.29
+# Nøise 3.21.30
+
+### Novedades de 3.21.30
+- Cancelación segura de voz y restauración de volumen al salir; evita que el tooltip anterior interrumpa una síntesis nueva.
 
 ### Novedades de 3.21.29
 - Dora (ef_dora) con Kokoro-82M ONNX, fonetización española, carga diferida y caché local. La primera síntesis descarga el modelo; no hay servicio de voz remoto.

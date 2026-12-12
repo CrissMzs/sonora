@@ -6,7 +6,7 @@ export function createDJVoice(player){
  function prepare(text){if(pending||finish)stop();return new Promise((resolve,reject)=>{try{
   if(!worker){worker=new Worker(new URL('./dj-voice-worker.js',import.meta.url),{type:'module'});worker.onmessage=({data})=>{if(!pending||data.id!==pending.id)return;const p=pending;pending=null;clearTimeout(p.timer);data.error?p.reject(Error(data.error)):p.resolve(data)};worker.onerror=()=>{const p=pending;pending=null;if(p){clearTimeout(p.timer);p.reject(Error('No se pudo iniciar Dora'))}worker?.terminate();worker=null}}
   const id=++seq,timer=setTimeout(()=>{if(pending?.id===id){const p=pending;pending=null;worker?.terminate();worker=null;p.reject(Error('Dora tardó demasiado en preparar la voz'))}},150000);pending={id,timer,resolve,reject};worker.postMessage({id,text})
- }catch(e){reject(e)}})}
+ }catch(e){if(pending){clearTimeout(pending.timer);pending=null}worker?.terminate();worker=null;reject(e)}})}
  function speak(audio,onStart=()=>{},onEnd=()=>{}){
   const ctx=player.context;if(!ctx||ctx.state!=='running')throw Error('Pulsa reproducir para habilitar la voz');if(finish)finish();
   const buffer=ctx.createBuffer(1,audio.pcm.length,audio.rate);buffer.copyToChannel(audio.pcm,0);const node=ctx.createBufferSource();node.buffer=buffer;node.connect(ctx.destination);source=node;let done=false,timer=0;

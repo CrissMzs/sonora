@@ -1,5 +1,5 @@
 // Kokoro-82M Spanish voice. No text leaves this worker.
-const MODEL='onnx-community/Kokoro-82M-v1.0-ONNX',CDN='https://cdn.jsdelivr.net/npm/';
+const MODEL='onnx-community/Kokoro-82M-v1.0-ONNX';
 let runtime;
 async function engine(){
  if(!runtime)runtime=(async()=>{
@@ -16,8 +16,8 @@ async function engine(){
 async function synth(text){
  const {hf,es,style,model,tokenizer}=await engine(),parts=[];
  // Preserve punctuation for prosody and keep every segment under the model token limit.
- const pieces=String(text).replace(/Nøise/gi,'Nois').replace(/API KEY/gi,'clave de API').match(/[^.!?;:,…]+[.!?;:,…]*|[.!?;:,…]+/g)||[];
- for(const piece of pieces){const chunks=piece.match(/.{1,150}(?:\s|$)|\S+/g)||[piece];for(const chunk of chunks){
+ const pieces=String(text).replace(/Nøise/gi,'Nois').replace(/API KEY/gi,'clave de API').match(/[^.!?;:…]+[.!?;:…]*|[.!?;:…]+/g)||[];
+ for(const piece of pieces){const chunks=[];let part='';for(const word of piece.trim().split(/\s+/)){if(part&&part.length+word.length+1>150){chunks.push(part);part=''}part+=(part?' ':'')+word}if(part)chunks.push(part);for(const chunk of chunks){
   const plain=chunk.trim();if(!plain)continue;const punct=plain.match(/[.!?;:,…]+$/)?.[0]||'',phonemes=(await es.phonemize(plain,'es')).join(' ').replace(/\(es\)|\(en\)/g,'').trim();if(!phonemes)continue;
   const {input_ids}=tokenizer(phonemes+(punct&&!phonemes.endsWith(punct)?punct:''),{truncation:false});
   const length=input_ids.dims.at(-1)-2;if(length<1||length>509)throw Error('Fragmento de voz demasiado largo');

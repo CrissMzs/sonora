@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.29',changes:Object.freeze(["Dora en español: síntesis Kokoro local con volumen de música atenuado y tooltip sincronizado.","Comando ask: pregunta antes de cambiar el estilo, sin alterar la reproducción hasta confirmar."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.30',changes:Object.freeze(["Dora en español: síntesis Kokoro local, reducción temporal de música y tooltip sincronizado.","Ask: confirmación de cambio de género sin modificar la cola antes de aceptar; limpieza segura del audio."])});
