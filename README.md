@@ -1,4 +1,6 @@
-# Nøise 3.24.9
+# Nøise 3.24.10
+
+- Modo carro: controles de aleatorio y repetición a los lados de la barra durante reproducción normal; icono DJ exclusivo de la reproducción DJ. Sin cambios al motor de audio.
 
 - Corregido el selector de los botones de reproducción: `updatePlayer` recorre todos los botones con `$$` (querySelectorAll), no un solo elemento devuelto por `$`. Evita el TypeError durante la apertura sin modificar el motor de audio.
 

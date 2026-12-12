@@ -178,4 +178,4 @@ body:has(#now-playing.car-active:not([hidden]):not(.sheet-dragging):not(.sheet-c
 
 #car-mode #car-art{overflow:visible;cursor:default}
 
-#car-mode .car-player .car-transport{grid-template-columns:minmax(0,1fr) auto}#car-mode .car-player .car-timeline{grid-column:1;grid-row:1}#car-mode .car-player #car-dj-button{grid-column:2;grid-row:1;color:var(--accent)}#car-mode #car-dj-button .dj-brand-wave{fill:currentColor;stroke:none} .dj-player-response.car-dj-response{font-size:clamp(13px,3.8dvh,17px);max-width:min(360px,calc(100vw - 24px))}
+body.dj-playback #car-mode .car-player .car-transport{grid-template-columns:minmax(0,1fr) auto}body.dj-playback #car-mode .car-player .car-timeline{grid-column:1;grid-row:1}#car-mode .car-player #car-dj-button{grid-column:2;grid-row:1;color:var(--accent)}#car-mode #car-dj-button .dj-brand-wave{fill:currentColor;stroke:none} .dj-player-response.car-dj-response{font-size:clamp(13px,3.8dvh,17px);max-width:min(360px,calc(100vw - 24px))}

@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.9',changes:Object.freeze(['Corregido el error is not iterable al actualizar los botones de reproducción.','Reparada la apertura sin alterar el motor de audio ni los datos locales.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.10',changes:Object.freeze(['Modo carro: aleatorio y repetición en reproducción normal.','El icono animado de Nøise DJ solo aparece durante la reproducción DJ.'])});
