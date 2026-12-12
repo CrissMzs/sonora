@@ -1,4 +1,9 @@
-# Nøise 3.17.8
+# Nøise 3.17.9
+
+### Novedades de 3.17.9
+- Cada petición del DJ crea un catálogo temporal de candidatos y conserva su reserva durante el modo perpetuo.
+- Las canciones agregadas a la cola se eliminan del catálogo de la sesión y nunca se reincorporan.
+- El catálogo se nutre localmente cuando quedan pocos candidatos o la IA necesita ampliar su búsqueda, sin rehacer el ranking en cada colección.
 
 ### Novedades de 3.17.8
 - Nøise DJ prioriza artistas y colaboraciones mediante un grafo de afinidad de dos niveles, géneros, etiquetas y playlists.

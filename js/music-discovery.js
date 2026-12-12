@@ -76,3 +76,19 @@ export function djFlowShortlist(ranked,{limit=320,explore=40}={}){
  if(ranked.length<=limit)return ranked.slice();const keep=ranked.slice(0,Math.max(6,limit-explore)),tail=ranked.slice(keep.length),count=Math.min(explore,limit-keep.length,tail.length);
  for(let i=0;i<count;i++)keep.push(tail[Math.floor(i*tail.length/count)]);return keep
 }
+
+// A disposable catalogue belongs to one DJ prompt, not the shared library.
+// Keep only IDs: resolve current metadata and eligibility before each request.
+export function createDJSessionCatalog(ranked,{target=320,low=96}={}){
+ const used=new Set(),unique=rows=>[...new Set(rows.map(t=>typeof t==='string'?t:t?.id).filter(Boolean))];
+ let pending=unique(djFlowShortlist(ranked,{limit:target,explore:Math.min(40,Math.floor(target/4))})),reserved=new Set(pending),reserve=unique(ranked).filter(id=>!reserved.has(id));
+ function consume(ids){for(const id of ids)used.add(id);pending=pending.filter(id=>!used.has(id));reserve=reserve.filter(id=>!used.has(id))}
+ function reconcile(availableIds,blocked=[],rankNew=ids=>ids){
+  consume(blocked);const available=new Set(availableIds);pending=pending.filter(id=>available.has(id));reserve=reserve.filter(id=>available.has(id));
+  const known=new Set([...pending,...reserve,...used]),fresh=[...available].filter(id=>!known.has(id));
+  if(fresh.length){const allowed=new Set(fresh);const ordered=unique(rankNew(fresh)).filter(id=>allowed.has(id));reserve.push(...ordered,...fresh.filter(id=>!ordered.includes(id)))}
+ }
+ function expand(size=target){const count=Math.min(reserve.length,Math.max(0,size-pending.length));if(count)pending.push(...reserve.splice(0,count));return pending.slice(0,size)}
+ function candidates(){if(pending.length<low)expand(target);return pending.slice(0,target)}
+ return {consume,reconcile,expand,candidates,size:()=>pending.length+reserve.length,remaining:()=>pending.length,used:()=>new Set(used)}
+}

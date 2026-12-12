@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {djFlowRank,djFlowShortlist} from '../js/music-discovery.js';
+import {djFlowRank,djFlowShortlist,createDJSessionCatalog} from '../js/music-discovery.js';
 const t=(id,artists,genre='',title=id)=>({id,artists,genre,title});
 test('collaborations, second-degree artists and compact names survive exclusions',()=>{
  const rows=[t('a',['Yeyo','El Bogueto']),t('b',['El Bogueto','Uzielito Mix']),t('c',['Uzielito Mix']),t('d',['Yeri Mua']),t('z',['Unrelated'],'rock')];
@@ -17,4 +17,21 @@ test('bounded diverse shortlist, full ranking retains every eligible id',()=>{
  const rank=djFlowRank(rows,'antro',{excluded:['2'],random:()=>0});
  const selected=djFlowShortlist(rank);
  assert.equal(rank.length,3999);assert.equal(selected.length,320);assert.equal(new Set(selected.map(x=>x.id)).size,320);assert.ok(selected.some(x=>Number(x.id)>3000));assert.ok(!rank.some(x=>x.id==='2'));
+});
+
+test('session candidate catalogue is reused, consumed and replenished without duplicates',()=>{
+ const rows=Array.from({length:4000},(_,i)=>t(String(i),['Artist '+i]));
+ const c=createDJSessionCatalog(rows),first=c.candidates();
+ assert.equal(first.length,320);const used=first.slice(0,9);c.consume(used);
+ assert.deepEqual(c.candidates(),first.slice(9));assert.equal(c.size(),3991);
+ c.reconcile(rows.map(t=>t.id),used,()=>{throw Error('unnecessary reranking')});
+ assert.equal(c.candidates().length,311);c.consume(c.candidates().slice(0,250));assert.equal(c.candidates().length,320);
+ assert.equal(c.expand(4000).length,3741);assert.ok(!c.expand(4000).some(id=>used.includes(id)));
+});
+test('session refresh handles unavailable and newly available tracks but never revives consumed ids',()=>{
+ const rows=Array.from({length:20},(_,i)=>t(String(i),['Artist '+i]));
+ const c=createDJSessionCatalog(rows,{target:10,low:5});c.consume(['0']);let calls=0;
+ c.reconcile([...rows.map(t=>t.id).filter(id=>id!=='1'),'new'],[],ids=>{calls++;return ids});
+ assert.equal(calls,1);assert.ok(c.expand(100).includes('new'));assert.ok(!c.expand(100).includes('1'));assert.ok(!c.expand(100).includes('0'));
+ c.reconcile(rows.map(t=>t.id),[],ids=>ids);assert.ok(c.expand(100).includes('1'));assert.ok(!c.expand(100).includes('0'));
 });
