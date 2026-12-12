@@ -1,4 +1,9 @@
-# Nøise 3.21.8
+# Nøise 3.21.9
+
+### Novedades de 3.21.9
+- Prompt de inicialización obligatorio para el DJ con ejemplo JSON exacto.
+- Gemini y ChatGPT usan un esquema cerrado; validación de los cuatro campos antes de armar colecciones.
+- Se rechazan respuestas incompletas o mal formadas sin enviar el catálogo ni agregar consultas cuando la respuesta es válida.
 
 ### Novedades de 3.21.8
 - Dev Tooltips opcional en Servicios > IA, desactivado de forma predeterminada.

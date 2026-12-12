@@ -18,9 +18,11 @@ export const DJ_BATCH_MIN=6,DJ_BATCH_SIZE=9,DJ_BATCH_MAX=13;
 export function parseDJIntent(text,requireResponse=false){
  const value=JSON.parse(String(text).trim());if(!value||typeof value!=='object'||Array.isArray(value))throw Error('JSON de intención inválido');
  const limits={Artist:12,Album:6,Genre:6},out={Artist:[],Album:[],Genre:[]};
+ if(requireResponse&&(!['Artist','Album','Genre','response'].every(k=>Object.hasOwn(value,k))||Object.keys(value).length!==4))throw Error('JSON de intención incompleto');
  for(const k of Object.keys(value)){
-  if(k==='response'){if(typeof value.response!=='string'||!value.response.trim()||value.response.length>500)throw Error('Respuesta de intención inválida');out.response=value.response.trim();continue}
+  if(k==='response'){if(typeof value.response!=='string'||!value.response.trim()||value.response.length>500||(requireResponse&&value.response.trim().split(/\s+/).length>45))throw Error('Respuesta de intención inválida');out.response=value.response.trim();continue}
   if(!Object.hasOwn(limits,k)||!Array.isArray(value[k])||value[k].some(x=>typeof x!=='string'))throw Error('JSON de intención inválido');
+  if(requireResponse&&(value[k].length>limits[k]||value[k].some(x=>!x.trim()||x.length>100)))throw Error('JSON de intención inválido');
   const seen=new Set();for(const raw of value[k]){const label=raw.trim();if(!label||label.length>100)continue;const key=label.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();if(seen.has(key))continue;seen.add(key);out[k].push(label);if(out[k].length>=limits[k])break}
  }
  if(!Object.keys(value).some(k=>Object.hasOwn(limits,k))||requireResponse&&!out.response)throw Error('JSON de intención incompleto');return out
