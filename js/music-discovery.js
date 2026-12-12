@@ -68,6 +68,13 @@ export function flowGenreAffinity(from,to,learned=()=>0){
  }
  return best
 }
+// Broad tags such as Latin must not turn banda into reggaeton.
+const automaticGenres=t=>{const gs=djGenres(t),specific=gs.filter(g=>!['latin','music','musica','world','world music','popular music'].includes(g));return specific.length?specific:gs};
+function automaticAffinity(from,to){
+ let best=flowGenreAffinity(from,to);
+ for(const a of from)for(const b of to)if(flowGenreFamilies.some(f=>[...f].some(g=>genreRelated(a,g))&&[...f].some(g=>genreRelated(b,g))))best=Math.max(best,.47);
+ return best;
+}
 const genrePhrases=text=>{const words=text.trim().split(/\s+/).slice(0,80),out=new Set();for(let i=0;i<words.length;i++)for(let j=i+1;j<=Math.min(words.length,i+5);j++){out.add(genreKey(words.slice(i,j).join(' ')))}return out};
 function djNear(a,b){
  if(a===b)return true;if(Math.min(a.length,b.length)<5||Math.abs(a.length-b.length)>1)return false;
@@ -147,6 +154,8 @@ function djGraphTerms(prompt){
  return {terms,phrases,groups,text};
 }
 export const DJ_TUNING_DEFAULTS=Object.freeze({intensity:50,continuity:75,variety:50,discovery:30});
+export const AUTOPLAY_TUNING_DEFAULTS=Object.freeze({intensity:50,continuity:80,variety:40,discovery:25});
+export function normalizeAutoplayTuning(v){return normalizeDJTuning({...AUTOPLAY_TUNING_DEFAULTS,...Object.fromEntries(Object.entries(v||{}).filter(([k,x])=>Object.hasOwn(AUTOPLAY_TUNING_DEFAULTS,k)&&Number.isFinite(x)))})}
 export function normalizeDJTuning(v={}){return Object.fromEntries(Object.entries(DJ_TUNING_DEFAULTS).map(([k,d])=>[k,Number.isFinite(v?.[k])?Math.max(0,Math.min(100,Math.round(v[k]))):d]))}
 export function djTrackIntensity(t){
  const raw=t?.energy??t?.audioFeatures?.energy;if(raw!=null&&raw!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0&&Number(raw)<=1)return {value:Number(raw),confidence:1};
@@ -168,7 +177,7 @@ export function djProactiveMessage(t,{stats=[],favorites=[],recent=[],previous=n
  if(shared.length)return 'Seguimos en una línea de '+shared[0]+', sin cambiar de ambiente de golpe.';
  return '';
 }
-export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorites=[],recent=[],intent=null,diagnostics=false,strictIntent=false,flow=false,flowSeeds=[],random=Math.random}={}){
+export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorites=[],recent=[],intent=null,diagnostics=false,strictIntent=false,flow=false,flowSeeds=[],automaticAnchor=null,random=Math.random}={}){
  const nodes=new Map(),rows=new Map(),anchors=new Map(),personal=new Map(),fav=new Set(favorites),recentIds=new Set(recent.slice(0,30)),q=djGraphTerms(prompt);
  const ensure=(key,type,label)=>{if(!nodes.has(key))nodes.set(key,{type,label,edges:new Map()});return key};
  const setMax=(map,k,v)=>{if(v>(map.get(k)||0))map.set(k,v)};
@@ -244,24 +253,31 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
  }
  const discovery=r=>!heardTracks.has(r.t.id)&&!fav.has(r.t.id)&&!allRecent.has(r.t.id);
  function select(ids,{seeds=[],target=9,min=6,max=13,trace=null,tuning=null,transitionSeeds=[]}={}){
-  const tuned=!flow&&!!tuning,settings=normalizeDJTuning(tuning),energyTarget=settings.intensity/100,cohesion=settings.continuity/100,diversity=settings.variety/100,novelty=settings.discovery/100;
+  const automatic=!!automaticAnchor&&flow,tuned=(!flow||automatic)&&!!tuning,settings=automatic?normalizeAutoplayTuning(tuning):normalizeDJTuning(tuning),energyTarget=settings.intensity/100,cohesion=settings.continuity/100,diversity=settings.variety/100,novelty=settings.discovery/100;
+  const anchorGenres=automatic?automaticGenres(automaticAnchor):[],anchorArtists=automatic?djNames(automaticAnchor):[],anchorFloor=cohesion>=1?1:cohesion>=.6?.45:cohesion>=.25?.15:0;
+  const rootAffinity=p=>anchorGenres.length?automaticAffinity(anchorGenres,automaticGenres(p.t)):p.artists.some(a=>anchorArtists.includes(a))?1:0;
   const feedback=new Map();for(const id of seeds.slice(-18)){const k=trackKey(typeof id==='string'?id:id?.id),strength=base.get(k)||0;if(strength>=.09)setMax(feedback,k,Math.min(.65,strength*.9))}
   const adaptivePaths=diagnostics&&trace?new Map():null,adaptive=propagate(feedback,3,adaptivePaths),seen=new Set(),candidates=[];
   for(const id of ids){if(seen.has(id)||!rows.has(id))continue;seen.add(id);const t=rows.get(id),key=trackKey(id),origin=base.get(key)||0,learned=adaptive.get(key)||0;
    if(!flow&&Math.max(origin,learned)<.075)continue;
    const p=profiles.get(id),matched=p.genres.filter(g=>requestedGenres.some(h=>matchesGenre(g,h))),genre=matched.length>0,identity=!!(p.artist||p.explicitAlbum),hint=!!(p.hint||p.hintAlbum);if(strictIntent&&!flow){const hasGenre=requestedGenres.length>0,hasIdentity=hintArtists.length>0||hintAlbums.size>0;if(hasGenre&&!genre||!hasGenre&&hasIdentity&&!hint||!hasGenre&&!hasIdentity)continue;}const direct=explicitIdentity?identity&&(!explicitGenre||genre):explicitGenre?genre:genre||hint;
    const score=origin+(flow?(fav.has(id)?.035:0)-(recentIds.has(id)?.10:0)+random()*.055:0)+(identity?1.15:0)+(p.explicitAlbum?.3:0)+(genre?.82:0)+(hint?.38:0)+Math.min(.15,matched.length*.05)+Math.min(.12,learned*.18)+Math.min(.07,Math.log1p(personal.get(id)||0)*.009)+(fav.has(id)?.035:0)-(recentIds.has(id)?.025:0);
-   candidates.push({t,score,direct,identity,genre,hint,matched,origin,learned,artists:p.artists,genres:p.genres,album:p.album,energy:tuned?djTrackIntensity(t):null})}
+   const row={t,score,direct,identity,genre,hint,matched,origin,learned,artists:p.artists,genres:automatic?automaticGenres(t):p.genres,album:p.album,energy:tuned?djTrackIntensity(t):null};
+   if(automatic){const affinity=rootAffinity(row);if(affinity<anchorFloor||(!anchorGenres.length&&!affinity&&cohesion>=.25)||(!affinity&&origin<.045))continue;row.score+=affinity*(.35+cohesion*1.15)}
+   candidates.push(row)}
   if(trace){trace.evaluated=seen.size;trace.affine=candidates.length;trace.anchors=anchors.size;trace.nodes=nodes.size;trace.selected=[]}const directCount=candidates.filter(r=>r.direct).length;if(!flow&&directCount>=Math.min(6,target)){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].direct)candidates.splice(i,1)}else if(!flow&&explicitIdentity&&explicitGenre){const compatible=candidates.filter(r=>r.identity||r.genre);if(compatible.length>=Math.min(6,target)){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].identity&&!candidates[i].genre)candidates.splice(i,1)}}
   if(trace){trace.eligible=candidates.length;trace.direct=directCount}candidates.sort((a,b)=>b.score-a.score);const out=[],counts=new Map(),albums=new Map(),coverage=new Map();let previous=[],previousGenres=[],previousEnergy=null;
-  if(flow||tuned){for(const seed of (flow?flowSeeds:transitionSeeds).slice().reverse()){const t=rows.get(typeof seed==='string'?seed:seed?.id)||(typeof seed==='object'?seed:null);const gs=djGenres(t||{});if(t&&(tuned||gs.length)){if(tuned)previousEnergy=djTrackIntensity(t);previousGenres=gs;previous=djNames(t);break}}}
+  if(flow||tuned){for(const seed of (flow?flowSeeds:transitionSeeds).slice().reverse()){const t=rows.get(typeof seed==='string'?seed:seed?.id)||(typeof seed==='object'?seed:null);const gs=automatic?automaticGenres(t||{}):djGenres(t||{});if(t&&(tuned||gs.length)){if(tuned)previousEnergy=djTrackIntensity(t);previousGenres=gs;previous=djNames(t);break}}}
   const limit=Math.min(max,target),tune=tuned?{newUsed:0,style:null}:null;
   if(tune){
    const requested=new Set(strictIntent?requestedGenres:[...explicitGenres,...hintGenres]),genreMatches=candidates.filter(r=>r.genre);
    // An identified genre is the request's foundation, not just another score.
    // Broaden only to graph-supported candidates when no requested genre exists in the catalogue.
    if(requested.size&&genreMatches.length){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].genre)candidates.splice(i,1)}
-   if(diversity===0){
+   if(diversity===0&&automatic){
+    const styles=anchorGenres.map(g=>({g,count:candidates.filter(r=>r.genres.includes(g)).length})).sort((a,b)=>b.count-a.count);tune.style=styles[0]?.g||null;
+    for(let i=candidates.length-1;i>=0;i--)if(tune.style?!candidates[i].genres.includes(tune.style):!candidates[i].artists.some(a=>anchorArtists.includes(a)))candidates.splice(i,1)
+   }else if(diversity===0){
     const styles=new Map();
     for(const r of candidates)for(const g of r.genres){if(requested.size&&!Array.from(requested).some(h=>matchesGenre(g,h)))continue;const v=styles.get(g)||{count:0,score:0};v.count++;v.score+=r.score;styles.set(g,v)}
     if(!styles.size&&!requested.size)for(const r of candidates)for(const g of r.genres){const v=styles.get(g)||{count:0,score:0};v.count++;v.score+=r.score;styles.set(g,v)}
@@ -272,15 +288,15 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
    }
   }
   if(trace&&tune)trace.tuning={requested:settings,style:tune.style,eligible:candidates.length};
-  const pairCache=new Map(),continuity=gs=>{if(!previousGenres.length)return 0;return flowGenreAffinity(previousGenres,gs,(a,b)=>{const k=JSON.stringify([a,b].sort());if(!pairCache.has(k))pairCache.set(k,nodes.get(djNodeKey('genre',a))?.edges.get(djNodeKey('genre',b))||0);return pairCache.get(k)})};
+  const pairCache=new Map(),continuity=gs=>{if(!previousGenres.length)return 0;if(automatic)return automaticAffinity(previousGenres,gs);return flowGenreAffinity(previousGenres,gs,(a,b)=>{const k=JSON.stringify([a,b].sort());if(!pairCache.has(k))pairCache.set(k,nodes.get(djNodeKey('genre',a))?.edges.get(djNodeKey('genre',b))||0);return pairCache.get(k)})};
   while(candidates.length&&out.length<Math.min(max,target)){
    let best=-1,bestScore=-Infinity;
    const links=(flow||tuned)&&previousGenres.length?candidates.map(r=>continuity(r.genres)):null,hasBridge=!!links?.some(v=>v>=.45);
-   const strictBridge=flow&&hasBridge;
+   const strictBridge=flow&&!automatic&&hasBridge;
    // Roughly one discovery opportunity every four songs, with no hard quota
    // when the current genre has no unexplored compatible tracks.
-   const explore=!!(flow&&hasBridge&&out.length%4===3),options=[];
-   for(let i=0;i<candidates.length;i++){if(strictBridge&&links[i]<.45)continue;const r=candidates[i],artist=r.artists[0]||r.t.id,repeat=counts.get(artist)||0;let adjustment=0;if(tune){
+   const explore=!!(flow&&!automatic&&hasBridge&&out.length%4===3),options=[];
+   for(let i=0;i<candidates.length;i++){if(strictBridge&&links[i]<.45||automatic&&cohesion===1&&links&&links[i]<1)continue;const r=candidates[i],artist=r.artists[0]||r.t.id,repeat=counts.get(artist)||0;let adjustment=0;if(tune){
     const isNew=discovery(r),freshArtist=!counts.has(artist),n=out.length+1;
     const targetNew=Math.round(n*novelty),targetArtists=Math.max(1,Math.round(1+(n-1)*diversity));
     const newError=Math.abs(tune.newUsed+Number(isNew)-targetNew),artistError=Math.abs(counts.size+Number(freshArtist)-targetArtists);
@@ -306,6 +322,14 @@ export function graphFlowBatch(catalog,stats,favorites,recent,playlists,seeds=[]
  if(selected.length>=limit)return selected;
  const excluded=[...deny,...selected.map(t=>t.id)],fallback=seeds.length?contextualFlowBatch(pool,stats,favorites,recent,playlists,seeds,excluded,limit-selected.length,random):flowBatch(pool,stats,favorites,recent,excluded,limit-selected.length,random);
  return [...selected,...fallback]
+}
+
+// Automatic continuation is intentionally separate from manual Flow and never uses its generic fallback.
+export function graphAutoplayBatch(catalog,stats,favorites,recent,playlists,anchor,seeds=[],blocked=[],limit=16,tuning=AUTOPLAY_TUNING_DEFAULTS,random=Math.random){
+ if(!anchor?.id||limit<=0)return [];
+ const deny=new Set([anchor.id,...blocked]),pool=[...new Map(catalog.filter(t=>t?.id).map(t=>[t.id,t])).values()],ids=pool.filter(t=>!deny.has(t.id)).map(t=>t.id);if(!ids.length)return [];
+ const graph=createDJLocalGraph(pool.some(t=>t.id===anchor.id)?pool:[...pool,anchor],'',{stats,favorites,recent,playlists,flow:true,flowSeeds:[anchor,...seeds.slice(-4)],automaticAnchor:anchor,random});
+ return graph.select(ids,{target:limit,min:1,max:limit,tuning:normalizeAutoplayTuning(tuning)});
 }
 
  // Execute allowlisted DJ commands entirely on device; no stats go to the relay.

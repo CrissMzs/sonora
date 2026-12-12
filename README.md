@@ -1,4 +1,6 @@
-# Nøise 3.21.46
+# Nøise 3.21.47
+
+- Configuración independiente de reproducción automática en Audio y reproducción: intensidad, continuidad, variedad y descubrimiento. Ancla musical persistente y sin relleno ajeno a la afinación.
 
 - Reintentos acotados para Nøise Data y manejo de HTTP 503, Retry-After y respuestas inválidas en el relay de IA.
 

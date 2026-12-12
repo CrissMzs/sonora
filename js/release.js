@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.46',changes:Object.freeze(["Nøise Data: hasta tres intentos ante fallos temporales, conservación de descripciones y mensajes claros.","IA: distinción de errores de cuota, conexión y respuesta inválida; sin cambios de modelo ni reproducción."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.47',changes:Object.freeze(["Reproducción automática con afinación independiente, referencia al estilo original y sin relleno incompatible.","Nuevo acordeón en Audio y reproducción; Flow y DJ conservan sus ajustes."])});
