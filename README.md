@@ -1,4 +1,6 @@
-# Nøise 3.21.48
+# Nøise 3.21.49
+
+- Las canciones seleccionadas individualmente en Inicio, Búsqueda y otras vistas sin una colección definida se reproducen solas, sin rellenar la cola automáticamente.
 
 - Similitud artística sustituye Intensidad únicamente en reproducción automática; usa el grafo de artistas y perfiles de género del catálogo.
 
