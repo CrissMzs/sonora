@@ -1,4 +1,6 @@
-# Nøise 3.24.8
+# Nøise 3.24.9
+
+- Corregido el selector de los botones de reproducción: `updatePlayer` recorre todos los botones con `$$` (querySelectorAll), no un solo elemento devuelto por `$`. Evita el TypeError durante la apertura sin modificar el motor de audio.
 
 - Reversión íntegra de la prueba AudioBufferSourceNode (3.24.6 y 3.24.7) por regresión de reproducción. Se restaura el código y el caché de aplicación de 3.24.5, con un nuevo número de versión para la actualización de la PWA.
 

@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.8',changes:Object.freeze(['Revertida por completo la prueba AudioBufferSourceNode de 3.24.6 y 3.24.7.','Restaurado el reproductor, Media Session y crossfade de 3.24.5.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.9',changes:Object.freeze(['Corregido el error is not iterable al actualizar los botones de reproducción.','Reparada la apertura sin alterar el motor de audio ni los datos locales.'])});
