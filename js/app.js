@@ -1173,7 +1173,7 @@ async function requestDJ(prompt,continuation=false){
  try{
   if(!d.intentResolved){
    const intent=await resolveDJIntent(d.sessionPrompt,{generate:aiClient.generate,available:canRemote,signal:job.controller.signal,onRetry:(error,attempt,delay)=>{if(current()){d.message=error?.status===429?'El proveedor alcanzó un límite de consultas. Esperaré antes de volver a intentar.':'La IA todavía no ha entregado una respuesta válida. Volveré a intentarlo.';d.status='IA · Intento '+attempt+' en '+Math.ceil(delay/1000)+' s';paintDJ()}}});
-   if(!current())return;d.intent=intent;d.intentResolved=true;d.localOnly=intent===null;
+   if(!current())return;d.intent=intent;d.intentResolved=true;d.localOnly=intent===null;if(intent?.response){d.message=intent.response;d.phase='speaking';paintDJ(true,true)}
   }
   if(!current())return;
   const excluded=continuation?[...d.seen,...player.queue.map(t=>t.id),...(player.queueExcluded||[])]:[],pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)),byId=new Map(pool.map(t=>[t.id,t])),resolvedPrompt=d.sessionPrompt;
@@ -1191,13 +1191,13 @@ async function requestDJ(prompt,continuation=false){
   }
   const blocked=new Set(excluded),eligible=ids.filter(id=>!blocked.has(id)&&byId.has(id)),allowed=new Set(eligible);
   const select=list=>d.localGraph.select(list.filter(id=>allowed.has(id)),{seeds:d.seen,target:9,min:DJ_BATCH_MIN,max:DJ_BATCH_MAX}).map(t=>byId.get(t.id)).filter(t=>t&&t.visible!==false&&player.isPlayable(t));
-  const window=sessionCatalog.candidates();
-  let selected=select(window);if(eligible.length>window.length&&(selected.length<9||d.intent?.Genre?.length||pool.some(t=>trackGenres(t).length))){const broader=select(eligible);if(broader.length>=selected.length)selected=broader}
+  sessionCatalog.candidates();
+  let selected=select(eligible);
   if(selected.length<DJ_BATCH_MIN)selected=[];
   const names=[...new Set(selected.flatMap(t=>artistNames(t)))].slice(0,3).join(', '),genreCounts=new Map();for(const t of selected)for(const g of trackGenres(t))genreCounts.set(g,(genreCounts.get(g)||0)+1);const genreSummary=[...genreCounts].sort((a,b)=>b[1]-a[1]).slice(0,2).map(([g])=>g).join(', ');
   const parsed={message:selected.length?(continuation?'Continuamos con la parte '+nextPart+'. ':'Te preparé esta colección. ')+(names?'Incluye '+names+'.':'Con música de tu biblioteca.')+(genreSummary?' Géneros: '+genreSummary+'.':''):'No encontré seis canciones con afinidad suficiente '+(offlineSearch()?'entre tus descargas.':'en tu biblioteca.')};
   if(dj!==d||d.job!==job||job.scope!==aiScope())return;
-  d.message=parsed.message||d.message;d.rows=continuation?[]:selected;d.failed=!selected.length;d.exhausted=false;if(!d.localOnly)d.retryAfter=0;
+  d.message=!continuation&&selected.length&&d.intent?.response?d.intent.response:parsed.message||d.message;d.rows=continuation?[]:selected;d.failed=!selected.length;d.exhausted=false;if(!d.localOnly)d.retryAfter=0;
   if(!selected.length){d.status='Sin suficientes coincidencias · '+djMode(d);d.message=parsed.message||'No encontré suficientes canciones para esta petición.';d.failed=true;return}
   if(!continuation){d.part=1;if(playbackOrigin!==job.origin||noiseShare.info().room){d.status=djMode(d)+' · Selección lista · pulsa Reproducir';return}launchDJ(d,selected)}
   else if(d.perpetual&&d.active&&playbackOrigin===d.origin&&player.repeat===0&&!noiseShare.info().room){const seen=new Set([...d.seen,...player.queue.map(t=>t.id)]),next=selected.filter(t=>!seen.has(t.id)&&!player.queueExcluded?.has(t.id));if(next.length<DJ_BATCH_MIN){d.failed=true;d.status='No hay seis nuevas coincidencias';return}const waiting=player.audio.ended,wasPaused=waiting||player.audio.paused&&!player.wantPlay;d.waitingEnd=false;if(player.index>55&&!player.shuffle){player.queue=player.queue.slice(player.index-25);player.reindex()}const entries=next.map(t=>player.entry(t));const plan=player.shuffle?[...player.plan()]:null;player.queue.push(...entries);if(plan)player.shufflePlan=[...plan,...entries.map(t=>t.queueId)];d.seen=[...new Set([...d.seen,...next.map(t=>t.id)])];sessionCatalog.consume(next.map(t=>t.id));d.rows=next;d.part=nextPart;d.status='Parte '+nextPart+' · '+next.length+' canciones añadidas a la cola'+' · '+djMode(d);if(waiting){void player.next(false);playerSheet.open()}else if(wasPaused){void player.resume();playerSheet.open()}else player.emit('update')}

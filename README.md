@@ -1,4 +1,9 @@
-# Nøise 3.21.6
+# Nøise 3.21.7
+
+### Novedades de 3.21.7
+- DJ híbrido muestra una respuesta natural generada por IA en el mismo JSON de intención.
+- Grafo musical prioriza artista y género explícitos, refuerza relaciones verificadas entre géneros y diversifica las colecciones.
+- El DJ evalúa los candidatos locales una sola vez por colección, sin enviar canciones ni aumentar el número de consultas IA.
 
 ### Novedades de 3.21.6
 - DJ y Flow utilizan todos los géneros del índice central, no solo el primero.

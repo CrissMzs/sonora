@@ -70,3 +70,17 @@ test('all indexed genres participate, including a secondary label and AI aliases
  const rap=Array.from({length:9},(_,i)=>({...t('h'+i,['Artist '+i]),genres:['Rap/Hip Hop']}));
  assert.equal(createDJLocalGraph(rap,'hip hop').select(rap.map(t=>t.id)).length,9);
 });
+
+test('explicit artist is not displaced by broad AI genre suggestions',()=>{
+ const rows=[...Array.from({length:9},(_,i)=>({...t('a'+i,['Yeyo']),genres:['Reggaeton']})),...Array.from({length:30},(_,i)=>({...t('p'+i,['Pop '+i]),genres:['Pop']}))];
+ const g=createDJLocalGraph(rows,'Yeyo',{intent:{Artist:['Yeyo'],Genre:['Pop','Reggaeton']}});
+ assert.ok(g.select(rows.map(t=>t.id)).every(t=>t.id.startsWith('a')));assert.equal(g.select(rows.map(t=>t.id)).length,9)
+});
+test('exact requested genre outranks broad AI hints and uses secondary labels',()=>{
+ const rows=[...Array.from({length:9},(_,i)=>({...t('j'+i,['Jazz '+i]),genres:['Pop','Jazz']})),...Array.from({length:30},(_,i)=>({...t('p'+i,['Pop '+i]),genres:['Pop']}))];
+ const g=createDJLocalGraph(rows,'quiero jazz',{intent:{Genre:['Jazz','Pop']}});assert.equal(g.select(rows.map(t=>t.id)).length,9);assert.ok(g.select(rows.map(t=>t.id)).every(t=>t.id.startsWith('j')))
+});
+test('multiple genres retain diversity and perpetual exclusions',()=>{
+ const rows=[...Array.from({length:10},(_,i)=>({...t('j'+i,['Jazz '+i]),genres:['Jazz']})),...Array.from({length:10},(_,i)=>({...t('b'+i,['Blues '+i]),genres:['Blues']}))];
+ const session=createDJSessionCatalog(rows),g=createDJLocalGraph(rows,'Jazz y Blues'),first=g.select(session.all());assert.equal(first.length,9);assert.ok(first.some(t=>t.id.startsWith('j'))&&first.some(t=>t.id.startsWith('b')));session.consume(first.map(t=>t.id));const next=g.select(session.all(),{seeds:first});assert.equal(next.length,9);assert.ok(next.every(t=>!first.some(x=>x.id===t.id)))
+});

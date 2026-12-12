@@ -7,7 +7,7 @@ export function createAIClient({scope,account,config,token,offline}){
  async function post(body,signal){if(offline())throw Error('Disponible al conectarte a internet');if(!account())throw Error('Inicia sesión para usar IA');const jwt=await token();const r=await fetch(config.supabaseUrl+'/functions/v1/noise-ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+jwt,apikey:config.supabaseKey},body:JSON.stringify(body),signal});if(!r.ok){let error;try{error=(await r.json()).error}catch{}const e=Error(error||'No se pudo conectar con IA (HTTP '+r.status+')');e.status=Number(String(error||'').match(/HTTP\s+(\d{3})/i)?.[1])||r.status;const retry=r.headers.get('Retry-After');if(retry){const seconds=Number(retry);e.retryAfter=Number.isFinite(seconds)?Math.max(0,seconds*1000):Math.max(0,Date.parse(retry)-Date.now())}throw e}return r}
  return {
   async seal(provider,key,signal){const r=await post({action:'seal',provider,key},signal);const v=await r.json();if(typeof v.credential!=='string')throw Error('Credencial no guardada');return v.credential},
-  async generate(kind,context,onText=()=>{},signal){const v=readAI(scope()),provider=v.provider,credential=v.credentials[provider];if(!credential)throw Error('Configura una API key en Ajustes > Servicios > IA');const r=await post({action:'generate',kind,context,provider,credential},signal);if(kind==='dj_intent'&&r.headers.get('Content-Type')?.includes('application/json')){const packet=await r.json(),text=JSON.stringify(packet);parseDJIntent(text);return {text,provider}}if(!r.body)throw Error('Respuesta vacía');const reader=r.body.getReader(),decoder=new TextDecoder();let pending='',result='',last=0,finished=false;
+  async generate(kind,context,onText=()=>{},signal){const v=readAI(scope()),provider=v.provider,credential=v.credentials[provider];if(!credential)throw Error('Configura una API key en Ajustes > Servicios > IA');const r=await post({action:'generate',kind,context,provider,credential},signal);if(['dj_intent','dj_intent_v2'].includes(kind)&&r.headers.get('Content-Type')?.includes('application/json')){const packet=await r.json(),text=JSON.stringify(packet);parseDJIntent(text,kind==='dj_intent_v2');return {text,provider}}if(!r.body)throw Error('Respuesta vacía');const reader=r.body.getReader(),decoder=new TextDecoder();let pending='',result='',last=0,finished=false;
    function line(raw){if(!raw.startsWith('data:'))return;const data=raw.slice(5).trim();if(data==='[DONE]'){finished=true;return}if(!data)return;const packet=JSON.parse(data);if(packet.error)throw Error('El proveedor interrumpió la respuesta');const choice=packet.choices?.[0],delta=choice?.delta?.content;if(typeof delta==='string'){result+=delta;if(result.length>12000)throw Error('Respuesta demasiado larga');if(Date.now()-last>=60){last=Date.now();onText(result)}}if(choice?.finish_reason)finished=true}
    try{for(;;){const {value,done}=await reader.read();if(done)break;pending+=decoder.decode(value,{stream:true});if(pending.length>65536)throw Error('Respuesta inválida');const lines=pending.split('\n');pending=lines.pop();for(const l of lines)line(l.trimEnd())}pending+=decoder.decode();if(pending)line(pending.trimEnd());if(!finished||!result.trim())throw Error('Respuesta incompleta');onText(result);return {text:result.trim(),provider}}finally{try{await reader.cancel()}catch{}reader.releaseLock()}
   }
@@ -15,14 +15,15 @@ export function createAIClient({scope,account,config,token,offline}){
 }
 export const DJ_BATCH_MIN=6,DJ_BATCH_SIZE=9,DJ_BATCH_MAX=13;
 // The only remote DJ input is the original prompt, never the library.
-export function parseDJIntent(text){
+export function parseDJIntent(text,requireResponse=false){
  const value=JSON.parse(String(text).trim());if(!value||typeof value!=='object'||Array.isArray(value))throw Error('JSON de intención inválido');
  const limits={Artist:12,Album:6,Genre:6},out={Artist:[],Album:[],Genre:[]};
  for(const k of Object.keys(value)){
+  if(k==='response'){if(typeof value.response!=='string'||!value.response.trim()||value.response.length>500)throw Error('Respuesta de intención inválida');out.response=value.response.trim();continue}
   if(!Object.hasOwn(limits,k)||!Array.isArray(value[k])||value[k].some(x=>typeof x!=='string'))throw Error('JSON de intención inválido');
   const seen=new Set();for(const raw of value[k]){const label=raw.trim();if(!label||label.length>100)continue;const key=label.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();if(seen.has(key))continue;seen.add(key);out[k].push(label);if(out[k].length>=limits[k])break}
  }
- if(!Object.keys(value).length)throw Error('JSON de intención vacío');return out
+ if(!Object.keys(value).some(k=>Object.hasOwn(limits,k))||requireResponse&&!out.response)throw Error('JSON de intención incompleto');return out
 }
 export function djIntentRetryDelay(error,attempt){
  const status=Number(error?.status)||aiTemporaryError(error);
@@ -35,7 +36,7 @@ export async function resolveDJIntent(prompt,{generate,available=()=>true,signal
  if(!context||!available())return null;
  for(let attempt=1;;attempt++){
   if(signal.aborted)throw signal.reason;if(!available())return null;
-  try{const result=await generate('dj_intent',context,()=>{},AbortSignal.any([signal,AbortSignal.timeout(65000)]));if(signal.aborted)throw signal.reason;if(!available())return null;return parseDJIntent(result.text)}
+  try{const result=await generate('dj_intent_v2',context,()=>{},AbortSignal.any([signal,AbortSignal.timeout(65000)]));if(signal.aborted)throw signal.reason;if(!available())return null;return parseDJIntent(result.text,true)}
   catch(error){if(signal.aborted)throw signal.reason;if(!available())return null;if(djIntentPermanentError(error))throw error;const delay=djIntentRetryDelay(error,attempt);onRetry(error,attempt+1,delay);await wait(delay,signal)}
  }
 }
