@@ -33,8 +33,25 @@ export function djIntentRetryDelay(error,attempt){
  return Math.max(Math.min(cap,base*2**Math.min(6,Math.max(0,attempt-1))),Number(error?.retryAfter)||0)
 }
 export function djIntentPermanentError(error){return [400,401,403,404].includes(Number(error?.status))||/API key rechazada|API key inválida|Vuelve a guardar|credencial inválida|Configura una API key|Inicia sesión/i.test(error?.message||'')}
-export async function resolveDJIntent(prompt,{generate,available=()=>true,signal,onRetry=()=>{},wait=waitDJRetry}){
- const context=String(prompt||'').trim().slice(0,1000);
+// The only conversation context is the previous user request and AI intent.
+export function djConversationInput(prompt,previous){
+ const latest=String(prompt||'').trim().slice(0,1000);if(!previous?.prompt||!latest)return latest;
+ const context={previous:{prompt:String(previous.prompt).slice(0,220),...Object.fromEntries(['Artist','Album','Genre'].map(k=>[k,(Array.isArray(previous.intent?.[k])?previous.intent[k]:[]).filter(x=>typeof x==='string').slice(0,3).map(x=>x.slice(0,60))]))},latest};
+ let packet=JSON.stringify(context);
+ if(packet.length>1000){context.previous={prompt:String(previous.prompt).slice(0,120)};packet=JSON.stringify(context)}
+ return packet.length<=1000?packet:latest
+}
+export function djLocalFollowup(prompt,previous){
+ const latest=String(prompt||'').trim();if(!previous?.prompt)return latest;
+ const key=latest.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[.!?¿¡]/g,'').trim();
+ // Explicit new subjects replace the old topic; only short referential
+ // requests inherit it without an external language model.
+ if(/^(?:mas|otras|otros|otra|otro|sigue|continua|algo similar|algo parecido|mas de (?:eso|lo mismo)|(?:ponme |dame )?mas (?:como (?:eso|esas|esos|estas|estos)|de lo mismo)|(?:otras|otros) (?:canciones|temas)(?: similares| parecidas| parecidos)?)$/.test(key))return String(previous.prompt).slice(0,1000);
+ return latest
+}
+
+export async function resolveDJIntent(prompt,{generate,available=()=>true,signal,onRetry=()=>{},wait=waitDJRetry,previous=null}){
+ const context=djConversationInput(prompt,previous);
  if(!context||!available())return null;
  for(let attempt=1;;attempt++){
   if(signal.aborted)throw signal.reason;if(!available())return null;

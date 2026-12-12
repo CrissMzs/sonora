@@ -20,3 +20,12 @@ test('strict hybrid packet rejects missing, excessive, or mistyped fields',()=>{
  assert.equal(parseDJIntent(JSON.stringify(good),true).response,good.response);
  for(const bad of [{...good,Album:null},{...good,Genre:'Jazz'},{...good,extra:true},{...good,Artist:Array(13).fill('A')},{...good,Genre:[' ']},{...good,response:'palabra '.repeat(46)},{Artist:[],Genre:[],response:'Hola'}])assert.throws(()=>parseDJIntent(JSON.stringify(bad),true));
 });
+
+import {djConversationInput,djLocalFollowup} from '../js/noise-ai.js';
+test('follow-up sends only previous intent and latest prompt, bounded to 1000 chars',()=>{
+ const previous={prompt:'Jazz',intent:{Artist:['Miles Davis'],Album:[],Genre:['Jazz'],response:'Hola'},tracks:['private'],catalog:['secret']};
+ const packet=JSON.parse(djConversationInput('Ahora algo de rock',previous));
+ assert.equal(packet.latest,'Ahora algo de rock');assert.equal(packet.previous.prompt,'Jazz');assert.deepEqual(packet.previous.Genre,['Jazz']);assert.ok(!JSON.stringify(packet).includes('private'));assert.ok(!JSON.stringify(packet).includes('secret'));assert.ok(!Object.hasOwn(packet.previous,'response'));assert.ok(djConversationInput('x'.repeat(1000),previous).length<=1000)
+});
+test('offline follow-up inherits only referential short prompts',()=>{const p={prompt:'Jazz'};assert.equal(djLocalFollowup('Más de lo mismo',p),'Jazz');assert.equal(djLocalFollowup('Ahora rock',p),'Ahora rock')});
+test('one hybrid request for the latest turn with compact context',async()=>{let calls=0;const previous={prompt:'Jazz',intent:{Genre:['Jazz']}};const result=await resolveDJIntent('Ahora rock',{previous,signal:new AbortController().signal,generate:async(kind,context)=>{calls++;assert.equal(JSON.parse(context).latest,'Ahora rock');return {text:'{"Artist":[],"Album":[],"Genre":["Rock"],"response":"Cambiemos a rock."}'}}});assert.equal(calls,1);assert.deepEqual(result.Genre,['Rock'])});

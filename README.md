@@ -1,4 +1,9 @@
-# Nøise 3.21.9
+# Nøise 3.21.10
+
+### Novedades de 3.21.10
+- El DJ conserva la conversación y el contexto musical entre peticiones nuevas.
+- Una nueva petición reemplaza la cola al completar la selección, sin cerrar la sesión ni añadir canciones de la cola anterior.
+- Se cancela únicamente el trabajo sustituido; el modo perpetuo continúa con la nueva temática.
 
 ### Novedades de 3.21.9
 - Prompt de inicialización obligatorio para el DJ con ejemplo JSON exacto.
