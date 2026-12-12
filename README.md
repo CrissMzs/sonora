@@ -1,4 +1,8 @@
-# Nøise 3.21.55
+# Nøise 3.22.0
+
+- Rework completo del motor de recomendaciones: un índice musical compartido y tres políticas independientes para Flow, radio automática y DJ.
+- Flow respeta gustos y transiciones de género; radio automática respeta estilos y artistas similares; DJ utiliza colaboraciones reales, álbumes y la intención original.
+- Índice reutilizable, selección acotada y pruebas de regresión para catálogos de 4,000 canciones. [Documentación técnica](docs/recommendation-engine.md).
 
 - Nøise DJ sustituye Intensidad por Libertad en nodo (65% predeterminado). Explora colaboradores, artistas relacionados y géneros específicos; las peticiones exclusivas conservan sus límites.
 - La IA puede sugerir artistas relacionados en peticiones de similitud sin nuevas llamadas al proveedor. Flow y reproducción automática conservan su afinación.
