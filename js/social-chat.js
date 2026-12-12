@@ -13,10 +13,10 @@ export function mergeChatMessages(old,next,uid,peer){
  const rows=new Map();for(const m of [...old,...next])if(validChatMessage(m,uid,peer))rows.set(m.from+':'+m.id,m);
  return [...rows.values()].sort((a,b)=>a.ts-b.ts||a.id.localeCompare(b.id)).slice(-240)
 }
-export function createChatStore({scope,account,allowed,friend,history,send,onChange=()=>{},makeId=()=>crypto.randomUUID(),now=()=>Date.now()}){
- let identity='',active=null,connected=false,epoch=0;const chats=new Map(),unread=new Map(),drafts=new Map();
+export function createChatStore({scope,account,allowed,friend,history,send,onChange=()=>{},onIncoming=()=>{},makeId=()=>crypto.randomUUID(),now=()=>Date.now()}){
+ let identity='',active=null,connected=false,epoch=0;const chats=new Map(),unread=new Map(),drafts=new Map(),seenIncoming=new Set();
  function resetScope(){
-  const key=scope();if(key!==identity){identity=key;epoch++;for(const c of chats.values())c.controller?.abort();chats.clear();unread.clear();drafts.clear();active=null;connected=false}
+  const key=scope();if(key!==identity){identity=key;epoch++;for(const c of chats.values())c.controller?.abort();chats.clear();unread.clear();drafts.clear();seenIncoming.clear();active=null;connected=false}
  }
  function conversation(peer){
   resetScope();if(!chats.has(peer)){
@@ -41,7 +41,7 @@ export function createChatStore({scope,account,allowed,friend,history,send,onCha
   if(!validPeer(peer)||!validChatMessage(m,uid,peer))return;
   const c=conversation(peer),duplicate=c.rows.some(x=>x.from===m.from&&x.id===m.id);if(duplicate)return;
   c.rows=mergeChatMessages(c.rows,[m],uid,peer);
-  if(active!==peer&&m.to===uid)unread.set(peer,Math.min(99,(unread.get(peer)||0)+1));notify(peer)
+  if(m.to===uid){const key=m.from+':'+m.id;if(!seenIncoming.has(key)){seenIncoming.add(key);if(seenIncoming.size>1000)seenIncoming.delete(seenIncoming.values().next().value);if(active!==peer)unread.set(peer,Math.min(99,(unread.get(peer)||0)+1));try{onIncoming(m,peer,active===peer)}catch{}}}notify(peer)
  }
  function connection(ready){
   resetScope();const previous=connected;connected=!!ready;

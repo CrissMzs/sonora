@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.16',changes:Object.freeze(["Los mensajes ajustan el teclado y ocultan temporalmente el minireproductor y las pestañas, igual que DJ.","Flow enlaza canciones por género, coocurrencias y afinidad musical, respetando el final de la cola al continuar."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.17',changes:Object.freeze(["Notificaciones del sistema al recibir mensajes de amigos, con acceso directo a la conversación.","Nuevo interruptor Recibir mensajes en Ajustes > Notificaciones."])});

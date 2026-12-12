@@ -1,4 +1,8 @@
-# Nøise 3.21.16
+# Nøise 3.21.17
+
+### Novedades de 3.21.17
+- Notificaciones del dispositivo para mensajes entrantes mediante el canal Realtime existente, sin consultas adicionales.
+- Interruptor Recibir mensajes en Ajustes > Notificaciones; los avisos abren la conversación. Sin Web Push remoto.
 
 ### Novedades de 3.21.16
 - Mensajes con compositor ajustado al teclado móvil y sin controles inferiores mientras se escribe.

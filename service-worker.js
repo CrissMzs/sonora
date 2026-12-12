@@ -61,6 +61,6 @@ self.addEventListener('fetch',e=>{
 // Notification taps only navigate to known local routes.
 self.addEventListener('notificationclick',event=>{
  const data=event.notification.data||{},route=data.noiseDownloads?'downloads':data.noiseRoute;
- if(!['downloads','settings','artists','notifications','telegram-store'].includes(route))return;
+ if(!['downloads','settings','artists','notifications','telegram-store'].includes(route)&&!/^chat:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(route||''))return;
  event.notification.close();event.waitUntil((async()=>{const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});const client=windows.find(c=>c.url.startsWith(self.registration.scope));if(client){client.postMessage({type:'noise-open-notification',route});await client.focus();return}await self.clients.openWindow(new URL('./#'+route,self.registration.scope).href)})())
 });

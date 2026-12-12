@@ -1,17 +1,17 @@
 // Local event notifications; these are not server Web Push subscriptions.
 export const ADMIN_NOTIFICATION_KEYS=['notifyGenreSync','notifyUploads','notifyApprovals','notifyStoreResend','notifyStoreConfirm','notifyStoreBatch'];
-export const NOTIFICATION_KEYS=['notifyLikes','notifyDownloads','notifyArtistPhotos','notifySystem',...ADMIN_NOTIFICATION_KEYS];
+export const NOTIFICATION_KEYS=['notifyLikes','notifyMessages','notifyDownloads','notifyArtistPhotos','notifySystem',...ADMIN_NOTIFICATION_KEYS];
 export function notificationEnabled(settings,key,owner=false){return NOTIFICATION_KEYS.includes(key)&&(!ADMIN_NOTIFICATION_KEYS.includes(key)||owner)&&settings[key]!==false}
 export function createNotifications({settings,owner,nav,doc,toast,chime,scope=()=>'',permission=()=>typeof Notification==='undefined'?'unsupported':Notification.permission,requestPermission=()=>Notification.requestPermission()}){
- const tags={notifyLikes:'noise-friend-likes',notifyDownloads:'noise-download-complete',notifyUploads:'noise-upload-complete',notifyGenreSync:'noise-genre-sync',notifyArtistPhotos:'noise-artist-photos',notifyApprovals:'noise-approvals',notifyStoreResend:'noise-store-resend',notifyStoreConfirm:'noise-store-confirm',notifyStoreBatch:'noise-store-batch'};
+ const tags={notifyLikes:'noise-friend-likes',notifyMessages:'noise-direct-message',notifyDownloads:'noise-download-complete',notifyUploads:'noise-upload-complete',notifyGenreSync:'noise-genre-sync',notifyArtistPhotos:'noise-artist-photos',notifyApprovals:'noise-approvals',notifyStoreResend:'noise-store-resend',notifyStoreConfirm:'noise-store-confirm',notifyStoreBatch:'noise-store-batch'};
  const allowed=key=>notificationEnabled(settings(),key,owner());
  async function system(key,title,body,route,force=false){
   const start=scope();if(!force&&(!allowed(key)||!allowed('notifySystem'))||permission()!=='granted')return false;
-  try{const r=await nav.serviceWorker?.getRegistration();if(!r?.showNotification||scope()!==start||!force&&(!allowed(key)||!allowed('notifySystem')))return false;await r.showNotification(title,{body,tag:tags[key]||'noise-notification-test',icon:'./assets/icons/icon-192.png',requireInteraction:true,renotify:false,data:{noiseRoute:route}});return true}catch{return false}
+  try{const r=await nav.serviceWorker?.getRegistration();if(!r?.showNotification||scope()!==start||!force&&(!allowed(key)||!allowed('notifySystem')))return false;await r.showNotification(title,{body,tag:key==='notifyMessages'?tags[key]+':'+route:tags[key]||'noise-notification-test',icon:'./assets/icons/icon-192.png',requireInteraction:key!=='notifyMessages',renotify:key==='notifyMessages',data:{noiseRoute:route}});return true}catch{return false}
  }
  function send(key,title,body,route){
   if(!allowed(key))return false;
-  if(doc.visibilityState==='visible'){toast(body);void chime.play()}
+  if(key!=='notifyMessages'&&doc.visibilityState==='visible'){toast(body);void chime.play()}
   if(key!=='notifyLikes')void system(key,title,body,route);
   return true
  }
@@ -22,7 +22,7 @@ export function createNotifications({settings,owner,nav,doc,toast,chime,scope=()
   return await system('test','Nøise · Notificación de prueba','Las notificaciones del dispositivo están disponibles.','notifications',true)?'Notificación de prueba enviada.':'No se pudo mostrar la notificación. Instala o actualiza Nøise.'
  }
  async function clear(key){
-  try{const r=await nav.serviceWorker?.getRegistration();if(!r?.getNotifications)return;const wanted=key==='notifySystem'?Object.values(tags):[tags[key]];for(const tag of wanted.filter(Boolean))for(const notice of await r.getNotifications({tag}))notice.close()}catch{}
+  try{const r=await nav.serviceWorker?.getRegistration();if(!r?.getNotifications)return;const wanted=key==='notifySystem'?Object.values(tags):[tags[key]];for(const notice of await r.getNotifications())if(wanted.filter(Boolean).some(tag=>notice.tag===tag||tag===tags.notifyMessages&&notice.tag.startsWith(tag+':')))notice.close()}catch{}
  }
  return {send,test,clear,permission,allowed};
 }
