@@ -486,6 +486,6 @@ body:has(#dj-tune-panel:not([hidden])) #settings-drawer-edge,body:has(#queue-she
 
 /* Queue: one lightweight opacity transition at a time, without layer promotion. */
 @keyframes queue-enter-soft{from{opacity:0}to{opacity:1}}
-#queue-sheet .queue-enter-soft{animation:queue-enter-soft 160ms ease-out both}
+#queue-sheet .queue-enter-soft{animation:queue-enter-soft 160ms ease-out}
 @media(prefers-reduced-motion:reduce){#queue-sheet .queue-enter-soft{animation:none}}
 :root[data-disable-general-motion="true"] #queue-sheet .queue-enter-soft{animation:none}
