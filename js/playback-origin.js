@@ -7,7 +7,7 @@ export function createPlaybackOrigin(context,{title='',fromSearch=false}={}){
  const split=context.indexOf(':');
  if(split>=0){
   const kind=context.slice(0,split),id=context.slice(split+1);
-  if(!id||id.length>2048||!['playlist','album','artist','artist-tracks'].includes(kind))return null;
+  if(!id||id.length>2048||!['playlist','album','artist','artist-tracks','genre'].includes(kind))return null;
   const label=String(title||decode(id)).trim().slice(0,250);if(!label)return null;
   return {kind:kind==='artist-tracks'?'artist':kind,label,route:(kind==='artist-tracks'?'artist':kind)+':'+id};
  }
@@ -15,7 +15,7 @@ export function createPlaybackOrigin(context,{title='',fromSearch=false}={}){
 }
 export function restorePlaybackOrigin(value){
  if(!value||typeof value!=='object')return null;
- if(['playlist','album','artist'].includes(value.kind)&&typeof value.route==='string'&&value.route.startsWith(value.kind+':')&&typeof value.label==='string'&&value.label.trim())return createPlaybackOrigin(value.route,{title:value.label});
+ if(['playlist','album','artist','genre'].includes(value.kind)&&typeof value.route==='string'&&value.route.startsWith(value.kind+':')&&typeof value.label==='string'&&value.label.trim())return createPlaybackOrigin(value.route,{title:value.label});
  if(Object.hasOwn(fixed,value.kind))return createPlaybackOrigin(value.kind);
  return null;
 }

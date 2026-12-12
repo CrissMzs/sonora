@@ -78,7 +78,7 @@ export async function audioURL(source){
 function workerEndpoint(path){if(!config.workerUrl)throw Error('Configura el Worker de R2');return new URL(config.workerUrl.replace(/\/$/,'')+path)}
 async function workerFailure(r){let detail='';try{detail=(await r.text()).slice(0,180)}catch{};return Error('Cloudflare: HTTP '+r.status+(detail?' · '+detail:''))}
 export async function remoteCatalog(signal=AbortSignal.timeout(120000)){
-  const result=[];let cursor=null;const seen=new Set();
+  const result=[];let cursor=null,genreIndex=null;const seen=new Set();
   const uid=account()?.id,scope=config.workerUrl;let access=await token();
   do{const u=workerEndpoint('/catalog');if(cursor)u.searchParams.set('cursor',cursor);
     if(signal.aborted)throw Error('Consulta del catálogo cancelada');
@@ -88,10 +88,11 @@ export async function remoteCatalog(signal=AbortSignal.timeout(120000)){
     if(!r.ok)throw await workerFailure(r);
     if(account()?.id!==uid||config.workerUrl!==scope)throw Error('La sesión cambió');
     const page=await r.json();if(!Array.isArray(page.tracks))throw Error('Catálogo de nube inválido');
+    if(!cursor&&page.genreIndex&&typeof page.genreIndex==='object'&&!Array.isArray(page.genreIndex))genreIndex=page.genreIndex;
     result.push(...page.tracks);cursor=page.cursor;
     if(cursor){if(seen.has(cursor))throw Error('Paginación inválida');seen.add(cursor)}
   }while(cursor);
-  const byId=new Map();for(const t of result){if(!byId.has(t.id)||t.quality==='128')byId.set(t.id,t)}return [...byId.values()].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
+  const byId=new Map();for(const t of result){const g=genreIndex&&Object.hasOwn(genreIndex,t.id)?genreIndex[t.id]:null;const gs=Array.isArray(g)?[...new Set(g.filter(v=>typeof v==='string'&&v.trim()&&v.length<=100))].slice(0,8):[];const row=gs.length?{...t,genre:gs[0],genres:gs}:t;if(!byId.has(t.id)||t.quality==='128')byId.set(t.id,row)}return [...byId.values()].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
 }
 async function recoverUpload(id,{store=false}={}){
   // A lost response does not necessarily mean the upload failed.

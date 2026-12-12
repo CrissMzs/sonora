@@ -1,4 +1,8 @@
 // Derived metadata belongs to a catalog generation, not to a screen render.
+export function trackGenres(t){
+ const values=Array.isArray(t?.genres)&&t.genres.length?t.genres:typeof t?.genre==='string'?[t.genre]:[];
+ return [...new Map(values.filter(v=>typeof v==='string'&&v.trim()&&v.length<=100).map(v=>[v.trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),v.trim()])).values()];
+}
 export function createLibraryIndex({normalize,albumId,albumName,albumSort,artistNames,preferredName,searchFields}){
  let generation=null,labels=null,meta=new WeakMap(),groupCache=new WeakMap(),recentCache=new WeakMap(),queryCache=new Map(),source=null;
  function reset(rows,names){if(generation===rows&&labels===names)return;generation=rows;labels=names;meta=new WeakMap();groupCache=new WeakMap();recentCache=new WeakMap();queryCache.clear();source=null}
@@ -9,18 +13,19 @@ export function createLibraryIndex({normalize,albumId,albumName,albumSort,artist
  }
  function grouped(rows){
   let result=groupCache.get(rows);if(result)return result;
-  const albums=new Map(),artists=new Map(),byName=new Map();
+  const albums=new Map(),artists=new Map(),genres=new Map(),byName=new Map();
   for(const t of rows){
    const m=row(t);let album=albums.get(m.album);if(!album){album=[m.album,[]];albums.set(m.album,album)}album[1].push(t);
    let same=byName.get(m.albumName);if(!same)byName.set(m.albumName,same=[]);same.push(t);
+   for(const name of trackGenres(t)){const key=normalize(name);if(!key)continue;let entry=genres.get(key);if(!entry){entry=[name,[]];genres.set(key,entry)}entry[1].push(t)}
    for(const [key,name] of m.artists){let entry=artists.get(key);if(!entry){entry=[name,[]];artists.set(key,entry)}else if(entry[0]!==name)entry[0]=preferredName(entry[0],name);entry[1].push(t)}
   }
-  result={albums,artists,byName,albumRows:null,artistRows:null,sorted:new Set()};groupCache.set(rows,result);return result
+  result={albums,artists,genres,byName,albumRows:null,artistRows:null,genreRows:null,sorted:new Set()};groupCache.set(rows,result);return result
  }
  function sortAlbum(g,entry){if(!entry)return [];if(!g.sorted.has(entry[0])){entry[1].sort(albumSort);g.sorted.add(entry[0])}return entry[1]}
- function groups(key,rows){const g=grouped(rows);if(key==='artist')return g.artistRows??=[...g.artists.values()];if(!g.albumRows){g.albumRows=[...g.albums.values()];for(const a of g.albumRows)sortAlbum(g,a)}return g.albumRows}
- function count(key,rows){const g=grouped(rows);return key==='album'?g.albums.size:g.artists.size}
- function collection(key,name,rows){const g=grouped(rows);if(key==='artist')return g.artists.get(normalize(name))?.[1]||[];let id;try{const a=JSON.parse(name);if(Array.isArray(a)&&a.length===2)id=JSON.stringify(a.map(normalize))}catch{}if(id!==undefined)return sortAlbum(g,g.albums.get(id));return [...(g.byName.get(normalize(name))||[])].sort(albumSort)}
+ function groups(key,rows){const g=grouped(rows);if(key==='artist')return g.artistRows??=[...g.artists.values()];if(key==='genre')return g.genreRows??=[...g.genres.values()].sort((a,b)=>a[0].localeCompare(b[0],'es'));if(!g.albumRows){g.albumRows=[...g.albums.values()];for(const a of g.albumRows)sortAlbum(g,a)}return g.albumRows}
+ function count(key,rows){const g=grouped(rows);return key==='album'?g.albums.size:key==='genre'?g.genres.size:g.artists.size}
+ function collection(key,name,rows){const g=grouped(rows);if(key==='artist')return g.artists.get(normalize(name))?.[1]||[];if(key==='genre')return g.genres.get(normalize(name))?.[1]||[];let id;try{const a=JSON.parse(name);if(Array.isArray(a)&&a.length===2)id=JSON.stringify(a.map(normalize))}catch{}if(id!==undefined)return sortAlbum(g,g.albums.get(id));return [...(g.byName.get(normalize(name))||[])].sort(albumSort)}
  function recent(rows){let value=recentCache.get(rows);if(!value){value=[...rows].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));recentCache.set(rows,value)}return value}
  function search(rows,value){
   if(source!==rows){source=rows;queryCache.clear()}

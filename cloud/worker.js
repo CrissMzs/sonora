@@ -960,11 +960,22 @@ if(u.pathname==='/migrate-visibility'&&req.method==='PUT'){
  }
  return json({updated,skipped,conflicts,cursor:page.truncated?page.cursor:null});
 }
+// The published genre index is a separate R2 object. Never read staged migration data.
+async function publishedGenreIndex(bucket){
+ try{
+  const o=await bucket.get('music/metadata/genres-v1.json');if(!o||o.size>8*1024*1024)return null;
+  const v=await o.json();if(v?.schema!==1||!Number.isSafeInteger(v.track_count)||v.track_count<=0||!v.tracks||Array.isArray(v.tracks)||typeof v.tracks!=='object')return null;
+  const entries=Object.entries(v.tracks);if(entries.length!==v.track_count)return null;
+  const compact=Object.create(null);for(const [id,row] of entries){if(!validId(id)||!Array.isArray(row?.genres)||!row.genres.length||row.genres.length>8||!row.genres.every(x=>typeof x==='string'&&x.trim()&&x.length<=100))return null;compact[id]=row.genres}
+  return compact;
+ }catch{return null}
+}
 if(u.pathname==='/catalog'&&req.method==='GET'){
   stage='catalog authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
   const cursor=u.searchParams.get('cursor')||undefined;
   stage='R2 catalog';const page=await env.MUSIC.list({prefix:'music/uploads/',include:['customMetadata'],limit:100,...(cursor?{cursor}:{})});
-  return json({tracks:await Promise.all(page.objects.map(trackFrom).filter(t=>t&&t.visible===true).map(decorate)),cursor:page.truncated?page.cursor:null});
+  const [tracks,genreIndex]=await Promise.all([Promise.all(page.objects.map(trackFrom).filter(t=>t&&t.visible===true).map(decorate)),cursor?Promise.resolve(null):publishedGenreIndex(env.MUSIC)]);
+  return json({tracks,cursor:page.truncated?page.cursor:null,...(genreIndex?{genreIndex}:{})});
 }
 
 if(u.pathname==='/delete'&&req.method==='DELETE'){

@@ -1,4 +1,9 @@
-# Nøise 3.19.1
+# Nøise 3.20.0
+
+### Novedades de 3.20.0
+- Biblioteca → Géneros: colecciones virtualizadas, reproducción y descarga por género.
+- El Worker adjunta únicamente el índice completo `music/metadata/genres-v1.json` a la primera página del catálogo; el cliente integra los géneros por ID y los conserva en la caché existente. Sin índice, la sección muestra el estado vacío, sin clasificaciones inventadas.
+
 
 ### Novedades de 3.19.1
 - DJ híbrido recibe JSON validado sin streaming; Gemini usa Flash-Lite con razonamiento mínimo.
