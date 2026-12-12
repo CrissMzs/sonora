@@ -1,4 +1,8 @@
-# Nøise 3.21.51
+# Nøise 3.21.52
+
+- Similitud de género independiente de la similitud artística en reproducción automática (60% predeterminado).
+- Cola con inserción progresiva de cuatro filas cada 40 ms y fade suave; las canciones ya montadas conservan sus elementos.
+- Eliminación por deslizamiento con seguimiento táctil nativo, bloqueo de eje y umbrales de Biblioteca y Búsqueda.
 
 - Al agotar la cola de reproducción automática, vuelve a buscar coincidencias tomando como referencia la última canción, sin repetir canciones de la cola retenida ni relajar la afinación.
 
