@@ -1,6 +1,6 @@
-# Nøise 3.21.44
+# Nøise 3.21.45
 
-- Corrección del audio atrasado al mover la barra de posición, incluido karaoke. La salida permanece silenciada durante el salto y se restaura al confirmar la nueva posición.
+- Revertido el parche de posición y karaoke de 3.21.44. Se conserva el comportamiento del reproductor de 3.21.43 y su crossfade.
 
 - DJ híbrido valida la intención musical y no rellena con géneros ajenos. Offline ante cuota o tres fallos de conexión, reintento al recuperar disponibilidad. Crossfade con superposición restaurada.
 

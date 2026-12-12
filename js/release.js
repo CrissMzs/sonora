@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.44',changes:Object.freeze(["Saltos de posición sin reproducir el audio anterior: silencio temporal hasta confirmar el nuevo tiempo.","Karaoke sincronizado con el salto y cancelación de las pistas anteriores; crossfade conservado."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.45',changes:Object.freeze(["Revertido el parche de búsqueda de posición y karaoke de 3.21.44; restaurado el comportamiento de audio y Media Session de 3.21.43."])});
