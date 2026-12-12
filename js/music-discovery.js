@@ -161,7 +161,7 @@ export const AUTOPLAY_TUNING_DEFAULTS=Object.freeze({artistSimilarity:60,genreSi
 export function normalizeAutoplayTuning(v){return Object.fromEntries(Object.entries(AUTOPLAY_TUNING_DEFAULTS).map(([k,d])=>[k,Number.isFinite(v?.[k])?Math.max(0,Math.min(100,Math.round(v[k]))):d]))}
 export function normalizeDJTuning(v={}){return Object.fromEntries(Object.entries(DJ_TUNING_DEFAULTS).map(([k,d])=>[k,Number.isFinite(v?.[k])?Math.max(0,Math.min(100,Math.round(v[k]))):d]))}
 export function djTrackIntensity(t){
- const raw=t?.energy??t?.audioFeatures?.energy;if(raw!=null&&raw!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0&&Number(raw)<=1)return {value:Number(raw),confidence:1};
+ const raw=t?.energy??t?.intensity??t?.audioFeatures?.energy;if(raw!=null&&raw!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0&&Number(raw)<=1)return {value:Number(raw),confidence:1};
  const bpm=Number(t?.bpm??t?.tempo??t?.audioFeatures?.tempo);const gs=djGenres(t||{}),values=[];
  for(const g of gs){if(/\b(?:ambient|classical|clasica|acoustic|acustic[ao]|ballad|balada|sleep|lo fi|lofi|bolero|bossa nova)\b/.test(g))values.push(.22);else if(/\b(?:metal|hardcore|punk|hard rock|techno|drum and bass|hardstyle|dubstep)\b/.test(g))values.push(.86);else if(/\b(?:reggaeton|dembow|dance|house|salsa|electronic|edm|merengue)\b/.test(g))values.push(.72);else if(/\b(?:rock|hip hop|rap|trap|pop|funk|cumbia|jazz|soul|rnb|bachata)\b/.test(g))values.push(.52)}
  const estimate=values.length?values.reduce((a,b)=>a+b,0)/values.length:null;

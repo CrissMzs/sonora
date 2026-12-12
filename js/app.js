@@ -260,7 +260,7 @@ function paintGenreSync(){
  $('#genre-sync-count').textContent=done+' de '+total+' canciones procesadas'+(s?.albumTotal?' · '+(s.albumTotal-s.pendingAlbums.length)+'/'+s.albumTotal+' álbumes':'');
  const secs=waiting?Math.ceil((s.retryAt-Date.now())/1000):0;
  $('#genre-sync-current').textContent=waiting?'Deezer en espera · continúa automáticamente en '+Math.floor(secs/60)+' min '+secs%60+' s ('+new Date(s.retryAt).toLocaleTimeString()+')':s?.message||(running?'Preparando…':'Busca álbumes y artistas en Deezer.');
- $('#genre-sync-results').textContent=(s?Math.max(0,Object.keys(s.tracks).length-s.unchanged)+' con género nuevo · '+s.unchanged+' sin cambios · '+s.missing+' sin género · '+s.errors+' con error':'')+(s?.phase==='finished'?' · '+s.affected+' canciones afectadas en R2':'');
+ $('#genre-sync-results').textContent=(s?Math.max(0,Object.keys(s.tracks).length-s.unchanged)+' con género nuevo · '+s.unchanged+' género igual · '+s.missing+' sin coincidencia · '+s.errors+' con error':'')+(s?.phase==='finished'?' · '+s.affected+' canciones afectadas en R2':'');
  $('#genre-sync-start').disabled=running||waiting;$('#genre-sync-start').textContent=waiting?'Reanudación automática':s?.phase==='publish'?'Reintentar subida':s?.phase==='finished'?'Volver a sincronizar':s?.cursor?'Continuar':'Iniciar sincronización';
  $('#genre-sync-pause').disabled=(!running&&!s?.autoResume)||s?.phase==='publish';$('#genre-sync-reset').hidden=running||!s;
 }
@@ -1236,7 +1236,7 @@ function djMark(){return '<svg class="dj-brand-wave" viewBox="0 0 42 36" aria-hi
 function djMode(d){return d.localOnly?(d.intent?.comand&&d.intent.comand!=='search'?'Comando local':'Modo offline'):'Modo híbrido'}
 function djMinimum(d){return 1}
 // Store graph-only metadata: never duplicate embedded covers, lyrics, source maps or other playback fields.
-function djGraphTrack(t){return {id:t.id,title:t.title,album:t.album,artist:t.artist,artists:artistNames(t),genres:trackGenres(t),energy:t.energy??t.audioFeatures?.energy,bpm:t.bpm??t.tempo??t.audioFeatures?.tempo}}
+function djGraphTrack(t){return {id:t.id,title:t.title,album:t.album,artist:t.artist,artists:artistNames(t),genres:trackGenres(t),energy:t.energy??t.audioFeatures?.energy,intensity:t.intensity,bpm:t.bpm??t.tempo??t.audioFeatures?.tempo}}
 let recommendationSnapshot=null;
 function djGraphRows(pool){
  const revision=downloads.metadataRevision;

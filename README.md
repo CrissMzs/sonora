@@ -1,4 +1,6 @@
-# Nøise 3.25.0
+# Nøise 3.25.1
+
+- Recuperación segura de archivos pendientes de lectura, reanudación de Tienda y propagación de intensidad al grafo.
 
 - Importaciones: originales manuales en IndexedDB, recuperación por cuenta, pausa y reanudación; Tienda recupera la consulta de Telegram y reutiliza artefactos disponibles.
 - El índice de R2 conserva metadatos disponibles de Deezer y `read: 1` en coincidencias confirmadas. Actualizar `cloud/worker.js` para habilitar el índice ampliado.
