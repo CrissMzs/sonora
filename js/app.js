@@ -1090,7 +1090,7 @@ async function requestDJ(prompt,continuation=false){
  const current=()=>dj===d&&d.job===job&&job.scope===aiScope()&&!job.controller.signal.aborted;
  try{
   if(!d.intentResolved){
-   const intent=await resolveDJIntent(d.sessionPrompt,{generate:aiClient.generate,available:canRemote,signal:job.controller.signal,onRetry:()=>{if(current()){d.status='Reintentando IA · 2/2';paintDJ()}}});
+   const intent=await resolveDJIntent(d.sessionPrompt,{generate:aiClient.generate,available:canRemote,signal:job.controller.signal,onRetry:(error,attempt,delay)=>{if(current()){d.message=error?.status===429?'El proveedor alcanzó un límite de consultas. Esperaré antes de volver a intentar.':'La IA todavía no ha entregado una respuesta válida. Volveré a intentarlo.';d.status='IA · Intento '+attempt+' en '+Math.ceil(delay/1000)+' s';paintDJ()}}});
    if(!current())return;d.intent=intent;d.intentResolved=true;d.localOnly=intent===null;
   }
   if(!current())return;
@@ -1119,7 +1119,7 @@ async function requestDJ(prompt,continuation=false){
   if(!selected.length){d.status='Sin suficientes coincidencias · '+djMode(d);d.message=parsed.message||'No encontré suficientes canciones para esta petición.';d.failed=true;return}
   if(!continuation){d.part=1;if(playbackOrigin!==job.origin||noiseShare.info().room){d.status=djMode(d)+' · Selección lista · pulsa Reproducir';return}launchDJ(d,selected)}
   else if(d.perpetual&&d.active&&playbackOrigin===d.origin&&player.repeat===0&&!noiseShare.info().room){const seen=new Set([...d.seen,...player.queue.map(t=>t.id)]),next=selected.filter(t=>!seen.has(t.id)&&!player.queueExcluded?.has(t.id));if(next.length<DJ_BATCH_MIN){d.failed=true;d.status='No hay seis nuevas coincidencias';return}const waiting=player.audio.ended,wasPaused=waiting||player.audio.paused&&!player.wantPlay;d.waitingEnd=false;if(player.index>55&&!player.shuffle){player.queue=player.queue.slice(player.index-25);player.reindex()}const entries=next.map(t=>player.entry(t));const plan=player.shuffle?[...player.plan()]:null;player.queue.push(...entries);if(plan)player.shufflePlan=[...plan,...entries.map(t=>t.queueId)];d.seen=[...new Set([...d.seen,...next.map(t=>t.id)])];sessionCatalog.consume(next.map(t=>t.id));d.rows=next;d.part=nextPart;d.status='Parte '+nextPart+' · '+next.length+' canciones añadidas a la cola'+' · '+djMode(d);if(waiting){void player.next(false);playerSheet.open()}else if(wasPaused){void player.resume();playerSheet.open()}else player.emit('update')}
- }catch(e){if(current()){d.failed=true;d.status='No se pudo preparar la colección';d.message='Intenta nuevamente.';console.warn('DJ collection',e)}}finally{if(d.job===job){d.job=null;d.phase='';paintDJ(true)}}
+ }catch(e){if(current()){d.failed=true;d.status='No se pudo preparar la colección';d.message=e.message||'Intenta nuevamente.';console.warn('DJ collection',e)}}finally{if(d.job===job){d.job=null;d.phase='';paintDJ(true)}}
 }
 function refillDJ(force=false){const d=ensureDJ();if(!d.perpetual||!d.active||d.origin!==playbackOrigin||noiseShare.info().room)return;const n=player.upcomingTracks().filter(t=>player.isPlayable(t)).length;if((force||d.waitingEnd)&&n===0&&player.audio.ended)d.waitingEnd=true;if(d.failed||d.exhausted||d.job||d.lastRequestEntry===player.currentEntryId||!shouldRefillDJ({upcoming:n}))return;void requestDJ(d.sessionPrompt,true)}
 window.addEventListener('offline',()=>{dataJob?.controller.abort()});

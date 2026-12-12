@@ -1,4 +1,9 @@
-# Nøise 3.19.0
+# Nøise 3.19.1
+
+### Novedades de 3.19.1
+- DJ híbrido recibe JSON validado sin streaming; Gemini usa Flash-Lite con razonamiento mínimo.
+- Reintentos continuos cancelables con espera progresiva y respeto al límite del proveedor.
+- Se muestran errores de credenciales o configuración en vez de generar colecciones locales silenciosamente.
 
 ### Novedades de 3.19.0
 - DJ híbrido: una interpretación JSON de la petición, sin transmitir el catálogo ni el historial.

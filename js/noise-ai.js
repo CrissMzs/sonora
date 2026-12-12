@@ -4,10 +4,10 @@ const storageKey=scope=>'noise.ai.services.v1.'+encodeURIComponent(scope);
 export function readAI(scope){try{const v=JSON.parse(localStorage.getItem(storageKey(scope))||'{}');return {provider:Object.hasOwn(AI_PROVIDERS,v.provider)?v.provider:'openai',credentials:v.credentials&&typeof v.credentials==='object'?v.credentials:{},useDJ:v.useDJ===true}}catch{return {provider:'openai',credentials:{},useDJ:false}}}
 export function saveAI(scope,value){localStorage.setItem(storageKey(scope),JSON.stringify(value))}
 export function createAIClient({scope,account,config,token,offline}){
- async function post(body,signal){if(offline())throw Error('Disponible al conectarte a internet');if(!account())throw Error('Inicia sesión para usar IA');const jwt=await token();const r=await fetch(config.supabaseUrl+'/functions/v1/noise-ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+jwt,apikey:config.supabaseKey},body:JSON.stringify(body),signal});if(!r.ok){let error;try{error=(await r.json()).error}catch{}const e=Error(error||'No se pudo conectar con IA (HTTP '+r.status+')');e.status=Number(String(error||'').match(/HTTP\s+(\d{3})/i)?.[1])||r.status;throw e}return r}
+ async function post(body,signal){if(offline())throw Error('Disponible al conectarte a internet');if(!account())throw Error('Inicia sesión para usar IA');const jwt=await token();const r=await fetch(config.supabaseUrl+'/functions/v1/noise-ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+jwt,apikey:config.supabaseKey},body:JSON.stringify(body),signal});if(!r.ok){let error;try{error=(await r.json()).error}catch{}const e=Error(error||'No se pudo conectar con IA (HTTP '+r.status+')');e.status=Number(String(error||'').match(/HTTP\s+(\d{3})/i)?.[1])||r.status;const retry=r.headers.get('Retry-After');if(retry){const seconds=Number(retry);e.retryAfter=Number.isFinite(seconds)?Math.max(0,seconds*1000):Math.max(0,Date.parse(retry)-Date.now())}throw e}return r}
  return {
   async seal(provider,key,signal){const r=await post({action:'seal',provider,key},signal);const v=await r.json();if(typeof v.credential!=='string')throw Error('Credencial no guardada');return v.credential},
-  async generate(kind,context,onText=()=>{},signal){const v=readAI(scope()),provider=v.provider,credential=v.credentials[provider];if(!credential)throw Error('Configura una API key en Ajustes > Servicios > IA');const r=await post({action:'generate',kind,context,provider,credential},signal);if(!r.body)throw Error('Respuesta vacía');const reader=r.body.getReader(),decoder=new TextDecoder();let pending='',result='',last=0,finished=false;
+  async generate(kind,context,onText=()=>{},signal){const v=readAI(scope()),provider=v.provider,credential=v.credentials[provider];if(!credential)throw Error('Configura una API key en Ajustes > Servicios > IA');const r=await post({action:'generate',kind,context,provider,credential},signal);if(kind==='dj_intent'&&r.headers.get('Content-Type')?.includes('application/json')){const packet=await r.json(),text=JSON.stringify(packet);parseDJIntent(text);return {text,provider}}if(!r.body)throw Error('Respuesta vacía');const reader=r.body.getReader(),decoder=new TextDecoder();let pending='',result='',last=0,finished=false;
    function line(raw){if(!raw.startsWith('data:'))return;const data=raw.slice(5).trim();if(data==='[DONE]'){finished=true;return}if(!data)return;const packet=JSON.parse(data);if(packet.error)throw Error('El proveedor interrumpió la respuesta');const choice=packet.choices?.[0],delta=choice?.delta?.content;if(typeof delta==='string'){result+=delta;if(result.length>12000)throw Error('Respuesta demasiado larga');if(Date.now()-last>=60){last=Date.now();onText(result)}}if(choice?.finish_reason)finished=true}
    try{for(;;){const {value,done}=await reader.read();if(done)break;pending+=decoder.decode(value,{stream:true});if(pending.length>65536)throw Error('Respuesta inválida');const lines=pending.split('\n');pending=lines.pop();for(const l of lines)line(l.trimEnd())}pending+=decoder.decode();if(pending)line(pending.trimEnd());if(!finished||!result.trim())throw Error('Respuesta incompleta');onText(result);return {text:result.trim(),provider}}finally{try{await reader.cancel()}catch{}reader.releaseLock()}
   }
@@ -24,15 +24,20 @@ export function parseDJIntent(text){
  }
  if(!Object.keys(value).length)throw Error('JSON de intención vacío');return out
 }
+export function djIntentRetryDelay(error,attempt){
+ const status=Number(error?.status)||aiTemporaryError(error);
+ const base=status===429?60000:3000,cap=status===429?300000:60000;
+ return Math.max(Math.min(cap,base*2**Math.min(6,Math.max(0,attempt-1))),Number(error?.retryAfter)||0)
+}
+export function djIntentPermanentError(error){return [400,401,403,404].includes(Number(error?.status))||/API key rechazada|API key inválida|Vuelve a guardar|credencial inválida|Configura una API key|Inicia sesión/i.test(error?.message||'')}
 export async function resolveDJIntent(prompt,{generate,available=()=>true,signal,onRetry=()=>{},wait=waitDJRetry}){
  const context=String(prompt||'').trim().slice(0,1000);
  if(!context||!available())return null;
- for(let attempt=0;attempt<2;attempt++){
+ for(let attempt=1;;attempt++){
   if(signal.aborted)throw signal.reason;if(!available())return null;
-  try{const result=await generate('dj_intent',context,()=>{},AbortSignal.any([signal,AbortSignal.timeout(20000)]));if(signal.aborted)throw signal.reason;if(!available())return null;return parseDJIntent(result.text)}
-  catch(error){if(signal.aborted)throw signal.reason;if(attempt===1||!available())return null;onRetry(error);await wait(aiTemporaryError(error)===429?5000:1500,signal)}
+  try{const result=await generate('dj_intent',context,()=>{},AbortSignal.any([signal,AbortSignal.timeout(65000)]));if(signal.aborted)throw signal.reason;if(!available())return null;return parseDJIntent(result.text)}
+  catch(error){if(signal.aborted)throw signal.reason;if(!available())return null;if(djIntentPermanentError(error))throw error;const delay=djIntentRetryDelay(error,attempt);onRetry(error,attempt+1,delay);await wait(delay,signal)}
  }
- return null
 }
 export function shouldRefillDJ({upcoming}){return Number.isInteger(upcoming)&&upcoming>=0&&upcoming<=2}
 
