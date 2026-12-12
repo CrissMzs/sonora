@@ -1,4 +1,9 @@
-# Nøise 3.22.0
+# Nøise 3.23.0
+
+- Nøise Party: convierte una sesión Share en una sala de propuestas y votaciones en tiempo real.
+- Una propuesta reemplazable y un voto por participante por ronda; cierre 20 segundos antes del final, ganador a continuación, empate por propuesta más antigua. Sin votos se conserva la cola.
+- Cinta horizontal con portadas y avatares, panel expandible hasta un cuarto de pantalla. Reutiliza la conexión y señales existentes de Share.
+- Backend: `supabase/noise-party-realtime.sql` (migración aplicada a Supabase).
 
 - Rework completo del motor de recomendaciones: un índice musical compartido y tres políticas independientes para Flow, radio automática y DJ.
 - Flow respeta gustos y transiciones de género; radio automática respeta estilos y artistas similares; DJ utiliza colaboraciones reales, álbumes y la intención original.
