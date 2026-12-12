@@ -24,14 +24,15 @@ export class BufferTransport{
    let blob=local;
    if(!blob){
     const response=await fetch(src,{signal:controller.signal});
-    if(!response.ok||Number(response.headers.get('content-length'))>FILE_BUDGET)return null;
+    if(!response.ok||Number(response.headers.get('content-length'))>FILE_BUDGET){controller.abort();return null}
     if(!response.body)return null;
     const reader=response.body.getReader(),chunks=[];let size=0;
     for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>FILE_BUDGET){controller.abort();return null}chunks.push(value)}
     blob=new Blob(chunks,{type:response.headers.get('content-type')||'audio/mpeg'});
    }
    if(blob.size>FILE_BUDGET||token!==this.token||!this.eligible())return null;
-   const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
+   const bytes=await blob.arrayBuffer();if(token!==this.token||!this.eligible())return null;
+   const decoded=await ctx.decodeAudioData(bytes);
    if(token!==this.token||!this.eligible()||!fitsBuffer(decoded.duration,decoded.sampleRate,decoded.numberOfChannels))return null;
    this.buffer=decoded;return blob;
   }catch{return null}
