@@ -1,4 +1,7 @@
-# Nøise 3.25.2
+# Nøise 3.25.3
+
+- Recuperación de respuestas faltantes en Telegram con relectura del historial de la consulta, contador de audios y errores, y reintentos espaciados.
+- Radio automática: diversidad de artistas en una ventana de 16 canciones, manteniendo la afinidad de la cola completa.
 
 - Las tareas de Tienda conservan solo referencias de Telegram, subidas confirmadas y estado de pausa; se vuelven a descargar los audios pendientes. Los archivos manuales se seleccionan de nuevo si el navegador se cierra. La limpieza elimina exclusivamente las antiguas copias temporales y no toca las descargas de biblioteca.
 

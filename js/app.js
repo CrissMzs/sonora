@@ -833,7 +833,8 @@ function refillFlow(force=false,allowPaused=false){
   const anchorId=active?player.track.autoFlowAnchor||player.track.id:player.track.id;
   const anchor=track(anchorId)||player.queue.find(t=>t.id===anchorId)||player.track,tuning=normalizeAutoplayTuning(state.settings.autoFlowTuning);
   const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)&&(!share.room||isCloudTrack(t))&&!player.queueExcluded?.has(t.id));
-  const ts=graphAutoplayBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,anchor,seeds,blocked,needed,tuning,Math.random,djGraphRows(pool));
+  const recentRadio=player.shuffle?player.shuffleHistory.slice(-8).map(id=>player.queue.find(t=>t.queueId===id)).filter(Boolean):player.queue.slice(Math.max(0,player.index-8),player.index);
+  const ts=graphAutoplayBatch(pool,librarySync.stats(),state.favorites,state.recent,state.playlists,anchor,seeds,blocked,needed,tuning,Math.random,djGraphRows(pool),[...recentRadio,player.track,...upcoming]);
   if(!ts.length)return;
   const entries=ts.map(t=>player.entry({...t,autoFlow:true,autoFlowAnchor:anchor.id})),plan=player.shuffle?[...player.plan()]:null;
   // Retain a bounded history during continuous play; never discard an original upcoming track.
