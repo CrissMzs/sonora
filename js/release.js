@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.49',changes:Object.freeze(["Reproducciones individuales sin canciones adicionales en la cola.","Las colecciones de Biblioteca, playlists y descargas mantienen su cola."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.50',changes:Object.freeze(["Similitud artística estricta en reproducción automática, sin mezclar artistas por géneros genéricos.","Reproducir a continuación vuelve a funcionar después de seleccionar una canción individual."])});
