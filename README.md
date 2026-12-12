@@ -1,4 +1,7 @@
-# Nøise 3.21.22
+# Nøise 3.21.23
+
+### Novedades de 3.21.23
+- Se evita sobrescribir el estado local si su lectura inicial falla; la validación de configuración continúa siendo independiente del navegador.
 
 ### Novedades de 3.21.22
 - Respaldo de configuración, sesión y cola en IndexedDB; restauración sin consultar la red.
