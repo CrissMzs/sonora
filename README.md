@@ -1,8 +1,6 @@
-# Nøise 3.24.7
+# Nøise 3.24.8
 
-- Indicador de motor activo y caché offline del módulo experimental; pruebas unitarias de presupuesto, pausa y desplazamiento.
-
-- Prueba opcional en Ajustes > Pruebas > Usar AudioBufferSourceNode. Desactivada por defecto; se limita a primer plano sin crossfade, karaoke o sesión compartida, con retorno al reproductor habitual y presupuesto PCM de 96 MiB. Media Session conserva el elemento multimedia y sus acciones.
+- Reversión íntegra de la prueba AudioBufferSourceNode (3.24.6 y 3.24.7) por regresión de reproducción. Se restaura el código y el caché de aplicación de 3.24.5, con un nuevo número de versión para la actualización de la PWA.
 
 - Revertidos íntegramente los cambios de transporte, barra y karaoke de 3.24.4 por una regresión de Media Session. Se conserva el comportamiento anterior y el crossfade sin cambios.
 

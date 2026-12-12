@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.7',changes:Object.freeze(['Prueba opcional de reproducción AudioBufferSourceNode desde memoria.','Indicador del motor de reproducción activo y compatibilidad offline.','Crossfade y acciones de Media Session conservados.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.8',changes:Object.freeze(['Revertida por completo la prueba AudioBufferSourceNode de 3.24.6 y 3.24.7.','Restaurado el reproductor, Media Session y crossfade de 3.24.5.'])});
