@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.48',changes:Object.freeze(["Similitud artística en reproducción automática: artistas relacionados por colaboraciones y perfiles de género, con afinación independiente."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.49',changes:Object.freeze(["Reproducciones individuales sin canciones adicionales en la cola.","Las colecciones de Biblioteca, playlists y descargas mantienen su cola."])});
