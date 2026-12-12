@@ -1,4 +1,6 @@
-# Nøise 3.24.5
+# Nøise 3.24.6
+
+- Prueba opcional en Ajustes > Pruebas > Usar AudioBufferSourceNode. Desactivada por defecto; se limita a primer plano sin crossfade, karaoke o sesión compartida, con retorno al reproductor habitual y presupuesto PCM de 96 MiB. Media Session conserva el elemento multimedia y sus acciones.
 
 - Revertidos íntegramente los cambios de transporte, barra y karaoke de 3.24.4 por una regresión de Media Session. Se conserva el comportamiento anterior y el crossfade sin cambios.
 

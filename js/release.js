@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.5',changes:Object.freeze(["Restaurado el reproductor anterior a 3.24.4 para recuperar Media Session.","Crossfade y superposición conservados."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.6',changes:Object.freeze(['Prueba opcional de reproducción AudioBufferSourceNode desde memoria.','Crossfade y Media Session conservan su implementación habitual.','Retorno automático al reproductor habitual en casos incompatibles.'])});
