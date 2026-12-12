@@ -25,13 +25,26 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare me uuid:=auth.uid(); r noise_share_private.device_playback%rowtype; t timestamptz:=clock_timestamp(); changed boolean:=false; cmd jsonb; clean jsonb; kind text; position double precision; duration double precision; playing boolean;
 begin
  if me is null or p_device is null or not public.noise_social_member(me) then raise exception 'Cuenta no autorizada' using errcode='42501'; end if;
- if p_action not in ('snapshot','claim','publish','heartbeat','command','ack','release') then raise exception 'Acción inválida';end if;
+ if p_action not in ('snapshot','claim','takeover','publish','heartbeat','command','ack','release') then raise exception 'Acción inválida';end if;
  perform pg_advisory_xact_lock(hashtextextended('noise-device:'||me::text,0));
  t:=clock_timestamp();
- delete from noise_share_private.device_playback where user_id=me and expires_at<=t;
+ delete from noise_share_private.device_playback where user_id=me and (expires_at<=t or updated_at+case when coalesce((state->>'playing')::boolean,false) then interval '90 seconds' when state->>'track' is not null then interval '20 seconds' else interval '30 seconds' end<=t);
+ if found then changed:=true;end if;
  select * into r from noise_share_private.device_playback where user_id=me;
  if p_action='claim' and r.user_id is null then
-  insert into noise_share_private.device_playback(user_id,device_id,label,expires_at) values(me,p_device,left(coalesce(nullif(p_label,''),'Dispositivo'),60),t+interval '180 seconds');
+  insert into noise_share_private.device_playback(user_id,device_id,label,expires_at) values(me,p_device,left(coalesce(nullif(p_label,''),'Dispositivo'),60),t+interval '30 seconds');
+  changed:=true;
+ elsif p_action='takeover' then
+  if r.user_id is not null and r.device_id<>p_device and r.device_id::text is distinct from p_command->>'device' then raise exception 'El dispositivo activo cambió. Vuelve a intentarlo.';end if;
+  if r.user_id is null then
+   insert into noise_share_private.device_playback(user_id,device_id,label,expires_at) values(me,p_device,left(coalesce(nullif(p_label,''),'Dispositivo'),60),t+interval '30 seconds');
+  elsif r.device_id<>p_device then
+   position:=coalesce((r.state->>'position')::double precision,0)+case when coalesce((r.state->>'playing')::boolean,false) then greatest(0,extract(epoch from t-r.updated_at)) else 0 end;
+   duration:=coalesce((r.state->>'duration')::double precision,0);
+   if duration>0 then position:=least(position,duration);end if;
+   clean:=r.state||jsonb_build_object('position',least(86400,greatest(0,position)),'playing',false);
+   update noise_share_private.device_playback set device_id=p_device,label=left(coalesce(nullif(p_label,''),'Dispositivo'),60),state=clean,commands='[]'::jsonb,updated_at=t,expires_at=t+interval '30 seconds' where user_id=me;
+  end if;
   changed:=true;
  elsif p_action in ('publish','heartbeat') and r.device_id=p_device then
   if p_state is not null then
@@ -40,8 +53,8 @@ begin
    if not(position between 0 and 86400 and duration between 0 and 86400) then raise exception 'Posición inválida';end if;
    clean:=jsonb_build_object('track',nullif(p_state->>'track',''),'entry',nullif(p_state->>'entry',''),'position',position,'duration',duration,'playing',playing and nullif(p_state->>'track','') is not null);
    changed:=p_action='publish';
-   update noise_share_private.device_playback set state=clean,updated_at=t,expires_at=t+interval '180 seconds' where user_id=me;
-  else update noise_share_private.device_playback set expires_at=t+interval '180 seconds' where user_id=me;end if;
+   update noise_share_private.device_playback set state=clean,updated_at=t,expires_at=t+case when playing and nullif(p_state->>'track','') is not null then interval '90 seconds' when nullif(p_state->>'track','') is not null then interval '20 seconds' else interval '30 seconds' end where user_id=me;
+  else update noise_share_private.device_playback set expires_at=least(expires_at,t+interval '30 seconds') where user_id=me and not coalesce((state->>'playing')::boolean,false);end if;
  elsif p_action='command' then
   if r.user_id is null or r.device_id=p_device then raise exception 'No hay otro reproductor activo';end if;
   kind:=p_command->>'type';
@@ -59,7 +72,7 @@ begin
  end if;
  if changed then insert into public.noise_device_signals(user_id,sender,revision) values(me,p_device,gen_random_uuid()) on conflict(user_id) do update set sender=excluded.sender,revision=excluded.revision;end if;
  select * into r from noise_share_private.device_playback where user_id=me;
- return jsonb_build_object('server_ms',extract(epoch from clock_timestamp())*1000,'session',case when r.user_id is null then null else jsonb_build_object('device',r.device_id,'label',r.label,'state',r.state,'updated_ms',extract(epoch from r.updated_at)*1000,'expires_ms',extract(epoch from r.expires_at)*1000,'commands',case when r.device_id=p_device then r.commands else '[]'::jsonb end) end);
+ return jsonb_build_object('server_ms',extract(epoch from clock_timestamp())*1000,'session',case when r.user_id is null then null else jsonb_build_object('device',r.device_id,'label',r.label,'state',r.state,'updated_ms',extract(epoch from r.updated_at)*1000,'expires_ms',extract(epoch from least(r.expires_at,r.updated_at+case when coalesce((r.state->>'playing')::boolean,false) then interval '90 seconds' when r.state->>'track' is not null then interval '20 seconds' else interval '30 seconds' end))*1000,'commands',case when r.device_id=p_device then r.commands else '[]'::jsonb end) end);
 end $$;
 revoke all on function noise_share_private.device_control(text,uuid,text,jsonb,jsonb,uuid) from public,anon;
 grant execute on function noise_share_private.device_control(text,uuid,text,jsonb,jsonb,uuid) to authenticated;
