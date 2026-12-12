@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.37',changes:Object.freeze(["Restaurados los tooltips de texto y las animaciones de Nøise DJ al interpretar y responder.","Inicio personalizado ahora está en Apariencia."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.38',changes:Object.freeze(["Restaurados los tooltips de texto y las animaciones de Nøise DJ al interpretar y responder.","Inicio personalizado ahora está en Apariencia."])});

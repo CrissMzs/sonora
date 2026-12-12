@@ -1,4 +1,4 @@
-# Nøise 3.21.37
+# Nøise 3.21.38
 
 - Corrección de los tooltips y animaciones del DJ; Inicio personalizado se encuentra en Apariencia.
 

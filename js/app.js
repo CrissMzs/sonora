@@ -1228,7 +1228,7 @@ function publishDJResponse(d,value,{ask=false}={}){
  const tick=now=>{
   djTooltipFrame=0;
   if(d!==dj||d.scope!==aiScope()||(!motion&&now-created>(ask?15000:60000))||(motion&&now>=motion.end+(ask?15000:5250))){clearDJTooltip();if(ask)refillDJ();return}
-  const sheet=$('#now-playing'),queue=$('#queue-sheet'),playerAnchors=$('[data-dj-player]');
+  const sheet=$('#now-playing'),queue=$('#queue-sheet'),playerAnchors=document.querySelectorAll('[data-dj-player]');
   const priority=b=>queue?.open&&queue.contains(b)?0:sheet&&!sheet.hidden&&sheet.contains(b)?1:2;
   const anchor=[...Array.from(playerAnchors).sort((a,b)=>priority(a)-priority(b)),...(ask?[$('#dj-tune-button'),$('#share-player-title'),$('#mini-title')]:[])].filter(Boolean).find(b=>{
    const r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
