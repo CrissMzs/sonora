@@ -157,7 +157,7 @@ function djGraphTerms(prompt){
  return {terms,phrases,groups,text};
 }
 export const DJ_TUNING_DEFAULTS=Object.freeze({intensity:50,continuity:75,variety:50,discovery:30});
-export const AUTOPLAY_TUNING_DEFAULTS=Object.freeze({artistSimilarity:70,continuity:80,variety:40,discovery:25});
+export const AUTOPLAY_TUNING_DEFAULTS=Object.freeze({artistSimilarity:70,genreSimilarity:60,continuity:80,variety:40,discovery:25});
 export function normalizeAutoplayTuning(v){return Object.fromEntries(Object.entries(AUTOPLAY_TUNING_DEFAULTS).map(([k,d])=>[k,Number.isFinite(v?.[k])?Math.max(0,Math.min(100,Math.round(v[k]))):d]))}
 export function normalizeDJTuning(v={}){return Object.fromEntries(Object.entries(DJ_TUNING_DEFAULTS).map(([k,d])=>[k,Number.isFinite(v?.[k])?Math.max(0,Math.min(100,Math.round(v[k]))):d]))}
 export function djTrackIntensity(t){
@@ -261,7 +261,7 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
   const rootAffinity=p=>anchorGenres.length?automaticAffinity(anchorGenres,automaticGenres(p.t)):p.artists.some(a=>anchorArtists.includes(a))?1:0;
   // Artist likeness is computed from the existing artist/collaboration nodes and
   // catalogue-wide artist genre profiles, never from the last recommendation.
-  const artistTarget=automatic?settings.artistSimilarity/100:0,artistScores=new Map(),artistProfiles=new Map(),collaborators=new Map(),rootArtist=anchorArtists[0],rootTrackTags=automatic?artistGenreKeys(automaticAnchor):[];let rootTags=new Map();
+  const artistTarget=automatic?settings.artistSimilarity/100:0,genreTarget=automatic?settings.genreSimilarity/100:0,artistScores=new Map(),artistProfiles=new Map(),collaborators=new Map(),rootArtist=anchorArtists[0],rootTrackTags=automatic?artistGenreKeys(automaticAnchor):[];let rootTags=new Map();
   if(automatic){
    const addGenre=(a,g)=>{let tags=artistProfiles.get(a);if(!tags)artistProfiles.set(a,tags=new Map());tags.set(g,(tags.get(g)||0)+1)};
    for(const [id,p] of profiles){const a=p.artists[0];if(a)for(const g of artistGenreKeys(rows.get(id)))addGenre(a,g)}
@@ -272,6 +272,12 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
     for(const [a,tags] of artistProfiles){const style=rootTags.size&&tags.size?Math.sqrt(coverage(rootTags,tags)*coverage(tags,rootTags)):0;artistScores.set(a,Math.max(style,collaborators.get(a)||0))}
     for(const [a,v] of collaborators)setMax(artistScores,a,v);
   }
+  const genreAffinity=row=>{
+    const reference=rootTrackTags.length?rootTrackTags:[...rootTags.keys()],tags=artistGenreKeys(row.t);
+    if(!reference.length||!tags.length)return null;
+    if(reference.some(g=>tags.includes(g)))return 1;
+    return automaticAffinity(reference,tags);
+   };
   const artistAffinity=row=>{
     if(rootArtist&&row.artists[0]===rootArtist)return 1;
     const profile=artistScores.get(row.artists[0])||0,trackTags=artistGenreKeys(row.t),reference=rootTrackTags.length?rootTrackTags:[...rootTags.keys()],specific=trackTags.some(g=>reference.includes(g));
@@ -288,8 +294,10 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
    const row={t,score,direct,identity,genre,hint,matched,origin,learned,artists:p.artists,genres:automatic?automaticGenres(t):p.genres,album:p.album,energy:tuned&&!automatic?djTrackIntensity(t):null};
    if(automatic){const sameArtist=!!rootArtist&&row.artists[0]===rootArtist,similarity=artistAffinity(row),affinity=Math.max(rootAffinity(row),sameArtist?1:artistTarget>=.75&&similarity>=.85?1:0);
      const floor=artistTarget>=.75?.70+.15*(artistTarget-.75)/.25:Math.max(0,artistTarget-.12);
-     if(!sameArtist&&(similarity<floor||affinity<anchorFloor||(!anchorGenres.length&&!affinity&&cohesion>=.25)||(!affinity&&origin<.045)))continue;
-     row.artistSimilarity=similarity;row.score+=affinity*(.35+cohesion*1.15)+similarity*(.25+artistTarget*3.2)+(sameArtist?artistTarget*.35:0)
+     const genreMatch=genreAffinity(row),genreFloor=genreTarget>=.9?1:genreTarget>=.7?.66:genreTarget>=.35?.45:0;
+     if(genreTarget>=.9&&genreMatch===null||genreMatch!==null&&genreMatch<genreFloor||genreTarget>=.35&&genreMatch===null&&!sameArtist)continue;
+     if(!sameArtist&&(similarity<floor||genreTarget>0&&affinity<anchorFloor&&!(genreMatch>=genreFloor&&genreMatch>0)||(!affinity&&origin<.045&&genreTarget>0)))continue;
+     row.artistSimilarity=similarity;row.score+=affinity*(.35+cohesion*1.15)+similarity*(.25+artistTarget*3.2)+(sameArtist?artistTarget*.35:0)+(genreMatch??0)*genreTarget*2.4
     }
    candidates.push(row)}
   if(trace){trace.evaluated=seen.size;trace.affine=candidates.length;trace.anchors=anchors.size;trace.nodes=nodes.size;trace.selected=[]}const directCount=candidates.filter(r=>r.direct).length;if(!flow&&directCount>=Math.min(6,target)){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].direct)candidates.splice(i,1)}else if(!flow&&explicitIdentity&&explicitGenre){const compatible=candidates.filter(r=>r.identity||r.genre);if(compatible.length>=Math.min(6,target)){for(let i=candidates.length-1;i>=0;i--)if(!candidates[i].identity&&!candidates[i].genre)candidates.splice(i,1)}}
