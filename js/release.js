@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.53',changes:Object.freeze(["Reproducción automática genera recomendaciones incluso al aplicar ajustes con la canción pausada.","Afinación flexible corregida y nuevo perfil predeterminado de radio musical equilibrada."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.54',changes:Object.freeze(["Cola de reproducción con aparición de una canción a la vez y animación ligera.","Menos trabajo simultáneo durante la apertura, el desplazamiento y los gestos de la cola."])});
