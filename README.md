@@ -1,4 +1,8 @@
-# Nøise 3.23.0
+# Nøise 3.24.0
+
+- Tienda: los enlaces de playlists reutilizan el importador existente, omiten duplicados y crean tandas temporales de hasta 999 canciones.
+- Recuperación de portadas personales y avatares con caché y reintentos según visibilidad.
+- Control remoto entre dispositivos de una misma cuenta: prioridad del reproductor activo y señalización Realtime en el canal existente. Migración: `cloud/noise-device-control.sql`.
 
 - Nøise Party: convierte una sesión Share en una sala de propuestas y votaciones en tiempo real.
 - Una propuesta reemplazable y un voto por participante por ronda; cierre 20 segundos antes del final, ganador a continuación, empate por propuesta más antigua. Sin votos se conserva la cola.
