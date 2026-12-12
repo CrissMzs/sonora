@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.23',changes:Object.freeze(["Recuperación de credenciales, sesión y cola desde IndexedDB sin consultar la red.","Protección de biblioteca ante lecturas incompletas y prevención de sobrescrituras cuando falla el almacenamiento local."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.24',changes:Object.freeze(["Corrección del arranque: importación de respaldo desde IndexedDB correcta.","Inicio local en paralelo, con protección frente a almacenamiento bloqueado y sin esperar la red."])});

@@ -1,4 +1,8 @@
-# Nøise 3.21.23
+# Nøise 3.21.24
+
+### Novedades de 3.21.24
+- Corrección de importación que impedía el arranque en 3.21.22–23.
+- Lecturas locales paralelas y acotadas; recuperación sin red y aviso recuperable en caso de error de inicio.
 
 ### Novedades de 3.21.23
 - Se evita sobrescribir el estado local si su lectura inicial falla; la validación de configuración continúa siendo independiente del navegador.

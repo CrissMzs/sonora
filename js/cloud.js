@@ -1,4 +1,4 @@
-import {putUploadGenre,listUploadGenres,removeUploadGenres,getRecovery,putRecovery} from './database.js';
+import {putUploadGenre,listUploadGenres,removeUploadGenres,getRecovery,putRecovery,readStartupLocal} from './database.js';
 import {config,sessionKey,jwtPayload,restoreConfig} from './config.js';
 const base=()=>config.supabaseUrl.replace(/\/$/,'');
 export const enabled=()=>!!(config.supabaseUrl&&config.supabaseKey&&config.workerUrl&&config.ownerId);
@@ -21,14 +21,14 @@ function save(v){
 export async function restoreSession(){
  await restoreConfig();if(!enabled())return;
  const key=sessionKey(),local=readSession(),logout=Number(readLocal(key+'.logout'))||0;let backup=null;
- try{backup=await getRecovery(key)}catch{}
+ try{backup=await readStartupLocal(getRecovery(key),350)}catch{}
  if(key!==sessionKey())return;
  const localAt=Number(local?._noiseSavedAt)||0,backupAt=Number(backup?.at)||0;
  // A deliberate logout always wins over an older authentication backup.
  if(backupAt>=localAt&&backupAt>logout&&backup?.session===null){session=null;sessionChangedAt=backupAt;try{localStorage.setItem(key+'.logout',JSON.stringify(backupAt));localStorage.removeItem(key)}catch{}return}
  if(backupAt>Math.max(localAt,logout)&&validSession(backup?.session)){session=backup.session;sessionChangedAt=backupAt;try{localStorage.setItem(key,JSON.stringify(session))}catch{}return}
  session=local;sessionChangedAt=Math.max(localAt,logout,backupAt);
- if(local){const migrated=localAt?local:{...local,_noiseSavedAt:Math.max(Date.now(),sessionChangedAt+1)};session=migrated;sessionChangedAt=migrated._noiseSavedAt;try{localStorage.setItem(key,JSON.stringify(migrated));localStorage.removeItem('sonora.session')}catch{}try{await putRecovery(key,{at:sessionChangedAt,session:migrated})}catch{}}
+ if(local){const migrated=localAt?local:{...local,_noiseSavedAt:Math.max(Date.now(),sessionChangedAt+1)};session=migrated;sessionChangedAt=migrated._noiseSavedAt;try{localStorage.setItem(key,JSON.stringify(migrated));localStorage.removeItem('sonora.session')}catch{}void putRecovery(key,{at:sessionChangedAt,session:migrated}).catch(()=>{})}
 }
 export const account=()=>session?.user;
 async function auth(path,body){if(!enabled())throw Error('Configura Credenciales primero');const r=await fetch(base()+'/auth/v1/'+path,{method:'POST',headers:{apikey:config.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});const j=await r.json();if(!r.ok)throw Error(j.msg||j.message||j.error_description||'Error de acceso');return j}

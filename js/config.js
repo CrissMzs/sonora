@@ -1,5 +1,5 @@
 // Load the recovery store only in a browser; config validation also runs in Node.
-const getRecovery=async key=>(await import('./database.js')).getRecovery(key);
+const getRecovery=async key=>{const db=await import('./database.js');return db.readStartupLocal(db.getRecovery(key),350)};
 const putRecovery=async (key,value)=>{if(typeof indexedDB!=='undefined')await (await import('./database.js')).putRecovery(key,value)};
 // Deployment configuration is local to this browser. Never store private server keys here.
 const STORAGE='sonora.deployment.v2';

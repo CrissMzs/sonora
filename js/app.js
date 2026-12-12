@@ -25,7 +25,7 @@ import {createSocial,playbackStatus} from './social.js';
 import {createNoiseShare} from './noise-share.js';
 import {createCarMode,carDragEdge,carTrackRelease,carShake} from './car-mode.js';
 import {createCompletionChime} from './completion-chime.js';
-import {getRecovery,putRecovery,createPlaybackOrigin,restorePlaybackOrigin,normalizePlaybackContext} from './playback-origin.js';import {Player} from './player.js';import {artistLibraryCounts} from './player-compact.js';import {playlistDuration} from './playlist-duration.js';import {Downloads} from './downloads.js';import {getState,putState,getCatalogCache,putCatalogCache,hasNeuralStem} from './database.js';import * as cloud from './cloud.js';import {compressAudio,extractTags,thumbnail,QUALITIES,CLOUD_QUALITY} from './audio-processing.js';import {createPlayerSheet} from './player-sheet.js';import {createSync,listenTracker,summarize,LIBRARY_SYNC_INTERVAL} from './library-sync.js';import {createCoverEffects,createCoverSpin,DEFAULT_COVER_DURATION,normalizeCoverDuration} from './cover-effects.js';
+import {createPlaybackOrigin,restorePlaybackOrigin,normalizePlaybackContext} from './playback-origin.js';import {Player} from './player.js';import {artistLibraryCounts} from './player-compact.js';import {playlistDuration} from './playlist-duration.js';import {Downloads} from './downloads.js';import {getState,putState,getCatalogCache,putCatalogCache,hasNeuralStem,getRecovery,putRecovery,readStartupLocal} from './database.js';import * as cloud from './cloud.js';import {compressAudio,extractTags,thumbnail,QUALITIES,CLOUD_QUALITY} from './audio-processing.js';import {createPlayerSheet} from './player-sheet.js';import {createSync,listenTracker,summarize,LIBRARY_SYNC_INTERVAL} from './library-sync.js';import {createCoverEffects,createCoverSpin,DEFAULT_COVER_DURATION,normalizeCoverDuration} from './cover-effects.js';
 const coverDuration=()=>normalizeCoverDuration(state.settings.coverDuration);
 const miniCoverSpin=createCoverSpin({duration:coverDuration}),fullCoverSpin=createCoverSpin({duration:coverDuration}),compactCoverSpin=createCoverSpin({duration:coverDuration});
 import {createImporter} from './import-queue.js';import {artistNames,artistText,albumId,albumName,albumArtist,albumMatches,albumSort,resolveSongAlbum,metadataSuggestions,albumSuggestions,numberTag,reviewArtists,fillAlbumArtists,nameKey,canonicalNames,canonicalArtists,canonicalFields,preferredName} from './music-metadata.js';import {findEditions} from './album-lookup.js';import {createTabNavigation,browserHistoryPlan,browserHistoryFrames,matchesBrowserEntry} from './tab-navigation.js';import {validPlaylistCover,spotifyCoverSource,preparePlaylistCover,saveSpotifyCoverImage} from './playlist-cover.js';import {spotifyPlaylistId,matchSpotify,authorizeSpotify,resumeSpotify,readSpotifyPlaylist,readSpotifyCover,spotifyClientId,saveSpotifyClientId,clearSpotifyAuthorization,spotifyStoreAuthorization} from './spotify-import.js';import {createQueueSheet} from './queue-sheet.js';import {readStoragePages,storageMeter,averageLibraryBytes,simulateR2} from './storage-usage.js';import {createPlaylistReorder,sameOrder} from './playlist-reorder.js';import {createLyrics} from './lyrics.js';import {createArtistPhotos} from './artist-photos.js';import {THEMES,validTheme,createAppearance} from './appearance.js';import {createPlaylistPicker} from './playlist-picker.js';import {createTrackSelection} from './track-selection.js';import {artistHighlights,artistAlbumGroups,splitArtistAlbums} from './artist-view.js';import {defaultEQ,normalizeEQ} from './equalizer.js';import {normalizeNeuralSettings,modelInstalled,installModel,removeModel,createModelWorker} from './noise-k-model.js';import {equalizerMarkup,mountEqualizer} from './equalizer-view.js';import {config,exportConfigFile,parseConfigFile,configImportPlan,saveConfig,testConfig} from './config.js';import {mountVirtualList} from './virtual-list.js';import {createMusicSearchGesture} from './music-search-gesture.js';import {createAutoDownloads} from './auto-downloads.js';import {createMonthlyWrapped,monthlySummary,showMonthlyWrapped,recapStartPosition} from './monthly-wrapped.js';import {createPlaylistFromCode,normalizePlaylistCode,bindPlaylistCodeInput,insertPlaylistClipboard,playlistSnapshot,createPlaylistFromSnapshot,normalizeShareCode} from './playlist-code.js';
@@ -1929,7 +1929,7 @@ function updateUpcoming(){
 }
 const playbackKey=()=> 'sonora.playback.v1.'+(cloud.account()?.id||'local');
 const playbackRecoveryKey=()=>playbackKey()+'|'+config.supabaseUrl+'|'+config.workerUrl;
-async function recoverPlaybackStorage(){const key=playbackKey(),scope=playbackRecoveryKey();try{const local=JSON.parse(localStorage.getItem(key)||'null'),cleared=Number(localStorage.getItem(key+'.cleared'))||0;if(local?.id)return;const backup=await getRecovery(scope);if(scope!==playbackRecoveryKey()||!backup?.snapshot?.id||Number(backup.at)<=cleared)return;localStorage.setItem(key,JSON.stringify(backup.snapshot))}catch{}}
+async function recoverPlaybackStorage(){const key=playbackKey(),scope=playbackRecoveryKey();try{const local=JSON.parse(localStorage.getItem(key)||'null'),cleared=Number(localStorage.getItem(key+'.cleared'))||0;if(local?.id)return;const backup=await readStartupLocal(getRecovery(scope),350);if(scope!==playbackRecoveryKey()||!backup?.snapshot?.id||Number(backup.at)<=cleared)return;localStorage.setItem(key,JSON.stringify(backup.snapshot))}catch{}}
 let playbackReady=false,lastPlaybackWrite=0,lastPlaybackIdentity=null,playbackOrigin=null,pendingPlaybackRestore=null;
 function samePendingPlayback(){const p=pendingPlaybackRestore;return !!p&&p.key===playbackKey()&&p.generation===player.generation&&p.queue===player.queue&&p.length===player.queue.length&&p.entry===player.currentEntryId&&p.shuffle===player.shuffle&&p.repeat===player.repeat&&!player.wantPlay}
 function savePlayback(force=false){
@@ -2840,17 +2840,21 @@ function afterStartupPaint(){
 }
 const updateNotice=createUpdateNotice({release:RELEASE,dialog:$('#update-dialog'),canCheck:()=>startupNetworkReady&&navigator.onLine&&!player.offline,canRestart:()=>!genreSyncController&&!maintenance&&!deleting&&!uploadBusy&&!importer.busy()&&!downloads.active.size&&!telegramStoreDispose?.busy?.(),beforeRestart:async()=>{flushTrackSave();flushEQ();tracker.flush();captureNavigation();savePlayback(true);await save()}});
 async function init(){
- await cloud.restoreSession();await recoverPlaybackStorage();
+ // Read the library and public cache concurrently with local auth recovery.
+ const stateRead=readStartupLocal(getState(),1000).then(value=>({ok:true,value}),error=>({ok:false,error}));
+ const localCache=readStartupLocal(hydrateCatalogCache('sonora.catalog'),650).catch(()=>{});
+ await cloud.restoreSession().catch(e=>console.warn('Recuperación local:',e?.name));
  const uid=cloud.account()?.id,cachedKey=uid?remoteCacheKey(uid):null;
+ const [,result]=await Promise.all([localCache,stateRead,readStartupLocal(hydrateCatalogCache(cachedKey),650).catch(()=>{}),recoverPlaybackStorage()]);
  let saved=false,existingState=false;
  try{
-  const [s]=await Promise.all([getState(),hydrateCatalogCache('sonora.catalog'),hydrateCatalogCache(cachedKey)]);
+  if(!result.ok)throw result.error;const s=result.value;
   if(s){existingState=true;state={...state,...s,settings:{...state.settings,...s.settings}};}
   saved=true;localStateReadable=true;
   delete state.settings.gapless;state.settings.coverDuration=normalizeCoverDuration(state.settings.coverDuration);state.settings.lyricsProvider=lyricProvider(state.settings.lyricsProvider);
   state.favorites=state.favorites.filter(x=>!DEMOS.has(x));state.recent=state.recent.filter(x=>!DEMOS.has(x));for(const p of state.playlists)p.tracks=p.tracks.filter(x=>!DEMOS.has(x));for(const id of DEMOS)delete state.counts[id];
   if(!QUALITIES.includes(state.settings.download))state.settings.download='96';state.settings.equalizer=normalizeEQ(state.settings.equalizer);state.settings.noiseK=normalizeNeuralSettings({...state.settings.noiseK,mode:'off'});if(state.settings.eqPreset)state.settings.eqPreset=normalizeEQ(state.settings.eqPreset);
- }catch(e){notify('El almacenamiento local no está disponible: '+e.message)}
+ }catch(e){localStateReadable=false;saved=false;state.settings.offline=true;notify('No se pudo leer el almacenamiento local. Se conserva tu biblioteca.');console.warn('Inicio local:',e?.name)}
  Object.assign(state.settings,restoreAudioPreferences(state.settings,localStorage));
  applyTheme();matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',applyTheme);player.offline=state.settings.offline;player.quality=state.settings.stream;player.configure(state.settings);void refreshKModel();downloads.offline=player.offline;downloads.setWifi(state.settings.wifiOnly);downloads.setPaused(state.settings.downloadPaused);try{player.setVolume(state.settings.volume);$('.volume').value=state.settings.volume}catch{}
  if(saved)startLibrarySync();
@@ -2860,7 +2864,7 @@ async function init(){
  catalog=uniqueTracks([...remoteRows,...localRows]);catalogScope=(uid||'local')+'|'+config.workerUrl;catalogLoading=false;initialized=true;resetApprovals();kRelay.wake();
  restorePlayback(true);playbackReady=true;
  // Rendering is not allowed to prevent the local download index or social startup.
- try{setRoute()}catch(e){console.error('Vista inicial:',e)}
+ try{setRoute();if(!$('#view').hasChildNodes())render();if(!$('#view').hasChildNodes())throw Error('Vista inicial vacía')}catch(e){console.error('Vista inicial:',e);window.noiseStartupFailed?.();}finally{if($('#view').hasChildNodes()&&!$('#noise-startup-error'))window.noiseStartupReady?.()}
  let restoredGeneration=player.generation;
  // Startup presentation is independent of the local download migration.
  void afterStartupPaint().then(()=>{updateNotice.start({existing:existingState});updateNotice.ready();settingsDrawer.ready()});
@@ -2891,7 +2895,7 @@ async function init(){
   if(isOwner()&&!offlineSearch()&&catalog.some(t=>isCloudTrack(t)&&!t.metadataVersion))setTimeout(()=>{if(!$('#dialog').open&&!$('#import-dialog').open&&!maintenance&&!uploadBusy&&!importer.busy()&&!offlineSearch()&&catalog.some(t=>isCloudTrack(t)&&!t.metadataVersion))dialog('Actualizar biblioteca','<p>Hay canciones antiguas que necesitan revisión de artistas y numeración. Puedes hacerlo ahora o más tarde en Perfil → Audio y descargas.</p><div class="dialog-actions">'+secondary('close','close-dialog','Más tarde')+primary('edit','migrate-metadata','Revisar ahora')+'</div>')},1200);
  }).catch(e=>console.warn('Actualización del catálogo:',e.message)).finally(()=>updateNotice.ready());
 }
-init();
+init().catch(e=>{console.error('Inicio de Nøise:',e);window.noiseStartupFailed?.()});
 
 // Prevent browser selection/callouts outside editable form fields.
 const editableTarget=t=>t instanceof Element&&!!t.closest('input,textarea,[contenteditable=true]');

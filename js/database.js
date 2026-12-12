@@ -88,3 +88,6 @@ export async function removeUploadGenres(scope,ids){const d=await db;return new 
 // A logout tombstone is retained rather than deleting the record.
 export const getRecovery=key=>tx('state','readonly',s=>s.get('recovery:'+key));
 export const putRecovery=(key,value)=>tx('state','readwrite',s=>s.put(value,'recovery:'+key));
+
+// Startup reads are bounded; slow or locked IndexedDB cannot leave the UI waiting forever.
+export function readStartupLocal(task,ms=650){let timer;return Promise.race([Promise.resolve(task),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Almacenamiento local ocupado')),ms)})]).finally(()=>clearTimeout(timer))}
