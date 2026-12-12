@@ -1,7 +1,9 @@
 import {canonicalNames,canonicalArtists,nameKey} from './music-metadata.js';
 import {listeningRecords,musicalPersonality} from './listening-insights.js';
+import {trackGenres} from './library-index.js';
+import {musicGenreKeys} from './music-discovery.js';
 export const WRAPPED_DEMO=false;
-export const STORY_DURATIONS=[10000,11500,10000,11500,10000,10000,10000,10000,10000,15000];
+export const STORY_DURATIONS=[10000,11500,10000,11500,10000,10000,10000,10000,10000,12000,15000];
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const positive=v=>Number.isFinite(Number(v))?Math.max(0,Number(v)):0;
 export function monthWindow(now=new Date()){
@@ -22,15 +24,17 @@ export function recapStartPosition(duration,previous=null,random=Math.random){
 export const showMonthlyWrapped=(now=new Date(),demo=WRAPPED_DEMO)=>demo||monthWindow(now).lastWeek;
 export function monthlySummary(rows,now=new Date()){
  const month=monthWindow(now),selected=(rows||[]).filter(r=>typeof r.day==='string'&&r.day.startsWith(month.key+'-')&&r.day<=month.through&&positive(r.seconds)>0);
- const labels=canonicalNames(selected),artists=new Map(),songs=new Map(),songDays=new Map();let seconds=0,plays=0;
+ const labels=canonicalNames(selected),artists=new Map(),songs=new Map(),songDays=new Map(),genres=new Map();let seconds=0,plays=0;
  for(const r of selected){
   const time=positive(r.seconds),count=Math.floor(positive(r.plays)),names=canonicalArtists(r,labels);seconds+=time;plays+=count;
+  const seenGenres=new Set();for(const name of trackGenres(r)){const key=musicGenreKeys({genres:[name]})[0];if(!key||seenGenres.has(key))continue;seenGenres.add(key);const item=genres.get(key)||{name,seconds:0,plays:0};item.seconds+=time;item.plays+=count;genres.set(key,item)}
   const song=songs.get(r.id)||{id:r.id,name:r.title||'Sin título',artist:names.join(', '),seconds:0,plays:0};
   song.seconds+=time;song.plays+=count;songs.set(r.id,song);if(!songDays.has(r.id))songDays.set(r.id,new Set());songDays.get(r.id).add(r.day);
   for(const name of names){const key=nameKey(name),item=artists.get(key)||{name,seconds:0,plays:0,trackId:r.id,trackSeconds:0};
    item.seconds+=time;item.plays+=count;if(time>item.trackSeconds){item.trackId=r.id;item.trackSeconds=time}artists.set(key,item)}
  }
  const records=listeningRecords(selected,month.through);const summary={...month,seconds,plays,artistCount:artists.size,songCount:songs.size,records,
+  genres:[...genres.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays||a.name.localeCompare(b.name)).slice(0,5),
   artists:[...artists.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays||a.name.localeCompare(b.name)).slice(0,5),
   songs:[...songs.values()].sort((a,b)=>b.plays-a.plays||b.seconds-a.seconds||String(a.id).localeCompare(String(b.id))) .slice(0,5)};
  const obsession=[...songs.values()].map(s=>({...s,days:songDays.get(s.id).size})).sort((a,b)=>b.days-a.days||b.plays-a.plays||b.seconds-a.seconds)[0]||null;
@@ -62,11 +66,18 @@ export function storyMarkup(s,index,{artistImage=()=>'',songImage=()=>''}={}){
  if(index===6)return metric('Tu racha musical del mes','<span>🔥</span>',number(records.longest||0)+' días','Días consecutivos con música durante '+s.label+'.');
  if(index===7)return metric('En bucle','<span>↻</span>',loop?number(loop.count)+' veces':'Por descubrir',loop?'Reproducciones consecutivas de la misma canción.':'Las repeticiones consecutivas se registran desde esta actualización.',loop?'<div class="recap-insight-track">'+image(songImage(loop))+'<strong>'+esc(loop.name)+'</strong></div>':'');
  if(index===8){const obsession=s.obsession||song;return metric('Obsesión del mes',image(songImage(obsession),'recap-insight-cover'),obsession.name,'La escuchaste en '+number(obsession.days||1)+' días distintos · '+number(obsession.plays)+' reproducciones.');}
+ if(index===9){
+  const top=s.genres?.[0];if(!top)return metric('Tu género del mes','<span>♫</span>','Por descubrir','Todavía no hay escuchas con género identificado.');
+  const share=Math.min(100,Math.round(top.seconds/Math.max(1,s.seconds)*100));
+  const bars=s.genres.slice(0,5).map((g,i)=>'<div class="recap-genre-row" style="--delay:'+i*100+'ms"><span>'+esc(g.name)+'</span><strong>'+minutes(g.seconds)+' min</strong><i style="--genre-width:'+Math.round(g.seconds/top.seconds*100)+'%"></i></div>').join('');
+  return '<div class="recap-genre-story"><p class="recap-kicker recap-enter">El sonido de '+month+'</p><div class="recap-genre-orbit" aria-hidden="true"><span></span><span></span><span></span><div><b>01</b><svg viewBox="0 0 42 36" fill="currentColor" stroke="none">'+[14,24,34,24,14].map((h,i)=>'<rect x="'+(3+i*8)+'" y="'+(18-h/2)+'" width="5" height="'+h+'" rx="2.5" style="--wave:'+i+'"/>').join('')+'</svg></div></div><h2 class="recap-genre-name recap-enter">'+esc(top.name)+'</h2><p class="recap-genre-caption recap-enter">'+minutes(top.seconds)+' minutos · '+share+'% de tu tiempo de escucha</p><div class="recap-genre-list">'+bars+'</div></div>';
+ }
  const compact=(rows,songs)=>'<ol>'+rows.map(r=>'<li><span>'+esc(r.name)+'</span>'+(songs?'<small>'+esc(r.artist)+'</small>':'')+'</li>').join('')+'</ol>';
  return '<div class="recap-summary recap-enter"><div class="recap-summary-head"><span>Nøise / RESUMEN</span><b>'+s.year+'</b></div><h2>'+month+'</h2><div class="recap-summary-covers">'+image(portrait(artist),'')+image(songImage(song),'')+'</div><div class="recap-summary-lists"><div><h3>Artistas</h3>'+compact(s.artists,false)+'</div><div><h3>Canciones</h3>'+compact(s.songs,true)+'</div></div><div class="recap-summary-total"><strong>'+minutes(s.seconds)+'</strong><span>minutos de música</span></div></div>';
 }
 export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFinish,onRetry}){
- const stage=dialog.querySelector('[data-recap-stage]'),surface=dialog.querySelector('.recap-story-shell'),segments=[...dialog.querySelectorAll('[data-recap-progress]')],audioButton=dialog.querySelector('[data-recap-audio]'),audioMessage=dialog.querySelector('[data-recap-audio-message]');
+ const progress=dialog.querySelector('.recap-progress');if(progress.children.length!==STORY_DURATIONS.length)progress.replaceChildren(...STORY_DURATIONS.map((_,i)=>{const el=document.createElement('span');el.setAttribute('data-recap-progress','');el.setAttribute('aria-label','Historia '+(i+1));return el}));
+ const stage=dialog.querySelector('[data-recap-stage]'),surface=dialog.querySelector('.recap-story-shell'),segments=[...progress.querySelectorAll('[data-recap-progress]')],audioButton=dialog.querySelector('[data-recap-audio]'),audioMessage=dialog.querySelector('[data-recap-audio-message]');
  let data=null,index=0,elapsed=0,previous=0,frame=0,pointer=null,held=false,ending=false;
  function paintProgress(){
   segments.forEach((el,i)=>{el.style.setProperty('--progress',(i<index?100:i>index?0:clamp(elapsed/STORY_DURATIONS[index]*100,0,100))+'%');el.setAttribute('aria-current',String(i===index))});

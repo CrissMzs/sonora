@@ -1312,3 +1312,5 @@ body.chat-route #view>.back-link{flex:none;align-self:flex-start}
 .dj-player-response.below::after{bottom:auto;top:-5px;transform:translateX(-50%) rotate(225deg)}
 .dj-player-response.leaving{opacity:0;transform:translate(-50%,-3px)}
 @media(prefers-reduced-motion:reduce){.dj-text-letter{animation:none}.dj-player-response{transition:none}}
+
+body.dj-playback #share-invite-button{display:none!important}

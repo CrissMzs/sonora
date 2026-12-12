@@ -1,4 +1,9 @@
-# Nøise 3.21.13
+# Nøise 3.21.14
+
+### Novedades de 3.21.14
+- Wrapped mensual con género principal, ondas y ranking animado.
+- Descripciones completas de Nøise Data con regeneración manual.
+- Botón DJ en modo carro y Nøise Share deshabilitado durante DJ.
 
 ### Novedades de 3.21.13
 - Flow y continuación automática seleccionan por nodos, géneros, favoritos e historial local.
