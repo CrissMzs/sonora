@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.1',changes:Object.freeze(["Corrección de sesiones entre dispositivos: cierre de sesión exclusivamente local.","Recuperación de sesión caducada sin borrar la biblioteca ni las descargas.","Se evitan reintentos de tokens revocados."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.24.2',changes:Object.freeze(["Chip Escuchando en otro dispositivo con transferencia de reproducción.","La canción y su posición pasan al dispositivo elegido.","Menos sesiones de reproducción fantasma y cancelación del audio anterior."])});
