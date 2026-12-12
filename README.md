@@ -1,4 +1,9 @@
-# Nøise 3.21.3
+# Nøise 3.21.4
+
+### Novedades de 3.21.4
+- Elimina las autorizaciones de Spotify destinadas a sincronizar géneros; conserva importación de playlists.
+- Las subidas manuales y masivas de la tienda consultan géneros de Deezer y los guardan junto al audio.
+- Caché por álbum y consultas compartidas, con máximo tres búsquedas en paralelo; si Deezer falla no bloquea las subidas.
 
 ### Novedades de 3.21.3
 - Sincronización de géneros mediante la API pública de Deezer, sin conectar Spotify.

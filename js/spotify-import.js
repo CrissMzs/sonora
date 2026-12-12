@@ -73,9 +73,10 @@ function waitForPopup(popup,state,signal){
  });
 }
 export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false,{forceRedirect=false,signal,purpose='playlist'}={}){
+ if(purpose==='genres')return null;
  if(!/^[a-f0-9]{32}$/i.test(clientId))throw Error('Configura el Client ID en Ajustes > Servicios');
  if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
- const scopes=['store','genres'].includes(purpose)?STORE_SPOTIFY_SCOPES:'playlist-read-private playlist-read-collaborative';
+ const scopes=purpose==='store'?STORE_SPOTIFY_SCOPES:'playlist-read-private playlist-read-collaborative';
  const request={clientId,playlistId,account,targetPlaylist,saveArtwork:saveArtwork===true,purpose,scopes};
  if(!forceRedirect&&cached?.account===account&&cached.clientId===clientId&&cached.expires>Date.now()+60000&&scopes.split(' ').every(s=>cached.scopes?.includes(s)))return authorization(request,cached.token);
  cached=null;
@@ -97,6 +98,7 @@ export async function authorizeSpotify(clientId,playlistId,account,targetPlaylis
 export async function resumeSpotify(account){
  const u=new URL(location.href),state=u.searchParams.get('state'),code=u.searchParams.get('code'),error=u.searchParams.get('error');
  let pending;try{pending=JSON.parse(sessionStorage.getItem(pendingKey)||'null')}catch{}
+ if(pending?.purpose==='genres'){sessionStorage.removeItem(pendingKey);if(state===pending.state){for(const k of ['state','code','error','error_description'])u.searchParams.delete(k);history.replaceState(history.state,'',u.href)}return null}
  if(!pending||(!code&&!error))return null;
  sessionStorage.removeItem(pendingKey);
  for(const k of ['state','code','error','error_description'])u.searchParams.delete(k);history.replaceState(history.state,'',u.href);

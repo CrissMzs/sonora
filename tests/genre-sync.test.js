@@ -23,3 +23,14 @@ import {createDeezerGenreJob,deezerGenreJob,deezerRetryAt,genreResumeDue,matchDe
 test('migration keeps verified Spotify rows, requeues missing, ignores former cooldown',()=>{const old=createGenreJob([{id:'a'},{id:'b'}]);old.cursor=2;old.tracks.a={source:'spotify-search',spotifyId:'a'.repeat(22),genres:['Rock']};old.quotaUntil=999999;const job=deezerGenreJob(old);assert.equal(job.cursor,1);assert.equal(job.tracks.a.genres[0],'Rock');assert.equal(job.retryAt,0);assert.equal(job.autoResume,true)});
 test('Deezer album validates identities and returns actual album genres',()=>{const row={...t,album:'Real Album'},group=groupGenreAlbums([row])[0],album={id:'123',title:'Real Album',artists:['Artist'],genres:['Rock'],tracks:[{id:'456',title:'Song',artist:'Artist'}]};assert.equal(matchDeezerGenreAlbum(group,[row],album)[0].row.source,'deezer-album');assert.equal(matchDeezerGenreAlbum(group,[row],{...album,artists:['Other']}).length,0);assert.equal(matchDeezerGenreAlbum(group,[row],{...album,genres:[]}).length,0)});
 test('retry schedule respects deadline and manual pause',()=>{const j=createDeezerGenreJob([t]);j.autoResume=true;j.retryAt=deezerRetryAt('10',1000);assert.equal(j.retryAt,11000);assert.equal(genreResumeDue(j,10999),false);assert.equal(genreResumeDue(j,11000),true);j.autoResume=false;assert.equal(genreResumeDue(j,12000),false)});
+
+import {createImportGenreResolver} from '../js/genre-sync.js';
+test('parallel uploads share one Deezer lookup per album',async()=>{
+ const rows=[{...t,id:'1',album:'Real Album'},{...t,id:'2',title:'Second',album:'Real Album'}],album={id:'123',title:'Real Album',artists:['Artist'],genres:['Rock'],tracks:[{id:'456',title:'Song',artist:'Artist'},{id:'789',title:'Second',artist:'Artist'}]};let calls=0;
+ const resolve=createImportGenreResolver({lookup:async()=>{calls++;return album},scope:()=>'account'});
+ const results=await Promise.all(rows.map(resolve));assert.equal(calls,1);assert.equal(results[0].deezerTrackId,'456');assert.equal(results[1].deezerTrackId,'789');assert.equal((await resolve({...rows[0],title:'Wrong'})),null);assert.equal(calls,1);
+});
+test('metadata service failure does not stop uploads and respects cooldown',async()=>{
+ let calls=0;const resolve=createImportGenreResolver({lookup:async()=>{calls++;throw Object.assign(Error('quota'),{status:429,retryAfter:'30'})},scope:()=>'account',now:()=>1000});
+ assert.equal(await resolve(t),null);assert.equal(await resolve({...t,album:'Other'}),null);assert.equal(calls,1);
+});

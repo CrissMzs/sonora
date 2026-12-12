@@ -1,3 +1,4 @@
+import {createImportGenreResolver} from './genre-sync.js';
 import {shouldRingUpload} from './completion-chime.js';
 import {getStoreRetry,putStoreRetry,removeStoreRetry} from './database.js';
 import {importTransferSummary,transferDashboard,patchTransferDashboard} from './transfer-progress.js';
@@ -11,6 +12,8 @@ const hashBlob=async blob=>[...new Uint8Array(await crypto.subtle.digest('SHA-25
 const compare=(a,b)=>String(a.album||'Sencillos').localeCompare(String(b.album||'Sencillos'),'es',{sensitivity:'base'})||String(albumArtist(a)).localeCompare(String(albumArtist(b)),'es',{sensitivity:'base'})||albumSort(a,b)||a.order-b.order;
 export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>null,refreshCatalog,onTrack,onBlock=()=>{},onBatch,onUploadStart=()=>{},onUploadComplete=()=>{},onProgress=()=>{},notify,icon,esc,fmt,bytes,canStart}){
  const modal=document.getElementById('import-dialog'),body=modal.querySelector('.import-content');
+ const genreForUpload=createImportGenreResolver({lookup:(group,rows)=>cloud.deezerGenreAlbum(group,rows,AbortSignal.timeout(18000)),scope:()=>cloud.account()?.id||''});
+ const genreFields=async r=>{const value=await genreForUpload(r);return value?{genreData:JSON.stringify(value)}:{}};
  const storeReady=new Map(),knownStoreFailures=new Set();let storeReadyScope='',storeReadyBytes=0;
  function storeReadySize(payload){return payload.blob.size+(payload.r.cover?.size||0)}
  function dropStoreReady(key){const old=storeReady.get(key);if(old){storeReadyBytes-=storeReadySize(old);storeReady.delete(key)}}
@@ -166,9 +169,9 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
     progress:(r,p,msg)=>{r.progress=p;r.detail=msg+' '+p+'%';update(r)},
     upload:async(r,compressed)=>{
      check();r.status='cover';r.detail='Comprobando portada compartida…';r.progress=0;update(r);
-     const coverKey=await resolveCover(r);check();
+     const [coverKey,genreData]=await Promise.all([resolveCover(r),genreFields(r)]);check();
      r.status='uploading';r.detail='Subiendo a R2…';r.progress=0;update(r);
-     const track=await cloud.uploadAudio(compressed,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),artists:JSON.stringify(r.artists),albumArtist:r.albumArtist,trackNumber:r.trackNumber,discNumber:r.discNumber,...(coverKey?{coverKey}:{})},(p,transfer)=>{r.transferBytes=transfer?.loaded;r.transferTotal=transfer?.total;r.progress=p??0;r.detail=p===100?'Confirmando en R2…':p===null?'Subiendo…':'Subiendo '+p+'%';update(r)});
+     const track=await cloud.uploadAudio(compressed,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),artists:JSON.stringify(r.artists),albumArtist:r.albumArtist,trackNumber:r.trackNumber,discNumber:r.discNumber,...genreData,...(coverKey?{coverKey}:{})},(p,transfer)=>{r.transferBytes=transfer?.loaded;r.transferTotal=transfer?.total;r.progress=p??0;r.detail=p===100?'Confirmando en R2…':p===null?'Subiendo…':'Subiendo '+p+'%';update(r)});
      if(cloud.account()?.id!==owner)throw Error('La cuenta cambió');
      if(coverKey&&track.coverKey&&coverKey!==track.coverKey)legacyRefs.set(coverKey,track.coverKey);
      if(r.hash&&track.coverKey)coverRefs.set(r.hash,track.coverKey);
@@ -270,8 +273,8 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
        const candidates=[...new Set((catalogCoverIndex().get(albumKey(r))||[]).map(k=>legacyRefs.get(k)||k))];
        if(candidates.length===1)coverKey=candidates[0];
       }
-      const healthResult=await health;if(!healthResult.ok)throw healthResult.error;check();report(r,'uploading');
-      const track=await cloud.uploadAudio(blob,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),artists:JSON.stringify(r.artists),albumArtist:r.albumArtist,trackNumber:r.trackNumber,discNumber:r.discNumber,...(coverKey?{coverKey}:{})},(percent,transfer)=>{r.transferBytes=transfer?.loaded;r.transferTotal=transfer?.total;r.progress=percent??0;update(r)},inlineCover,{store:true});
+      const [healthResult,genreData]=await Promise.all([health,genreFields(r)]);if(!healthResult.ok)throw healthResult.error;check();report(r,'uploading');
+      const track=await cloud.uploadAudio(blob,{id:r.id,ext:'mp3',quality:CLOUD_QUALITY,duration:r.duration,title:r.title.trim(),artist:r.artist.trim(),album:r.album.trim(),artists:JSON.stringify(r.artists),albumArtist:r.albumArtist,trackNumber:r.trackNumber,discNumber:r.discNumber,...genreData,...(coverKey?{coverKey}:{})},(percent,transfer)=>{r.transferBytes=transfer?.loaded;r.transferTotal=transfer?.total;r.progress=percent??0;update(r)},inlineCover,{store:true});
       if(cloud.account()?.id!==uid)throw Error('La cuenta cambió');
       if(coverKey&&track.coverKey&&coverKey!==track.coverKey)legacyRefs.set(coverKey,track.coverKey);
       if(r.hash&&track.coverKey)coverRefs.set(r.hash,track.coverKey);

@@ -963,7 +963,7 @@ if(u.pathname==='/migrate-visibility'&&req.method==='PUT'){
 // Owner-only genre enrichment; the published object is merged atomically.
 // Audio objects and their custom metadata are never rewritten.
 if(u.pathname==='/genre-deezer'&&req.method==='GET'){
- const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
  const title=(u.searchParams.get('title')||'').trim(),artist=(u.searchParams.get('artist')||'').trim(),single=u.searchParams.get('single')==='1';
  if(!title||!artist||title.length>300||artist.length>200)return reply('Invalid search',400);
  const norm=v=>String(v||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/\s+/g,' ');
@@ -1084,6 +1084,12 @@ if(u.pathname==='/upload'&&req.method==='PUT'){
   }
   let structured;try{const raw=u.searchParams.get('artists');structured=metadata({artist:u.searchParams.get('artist')||undefined,artists:raw?JSON.parse(raw):undefined,albumArtist:u.searchParams.get('albumArtist')??undefined,trackNumber:u.searchParams.get('trackNumber')??undefined,discNumber:u.searchParams.get('discNumber')??undefined},oldTrack||{})}catch{return reply('Invalid structured metadata',400)}
   const track={id,title:clean(u.searchParams.get('title'),'Sin título'),...structured,album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',coverKey,color:'#44533d',tags:['importada'],quality,bitrate:Math.round(data.byteLength*8/duration/1000),size:data.byteLength,createdAt:oldTrack?.createdAt||new Date().toISOString(),visible:actor.admin,uploadedBy:oldTrack?.uploadedBy||actor.id};
+  // Genre metadata travels with the new audio object, including pending approval.
+  // Recompression keeps existing genres. Optional enrichment never blocks upload.
+  let enrichment=null;
+  if(oldTrack?.genres?.length||oldTrack?.genre){const gs=Array.isArray(oldTrack.genres)?oldTrack.genres:[oldTrack.genre];enrichment={genres:gs,genreSource:oldTrack.genreSource,deezerAlbumId:oldTrack.deezerAlbumId,deezerTrackId:oldTrack.deezerTrackId}}
+  else try{const raw=u.searchParams.get('genreData');if(raw&&raw.length<=1800){const g=JSON.parse(raw);if(g.source==='deezer-album'&&/^\d{1,20}$/.test(g.deezerAlbumId||'')&&/^\d{1,20}$/.test(g.deezerTrackId||'')&&Array.isArray(g.genres)&&g.genres.length<=8&&g.genres.every(x=>typeof x==='string'&&x.trim()&&x.length<=100)){enrichment={genres:[...new Set(g.genres.map(x=>x.trim()))],genreSource:g.source,deezerAlbumId:g.deezerAlbumId,deezerTrackId:g.deezerTrackId}}}}catch{}
+  if(enrichment?.genres?.length){const next={...track,...enrichment,genre:enrichment.genres[0]};if(enc.encode(JSON.stringify(next)).length<=1800)Object.assign(track,next)}
   if(new TextEncoder().encode(JSON.stringify(track)).length>1800)return reply('Track metadata too large',400);
   stage='R2 write';const obj=await env.MUSIC.put(key,data,{httpMetadata:{contentType:TYPES[ext]},customMetadata:{sonora:JSON.stringify(track)},onlyIf:previous?{etagMatches:previous.etag}:{etagDoesNotMatch:'*'}});
   if(!obj){const existing=await env.MUSIC.head(key);const t=existing&&trackFrom(existing);return t?json(actor.admin?await decorate(t):t):reply('Upload conflict',409)}
