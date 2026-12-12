@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.47',changes:Object.freeze(["Reproducción automática con afinación independiente, referencia al estilo original y sin relleno incompatible.","Nuevo acordeón en Audio y reproducción; Flow y DJ conservan sus ajustes."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.48',changes:Object.freeze(["Similitud artística en reproducción automática: artistas relacionados por colaboraciones y perfiles de género, con afinación independiente."])});

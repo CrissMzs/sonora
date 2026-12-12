@@ -1,4 +1,6 @@
-# Nøise 3.21.47
+# Nøise 3.21.48
+
+- Similitud artística sustituye Intensidad únicamente en reproducción automática; usa el grafo de artistas y perfiles de género del catálogo.
 
 - Configuración independiente de reproducción automática en Audio y reproducción: intensidad, continuidad, variedad y descubrimiento. Ancla musical persistente y sin relleno ajeno a la afinación.
 
