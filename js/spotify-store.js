@@ -550,8 +550,8 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
  async function autoResume(){
   if(!autoConnect()||!alive()||!account()||!spotifyClientId()||token||connecting||autoFlight)return;
   const uid=account(),clientId=spotifyClientId(),key=uid+'|'+clientId,guard='noise.spotify.auto.v1.'+encodeURIComponent(key);
-  if(autoAttempt===key&&!autoAuthorize())return;
-  autoAttempt=key;autoFlight=true;connecting=true;controls();
+  const attemptKey=key+'|'+(autoAuthorize()?'store':'services');if(autoAttempt===attemptKey)return;
+  autoAttempt=attemptKey;autoFlight=true;connecting=true;controls();
   const current=()=>alive()&&account()===uid&&spotifyClientId()===clientId&&autoConnect();
   try{
    const saved=spotifyStoreAuthorization(uid)||await refreshSpotifyStoreAuthorization(uid);

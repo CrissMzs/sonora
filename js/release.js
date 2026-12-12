@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.35',changes:Object.freeze(["Inicio personalizable, Moments con aprendizaje y perfil con credenciales.","Afinación DJ estricta y conexiones de Tienda corregidas."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.36',changes:Object.freeze(["Inicio personalizable, Moments con aprendizaje y perfil con credenciales.","Afinación DJ estricta y conexiones de Tienda corregidas."])});
