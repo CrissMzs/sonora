@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.24',changes:Object.freeze(["Corrección del arranque: importación de respaldo desde IndexedDB correcta.","Inicio local en paralelo, con protección frente a almacenamiento bloqueado y sin esperar la red."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.21.25',changes:Object.freeze(["Nøise DJ conserva la conversación, los últimos diez intercambios y el modo perpetuo al cerrar y volver a abrir la app.","Recuperación local de intención y cola, sin consultas de IA ni reproducción automática al iniciar."])});

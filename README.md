@@ -1,4 +1,7 @@
-# Nøise 3.21.24
+# Nøise 3.21.25
+
+### Novedades de 3.21.25
+- Sesión DJ persistente por cuenta y despliegue, con los diez últimos intercambios, intención y continuidad de cola. Recuperación local sin consultas remotas.
 
 ### Novedades de 3.21.24
 - Corrección de importación que impedía el arranque en 3.21.22–23.
