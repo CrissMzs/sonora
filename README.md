@@ -1,4 +1,8 @@
-# Nøise 3.21.25
+# Nøise 3.21.26
+
+### Novedades de 3.21.26
+- Comandos DJ específicos; campo vacío para peticiones musicales normales y selección por nodos. Compatibilidad con clientes anteriores.
+- Reproductor DJ con los efectos visuales reactivos de Flow y encabezado Nøise Inteligence.
 
 ### Novedades de 3.21.25
 - Sesión DJ persistente por cuenta y despliegue, con los diez últimos intercambios, intención y continuidad de cola. Recuperación local sin consultas remotas.
