@@ -3,21 +3,35 @@ export const DEVICE_LEASE_MS=90000, DEVICE_HEARTBEAT_MS=30000;
 export function devicePosition(s,serverMs,received,now=Date.now()){
  const p=s?.state||{};return Math.max(0,Math.min(Number(p.duration)||Infinity,(Number(p.position)||0)+(p.playing?Math.max(0,serverMs-(s.updated_ms||serverMs)+now-received)/1000:0)))
 }
-function installDeviceId(){try{let id=sessionStorage.getItem('noise.device.control.id');if(!/^[a-f0-9-]{36}$/i.test(id||'')){id=crypto.randomUUID();sessionStorage.setItem('noise.device.control.id',id)}return id}catch{return crypto.randomUUID()}}
-export function createDeviceControl({config,account,token,allowed,player,track,label,realtime=()=>false,onChange=()=>{},onNotice=()=>{},onRemote=()=>{},id=installDeviceId()}){
- let uid=null,session=null,serverMs=0,received=0,epoch=0,lease=0,timer=0,signalTimer=0,flight=Promise.resolve(),syncing=false,claiming=null,executing=false,internal=0,last=null,lastRenew=0,remoteEntry='',remoteKey='',commands=new Set(),remoteWas=false,ready=false,intentSerial=0;
- const permitted=()=>!!account()?.id&&allowed(),owns=()=>session?.device===id,remote=()=>permitted()&&!!session&&session.device!==id&&Date.now()<lease;
+const DEVICE_ID_KEY='noise.device.control.id';
+const validDeviceId=id=>/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id||'');
+// Installation identity survives closing an iOS PWA. Migrate the previous
+// session ID when available so an upgrade does not create a second device.
+export function installDeviceId(storage=globalThis.localStorage,legacy=globalThis.sessionStorage,random=()=>crypto.randomUUID()){
+ try{let id=storage.getItem(DEVICE_ID_KEY);if(validDeviceId(id))return id;id=legacy?.getItem(DEVICE_ID_KEY);if(!validDeviceId(id))id=random();storage.setItem(DEVICE_ID_KEY,id);return id}catch{try{let id=legacy?.getItem(DEVICE_ID_KEY);if(!validDeviceId(id)){id=random();legacy?.setItem(DEVICE_ID_KEY,id)}return id}catch{return random()}}
+}
+// Concurrent tabs sharing the same storage are separate players. Keep the
+// installation identity for one live document; a second gets its own ID.
+function reserveIdentity(stable,locks=globalThis.navigator?.locks){
+ if(!locks?.request)return Promise.resolve(stable);
+ return new Promise(resolve=>{try{void locks.request('noise-playback-installation:'+stable,{ifAvailable:true},lock=>{if(!lock){resolve(crypto.randomUUID());return}resolve(stable);return new Promise(()=>{})}).catch(()=>resolve(stable))}catch{resolve(stable)}})
+}
+export function createDeviceControl({config,account,token,allowed,player,track,label,realtime=()=>false,onChange=()=>{},onNotice=()=>{},onRemote=()=>{},id=null}){
+ const identityReady=id?Promise.resolve(id):reserveIdentity(installDeviceId());
+ const identity=identityReady.then(value=>{id=value;return value});
+ let uid=null,session=null,serverMs=0,received=0,epoch=0,lease=0,timer=0,signalTimer=0,flight=Promise.resolve(),syncing=false,claiming=null,executing=false,internal=0,last=null,lastRenew=0,remoteEntry='',remoteKey='',commands=new Set(),remoteWas=false,ready=false,intentSerial=0,lastAccess=null,exiting=false;
+ const permitted=()=>!exiting&&!!account()?.id&&allowed(),owns=()=>!!id&&session?.device===id,remote=()=>permitted()&&!!session&&session.device!==id&&Date.now()<lease;
  const info=()=>({remote:remote(),owner:owns(),device:session?.device||null,label:session?.label||'',playing:remote()&&!!session.state?.playing,position:devicePosition(session,serverMs,received),duration:Number(session?.state?.duration)||0});
  function run(fn){internal++;try{return fn()}finally{internal--}}
- function clear(){epoch++;clearTimeout(timer);clearTimeout(signalTimer);timer=signalTimer=0;session=null;last=null;lease=0;lastRenew=0;remoteEntry=remoteKey='';claiming=null;syncing=false;commands.clear();flight=Promise.resolve();remoteWas=false;ready=false;intentSerial++;uid=account()?.id||null}
+ function clear(){epoch++;clearTimeout(timer);clearTimeout(signalTimer);timer=signalTimer=0;session=null;last=null;lease=0;lastRenew=0;remoteEntry=remoteKey='';claiming=null;syncing=false;commands.clear();flight=Promise.resolve();remoteWas=false;ready=false;lastAccess=null;exiting=false;intentSerial++;uid=account()?.id||null}
  function ensure(){if(uid!==account()?.id)clear();return permitted()}
  function request(action,args={}){
   const g=epoch,who=uid;
-  const work=async()=>{if(g!==epoch||!permitted()||who!==account()?.id)throw Error('Sesión no disponible');
+  const work=async()=>{await identity;if(g!==epoch||!permitted()||who!==account()?.id)throw Error('Sesión no disponible');
    const send=jwt=>fetch(config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/noise_device_control',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:JSON.stringify({p_action:action,p_device:id,...args}),signal:AbortSignal.timeout(10000)});
-   let jwt=await token(),r=await send(jwt);if(r.status===401){jwt=await token(jwt);r=await send(jwt)}
+   let jwt=await token();if(g!==epoch||!permitted())throw Error('Sesión no disponible');lastAccess=jwt;let r=await send(jwt);if(r.status===401){jwt=await token(jwt);if(g!==epoch||!permitted())throw Error('Sesión no disponible');lastAccess=jwt;r=await send(jwt)}
    if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.message||'Control remoto no disponible')}
-   const d=await r.json();if(g!==epoch||who!==account()?.id)throw Error('La cuenta cambió');merge(d);return d
+   const d=await r.json();if(g!==epoch||who!==account()?.id||exiting)throw Error('La sesión cambió');merge(d);return d
   };const p=flight.then(work,work);flight=p.catch(()=>{});return p
  }
  function schedule(){
@@ -85,6 +99,15 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
    if(g!==epoch||!owns())break;await request('ack',{p_ack:c.id});observe(true)
   }}catch{schedule()}finally{executing=false;if(g===epoch&&owns()&&session.commands?.some(c=>!commands.has(c.id)))queueMicrotask(()=>void execute())}
  }
+ function releaseOnExit(){
+  if(exiting)return;
+  const active=owns()&&session&&lastAccess&&uid===account()?.id&&allowed();exiting=true;clearTimeout(timer);clearTimeout(signalTimer);timer=signalTimer=0;
+  if(!active)return;
+  // Best effort only: iOS can terminate a process without a pagehide event.
+  // A timestamp guard prevents an old document releasing a renewed lease.
+  try{void fetch(config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/noise_device_control',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+lastAccess,'Content-Type':'application/json'},body:JSON.stringify({p_action:'release',p_device:id,p_command:{updated_ms:session.updated_ms}}),keepalive:true}).catch(()=>{})}catch{}
+ }
+ function wake(){exiting=false;return sync()}
  async function stop(){if(ensure()&&owns()){run(()=>player.pause());try{await request('release')}catch{}}clear()}
- return {id,info,ready:()=>ready,remote,authorize,gate,observe,sync,signal,stop,takeover,position:()=>remote()?devicePosition(session,serverMs,received):player.position}
+ return {get id(){return id},info,ready:()=>ready,remote,authorize,gate,observe,sync,signal,stop,takeover,releaseOnExit,wake,position:()=>remote()?devicePosition(session,serverMs,received):player.position}
 }
