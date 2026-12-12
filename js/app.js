@@ -1418,7 +1418,7 @@ async function requestDJ(prompt,continuation=false,retry=false,prepared=undefine
   const catalogStarted=performance.now();const excluded=continuation?[...d.seen,...player.queue.map(t=>t.id),...(player.queueExcluded||[])]:[],pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)),byId=new Map(pool.map(t=>[t.id,t])),resolvedPrompt=d.localOnly?djLocalFollowup(d.sessionPrompt,d.requestContext):d.sessionPrompt;
   const options={stats:librarySync.stats(),favorites:state.favorites,recent:state.recent,playlists:state.playlists};
   const command=d.intent?.comand&&d.intent.comand!=='search',minimum=djMinimum(d);let sessionCatalog=null,selected=[];
-  if(command){const start=performance.now();selected=selectDJCommand(pool,d.intent,{...options,seeds:d.intent.comand==='similar_current'&&d.commandSeed?[d.commandSeed]:[],excluded,limit:9});times.selection=performance.now()-start;if(dev)graphTrace={nodes:0,anchors:0,evaluated:pool.length,affine:selected.length,eligible:selected.length,selected:[]};snapshot()}
+  if(command){const start=performance.now();selected=selectDJCommand(pool,d.intent,{...options,seeds:d.intent.comand==='similar_current'&&d.commandSeed?[d.commandSeed]:[],excluded,limit:9,tuning:d.tuning,indexSource:djGraphRows(pool)});times.selection=performance.now()-start;if(dev)graphTrace={nodes:0,anchors:0,evaluated:pool.length,affine:selected.length,eligible:selected.length,selected:[]};snapshot()}
   else{
   // The shared index ranks all eligible IDs once; no second ranking pass.
   if(!d.candidateCatalog)d.candidateCatalog=createDJSessionCatalog(pool);
