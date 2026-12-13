@@ -1,4 +1,7 @@
-# Nøise 3.26.4
+# Nøise 3.26.5
+
+- Envío de playlists independiente de la disponibilidad del importador; estado y reanudación visibles en Descargas.
+- Recuperación por el ID del mensaje de Telegram y alternativa explícita si Spotify impide consultar una playlist.
 
 - Descargas por enlace original hasta 999 canciones nuevas y recuperación de tandas por referencia de Telegram.
 - DJ conserva la intención inicial, utiliza el año como límite inferior y amplía resultados cuando hay cinco coincidencias o menos.
