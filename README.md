@@ -1,4 +1,7 @@
-# Nøise 3.26.12
+# Nøise 3.26.13
+
+- Spectrum de cinco géneros en radar pentagonal con escala porcentual.
+- Connections sigue la canción actual, con ondas de audio, nodos flotantes, desplazamiento del mapa y selección musical en dos toques.
 
 - Spectrum de géneros y Connections en Pruebas del administrador, con cálculos locales.
 - Distintivo BETA en Moments, Flow y DJ.
