@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.2',changes:Object.freeze(['Fotos de perfil guardadas localmente y reutilizadas en todas las vistas.','Las fotos de amigos consultadas se reutilizan y se sustituyen al cambiar.','Etiqueta E recuperada desde los metadatos actuales del catálogo y descargas.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.3',changes:Object.freeze(['Nøise Data se despliega bajo demanda, con phantom loading y aparición suave del texto.','Paleta dinámica OLED más fiel a los colores de la portada, con contraste legible.'])});

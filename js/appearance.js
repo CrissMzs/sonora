@@ -50,6 +50,19 @@ export function paletteFor(id,dark,cover){
  const gradientA=dark?mix(base,pastel,.32):mix(white,pastel,.55),gradientB=dark?mix(base,pastel,.16):pastel;
  return {'--bg':hex(bg),'--panel':hex(panel),'--raised':hex(raised),'--soft':hex(soft),'--accent-soft':hex(accentSoft),'--line':hex(line),'--text':hex(text),'--muted':hex(muted),'--accent':hex(accent),'--on-accent':hex(onAccent),'--brand-accent':hex(dark?pastel:rgb(h,sat,.65)),'--palette-pastel':hex(pastel),'--art-bg':'linear-gradient(145deg,'+hex(gradientA)+','+hex(gradientB)+')','--banner-a':hex(rgb(h,sat,.52)),'--banner-b':hex(rgb(h,sat,.31)),'--banner-glow':hex(pastel)};
 }
+// OLED dynamic mode follows the source hue and chroma; lift dark colors only
+// enough for readable labels. Presets and the ordinary dark/light palette stay unchanged.
+export function oledDynamicPalette(cover){
+ if(!validRgb(cover?.[0]))return null;
+ let main=cover[0];if(hsl(main)[1]<.12&&validRgb(cover[1])&&hsl(cover[1])[1]>.22)main=cover[1];
+ const [h,s,l]=hsl(main),sat=s,black=[0,0,0],white=[255,255,255],soft=[21,21,21],raised=[16,16,16],tinted=mix(black,main,.22);
+ let light=l,accent=rgb(h,sat,light);
+ // Match the actual cover unless it is too dark for the OLED surface.
+ for(let i=0;i<100&&Math.min(contrast(accent,black),contrast(accent,soft),contrast(accent,raised),contrast(accent,tinted))<4.5;i++){light=clamp(light+.008,0,1);accent=rgb(h,sat,light)}
+ const onAccent=contrast(accent,white)>=contrast(accent,black)?white:black;
+ const muted=mix([242,242,242],accent,.24),glow=main;
+ return oledPalette({...paletteFor('dynamic',true,cover),'--accent':hex(accent),'--on-accent':hex(onAccent),'--brand-accent':hex(accent),'--palette-pastel':hex(accent),'--accent-soft':hex(tinted),'--muted':hex(muted),'--art-bg':'linear-gradient(145deg,'+hex(mix(black,main,.4))+','+hex(mix(black,main,.18))+')','--banner-a':hex(rgb(h,sat,clamp(l,.23,.65))),'--banner-b':hex(mix(black,main,.55)),'--banner-glow':hex(glow)})
+}
 // Keep OLED surfaces black even when a dynamic or preset palette supplies its own backgrounds.
 export function oledPalette(vars){
  return {...(vars||{}),'--bg':'#000000','--panel':'#000000','--raised':'#101010','--soft':'#151515','--line':'#292929'};
@@ -60,7 +73,7 @@ export function createAppearance(root,meta,getSettings){
  function apply(){
   const settings=getSettings(),mode=['light','dark','oled','system'].includes(settings.theme)?settings.theme:'light',id=validTheme(settings.palette)?settings.palette:'lavender';
   const dark=mode==='oled'||mode==='dark'||(mode==='system'&&matchMedia('(prefers-color-scheme:dark)').matches);
-  const palette=paletteFor(id,dark,colors),vars=mode==='oled'?oledPalette(palette):palette,next=JSON.stringify([mode,id,dark,vars]);
+  const palette=paletteFor(id,dark,colors),vars=mode==='oled'?(id==='dynamic'&&palette?oledDynamicPalette(colors):oledPalette(palette)):palette,next=JSON.stringify([mode,id,dark,vars]);
   if(signature===next)return;signature=next;
   root.dataset.theme=mode;root.dataset.palette=id;
   for(const key of keys){if(vars&&vars[key])root.style.setProperty(key,vars[key]);else root.style.removeProperty(key)}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {paletteFor,oledPalette} from '../js/appearance.js';
+import {paletteFor,oledPalette,oledDynamicPalette,contrast} from '../js/appearance.js';
 import {selectLyrics,japaneseLyricScore} from '../js/lyrics.js';
 test('OLED palette uses true black independently of the chosen accent',()=>{
  for(const palette of ['lavender','rose','dynamic']){
@@ -21,3 +21,5 @@ test('Japanese original beats romanized recording without changing timestamps',(
  assert.equal(japaneseLyricScore({plain:'中文歌詞'}),0);
  assert.equal(selectLyrics(track,[roman],false,true).id,1);
 });
+
+test('OLED dynamic palette keeps the cover hue and readable accents without a pastel tint',()=>{const parse=h=>h.match(/[0-9a-f]{2}/gi).map(x=>parseInt(x,16));for(const source of [[29,75,30],[180,32,39],[45,52,170],[10,10,10],[228,160,27],[240,240,240]]){const colors=[source,source],v=oledDynamicPalette(colors),accent=parse(v['--accent']);assert.equal(v['--bg'],'#000000');assert.equal(v['--panel'],'#000000');for(const key of ['--bg','--soft','--accent-soft','--raised'])assert(contrast(accent,parse(v[key]))>=4.5);assert(contrast(accent,parse(v['--on-accent']))>=4.5);if(source[1]>source[0]&&source[1]>source[2])assert(accent[1]>accent[0]&&accent[1]>accent[2]);if(source[0]>source[1]&&source[0]>source[2])assert(accent[0]>accent[1]&&accent[0]>accent[2])}const cover=[[41,125,50],[41,125,50]],v=oledDynamicPalette(cover),normal=paletteFor('dynamic',true,cover);assert.notEqual(v['--accent'],normal['--accent']);assert.equal(oledDynamicPalette(null),null)});

@@ -1,4 +1,7 @@
-# Nøise 3.26.2
+# Nøise 3.26.3
+
+- Nøise Data cerrado por defecto en artista y reproductor; la lectura de caché ocurre al desplegar, sin generar consultas de IA automáticamente. La descripción aparece con la animación del DJ y un skeleton durante la espera.
+- En OLED, solo la paleta dinámica conserva el tono y saturación de la portada, corrigiendo el contraste sin alterar los demás modos.
 
 - Caché local de fotos JPEG de perfil por cuenta y referencia, con limpieza de referencias obsoletas de amigos. La etiqueta E consulta el catálogo actual incluso para las colas recuperadas.
 
