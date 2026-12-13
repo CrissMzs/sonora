@@ -282,7 +282,7 @@ export class Player extends EventTarget{
    a.volume=this.volume;
    if(this.eq.enabled||this.normalization){this.unlockProcessing();const g=this.graph(a);if(!g||this.context?.state!=='running')return null;g.fade.gain.value=1;g.level.gain.value=1;g.energy=0}
    else {const g=this.graphs.get(a);if(g){if(this.context?.state!=='running')return null;g.fade.gain.value=1;g.level.gain.value=1;g.energy=0}}
-   await a.play();
+   let timer;try{await Promise.race([a.play(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Prebuffer start timeout')),350)})])}finally{clearTimeout(timer)}
    if(this.gaplessPending!==item||this.generation!==item.generation||this.audio!==old||!old.ended||!this.wantPlay||!this.gaplessAllowed()||this.upcoming()?.queueId!==track.queueId){if(this.gaplessPending===item)this.cancelGapless();return null}
    this.gaplessPending=null;return item;
   }catch{if(this.gaplessPending===item)this.cancelGapless();return null}
@@ -307,6 +307,7 @@ export class Player extends EventTarget{
   const permit=autoplay?this.deviceAuthorize?.('load',track):true;if(permit===false)return;if(permit?.then){this.unlockProcessing();if(!await permit)return;}
   const before=this.generation;const attempting=naturalEnd&&!!this.gaplessPending;const prepared=attempting?await this.takeGapless(track):null;
   if(attempting&&(before!==this.generation||!this.wantPlay||!this.audio.ended)){if(prepared)this.disposeGapless(prepared);return}
+  if(attempting&&this.upcoming()?.queueId!==track.queueId){if(prepared)this.disposeGapless(prepared);return this.next(true)}
   // A fresh catalogue selection exits an automatic continuation; queue navigation retains it.
   if(!queue&&!track.queueId&&(this.track?.autoFlow||this.queue.some(t=>t.autoFlow)))queue=[track];
   if(record||this.track?.id!==track.id)this.resetNoiseK();
