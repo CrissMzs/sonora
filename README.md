@@ -1,4 +1,8 @@
-# Nøise 3.26.10
+# Nøise 3.26.11
+
+- Nøise DNA: árbol de créditos por canción, generación manual y caché local.
+- Sugerencias de playlists por afinidad, tres por página, con incorporación al final.
+- DJ reutiliza los criterios musicales y acústicos de reproducción automática.
 
 - Las playlists restringidas por Spotify muestran un estado claro y permiten cancelar o sustituir la consulta sin borrar otras tareas.
 
