@@ -68,13 +68,14 @@ export function oledPalette(vars){
  return {...(vars||{}),'--bg':'#000000','--panel':'#000000','--raised':'#101010','--soft':'#151515','--line':'#292929'};
 }
 export function normalizeLiquidGlass(value){const n=Number(value);return Number.isFinite(n)?clamp(Math.round(n),0,100):0}
-export function liquidGlassTokens(value){const n=normalizeLiquidGlass(value)/100;return {'--glass-clear':(n*40).toFixed(2)+'%','--glass-card-clear':(n*24).toFixed(2)+'%','--glass-control-clear':(n*30).toFixed(2)+'%','--glass-blur':(n*22).toFixed(2)+'px','--glass-control-blur':(n*8).toFixed(2)+'px','--glass-saturation':(1+n*.24).toFixed(3),'--glass-highlight':(n*.24).toFixed(3),'--glass-rim':(n*.32).toFixed(3),'--glass-shadow':(n*.14).toFixed(3),'--glass-ambient':(n*11).toFixed(2)+'%','--glass-radius':(n*8).toFixed(2)+'px'}}
+export const DEFAULT_GLASS_BLUR=30;
+export function liquidGlassTokens(value,blur=DEFAULT_GLASS_BLUR){const n=normalizeLiquidGlass(value)/100,b=normalizeLiquidGlass(blur)/100;return {'--glass-clear':(n*(65-b*40)).toFixed(2)+'%','--glass-card-clear':(n*(30-b*12)).toFixed(2)+'%','--glass-control-clear':(n*(50-b*25)).toFixed(2)+'%','--glass-blur':(n>0?b*22:0).toFixed(2)+'px','--glass-control-blur':(n>0?b*8:0).toFixed(2)+'px','--glass-copy-blur':(b*5).toFixed(2)+'px','--glass-saturation':(1+n*.24).toFixed(3),'--glass-highlight':(n*.24).toFixed(3),'--glass-rim':(n*.32).toFixed(3),'--glass-shadow':(n*.14).toFixed(3),'--glass-ambient':(n*11).toFixed(2)+'%','--glass-radius':(n*8).toFixed(2)+'px'}}
 const keys=Object.keys(paletteFor('rose',false));
 export function createAppearance(root,meta,getSettings){
- let colors=null,signature='',savedAccent='',glassLevel=-1;
- function applyGlass(value){const level=normalizeLiquidGlass(value);if(level===glassLevel)return;glassLevel=level;const tokens=liquidGlassTokens(level);if(level>0){for(const [key,val] of Object.entries(tokens))root.style.setProperty(key,val);root.dataset.liquidGlass='on';root.dataset.liquidGlassLevel=String(level)}else{delete root.dataset.liquidGlass;delete root.dataset.liquidGlassLevel;for(const key of Object.keys(tokens))root.style.removeProperty(key)}}
+ let colors=null,signature='',savedAccent='',glassLevel=-1,glassBlur=-1;
+ function applyGlass(value,blur=getSettings().liquidGlassBlur??DEFAULT_GLASS_BLUR){const level=normalizeLiquidGlass(value),frost=normalizeLiquidGlass(blur);if(level===glassLevel&&frost===glassBlur)return;glassLevel=level;glassBlur=frost;const tokens=liquidGlassTokens(level,frost);if(level>0){for(const [key,val] of Object.entries(tokens))root.style.setProperty(key,val);root.dataset.liquidGlass='on';root.dataset.liquidGlassLevel=String(level)}else{delete root.dataset.liquidGlass;delete root.dataset.liquidGlassLevel;for(const key of Object.keys(tokens))root.style.removeProperty(key)}}
  function apply(){
-  const settings=getSettings();applyGlass(settings.liquidGlass);const mode=['light','dark','oled','system'].includes(settings.theme)?settings.theme:'light',id=validTheme(settings.palette)?settings.palette:'lavender';
+  const settings=getSettings();applyGlass(settings.liquidGlass,settings.liquidGlassBlur??DEFAULT_GLASS_BLUR);const mode=['light','dark','oled','system'].includes(settings.theme)?settings.theme:'light',id=validTheme(settings.palette)?settings.palette:'lavender';
   const dark=mode==='oled'||mode==='dark'||(mode==='system'&&matchMedia('(prefers-color-scheme:dark)').matches);
   const palette=paletteFor(id,dark,colors),vars=mode==='oled'?(id==='dynamic'&&palette?oledDynamicPalette(colors):oledPalette(palette)):palette,next=JSON.stringify([mode,id,dark,vars]);
   if(signature===next)return;signature=next;

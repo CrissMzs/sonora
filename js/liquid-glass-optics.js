@@ -8,11 +8,11 @@ const box=e=>e.getBoundingClientRect();
 const visible=e=>{const r=box(e);return r.width>8&&r.height>8&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth&&!e.closest('[hidden]')&&getComputedStyle(e).visibility!=='hidden'};
 export function createLiquidGlassOptics(root=document.documentElement){
  const records=new Map(),main=document.querySelector('.main'),view=document.querySelector('#view'),sheet=document.querySelector('#now-playing');
- let level=0,timer=0,scrollTimer=0,scrolling=false,enabled=false;
+ let level=0,timer=0,enabled=false;
  const native=engine==='blink',cap=8,watch=new MutationObserver(()=>schedule()),navWatch=new MutationObserver(()=>{if([...records].some(([e,r])=>!r.layer.isConnected))schedule()});
  const sceneWatch=new MutationObserver(()=>schedule());
  function dispose(e,r){r.glass.destroy();r.layer.remove();e.classList.remove('noise-optical-glass','noise-optical-relative');delete e.dataset.opticalId;records.delete(e)}
- function pause(){clearTimeout(timer);clearTimeout(scrollTimer);timer=scrollTimer=0;scrolling=false;for(const [e,r] of records)dispose(e,r)}
+ function pause(){clearTimeout(timer);timer=0;for(const [e,r] of records)dispose(e,r)}
  function activeTargets(){const playerOpen=sheet&&!sheet.hidden&&!sheet.classList.contains('car-active')&&!sheet.classList.contains('sheet-closing');return selectors.flatMap(s=>[...document.querySelectorAll(s)]).filter(e=>visible(e)&&(playerOpen?sheet.contains(e):!sheet?.contains(e))&&(!playerOpen||!e.closest('.now-compact .now-primary'))).slice(0,cap)}
  function mirrorBackground(layer,e,rect){
   const inPlayer=sheet?.contains(e),base=inPlayer?sheet:main||root,style=getComputedStyle(base);
@@ -21,7 +21,7 @@ export function createLiquidGlassOptics(root=document.documentElement){
   const scenery=inPlayer&&sheet.querySelector('.moment-player-scenery'),primary=inPlayer&&sheet.querySelector('.now-primary'),src=scenery&&getComputedStyle(scenery).display!=='none'?scenery:primary||base;
   if(src){const css=getComputedStyle(src),b=box(src);if(css.backgroundImage!=='none'&&b.width>0){layer.style.backgroundImage=css.backgroundImage;layer.style.backgroundSize=b.width+'px '+b.height+'px';layer.style.backgroundPosition=(b.left-rect.left)+'px '+(b.top-rect.top)+'px';layer.style.backgroundRepeat='no-repeat'}}
   if(inPlayer){
-   const svg=scenery?.querySelector('svg');if(svg&&visible(scenery)&&rect.width>=90){const copy=svg.cloneNode(true),b=box(scenery),prefix='mv-optic-'+e.dataset.opticalId+'-';for(const item of copy.querySelectorAll('[id]')){const id=item.id;item.id=prefix+id;for(const ref of copy.querySelectorAll('*'))for(const attr of [...ref.attributes])if(attr.value.includes('url(#'+id+')'))ref.setAttribute(attr.name,attr.value.replaceAll('url(#'+id+')','url(#'+prefix+id+')'))}Object.assign(copy.style,{position:'absolute',left:b.left-rect.left+'px',top:b.top-rect.top+'px',width:b.width+'px',height:b.height+'px',pointerEvents:'none'});layer.append(copy)}
+   const svg=scenery?.querySelector('svg');if(svg&&visible(scenery)&&rect.width>=90&&rect.height>=36){const copy=svg.cloneNode(true),b=box(scenery),prefix='mv-optic-'+e.dataset.opticalId+'-';for(const item of copy.querySelectorAll('[id]')){const id=item.id;item.id=prefix+id;for(const ref of copy.querySelectorAll('*'))for(const attr of [...ref.attributes])if(attr.value.includes('url(#'+id+')'))ref.setAttribute(attr.name,attr.value.replaceAll('url(#'+id+')','url(#'+prefix+id+')'))}Object.assign(copy.style,{position:'absolute',left:b.left-rect.left+'px',top:b.top-rect.top+'px',width:b.width+'px',height:b.height+'px',pointerEvents:'none'});layer.append(copy)}
    return
   }
   // Use only a small, aligned replica of already rendered elements under chrome.
@@ -42,15 +42,16 @@ export function createLiquidGlassOptics(root=document.documentElement){
   for(const [e,r] of records)if(!targets.has(e)||!r.layer.isConnected)dispose(e,r);
   for(const e of targets){const rect=box(e),css=getComputedStyle(e);let r=records.get(e);const radius=Math.min(rect.height/2,parseFloat(css.borderTopLeftRadius)||Math.min(18,rect.height/2)),strength=Math.min(glassRefraction(level),rect.height*.22);
    if(!r){const layer=document.createElement('div');layer.className='noise-optical-layer';layer.setAttribute('aria-hidden','true');layer.inert=true;e.classList.add('noise-optical-glass');e.dataset.opticalId=String(++serial);if(css.position==='static')e.classList.add('noise-optical-relative');e.prepend(layer);
-    if(!native)mirrorBackground(layer,e,rect);
+    if(!native){layer.classList.add('noise-optical-mirror');const copy=document.createElement('div');copy.className='noise-optical-copy';layer.append(copy);mirrorBackground(copy,e,rect);}
     const glass=createGlass(layer,{fit:true,clip:true,mode:native?'backdrop':'content',radius,refraction:strength,mapScale:.65,chroma:0,blur:0,specular:.12,bezel:.55});r={layer,glass};records.set(e,r);
-   }else if(!native){r.layer.replaceChildren();mirrorBackground(r.layer,e,rect)}
-   r.glass.update({radius,refraction:strength,hidden:scrolling&&!native});
-   r.layer.style.opacity=String(Math.min(.92,level/100*.9));
+   }else if(!native){const copy=r.layer.firstElementChild;if(copy){copy.replaceChildren();mirrorBackground(copy,e,rect)}}
+   r.glass.update({radius,refraction:strength});
+   r.layer.style.opacity=String(native?Math.min(.82,level/100*.8):Math.min(.48,level/100*.48));
   }
  }
- function schedule(){if(!enabled||scrolling||timer)return;timer=setTimeout(rebuild,90)}
- function onScroll(){if(!enabled)return;if(!native&&!scrolling){scrolling=true;for(const r of records.values())r.layer.style.visibility='hidden'}clearTimeout(scrollTimer);scrollTimer=setTimeout(()=>{scrolling=false;for(const r of records.values())r.layer.style.visibility='';schedule()},140)}
+ function schedule(){if(!enabled||timer||document.hidden)return;timer=setTimeout(rebuild,100)}
+ // Keep a single stable compositing state; refresh the small edge replicas at most 10 Hz.
+ function onScroll(){if(enabled&&!native)schedule()}
  function onVisibility(){if(document.hidden)pause();else schedule()}
  function enable(){if(enabled)return;enabled=true;watch.observe(root,{attributes:true,attributeFilter:['data-theme','data-palette']});if(view)watch.observe(view,{childList:true,subtree:true});if(sheet){sceneWatch.observe(sheet,{attributes:true,attributeFilter:['hidden','class','data-moment-period']});const s=sheet.querySelector('.moment-player-scenery');if(s)sceneWatch.observe(s,{childList:true})}for(const s of ['#mobile-nav','.topbar','#player']){const e=document.querySelector(s);if(e)navWatch.observe(e,{childList:true})}window.addEventListener('resize',schedule,{passive:true});document.addEventListener('scroll',onScroll,{capture:true,passive:true});document.addEventListener('visibilitychange',onVisibility)}
  function disable(){enabled=false;watch.disconnect();navWatch.disconnect();sceneWatch.disconnect();window.removeEventListener('resize',schedule);document.removeEventListener('scroll',onScroll,true);document.removeEventListener('visibilitychange',onVisibility);pause()}
