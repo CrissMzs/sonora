@@ -1,4 +1,6 @@
-# Nøise 3.26.9
+# Nøise 3.26.10
+
+- Las playlists restringidas por Spotify muestran un estado claro y permiten cancelar o sustituir la consulta sin borrar otras tareas.
 
 - Cola de reproducción: montaje de filas por bloques pequeños, carátulas actuales y sin animaciones de entrada.
 
