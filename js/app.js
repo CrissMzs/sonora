@@ -2119,7 +2119,7 @@ function mountAdminMap(universeHost=null){
   const n={key:data.key,label:data.label,data,el:e,cap:c,capIn:t,kids:[],x,y,s:0,o:0};e._labNode=n;caps.push(n);place(n,x,y,0,0);if(!universe)void e.offsetWidth;return n}
  function clickable(n,on){n.el.classList.toggle('lab-bubble-clickable',on);if(on){n.el.dataset.action=universe?'universe-node':'admin-connection-node';n.el.dataset.id=n.key;n.el.setAttribute('role','button');n.el.setAttribute('tabindex','0');n.el.setAttribute('aria-label',n.label)}else{delete n.el.dataset.action;delete n.el.dataset.id;n.el.removeAttribute('role');n.el.removeAttribute('tabindex');n.el.removeAttribute('aria-label')}}
  function kill(n){if(n.dying)return;n.dying=true;clickable(n,false);place(n,n.x,n.y,0,0);const remove=()=>{n.el.remove();n.cap.remove();caps=caps.filter(v=>v!==n)};if(motion())setTimeout(remove,800);else remove()}
- function hideTip(){selected=armed=null;if(tip){tip.hidden=true;tip.replaceChildren()}for(const n of caps)n.el.classList.remove('lab-node-selected')}
+ function hideTip(){if(universe)armed?.el.classList.remove('lab-node-selected');selected=armed=null;if(tip&&!tip.hidden){tip.hidden=true;tip.replaceChildren()}if(!universe)for(const n of caps)n.el.classList.remove('lab-node-selected')}
  function clearShapes(){for(const a of [...lines,...orbits]){a.animation?.cancel();a.p.remove()}lines=[];orbits=[];for(const p of svg?.querySelectorAll('.lab-space-line,.lab-space-orbit')||[])p.remove()}
  function clearNodes(){for(const n of caps){n.el.remove();n.cap.remove()}caps=[];root=null;clearShapes()}
  function reveal(p,dur,delay=0){const L=p.getTotalLength();p.style.strokeDasharray=String(L);p.style.strokeDashoffset=String(L);if(!motion()||!p.animate){p.style.strokeDashoffset='0';return {p,L,done:Promise.resolve()}}const animation=p.animate([{strokeDashoffset:L},{strokeDashoffset:0}],{duration:dur,delay,fill:'forwards',easing:'ease-in-out'});return {p,L,animation,done:animation.finished.catch(()=>{})}}
@@ -2145,7 +2145,7 @@ function mountAdminMap(universeHost=null){
  function resetCamera(){if(!root)return;vel.x=vel.y=0;drag=null;fly={x:W/2-root.x,y:sy-root.y};if(!motion()){cam.x=fly.x;cam.y=fly.y;fly=null;moveWorld()}}
  function moveWorld(){if(world)world.style.transform='translate('+cam.x+'px,'+cam.y+'px)'+(universe?' scale('+zoomLevel+')':'')}
  function universeSize(n){return n.id===universeGraphData.root?SZ[0]:Math.max(42,Math.min(76,42+Math.log2(n.count+1)*5))}
- function universeZoom(value,x=W/2,y=H/2){const next=Math.max(.002,Math.min(5,value)),ratio=next/zoomLevel;cam.x=x-(x-cam.x)*ratio;cam.y=y-(y-cam.y)*ratio;zoomLevel=next;fly=null;vel.x=vel.y=0;hideTip();moveWorld();cullUniverse(true)}
+ function universeZoom(value,x=W/2,y=H/2){const next=Math.max(.002,Math.min(5,value)),ratio=next/zoomLevel;cam.x=x-(x-cam.x)*ratio;cam.y=y-(y-cam.y)*ratio;zoomLevel=next;fly=null;vel.x=vel.y=0;if(armed)hideTip();moveWorld();wake()}
  function fitUniverse(){if(!universeGraphData?.nodes.length)return;let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;for(const n of universeGraphData.nodes){l=Math.min(l,n.x);r=Math.max(r,n.x);t=Math.min(t,n.y);b=Math.max(b,n.y)}zoomLevel=Math.max(.002,Math.min(1,W/(r-l+240),Math.max(1,H-130)/(b-t+240)));cam.x=W/2-(l+r)/2*zoomLevel;cam.y=H/2-(t+b)/2*zoomLevel;fly=null;vel.x=vel.y=0;hideTip();moveWorld();cullUniverse(true)}
  function focusUniverse(id,show=false){const n=universeGraphData?.byId.get(id);if(!n)return;if(show)zoomLevel=Math.max(.85,zoomLevel);fly={x:W/2-n.x*zoomLevel,y:H*.5-n.y*zoomLevel};vel.x=vel.y=0;if(!motion()){cam.x=fly.x;cam.y=fly.y;fly=null;moveWorld()}if(show&&universeNodes.has(id)){const item=universeNodes.get(id);hideTip();armed=item;selected=id;item.el.classList.add('lab-node-selected');universeTooltip(item)}wake()}
  function cullUniverse(force=false){if(!universe)return;const stamp=cam.x.toFixed(1)+'|'+cam.y.toFixed(1)+'|'+zoomLevel.toFixed(4)+'|'+caps.length;if(!force&&stamp===lastCamera)return;lastCamera=stamp;stage.classList.toggle('universe-distant',zoomLevel<.28);for(const n of caps){const x=n.x*zoomLevel+cam.x,y=n.y*zoomLevel+cam.y,off=x<-140||x>W+140||y<-140||y>H+140;n.el.classList.toggle('universe-offscreen',off);n.cap.classList.toggle('universe-offscreen',off)}}
@@ -2158,7 +2158,7 @@ function mountAdminMap(universeHost=null){
   const treeEdges=new Set(),nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
   for(let i=0;i<data.order.length;){
    if(!valid(token))return;const batch=[];for(let end=Math.min(i+24,data.order.length);i<end;i++){const item=data.order[i];if(item.id===first.id)continue;const parent=universeNodes.get(item.parent),n=spawn({key:item.id,label:item.label},parent?.x??item.x,parent?.y??item.y);universeNodes.set(item.id,n);batch.push({item,parent,n})}
-   if(!batch.length)continue;await nextFrame();if(!valid(token))return;
+   if(!batch.length)continue;if(motion())void world.offsetWidth;await nextFrame();if(!valid(token))return;
    for(const {item,parent,n} of batch){place(n,item.x,item.y,universeSize(item),1);clickable(n,true);if(parent){parent.kids.push(n);treeEdges.add(JSON.stringify([item.id,item.parent].sort()));void draw(parent,n,item.depth%2?1:-1,Math.min(180,(item.depth%4)*45),.64)}}
    cullUniverse(true);if(motion())await pause(45);
   }
