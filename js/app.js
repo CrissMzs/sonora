@@ -10,7 +10,7 @@ import {referenceCode,parseReference,referenceURL,incomingReference,referenceRou
 import {createChatStore} from './social-chat.js';
 const APP_BASE=new URL('../',import.meta.url);
 import {createUpdateNotice} from './update-notice.js';
-import {universeGraph,universeViewport} from './noise-universe.js';
+import {universeGraph,universeViewport,universeSpatialIndex,universeZoomClamp,universeLocalCurve} from './noise-universe.js';
 import {mountTelegramStore,telegramCredentials} from './telegram-store.js';
 import {AI_PROVIDERS,readAI,saveAI,createAIClient,resolveDJHybrid,generateNoiseDataWithRetry,aiUserMessage,djLocalFollowup,localDJCommand,DJ_BATCH_MIN,DJ_BATCH_MAX,shouldRefillDJ} from './noise-ai.js';
 import {getNoiseData,putNoiseData,getGenreJob,putGenreJob,getProfilePhoto,putProfilePhoto,pruneProfilePhotos} from './database.js';
@@ -2079,7 +2079,7 @@ let universeMap=null;
 function openUniverse(){
  if(universeMap||route!=='tests'||!isOwner())return;
  const dialog=document.createElement('dialog');dialog.className='noise-universe-dialog';dialog.setAttribute('aria-label','Nøise Universe');
- dialog.innerHTML='<div id="noise-universe-map"></div><header class="universe-header"><div><strong>Nøise Universe '+betaBadge+'</strong><small data-universe-summary>Explorando artistas…</small></div><button type="button" data-universe-close aria-label="Cerrar">'+icon('x')+'</button></header><footer class="universe-controls"><input type="search" placeholder="Buscar artista" aria-label="Buscar artista" data-universe-search><button type="button" data-universe-zoom="-1" aria-label="Alejar">−</button><button type="button" data-universe-zoom="1" aria-label="Acercar">+</button><button type="button" data-universe-fit>Ver todo</button></footer>';
+ dialog.innerHTML='<div id="noise-universe-map"></div><header class="universe-header"><div><strong>Nøise Universe '+betaBadge+'</strong><small data-universe-summary>Explorando artistas…</small></div><button type="button" data-universe-close aria-label="Cerrar">'+icon('x')+'</button></header><footer class="universe-controls"><input type="search" placeholder="Buscar artista" aria-label="Buscar artista" data-universe-search><button type="button" data-universe-zoom="-1" aria-label="Alejar">−</button><button type="button" data-universe-zoom="1" aria-label="Acercar">+</button><button type="button" data-universe-fit>Centrar</button></footer>';
  document.body.append(dialog);dialog.showModal();
  const host=dialog.querySelector('#noise-universe-map');
  const cleanup=()=>{universeMap?.dispose();universeMap=null;dialog.remove()};
@@ -2098,7 +2098,7 @@ function mountAdminMap(universeHost=null){
  const NS='http://www.w3.org/2000/svg',owner={},events=new AbortController(),signal=events.signal,reduced=matchMedia('(prefers-reduced-motion: reduce)'),wait=ms=>new Promise(r=>setTimeout(r,ms));
  const OP=[1,.9,.5],LO=[1,.9,.5],OO=[.3,.25],SPD=[0,0,.6];const MAX_DEPTH=2;
  let stage,surface,world,svg,tip,playBtn,root,model,anchor,algorithmHint,algorithmHintTimer,key='',catalogRef,revision=-1,offline,radioKey='',started=false,busy=true,disposed=false,visible=false,full=false,serial=0,frame=0,observer,resizer,resizeTimer,previousArtist='',selected=null,armed=null,source=null,samples=null,level=0,lastAudio=0,W,H,sy,SZ,RAD,CS,lines=[],orbits=[],caps=[],waves=[],drag=null,fly=null,suppressUntil=0;
- const cam={x:0,y:0},vel={x:0,y:0},lag={x:0,y:0};let zoomLevel=1,lastCull=0,lastCamera='',universeGraphData=null,worldTransform='',universePinned=null,universeWaveActive=false;const universeNodes=new Map(),pointers=new Map(),universeAnimated=new Set();
+ const cam={x:0,y:0},vel={x:0,y:0},lag={x:0,y:0};let zoomLevel=1,lastCull=0,lastCamera='',universeGraphData=null,worldTransform='',universePinned=null,universeWaveActive=false,universeIndex=null,universeOriginX=0,universeOriginY=0,universeEdgeLayer=null,universeEdgeStamp='',universeEntranceFrame=0;const universeNodes=new Map(),pointers=new Map(),universePending=new Map(),universeAdjacency=new Map();
  const allowed=()=>(universe?universeDialog?.open:connectionsVisible())&&host.isConnected&&!host.hidden&&!disposed;
  const motion=()=>!reduced.matches&&document.documentElement.dataset.disableGeneralMotion!=='true';
  const valid=g=>allowed()&&g===serial;
@@ -2143,43 +2143,79 @@ function mountAdminMap(universeHost=null){
   await Promise.all(kids.map(async(k,i)=>{await draw(n,k,i%2?1:-1,d===0?i*180:i*150,LO[nd]);if(!valid(g))return;place(k,k.x,k.y,SZ[nd],OP[nd]);clickable(k,true);if(nd<MAX_DEPTH){k.kids=(model.levels[nd]||[]).filter(v=>v.parent===k.key).map(v=>take(v,k.x,k.y,keep));await expand(k,nd,g,keep)}}))
  }
  function resetCamera(){if(!root)return;vel.x=vel.y=0;drag=null;fly={x:W/2-root.x,y:sy-root.y};if(!motion()){cam.x=fly.x;cam.y=fly.y;fly=null;moveWorld()}}
- function moveWorld(){if(!world)return;const value='translate('+cam.x+'px,'+cam.y+'px)'+(universe?' scale('+zoomLevel+')':'');if(!universe||worldTransform!==value){world.style.transform=value;worldTransform=value}}
+ function moveWorld(){if(!world)return;const value='translate('+(cam.x+(universe?universeOriginX*zoomLevel:0))+'px,'+(cam.y+(universe?universeOriginY*zoomLevel:0))+'px)'+(universe?' scale('+zoomLevel+')':'');if(!universe||worldTransform!==value){world.style.transform=value;worldTransform=value}}
  function universeSize(n){return n.id===universeGraphData.root?SZ[0]:Math.max(42,Math.min(76,42+Math.log2(n.count+1)*5))}
- function universeZoom(value,x=W/2,y=H/2){const next=Math.max(.002,Math.min(5,value)),ratio=next/zoomLevel;cam.x=x-(x-cam.x)*ratio;cam.y=y-(y-cam.y)*ratio;zoomLevel=next;fly=null;vel.x=vel.y=0;if(armed)hideTip();moveWorld();wake()}
- function fitUniverse(){if(!universeGraphData?.nodes.length)return;let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;for(const n of universeGraphData.nodes){l=Math.min(l,n.x);r=Math.max(r,n.x);t=Math.min(t,n.y);b=Math.max(b,n.y)}zoomLevel=Math.max(.002,Math.min(1,W/(r-l+240),Math.max(1,H-130)/(b-t+240)));cam.x=W/2-(l+r)/2*zoomLevel;cam.y=H/2-(t+b)/2*zoomLevel;fly=null;vel.x=vel.y=0;hideTip();moveWorld();cullUniverse(true)}
- function focusUniverse(id,show=false){const n=universeGraphData?.byId.get(id);if(!n)return;if(show){universePinned=id;zoomLevel=Math.max(.85,zoomLevel)}fly={x:W/2-n.x*zoomLevel,y:H*.5-n.y*zoomLevel};vel.x=vel.y=0;if(!motion()){cam.x=fly.x;cam.y=fly.y;fly=null;moveWorld()}if(show){cullUniverse(true);const item=universeNodes.get(id);if(item){hideTip();universePinned=id;armed=item;selected=id;item.el.classList.add('lab-node-selected');universeTooltip(item)}}wake()}
- function universeBaseScene(data){
-  const paths=new Map(),add=(key,d)=>{if(!paths.has(key))paths.set(key,[]);paths.get(key).push(d)},f=n=>Math.round(n*10)/10;
-  for(const e of data.edges){const a=data.byId.get(e.a),b=data.byId.get(e.b),k=e.kind==='genre'?-1:1,dx=b.x-a.x,dy=b.y-a.y;add('edge-'+e.kind,'M'+f(a.x)+' '+f(a.y)+'Q'+f((a.x+b.x)/2-dy*.25*k)+' '+f((a.y+b.y)/2+dx*.25*k)+' '+f(b.x)+' '+f(b.y))}
-  for(const n of data.nodes){let h=0;for(const ch of n.id)h=(Math.imul(h,31)+ch.charCodeAt(0))|0;add('dot-'+Math.floor((h>>>0)%360/30),'M'+f(n.x)+' '+f(n.y)+'h.1')}
-  const fragment=document.createDocumentFragment();
-  for(const [key,parts] of paths){const dot=key.startsWith('dot-');for(let i=0;i<parts.length;i+=800){const p=document.createElementNS(NS,'path');p.setAttribute('d',parts.slice(i,i+800).join(''));p.setAttribute('class',dot?'universe-dot':'lab-space-line universe-base-edge');if(dot){p.style.stroke='hsl('+Number(key.slice(4))*30+' 75% 73%)'}else p.style.setProperty('--edge-opacity',key==='edge-genre'?'.22':'.48');fragment.append(p)}}
-  svg.insertBefore(fragment,svg.firstChild);
+ function universeZoom(value,x=W/2,y=H/2){const next=universeZoomClamp(value),ratio=next/zoomLevel;cam.x=x-(x-cam.x)*ratio;cam.y=y-(y-cam.y)*ratio;zoomLevel=next;fly=null;vel.x=vel.y=0;if(armed)hideTip();moveWorld();wake()}
+ function fitUniverse(){if(!universeGraphData?.root)return;zoomLevel=1;hideTip();focusUniverse(universeGraphData.root)}
+ function focusUniverse(id,show=false){
+  const n=universeGraphData?.byId.get(id);if(!n)return;if(show){hideTip();universePinned=id;zoomLevel=universeZoomClamp(Math.max(1,zoomLevel))}
+  const target={x:W/2-n.x*zoomLevel,y:H*.5-n.y*zoomLevel};vel.x=vel.y=0;
+  if(!motion()||Math.hypot(target.x-cam.x,target.y-cam.y)>Math.max(W,H)*2){cam.x=target.x;cam.y=target.y;fly=null;rebaseUniverse();moveWorld();cullUniverse(true)}
+  else fly=target;
+  if(show){const item=universeNodes.get(id);if(item){armed=item;selected=id;item.el.classList.add('lab-node-selected');universeTooltip(item)}}
+  wake()
+ }
+ function rebaseUniverse(){
+  const x=Math.round((W/2-cam.x)/zoomLevel/512)*512,y=Math.round((H/2-cam.y)/zoomLevel/512)*512;
+  if(x===universeOriginX&&y===universeOriginY)return false;
+  universeOriginX=x;universeOriginY=y;world.classList.add('universe-rebasing');
+  for(const [id,n] of universeNodes){const item=universeGraphData.byId.get(id);place(n,item.x-x,item.y-y,universeSize(item),1);clickable(n,true)}
+  universePending.clear();if(universeEntranceFrame){cancelAnimationFrame(universeEntranceFrame);universeEntranceFrame=0}
+  for(const ln of lines){ln.animation?.cancel();ln.p.remove()}lines=[];universeEdgeStamp='';
+  void world.offsetWidth;world.classList.remove('universe-rebasing');moveWorld();return true
+ }
+ function universeLocalEdges(desired){
+  const ids=new Set(desired.map(n=>n.id)),stamp=universeOriginX+'|'+universeOriginY+'|'+[...ids].sort().join('|');
+  if(stamp===universeEdgeStamp)return;universeEdgeStamp=stamp;
+  const seen=new Set(),paths={genre:[],collaboration:[]},f=v=>Math.round(v*10)/10;
+  for(const n of desired)for(const e of universeAdjacency.get(n.id)||[]){
+   if(seen.has(e))continue;seen.add(e);const other=universeGraphData.byId.get(e.a===n.id?e.b:e.a),both=ids.has(other.id);
+   const first=e.a===n.id?n:other,second=e.a===n.id?other:n;
+   // Reverse the control point as well when rendering only the far-end stub.
+   const curve=universeLocalCurve(both?first:n,both?second:other,e.kind,both,280,e.a!==n.id&&!both);
+   const q=v=>f(v.x-universeOriginX)+' '+f(v.y-universeOriginY);
+   paths[e.kind].push('M'+q(curve.a)+'Q'+q(curve.c)+' '+q(curve.b))
+  }
+  for(const kind of Object.keys(paths))universeEdgeLayer[kind].setAttribute('d',paths[kind].join(''))
+ }
+ function drainUniverseEntrances(){
+  universeEntranceFrame=0;if(!allowed()||!universePending.size)return;
+  const batch=[...universePending.entries()].slice(0,4);
+  for(const [id,item] of batch){universePending.delete(id);const n=universeNodes.get(id);if(!n)continue;place(n,item.x-universeOriginX,item.y-universeOriginY,universeSize(item),1);clickable(n,true);
+   if(motion()&&item.parent){const from=universeNodes.get(item.parent);if(from&&from.s>0){const done=draw(from,n,item.depth%2?1:-1,0,.75),ln=lines[lines.length-1];done.then(()=>{ln.p.remove();lines=lines.filter(x=>x!==ln)})}}
+  }
+  if(universePending.size)universeEntranceFrame=requestAnimationFrame(drainUniverseEntrances)
  }
  function cullUniverse(force=false){
   if(!universe||!universeGraphData||!stage)return;
-  const stamp=cam.x.toFixed(0)+'|'+cam.y.toFixed(0)+'|'+zoomLevel.toFixed(3)+'|'+universeGraphData.root+'|'+universePinned;
-  if(!force&&stamp===lastCamera)return;lastCamera=stamp;
-  stage.classList.toggle('universe-distant',zoomLevel<.28);
-  const desired=universeViewport(universeGraphData.nodes,{x:cam.x,y:cam.y,zoom:zoomLevel,width:W,height:H,root:universeGraphData.root,pinned:universePinned||selected,limit:96}),wanted=new Set(desired.map(n=>n.id));
-  for(const [id,n] of universeNodes){if(wanted.has(id))continue;if(armed===n)hideTip();n.el.remove();n.cap.remove();universeNodes.delete(id)}
+  const rebased=rebaseUniverse(),stamp=cam.x.toFixed(0)+'|'+cam.y.toFixed(0)+'|'+zoomLevel.toFixed(3)+'|'+universeGraphData.root;
+  if(!force&&!rebased&&stamp===lastCamera)return;lastCamera=stamp;
+  const desired=universeViewport(universeGraphData.nodes,{x:cam.x,y:cam.y,zoom:zoomLevel,width:W,height:H,index:universeIndex}),wanted=new Set(desired.map(n=>n.id));
+  for(const [id,n] of universeNodes){if(wanted.has(id))continue;if(armed===n)hideTip();n.el.remove();n.cap.remove();universeNodes.delete(id);universePending.delete(id)}
   caps=caps.filter(n=>universeNodes.has(n.key));
-  const fresh=[];
-  for(const item of desired){let n=universeNodes.get(item.id);if(!n){const parent=universeGraphData.byId.get(item.parent),animate=motion()&&zoomLevel>=.28&&!universeAnimated.has(item.id)&&fresh.length<18;const x=animate&&parent?parent.x:item.x,y=animate&&parent?parent.y:item.y;n=spawn({key:item.id,label:item.label},x,y);universeNodes.set(item.id,n);fresh.push({n,item,animate,parent});if(!animate){place(n,item.x,item.y,universeSize(item),1);clickable(n,true)}}else if(n.s!==universeSize(item)&&n.s>0)place(n,item.x,item.y,universeSize(item),1);
-   const off=item.x*zoomLevel+cam.x<-120||item.x*zoomLevel+cam.x>W+120||item.y*zoomLevel+cam.y<-120||item.y*zoomLevel+cam.y>H+120;n.el.classList.toggle('universe-offscreen',off);n.cap.classList.toggle('universe-offscreen',off)
+  for(const ln of [...lines])if(!wanted.has(ln.from?.key)||!wanted.has(ln.to?.key)){ln.animation?.cancel();ln.p.remove();lines=lines.filter(x=>x!==ln)}
+  let fresh=false;
+  for(const item of desired){let n=universeNodes.get(item.id);
+   if(!n){const parent=universeGraphData.byId.get(item.parent),localX=item.x-universeOriginX,localY=item.y-universeOriginY,px=parent?parent.x-item.x:0,py=parent?parent.y-item.y:0,d=Math.max(1,Math.hypot(px,py)),reach=Math.min(90,d);n=spawn({key:item.id,label:item.label},localX+px/d*reach,localY+py/d*reach);universeNodes.set(item.id,n);
+    if(motion()){universePending.set(item.id,item);fresh=true}else{place(n,localX,localY,universeSize(item),1);clickable(n,true)}
+   }else if(n.s>0&&n.s!==universeSize(item))place(n,item.x-universeOriginX,item.y-universeOriginY,universeSize(item),1)
   }
   root=universeNodes.get(universeGraphData.root)||null;
-  if(fresh.some(x=>x.animate)){void world.offsetWidth;requestAnimationFrame(()=>{if(!allowed())return;for(const {n,item,animate,parent} of fresh){if(!animate||universeNodes.get(item.id)!==n)continue;universeAnimated.add(item.id);place(n,item.x,item.y,universeSize(item),1);clickable(n,true);const from=parent&&universeNodes.get(parent.id);if(from&&lines.length<36){const done=draw(from,n,item.depth%2?1:-1,0,.75),ln=lines[lines.length-1];done.then(()=>{ln.p.remove();lines=lines.filter(x=>x!==ln)})}}})}
+  universeLocalEdges(desired);
+  if(fresh&&!universeEntranceFrame){void world.offsetWidth;universeEntranceFrame=requestAnimationFrame(drainUniverseEntrances)}
+  if(universePinned&&!armed){const n=universeNodes.get(universePinned);if(n&&n.s>0){armed=n;selected=n.key;n.el.classList.add('lab-node-selected');universeTooltip(n)}}
  }
  function universeTooltip(n){const item=universeGraphData.byId.get(n.key);if(!item)return;tip.hidden=false;tip.innerHTML='<strong>'+esc(item.label)+'</strong><small>'+item.count+' canciones · '+item.links.size+' conexiones</small><small>Nivel '+item.depth+' · '+esc([...item.genres].slice(0,4).join(', ')||'Sin géneros')+'</small><button class="secondary" data-action="universe-artist" data-id="'+esc(item.label)+'">Ver artista</button>';positionTip()}
  async function buildUniverse(){
   const token=++serial,summary=universeDialog.querySelector('[data-universe-summary]');await new Promise(resolve=>requestAnimationFrame(resolve));if(!valid(token))return;
-  const data=universeGraph(djGraphRows(available()),{artistNames,nameKey,trackGenres,current:player.track});universeGraphData=data;started=true;busy=false;clearNodes();universeNodes.clear();universeAnimated.clear();zoomLevel=1;
+  const data=universeGraph(djGraphRows(available()),{artistNames,nameKey,trackGenres,current:player.track});universeGraphData=data;universeIndex=universeSpatialIndex(data.nodes);started=true;busy=false;clearNodes();universeNodes.clear();universePending.clear();universeAdjacency.clear();zoomLevel=1;universeOriginX=universeOriginY=0;
+  for(const e of data.edges)for(const id of [e.a,e.b]){if(!universeAdjacency.has(id))universeAdjacency.set(id,[]);universeAdjacency.get(id).push(e)}
+  universeEdgeLayer={};for(const kind of ['genre','collaboration']){const p=document.createElementNS(NS,'path');p.setAttribute('class','lab-space-line universe-base-edge');p.style.setProperty('--edge-opacity',kind==='genre'?'.22':'.48');svg.insertBefore(p,svg.firstChild);universeEdgeLayer[kind]=p}
   summary.textContent=data.nodes.length+' artistas · '+data.edges.length+' conexiones · '+data.components+' constelaciones';
   if(!data.root){summary.textContent='No hay artistas disponibles';return}
-  universeBaseScene(data);const first=data.byId.get(data.root);cam.x=W/2-first.x;cam.y=H*.5-first.y;moveWorld();cullUniverse(true);wake()
+  const first=data.byId.get(data.root);cam.x=W/2-first.x;cam.y=H*.5-first.y;moveWorld();cullUniverse(true);wake()
  }
- function followUniverseTrack(){if(!universeGraphData)return;const id=artistNames(player.track||{}).map(nameKey).find(id=>universeGraphData.byId.has(id));if(!id||id===universeGraphData.root)return;universeGraphData.root=id;universePinned=null;hideTip();cullUniverse(true);focusUniverse(id)}
+ function followUniverseTrack(){if(!universeGraphData)return;const id=artistNames(player.track||{}).map(nameKey).find(id=>universeGraphData.byId.has(id));if(!id||id===universeGraphData.root)return;universeGraphData.root=id;hideTip();cullUniverse(true);focusUniverse(id)}
 
  function initial(){clearNodes();root=spawn(model.root,0,0);root.base=-Math.PI/2;place(root,0,0,SZ[0],1);clickable(root,true);root.el.setAttribute('aria-label',root.label+' · Conoce el algoritmo de recomendaciones');cam.x=W/2;cam.y=sy;vel.x=vel.y=0;fly=null;moveWorld();busy=true;updateWaves(0)}
  async function start(){if(started||!root||!allowed())return;started=true;busy=true;const g=++serial;buildKids(root);await expand(root,0,g);if(valid(g))busy=false}
@@ -2219,19 +2255,19 @@ function mountAdminMap(universeHost=null){
  function updateWaves(now){if(!root)return;const cfg=adminLabScope().settings,wave=cfg.waves/100,enabled=motion()&&wave>0&&document.documentElement.dataset.disableWaves!=='true';for(let j=0;j<waves.length;j++){const p=waves[j],phase=enabled?(now/1700+j/3)%1:0,r=root.s/2+4+phase*(16+level*wave*24),points=[];for(let k=0;k<=64;k++){const a=k*Math.PI*2/64,idx=samples?Math.floor(k*(samples.length-1)/64):0,v=samples?Math.abs(samples[idx]||0):0,rr=r+(v*15+level*Math.sin(a*8+now/150+j)*4)*wave;points.push((root.x+Math.cos(a)*rr).toFixed(2)+','+(root.y+Math.sin(a)*rr).toFixed(2))}p.setAttribute('d','M'+points.join('L')+'Z');p.style.opacity=enabled?String(Math.min(.85,(1-phase)*(.12+level*wave*.72))):'0'}}
  function tick(now){frame=0;if(!allowed()||!stage||document.hidden||(!visible&&!full)){stopFrame();return}
   const moving=motion(),px=cam.x,py=cam.y;if(!drag){if(fly){cam.x+=(fly.x-cam.x)*(moving?.07:1);cam.y+=(fly.y-cam.y)*(moving?.07:1);if(Math.hypot(fly.x-cam.x,fly.y-cam.y)<.5){cam.x=fly.x;cam.y=fly.y;fly=null}}else if(moving){cam.x+=vel.x;cam.y+=vel.y;vel.x*=.95;vel.y*=.95;if(Math.abs(vel.x)<.05)vel.x=0;if(Math.abs(vel.y)<.05)vel.y=0}}
-  moveWorld();const fx=cam.x-px,fy=cam.y-py;lag.x+=(Math.max(-45,Math.min(45,-fx*6))-lag.x)*.12;lag.y+=(Math.max(-45,Math.min(45,-fy*6))-lag.y)*.12;const tr=moving?'translate('+lag.x.toFixed(2)+'px,'+lag.y.toFixed(2)+'px)':'none';if(universe){if(now-lastCull>80){lastCull=now;cullUniverse()}const live=!!(root&&zoomLevel>=.28&&!root.el.classList.contains('universe-offscreen')&&moving&&adminLabScope().settings.waves>0&&!player.audio.paused&&!player.audio.ended&&document.documentElement.dataset.disableWaves!=='true');if(live&&now-lastAudio>42){lastAudio=now;if(!source){source=player.visualAnalyser?.(owner)||null;samples=source?new Float32Array(source.fftSize):null}if(source&&samples){source.getFloatTimeDomainData(samples);let sum=0;for(const x of samples)sum+=x*x;level+=(Math.min(1,Math.sqrt(sum/samples.length)*5)-level)*.4}updateWaves(now);universeWaveActive=true}else if(!live&&universeWaveActive){release();for(const p of waves)p.style.opacity='0';universeWaveActive=false}if(armed&&(cam.x!==px||cam.y!==py||fly))positionTip();if(live||fly||vel.x||vel.y||drag){frame=requestAnimationFrame(tick)}else{cullUniverse();release()}return}else for(const n of caps)n.capIn.style.transform=tr;
+  moveWorld();const fx=cam.x-px,fy=cam.y-py;lag.x+=(Math.max(-45,Math.min(45,-fx*6))-lag.x)*.12;lag.y+=(Math.max(-45,Math.min(45,-fy*6))-lag.y)*.12;const tr=moving?'translate('+lag.x.toFixed(2)+'px,'+lag.y.toFixed(2)+'px)':'none';if(universe){if(now-lastCull>48){lastCull=now;cullUniverse()}const live=!!(root&&root.s>0&&moving&&adminLabScope().settings.waves>0&&!player.audio.paused&&!player.audio.ended&&document.documentElement.dataset.disableWaves!=='true');if(live&&now-lastAudio>42){lastAudio=now;if(!source){source=player.visualAnalyser?.(owner)||null;samples=source?new Float32Array(source.fftSize):null}if(source&&samples){source.getFloatTimeDomainData(samples);let sum=0;for(const x of samples)sum+=x*x;level+=(Math.min(1,Math.sqrt(sum/samples.length)*5)-level)*.4}updateWaves(now);universeWaveActive=true}else if(!live&&universeWaveActive){release();for(const p of waves)p.style.opacity='0';universeWaveActive=false}if(armed&&(cam.x!==px||cam.y!==py||fly))positionTip();if(live||fly||vel.x||vel.y||drag||universePending.size){frame=requestAnimationFrame(tick)}else{cullUniverse();release()}return}else for(const n of caps)n.capIn.style.transform=tr;
   if(now-lastAudio>32){lastAudio=now;const live=moving&&adminLabScope().settings.waves>0&&!player.audio.paused&&!player.audio.ended&&document.documentElement.dataset.disableWaves!=='true';if(live){const a=player.visualAnalyser?.(owner);if(a){if(source!==a){release();source=player.visualAnalyser?.(owner)||null;samples=source?new Float32Array(source.fftSize):null}if(source&&samples){source.getFloatTimeDomainData(samples);let sum=0;for(const x of samples)sum+=x*x;level+=(Math.min(1,Math.sqrt(sum/samples.length)*5)-level)*.4}}else release()}else release();updateWaves(now)}
   if(armed)positionTip();positionAlgorithmHint();frame=requestAnimationFrame(tick)
  }
  function fullscreen(value){if(!stage)return;hideTip();drag=null;full=value;adminMusicLab.fullscreen=value;stage.classList.toggle('lab-fullscreen',full);if(full){try{if(stage.open)stage.close();stage.showModal()}catch{stage.setAttribute('open','')}}else{if(stage.open)stage.close();stage.setAttribute('open','')}scheduleResize();wake()}
- function scheduleResize(){clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(!stage||!allowed())return;const w=W,h=H;dims();if(Math.abs(w-W)<1&&Math.abs(h-H)<1)return;if(universe){cam.x+=(W-w)/2;cam.y+=(H-h)/2;moveWorld();cullUniverse(true);return}void rebuild()},100)}
+ function scheduleResize(){clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(!stage||!allowed())return;const w=W,h=H;dims();if(Math.abs(w-W)<1&&Math.abs(h-H)<1)return;if(universe){cam.x+=(W-w)/2;cam.y+=(H-h)/2;moveWorld();cullUniverse(true);wake();return}void rebuild()},100)}
  function applySettings(){if(!stage)return;const cfg=adminLabScope().settings;stage.style.setProperty('--lab-link-alpha',String(cfg.links/100));stage.style.setProperty('--lab-float',String(cfg.float/100));stage.classList.toggle('lab-no-motion',!motion())}
  function positionAlgorithmHint(){if(!algorithmHint||algorithmHint.hidden||!root)return;const s=stage.getBoundingClientRect(),b=root.el.getBoundingClientRect(),x=b.left-s.left+b.width/2,y=b.top-s.top;const w=algorithmHint.offsetWidth,h=algorithmHint.offsetHeight;algorithmHint.style.left=Math.max(8,Math.min(W-w-8,x-w/2))+'px';const above=y>h+15;algorithmHint.classList.toggle('hint-below',!above);algorithmHint.style.top=Math.max(8,Math.min(H-h-8,above?y-h-13:b.bottom-s.top+25))+'px'}
  function makeStage(){host.innerHTML='<div class="lab-map-stage lab-space-map"><div class="lab-space-surface"><div class="lab-space-world"><svg class="lab-space-svg" aria-hidden="true"></svg></div></div><div class="lab-map-tooltip" hidden role="status"></div><div class="connections-entry-hint connections-algorithm-hint" role="tooltip" hidden>Conoce el algoritmo de recomendaciones</div></div>';
   stage=host.querySelector('.lab-map-stage');surface=stage.querySelector('.lab-space-surface');world=stage.querySelector('.lab-space-world');worldTransform='';svg=stage.querySelector('.lab-space-svg');tip=stage.querySelector('.lab-map-tooltip');algorithmHint=stage.querySelector('.connections-algorithm-hint');algorithmHint.hidden=universe;clearTimeout(algorithmHintTimer);if(!universe)algorithmHintTimer=setTimeout(()=>{if(algorithmHint)algorithmHint.hidden=true},7000);
   waves=Array.from({length:3},()=>{const p=document.createElementNS(NS,'path');p.setAttribute('class','lab-space-wave');svg.appendChild(p);return p});
   if(universe){
-   const stars=document.createElement('div');stars.className='lab-space-stars';const fragment=document.createDocumentFragment();for(let i=0;i<90;i++){const star=document.createElement('span'),size=1+Math.random()*2;star.className='lab-space-star';star.style.cssText='left:'+Math.random()*100+'%;top:'+Math.random()*100+'%;width:'+size+'px;height:'+size+'px;animation-delay:'+(-Math.random()*3)+'s';fragment.append(star)}stars.append(fragment);stage.prepend(stars);
+   const stars=document.createElement('div');stars.className='lab-space-stars';const fragment=document.createDocumentFragment();for(let i=0;i<28;i++){const star=document.createElement('span'),size=1+Math.random()*2;star.className='lab-space-star';star.style.cssText='left:'+Math.random()*100+'%;top:'+Math.random()*100+'%;width:'+size+'px;height:'+size+'px;animation-delay:'+(-Math.random()*3)+'s';fragment.append(star)}stars.append(fragment);stage.prepend(stars);
    const local=e=>{const rect=surface.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top}},pair=()=>{const [a,b]=[...pointers.values()];return a&&b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)}:null};
    surface.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;pointers.set(e.pointerId,local(e));vel.x=vel.y=0;fly=null;if(pointers.size===1)drag={id:e.pointerId,x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,t:performance.now(),moved:false};else{drag={moved:true};hideTip();for(const id of pointers.keys())try{surface.setPointerCapture(id)}catch{}}},{signal});
    surface.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;const old=pointers.get(e.pointerId),before=pair(),p=local(e);pointers.set(e.pointerId,p);const after=pair();if(before&&after&&before.d>0){cam.x+=after.x-before.x;cam.y+=after.y-before.y;universeZoom(zoomLevel*after.d/before.d,after.x,after.y);drag={moved:true};e.preventDefault();return}if(!drag)return;const dx=p.x-old.x,dy=p.y-old.y;if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>6){drag.moved=true;hideTip();try{surface.setPointerCapture(e.pointerId)}catch{}}if(drag.moved){cam.x+=dx;cam.y+=dy;vel.x=.6*dx+.4*vel.x;vel.y=.6*dy+.4*vel.y;moveWorld();wake();e.preventDefault()}},{signal,passive:false});
@@ -2257,7 +2293,7 @@ function mountAdminMap(universeHost=null){
  document.addEventListener('pointerdown',e=>{if(!armed)return;if(e.target.closest?.('.lab-map-tooltip')||e.target.closest?.('.lab-bubble')===armed.el)return;hideTip()},{capture:true,signal});
  document.addEventListener('visibilitychange',wake,{signal});document.addEventListener('noise:motion-preferences',()=>{applySettings();wake()},{signal});reduced.addEventListener?.('change',()=>{applySettings();wake()},{signal});window.addEventListener('resize',scheduleResize,{signal});
  if(universe){visible=true;player.addEventListener('track',followUniverseTrack,{signal});player.addEventListener('update',wake,{signal})}else if(typeof IntersectionObserver==='function'){observer=new IntersectionObserver(entries=>{visible=entries.some(e=>e.isIntersecting);wake()},{root:$('#now-playing')});observer.observe(host)}else visible=true;
- const controller={host,refresh,activate,fit:fitUniverse,zoom:direction=>universeZoom(zoomLevel*(direction>0?1.35:1/1.35)),search:value=>{const q=nameKey(value.trim());if(q&&universeGraphData){const n=universeGraphData.byId.get(q)||universeGraphData.nodes.find(n=>n.id.includes(q));if(n)focusUniverse(n.id,true)}},reset(){hideTip();resetCamera()},fullscreen(){fullscreen(!full)},close(){if(full){fullscreen(false);return}exitConnections()},settings(rebuildMap){applySettings();if(rebuildMap&&stage){dims();revision=-1;refresh()}else wake()},dispose(){disposed=true;++serial;stopFrame();clearTimeout(resizeTimer);clearTimeout(algorithmHintTimer);clearNodes();if(stage?.open)stage.close();observer?.disconnect();resizer?.disconnect();events.abort();drag=null;pointers.clear();universeNodes.clear()}};
+ const controller={host,refresh,activate,fit:fitUniverse,zoom:direction=>universeZoom(zoomLevel*(direction>0?1.35:1/1.35)),search:value=>{const q=nameKey(value.trim());if(q&&universeGraphData){const n=universeGraphData.byId.get(q)||universeGraphData.nodes.find(n=>n.id.includes(q));if(n)focusUniverse(n.id,true)}},reset(){hideTip();resetCamera()},fullscreen(){fullscreen(!full)},close(){if(full){fullscreen(false);return}exitConnections()},settings(rebuildMap){applySettings();if(rebuildMap&&stage){dims();revision=-1;refresh()}else wake()},dispose(){disposed=true;++serial;stopFrame();if(universeEntranceFrame)cancelAnimationFrame(universeEntranceFrame);universePending.clear();universeAdjacency.clear();universeIndex=null;universeGraphData=null;clearTimeout(resizeTimer);clearTimeout(algorithmHintTimer);clearNodes();if(stage?.open)stage.close();observer?.disconnect();resizer?.disconnect();events.abort();drag=null;pointers.clear();universeNodes.clear()}};
  if(!universe)labMap=controller;refresh();return controller
 }
 
