@@ -2161,9 +2161,8 @@ function mountAdminMap(){
  function scheduleResize(){clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(!stage||!allowed())return;const w=W,h=H;dims();if(Math.abs(w-W)<1&&Math.abs(h-H)<1)return;void rebuild()},100)}
  function applySettings(){if(!stage)return;const cfg=adminLabScope().settings;stage.style.setProperty('--lab-link-alpha',String(cfg.links/100));stage.style.setProperty('--lab-float',String(cfg.float/100));stage.classList.toggle('lab-no-motion',!motion())}
  function positionAlgorithmHint(){if(!algorithmHint||algorithmHint.hidden||!root)return;const s=stage.getBoundingClientRect(),b=root.el.getBoundingClientRect(),x=b.left-s.left+b.width/2,y=b.top-s.top;const w=algorithmHint.offsetWidth,h=algorithmHint.offsetHeight;algorithmHint.style.left=Math.max(8,Math.min(W-w-8,x-w/2))+'px';const above=y>h+15;algorithmHint.classList.toggle('hint-below',!above);algorithmHint.style.top=Math.max(8,Math.min(H-h-8,above?y-h-13:b.bottom-s.top+25))+'px'}
- function makeStage(){host.innerHTML='<div class="lab-map-stage lab-space-map"><div class="lab-space-stars" aria-hidden="true"></div><div class="lab-space-surface"><div class="lab-space-world"><svg class="lab-space-svg" aria-hidden="true"></svg></div></div><div class="lab-map-tooltip" hidden role="status"></div><div class="connections-entry-hint connections-algorithm-hint" role="tooltip" hidden>Conoce el algoritmo de recomendaciones</div></div>';
+ function makeStage(){host.innerHTML='<div class="lab-map-stage lab-space-map"><div class="lab-space-surface"><div class="lab-space-world"><svg class="lab-space-svg" aria-hidden="true"></svg></div></div><div class="lab-map-tooltip" hidden role="status"></div><div class="connections-entry-hint connections-algorithm-hint" role="tooltip" hidden>Conoce el algoritmo de recomendaciones</div></div>';
   stage=host.querySelector('.lab-map-stage');surface=stage.querySelector('.lab-space-surface');world=stage.querySelector('.lab-space-world');svg=stage.querySelector('.lab-space-svg');tip=stage.querySelector('.lab-map-tooltip');algorithmHint=stage.querySelector('.connections-algorithm-hint');algorithmHint.hidden=false;clearTimeout(algorithmHintTimer);algorithmHintTimer=setTimeout(()=>{if(algorithmHint)algorithmHint.hidden=true},7000);
-  const stars=stage.querySelector('.lab-space-stars');for(let i=0;i<90;i++){const s=document.createElement('div'),z=1+Math.random()*2;s.className='lab-space-star';s.style.cssText='left:'+Math.random()*100+'%;top:'+Math.random()*100+'%;width:'+z+'px;height:'+z+'px;animation-delay:'+Math.random()*3+'s';stars.appendChild(s)}
   waves=Array.from({length:3},()=>{const p=document.createElementNS(NS,'path');p.setAttribute('class','lab-space-wave');svg.appendChild(p);return p});
   surface.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;if(algorithmHint)algorithmHint.hidden=true;player.prepareVisualAudio?.();drag={id:e.pointerId,x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,t:performance.now(),moved:false};vel.x=vel.y=0;fly=null},{signal});
   surface.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.lx,dy=e.clientY-drag.ly;drag.lx=e.clientX;drag.ly=e.clientY;drag.t=performance.now();if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>6){drag.moved=true;hideTip();surface.classList.add('g');try{surface.setPointerCapture(e.pointerId)}catch{}}if(drag.moved){cam.x+=dx;cam.y+=dy;vel.x=.6*dx+.4*vel.x;vel.y=.6*dy+.4*vel.y;moveWorld();e.preventDefault()}},{signal,passive:false});
@@ -2189,14 +2188,19 @@ function mountAdminMap(){
 
 // Connections is an optional visual mode of the existing player, not a second player.
 const CONNECTIONS_HOLD_MS=1500;
-let connectionsPhase='idle',connectionsTimer=0,connectionsSerial=0,connectionsHintTimer=0;
-const connectionsSheet=$('#now-playing'),connectionsHost=$('#player-connections-map'),connectionsLabel=connectionsSheet.querySelector('.connections-label'),connectionsExitHint=connectionsSheet.querySelector('.connections-exit-hint');
+let connectionsPhase='idle',connectionsTimer=0,connectionsSerial=0,connectionsHintTimer=0,connectionsStarsTimer=0;
+const connectionsSheet=$('#now-playing'),connectionsHost=$('#player-connections-map'),connectionsLabel=connectionsSheet.querySelector('.connections-label'),connectionsExitHint=connectionsSheet.querySelector('.connections-exit-hint'),connectionsStars=$('#connections-starfield');
 function connectionsEligible(){return state.settings.noiseConnections!==false&&!!player.track&&!connectionsSheet.hidden&&!connectionsSheet.classList.contains('car-active')&&!connectionsSheet.classList.contains('sheet-closing')&&!connectionsSheet.classList.contains('now-compact')}
 function connectionsVisible(){return connectionsPhase==='active'&&connectionsEligible()}
 function connectionsReduced(){return state.settings.disableGeneralMotion===true||matchMedia('(prefers-reduced-motion: reduce)').matches}
+function prepareConnectionsStars(){
+ clearTimeout(connectionsStarsTimer);const fragment=document.createDocumentFragment();
+ for(let i=0;i<90;i++){const star=document.createElement('span'),light=document.createElement('i'),size=1+Math.random()*2;star.className='connections-star';star.style.cssText='left:'+Math.random()*100+'%;top:'+Math.random()*100+'%;width:'+size+'px;height:'+size+'px;--star-delay:'+Math.round(i/89*1050)+'ms';light.style.setProperty('--twinkle-delay',-Math.random()*3+'s');star.appendChild(light);fragment.appendChild(star)}
+ connectionsStars.replaceChildren(fragment);
+}
 function enterConnections(){
  if(connectionsPhase!=='idle'||!connectionsEligible())return;
- connectionsPhase='entering';const token=++connectionsSerial;connectionsSheet.scrollTop=0;connectionsSheet.classList.add('connections-entering');
+ connectionsPhase='entering';const token=++connectionsSerial;connectionsSheet.scrollTop=0;prepareConnectionsStars();connectionsSheet.classList.add('connections-entering');
  // Cover contracts first as the independent night background fades in.
  const finish=()=>{if(token!==connectionsSerial||!connectionsEligible()){if(token===connectionsSerial)exitConnections(true);return}
   connectionsPhase='active';connectionsSheet.classList.add('connections-active');connectionsSheet.classList.remove('connections-entering');connectionsHost.hidden=false;connectionsLabel.hidden=false;connectionsExitHint.hidden=false;clearTimeout(connectionsHintTimer);connectionsHintTimer=setTimeout(()=>{connectionsExitHint.hidden=true},7000);connectionsHost.setAttribute('aria-hidden','false');
@@ -2206,7 +2210,7 @@ function enterConnections(){
 }
 function exitConnections(immediate=false){
  if(connectionsPhase==='idle'&&!connectionsSheet.classList.contains('connections-active'))return;
- ++connectionsSerial;clearTimeout(connectionsTimer);clearTimeout(connectionsHintTimer);connectionsExitHint.hidden=true;connectionsPhase='idle';stopAdminMap();connectionsHost.replaceChildren();connectionsHost.hidden=true;connectionsHost.setAttribute('aria-hidden','true');connectionsLabel.hidden=true;connectionsSheet.classList.remove('connections-entering','connections-active','connections-ready');connectionsSheet.scrollTop=0;
+ ++connectionsSerial;clearTimeout(connectionsTimer);clearTimeout(connectionsHintTimer);connectionsExitHint.hidden=true;connectionsPhase='idle';stopAdminMap();connectionsHost.replaceChildren();connectionsHost.hidden=true;connectionsHost.setAttribute('aria-hidden','true');connectionsLabel.hidden=true;connectionsSheet.classList.remove('connections-entering','connections-active','connections-ready');clearTimeout(connectionsStarsTimer);if(immediate)connectionsStars.replaceChildren();else connectionsStarsTimer=setTimeout(()=>{if(connectionsPhase==='idle')connectionsStars.replaceChildren()},300);connectionsSheet.scrollTop=0;
 }
 function syncConnections(){if(!connectionsEligible()){if(connectionsPhase!=='idle')exitConnections(true);return}if(connectionsVisible())mountAdminMap()}
 {

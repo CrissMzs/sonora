@@ -678,7 +678,7 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #now-playing.connections-active .now-art-space{isolation:auto;container-type:normal;overflow:visible;position:relative}
 #now-playing.connections-active #player-connections-map{position:absolute;left:calc(50% - 50vw);width:100vw;top:calc(-1 * (env(safe-area-inset-top,0px) + 57px));bottom:0;z-index:2;opacity:0;transition:opacity .4s ease}
 #now-playing.connections-ready #player-connections-map{opacity:1}
-#now-playing #player-connections-map .lab-map-stage.lab-space-map{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;border-radius:0;max-height:none;max-width:none;box-shadow:none;isolation:isolate;background:radial-gradient(ellipse at 21% 24%,#5c288219,transparent 58%),radial-gradient(ellipse at 76% 66%,#74319c16,transparent 57%),radial-gradient(ellipse at 47% 95%,#43165f14,transparent 55%),#000}
+#now-playing #player-connections-map .lab-map-stage.lab-space-map{position:absolute;inset:0;width:100%;height:100%;margin:0;border:0;border-radius:0;max-height:none;max-width:none;box-shadow:none;isolation:isolate;background:transparent}
 #now-playing #player-connections-map .lab-bubble-caption{font-weight:400}
 #now-playing.connections-active .connections-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(10px,1.7dvh,18px);position:relative;z-index:4;margin:0 -27px;padding:13px 27px calc(env(safe-area-inset-bottom,0px) + 14px);border:1px solid #ffffff12;border-bottom:0;border-radius:25px 25px 0 0;background:radial-gradient(ellipse at 72% 10%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 52%),linear-gradient(145deg,#17151bcf,#100f13f5 75%);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);animation:connections-panel-in .45s ease both}
 @keyframes connections-panel-in{from{opacity:.65;translate:0 12px}to{opacity:1;translate:0 0}}
@@ -707,3 +707,18 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #now-playing .connections-algorithm-hint.hint-below::after{top:0;transform:translate(-50%,-4px) rotate(225deg)}
 @keyframes connections-hint-in{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#now-playing .connections-entry-hint{animation:none}}
+
+/* One continuous sky: draw the same stars during the hold and keep them behind the live map. */
+#now-playing .now-primary>#connections-starfield{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .3s ease;display:block}
+#now-playing:is(.connections-entering,.connections-active) .now-primary>#connections-starfield{opacity:1}
+#now-playing .connections-star{position:absolute;display:block;border-radius:50%;opacity:0;transform:scale(0);animation:connections-star-reveal .45s ease-out var(--star-delay,0ms) both}
+#now-playing .connections-star>i{display:block;width:100%;height:100%;border-radius:50%;background:#fff;box-shadow:0 0 3px #dfc3ff66;animation:lab-space-tw 3s ease-in-out var(--twinkle-delay,0ms) infinite alternate}
+@keyframes connections-star-reveal{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}
+#now-playing .now-tools>#share-invite-button{transition:background-color .3s ease,color .3s ease,filter .3s ease}
+#now-playing:is(.connections-entering,.connections-active) .now-tools>#share-invite-button{background:rgba(28,25,31,.95)!important;background-image:none!important;color:#fff!important;border-color:#ffffff16!important;box-shadow:none!important}
+#now-playing.connections-entering .now-tools>#share-invite-button{transition:background-color 1.5s ease,color 1.5s ease,filter 1.5s ease}
+#now-playing:is(.connections-entering,.connections-active) #share-invite-button :is(.share-combined-content,.share-button-label,.share-button-row,.share-plus-icon){color:inherit;background:transparent}
+@media(prefers-reduced-motion:reduce){#now-playing .connections-star{animation:none;opacity:1;transform:none}#now-playing .connections-star>i{animation:none;opacity:.55}#now-playing .now-tools>#share-invite-button{transition:none!important}}
+:root[data-disable-general-motion=true] #now-playing .connections-star{animation:none;opacity:1;transform:none}
+:root[data-disable-general-motion=true] #now-playing .connections-star>i{animation:none;opacity:.55}
+:root[data-disable-general-motion=true] #now-playing .now-tools>#share-invite-button{transition:none!important}
