@@ -79,3 +79,26 @@ export function universeEvidence(edge,graph){
  return {a:a.label,b:b.label,kind:edge.kind,collaborations:edge.collaborations,examples:edge.examples,genres};
 }
 export function universeEase(progress){const t=Math.max(0,Math.min(1,progress));return 1-(1-t)**3}
+
+// The central artist owns every one of its connections, even off screen.
+export function universeFocus(nodes,{x,y,zoom,width,height}){
+ let best=null,distance=Infinity;for(const n of nodes){const px=n.x*zoom+x,py=n.y*zoom+y;if(px<0||px>width||py<0||py>height)continue;const d=(px-width/2)**2+(py-height/2)**2;if(d<distance){distance=d;best=n}}return best
+}
+export function universeWantedEdges(nodes,adjacency,focus){
+ const ids=new Set(nodes.map(n=>n.id)),wanted=new Map();
+ if(focus)for(const e of adjacency.get(focus.id)||[])wanted.set(e.key,e);
+ for(const n of nodes)for(const e of adjacency.get(n.id)||[])if(ids.has(e.a)&&ids.has(e.b))wanted.set(e.key,e);
+ return wanted
+}
+// Clip the actual quadratic at the first viewport exit, without a giant SVG.
+export function universeClipCurve(curve,rect){
+ const {a,c,b}=curve,inside=p=>p.x>=rect.left&&p.x<=rect.right&&p.y>=rect.top&&p.y<=rect.bottom;
+ if(!inside(a))return null;
+ if(inside(c)&&inside(b))return curve;
+ const at=t=>{const u=1-t;return {x:u*u*a.x+2*u*t*c.x+t*t*b.x,y:u*u*a.y+2*u*t*c.y+t*t*b.y}};
+ let lo=0,hi=1,found=false;
+ for(let i=1;i<=24;i++){const t=i/24;if(!inside(at(t))){hi=t;lo=(i-1)/24;found=true;break}}
+ if(!found)return curve;
+ for(let i=0;i<16;i++){const m=(lo+hi)/2;if(inside(at(m)))lo=m;else hi=m}
+ return {a,c:{x:a.x+(c.x-a.x)*lo,y:a.y+(c.y-a.y)*lo},b:at(lo)}
+}
