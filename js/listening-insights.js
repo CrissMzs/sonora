@@ -23,8 +23,15 @@ export function createMomentHistory(scope,storage=localStorage){
  function prune(now=new Date()){const cutoff=new Date(now);cutoff.setDate(cutoff.getDate()-59);const day=momentDay(cutoff);for(const [k,r] of data)if(r.day<day){data.delete(k);dirty=true}if(data.size>4000){const sorted=[...data].sort((a,b)=>a[1].day.localeCompare(b[1].day)||a[1].seconds-b[1].seconds);for(const [k] of sorted.slice(0,data.size-4000)){data.delete(k);dirty=true}}}
  return {record(id,day,slot,seconds){if(typeof id!=='string'||!Number.isInteger(slot)||slot<0||slot>3||!Number.isFinite(seconds)||seconds<=0)return;ensure();const k=JSON.stringify([day,slot,id]),r=data.get(k)||{id,day,slot,seconds:0};r.seconds+=seconds;data.set(k,r);dirty=true;if(data.size>4100)prune()},rows(){ensure();prune();return [...data.values()]},flush(){ensure();prune();flush()}}
 }
+export const MOMENT_PERIODS=Object.freeze([
+ Object.freeze({id:'dawn',label:'Madrugada',greeting:'De madrugada',start:0,end:6}),
+ Object.freeze({id:'morning',label:'Mañana',greeting:'Buenos días',start:6,end:12}),
+ Object.freeze({id:'afternoon',label:'Tarde',greeting:'Tu tarde',start:12,end:18}),
+ Object.freeze({id:'night',label:'Noche',greeting:'Tu noche',start:18,end:24})
+]);
+export function momentPeriod(hour){const h=Number(hour);return Number.isInteger(h)&&h>=0&&h<24?MOMENT_PERIODS[Math.floor(h/6)]:null}
 export function momentSelection(tracks,daily,hourly,now=new Date()){
- const slot=Math.floor(now.getHours()/6),weekday=now.getDay(),label=['De madrugada','Buenos días','Tu tarde','Tu noche'][slot],today=momentDay(now),cut=new Date(now);cut.setDate(cut.getDate()-59);const min=momentDay(cut),by=new Map(tracks.map(t=>[t.id,t]));
+ const slot=Math.floor(now.getHours()/6),weekday=now.getDay(),label=MOMENT_PERIODS[slot].greeting,today=momentDay(now),cut=new Date(now);cut.setDate(cut.getDate()-59);const min=momentDay(cut),by=new Map(tracks.map(t=>[t.id,t]));
  const valid=r=>by.has(r.id)&&r.day>=min&&r.day<=today&&Number(r.seconds)>0;
  const hours=(hourly||[]).filter(r=>valid(r)&&r.slot===slot),days=(daily||[]).filter(valid),sameDay=days.filter(r=>new Date(r.day+'T12:00:00').getDay()===weekday);
  const enough=(rows,n)=>new Set(rows.map(r=>r.day)).size>=n&&rows.reduce((s,r)=>s+Number(r.seconds),0)>=300;
