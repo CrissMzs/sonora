@@ -10,12 +10,12 @@ export function universeGraph(tracks,{artistNames,nameKey,trackGenres,current}){
  }
  for(const n of nodes.values())for(const g of n.genres){if(!genres.has(g))genres.set(g,[]);genres.get(g).push(n)}
  // Sparse bridges between artists sharing a genre; collaboration edges have priority.
- for(const [genre,group] of genres){group.sort((a,b)=>b.count-a.count||a.id.localeCompare(b.id));for(let i=1;i<group.length;i++){link(group[Math.floor((i-1)/12)].id,group[i].id,'genre',genre);if(i>1&&i%4===0)link(group[i-1].id,group[i].id,'genre',genre)}}
+ for(const [genre,group] of genres){group.sort((a,b)=>b.count-a.count||a.id.localeCompare(b.id));for(let i=1;i<group.length;i++){link(group[Math.floor((i-1)/6)].id,group[i].id,'genre',genre);if(i>1&&i%4===0)link(group[i-1].id,group[i].id,'genre',genre)}}
  // A single undirected connection consumes one slot at BOTH endpoints.
  // Keep strongest actual collaborations first, then the existing genre candidates.
  const candidates=[...edges.values()].sort((a,b)=>b.collaborations-a.collaborations||b.genres.size-a.genres.size);
  edges.clear();for(const n of nodes.values())n.links.clear();
- for(const e of candidates){const a=nodes.get(e.a),b=nodes.get(e.b);if(a.links.size>=15||b.links.size>=15)continue;edges.set(e.key,e);a.links.add(b.id);b.links.add(a.id)}
+ for(const e of candidates){const a=nodes.get(e.a),b=nodes.get(e.b);if(a.links.size>=7||b.links.size>=7)continue;edges.set(e.key,e);a.links.add(b.id);b.links.add(a.id)}
  const root=names(current||{}).map(nameKey).find(id=>nodes.has(id))||nodes.keys().next().value;
  const seen=new Set(),components=[],ordered=[root,...nodes.keys()].filter(Boolean);
  // Grow each constellation from its actual parent on a collision-free hexagonal lattice.
@@ -53,7 +53,19 @@ export function universeGraph(tracks,{artistNames,nameKey,trackGenres,current}){
   if(x+w>left+span&&row){x=left;y+=row;row=0}
   for(const n of c.nodes){n.x+=x-c.l;n.y+=y-c.t}x+=w;row=Math.max(row,h)
  }
+ // Expand the entire finished layout radially from the original root.
+ // Both tangential and radial distances grow, without changing the graph or
+ // moving the root. The bounded expansion avoids unmanageably large maps.
+ for(const n of nodes.values()){const p=universeSpread(n.x,n.y);n.x=p.x;n.y=p.y}
  return {nodes:[...nodes.values()],edges:[...edges.values()],edgeByKey:edges,byId:nodes,root,components:components.length,order:components.flatMap(c=>c.nodes)};
+}
+
+// Smooth monotone radial expansion: near the origin the original spacing
+// is preserved; farther away the local separation gradually increases.
+export function universeSpread(x,y){
+ const radius=Math.hypot(x,y);if(!radius)return {x,y};
+ const scale=1800,strength=1.4,expanded=radius+strength*(radius-scale*Math.log1p(radius/scale)),factor=expanded/radius;
+ return {x:x*factor,y:y*factor}
 }
 
 // Spatial buckets keep viewport lookups independent of the total rendered graph.
