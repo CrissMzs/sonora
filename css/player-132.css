@@ -603,3 +603,25 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #admin-connections .lab-fullscreen .lab-live-map{aspect-ratio:auto}
 #admin-connections .lab-link-real{opacity:calc(var(--lab-link-alpha,.55)*var(--lab-edge-fade,1)*.8)}
 #admin-connections .lab-link-similar{opacity:calc(var(--lab-link-alpha,.55)*var(--lab-edge-fade,1)*.5)}
+
+/* Connections: dark violet space, independent of the app's accent. */
+#admin-connections .lab-map-stage{background-color:#10071d;background-image:radial-gradient(ellipse at 48% 36%,#39205e 0%,#241136 36%,transparent 73%),linear-gradient(145deg,#200d3a,#0b0614 78%),radial-gradient(circle at 17px 19px,#e4eeffb8 0 .65px,transparent 1.2px);background-size:auto,auto,73px 89px}
+#admin-connections .lab-map-stage::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle at 17px 19px,#f3e8ffab 0 .65px,transparent 1.2px),radial-gradient(circle at 53px 37px,#d6bfff76 0 .8px,transparent 1.4px),radial-gradient(circle at 37px 69px,#fff8 0 .5px,transparent 1.1px);background-size:73px 89px,107px 113px,137px 151px;animation:lab-star-twinkle 5s ease-in-out infinite alternate;z-index:-1}
+@keyframes lab-star-twinkle{from{opacity:.42}to{opacity:1}}
+#admin-connections .lab-orbits{stroke:#ddc5ff;opacity:.22;transform-box:fill-box;transform-origin:center;transform:rotate(-90deg)}
+#admin-connections .lab-node-halo{opacity:.48;filter:blur(4px)}
+#admin-connections [data-lab-root] .lab-node-halo{opacity:.65;stroke-width:8}
+#admin-connections .lab-graph-node{fill:#241537}
+#admin-connections .lab-photo,#admin-connections .lab-photo .artist-portrait{background:#2a1b3e;color:#d9c5ee}
+#admin-connections .lab-map-tooltip{background:#1b102df5;border-color:#a783d45c;max-height:min(64%,440px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;pointer-events:auto;scrollbar-width:thin;animation:lab-tip-appear .2s ease-out}
+@keyframes lab-tip-appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+#admin-connections .lab-candidate-heading{display:block;margin-top:12px;font-size:13px}
+#admin-connections .lab-candidate{border-top:1px solid #e0c5ff24;padding:8px 0;font-size:12px}
+#admin-connections .lab-candidate summary{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;list-style:none}
+#admin-connections .lab-candidate summary::before{content:'›';color:#c9a8ff;font-size:16px}
+#admin-connections .lab-candidate[open] summary::before{transform:rotate(90deg)}
+#admin-connections .lab-candidate summary span{flex:1;min-width:0;overflow-wrap:anywhere}
+#admin-connections .lab-score-parts{display:flex;flex-wrap:wrap;gap:4px;color:#e4d4f5}
+#admin-connections .lab-score-parts span{padding:3px 6px;border-radius:6px;background:#ffffff12;font-size:10px}
+#admin-connections .lab-map-toolbar button{background:#211332e8}
+@media(prefers-reduced-motion:reduce){#admin-connections .lab-map-stage::before,#admin-connections .lab-map-tooltip{animation:none}}

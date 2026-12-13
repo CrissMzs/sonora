@@ -273,15 +273,21 @@ export function artistConnectionsTree(source,selected,{anchor=null,allowed=null,
 }
 // Pick the best playable recording of a deliberately selected artist.
 export function connectionTrack(source,anchor,artist,allowed=null){
- if(!anchor?.id)return null;
- const i=indexFor(source),root=i.info(anchor),key=djCompact(artist),group=i.artists.get(key),memo=new Map();if(!group)return null;
- let best=null;
+ return connectionCandidates(source,anchor,artist,allowed)[0]||null;
+}
+// The same ordered candidates power playback and the explainable Connections tooltip.
+export function connectionCandidates(source,anchor,artist,allowed=null){
+ if(!anchor?.id)return [];
+ const i=indexFor(source),root=i.info(anchor),key=djCompact(artist),group=i.artists.get(key),memo=new Map();if(!group)return [];
+ const candidates=[];
  for(const id of group.tracks){if(id===anchor.id||allowed&&!allowed.has(id))continue;const p=i.rows.get(id);if(!p||p.main!==key)continue;
   const style=radioStyle(i,root,p,memo),audio=radioAudio(root,p),same=sameArtist(root,p),affinity=style?.score??0,known=style!==null;
-  const score=affinity*6+(audio.score??0)*1.5+(audio.year??0)*.15+popularityScore(i,p)*.5+(same?.15:0)-(known&&style.best===0?3:0);
-  if(!best||score>best.score||score===best.score&&String(id)<String(best.track.id))best={track:p.t,score,genres:root.raw.filter(g=>p.raw.includes(g)),affinity:known?affinity:null,audio:audio.score};
+  const components={genre:affinity*6,audio:(audio.score??0)*1.5,year:(audio.year??0)*.15,popularity:popularityScore(i,p)*.5,sameArtist:same?.15:0,penalty:known&&style.best===0?-3:0};
+  const score=Object.values(components).reduce((a,b)=>a+b,0);
+  const x=radioFeature(root.t),y=radioFeature(p.t),compared=Object.keys(x).filter(k=>x[k]!=null&&y[k]!=null);
+  candidates.push({track:p.t,score,genres:root.raw.filter(g=>p.raw.includes(g)),affinity:known?affinity:null,audio:audio.score,year:audio.year,popularity:musicPopularity(p.t),components,compared,referenceFeatures:x,candidateFeatures:y});
  }
- return best;
+ return candidates.sort((a,b)=>b.score-a.score||(String(a.track.id)<String(b.track.id)?-1:String(a.track.id)>String(b.track.id)?1:0));
 }
 function taste(i,stats,favorites,recent){
  const tracks=new Map(),artists=new Map(),genres=new Map(),heard=new Set([...favorites,...recent]),fav=new Set(favorites),rank=new Map(recent.slice(0,80).map((id,n)=>[id,n]));

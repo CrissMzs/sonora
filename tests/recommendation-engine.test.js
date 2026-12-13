@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,createDJLocalGraph,selectDJCommand,AUTOPLAY_TUNING_DEFAULTS,playlistSuggestions,genreSpectrum,artistConnections,artistConnectionsTree,connectionTrack} from '../js/music-discovery.js';
+import {graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,createDJLocalGraph,selectDJCommand,AUTOPLAY_TUNING_DEFAULTS,playlistSuggestions,genreSpectrum,artistConnections,artistConnectionsTree,connectionTrack,connectionCandidates} from '../js/music-discovery.js';
 const t=(id,artist,genres,album='Record '+artist,artists=[artist])=>({id,title:id,artist,artists,genres,album});
 const tracks=[
  t('lm','Luis Miguel',['bolero','latin pop'],'Romance'),t('lm2','Luis Miguel',['balada romantica'],'Romance'),t('jj','José José',['balada romantica']),t('cam','Camilo Sesto',['balada latina']),t('rock','Luis Miguel',['rock'],'Other'),
@@ -111,4 +111,10 @@ test('Connections retains the previous center as a unique navigation node when a
  assert.equal(result.nodes.filter(n=>n.label==='Ana').length,1);
  assert.equal(result.levels[0][0].parent,result.root.key);
  assert.equal(connectionTrack(rows,b,'Ana').track.id,'a');
+});
+
+test('Connections exposes ordered primary-artist candidates with the exact playback score',()=>{
+ const root={id:'a',title:'A',artist:'Ana',artists:['Ana'],genres:['pop'],bpm:100,energy:.6,year:2020};
+ const rows=[root,{id:'b',title:'B',artist:'Beto',artists:['Beto'],genres:['pop'],bpm:101,energy:.6,year:2021},{id:'c',title:'C',artist:'Beto',artists:['Beto'],genres:['rock'],bpm:160,energy:.2},{id:'d',title:'D',artist:'Ana, Beto',artists:['Ana','Beto'],genres:['pop']}];
+ const list=connectionCandidates(rows,root,'Beto');assert.deepEqual(list.map(x=>x.track.id),['b','c']);assert.equal(connectionTrack(rows,root,'Beto').track.id,list[0].track.id);assert.equal(list[0].score,Object.values(list[0].components).reduce((a,b)=>a+b,0));assert(list[0].compared.includes('bpm'));assert.deepEqual(connectionCandidates(rows,root,'Beto',new Set(['d'])),[]);
 });
