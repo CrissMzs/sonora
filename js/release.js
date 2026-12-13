@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.18',changes:Object.freeze(['Connections: bisnietos reales, opacidad por nivel en nodos y líneas.','Burbujas 20% más grandes, separación 15% mayor, nombres más pequeños.','Espacio casi negro con nebulosas moradas.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.19',changes:Object.freeze(['Connections: mapa limitado al artista central, hijos y nietos.','Fondo negro con nebulosas violetas mucho más sutiles.'])});
