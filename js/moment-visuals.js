@@ -21,7 +21,7 @@ export function momentScene(period){
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 840" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">'+defs+art+'</svg>'
 }
 export function createMomentVisuals(sheet,player){
- const scene=sheet.querySelector('.moment-player-scenery'),owner={},root=document.documentElement;let period='',frame=0,node=null,bins=null,last=0;
+ const scene=sheet.querySelector('.moment-player-scenery'),art=sheet.querySelector('#full-art'),owner={},root=document.documentElement;let flareLayer=null;let period='',frame=0,node=null,bins=null,last=0;
  const envelopes=[0,0,0],baseline=[0,0,0],peaks=[0,0,0],keys=['bass','mid','high'];
  const canRun=()=>!!period&&!sheet.hidden&&!sheet.classList.contains('sheet-closing')&&!sheet.classList.contains('car-active')&&!document.hidden&&!player.audio.paused&&!player.audio.ended&&root.dataset.disableWaves!=='true'&&root.dataset.disableGeneralMotion!=='true'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
  function release(){if(node)player.releaseVisualAnalyser?.(node,owner);node=null;bins=null}
@@ -30,6 +30,6 @@ export function createMomentVisuals(sheet,player){
   let raw=[0,0,0];if(node&&bins){node.getByteFrequencyData(bins);raw=momentBands(bins,node.context?.sampleRate||48000,node.fftSize)}
   for(let j=0;j<3;j++){const b=raw[j];baseline[j]+=(b-baseline[j])*.055;peaks[j]=Math.max(b,peaks[j]*.98);const target=clamp((Math.max(0,b-baseline[j])*3.2+b*.18)/Math.max(.3,peaks[j]*.8));envelopes[j]+=(target-envelopes[j])*(target>envelopes[j]?.5:.12);sheet.style.setProperty('--mv-'+keys[j],momentScale(period,envelopes[j]).toFixed(4))}
  }frame=requestAnimationFrame(tick)}
- function sync(id){if(id!==period){stop();period=id||'';scene.innerHTML=period?momentScene(period):''}if(canRun()){if(!frame)frame=requestAnimationFrame(tick)}else if(frame||node)stop()}
+ function sync(id){if(id!==period){stop();period=id||'';flareLayer?.remove();flareLayer=null;scene.innerHTML=period?momentScene(period):'';if(period==='morning'&&art){const flare=scene.querySelector('.moment-photo-flare');if(flare){flareLayer=document.createElement('div');flareLayer.className='moment-cover-flare';flareLayer.setAttribute('aria-hidden','true');flareLayer.append(flare);art.append(flareLayer)}}}if(canRun()){if(!frame)frame=requestAnimationFrame(tick)}else if(frame||node)stop()}
  return {sync,stop}
 }

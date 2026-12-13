@@ -38,7 +38,8 @@ export function createPlayerSheet(sheet){
   // controls are translated, so measuring the threshold cannot feed back into itself.
   const titleTop=m.top-s.top+sheet.scrollTop;
   threshold=compactPlayerThreshold(titleTop,sheet.clientHeight,h.height);
-  const unshifted=tl.top-s.top+sheet.scrollTop+(compact?(parseFloat(sheet.style.getPropertyValue('--compact-lift'))||0):0);
+  const transform=getComputedStyle(timeline).transform;let translatedY=0;try{if(transform&&transform!=='none')translatedY=new DOMMatrixReadOnly(transform).m42}catch{if(compact)translatedY=-(parseFloat(sheet.style.getPropertyValue('--compact-lift'))||0)}
+  const unshifted=tl.top-s.top+sheet.scrollTop-translatedY;
   const lift=Math.max(0,unshifted-threshold.enter-h.height-12);
   sheet.style.setProperty('--compact-lift',Math.round(lift)+'px');
   sheet.style.setProperty('--collapse-distance',Math.ceil(threshold.enter+lift+24)+'px');

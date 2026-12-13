@@ -131,7 +131,7 @@
 #now-playing .now-fixed-anchor{position:sticky;top:0;height:0;z-index:8;pointer-events:none}
 #now-playing .now-fixed-header{position:absolute;inset:0 0 auto;box-sizing:border-box;width:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-items:center;justify-content:stretch;gap:0;letter-spacing:normal;font-weight:400;visibility:hidden;pointer-events:none;padding:calc(env(safe-area-inset-top,0px) + 4px) 27px 13px;background:var(--bg)}
 #now-playing.now-compact .now-fixed-header{visibility:visible;pointer-events:auto}
-#now-playing.now-compact .now-primary>.now-header,#now-playing.now-compact .now-primary>.sheet-handle,#now-playing.now-compact .now-primary>.now-art-space,#now-playing.now-compact .now-primary>.now-meta{visibility:hidden;pointer-events:none}
+#now-playing.now-compact .now-primary>.now-header,#now-playing.now-compact .now-primary>.sheet-handle,#now-playing.now-compact .now-primary>.now-art-space,#now-playing.now-compact .connections-controls>.now-meta{visibility:hidden;pointer-events:none}
 #now-playing .now-fixed-handle{display:grid;place-items:center;justify-self:stretch;width:100%;min-width:0;height:20px;padding:0;margin:0 0 9px;background:transparent}
 #now-playing .now-fixed-handle span{display:block;width:53px;height:4.5px;border-radius:99px;background:var(--muted);opacity:.35}
 #now-playing .now-fixed-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-width:0}
@@ -143,14 +143,14 @@
 #now-playing .now-fixed-row .now-artist{font-size:14px;margin:0;line-height:1.2}
 #now-playing .now-fixed-row .now-origin-compact{font-size:11px;line-height:1.2;text-align:left;align-self:flex-start;padding:0;max-width:100%}
 #now-playing .now-fixed-row .now-heart{flex:none}
-#now-playing .now-primary>.full-timeline,#now-playing .now-primary>.full-controls,#now-playing .now-primary>.now-tools,#now-playing .now-primary>.now-quality,#now-playing .now-extras{transform:translateY(0);transition:transform .26s cubic-bezier(.22,.72,.19,1)}
-#now-playing.now-compact .now-primary>.full-timeline,#now-playing.now-compact .now-primary>.full-controls,#now-playing.now-compact .now-primary>.now-tools,#now-playing.now-compact .now-primary>.now-quality,#now-playing.now-compact .now-extras{transform:translateY(calc(-1 * var(--compact-lift)))}
+#now-playing .connections-controls>.full-timeline,#now-playing .connections-controls>.full-controls,#now-playing .connections-controls>.now-tools,#now-playing .connections-controls>.now-quality,#now-playing .now-extras{transform:translateY(0);transition:transform .26s cubic-bezier(.22,.72,.19,1)}
+#now-playing.now-compact .connections-controls>.full-timeline,#now-playing.now-compact .connections-controls>.full-controls,#now-playing.now-compact .connections-controls>.now-tools,#now-playing.now-compact .connections-controls>.now-quality,#now-playing.now-compact .now-extras{transform:translateY(calc(-1 * var(--compact-lift)))}
 #now-playing .now-extras{display:flex;flex-direction:column;gap:24px;min-height:max(130px,var(--collapse-distance));padding-top:12px}
 #now-playing .now-extras .lyrics-panel{flex:none;margin:0}
 #now-playing .now-extras .up-next{flex:none;margin:0}
 @media(max-width:370px){#now-playing .now-fixed-header{padding-inline:18px}#now-playing .now-fixed-row{gap:9px}}
 @media(max-height:530px){#now-playing .now-fixed-header{padding-top:calc(env(safe-area-inset-top,0px) + 2px);padding-bottom:7px}#now-playing .now-fixed-handle{height:12px;margin-bottom:4px}#now-playing .now-fixed-art{width:44px}#now-playing #compact-title{font-size:15px}#now-playing .now-fixed-row .now-artist{font-size:12px}#now-playing .now-fixed-row .now-origin-compact{font-size:10px}}
-@media(prefers-reduced-motion:reduce){#now-playing .now-primary>.full-timeline,#now-playing .now-primary>.full-controls,#now-playing .now-primary>.now-tools,#now-playing .now-primary>.now-quality,#now-playing .now-extras{transition:none}}
+@media(prefers-reduced-motion:reduce){#now-playing .connections-controls>.full-timeline,#now-playing .connections-controls>.full-controls,#now-playing .connections-controls>.now-tools,#now-playing .connections-controls>.now-quality,#now-playing .now-extras{transition:none}}
 #now-playing .now-artist-info{display:grid;gap:12px;width:100%;min-width:0}
 #now-playing .now-artist-info[hidden]{display:none}
 #now-playing .now-artist-card{display:flex;align-items:center;text-align:left;gap:13px;width:100%;min-width:0;padding:14px;border-radius:20px;background:var(--soft);color:var(--text)}
@@ -765,3 +765,20 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 /* Photographic reference flare: alpha-only light, no checkerboard, no SVG approximation. */
 #now-playing[data-moment-period=morning] .moment-player-scenery>.moment-photo-flare{position:absolute;display:block;left:13%;top:3%;width:112%;max-width:none;height:auto;pointer-events:none;transform-origin:64.5% 41%;opacity:.94;filter:none;mix-blend-mode:screen;transform:scale(var(--mv-bass,1))}
 @media(prefers-reduced-motion:reduce){#now-playing[data-moment-period=morning] .moment-player-scenery>.moment-photo-flare{transform:none}}
+
+/* Compact transport and extras share one translation, regardless of player skin.
+   The real DOM is nested in .connections-controls, not directly in .now-primary. */
+#now-playing:not(.connections-active):not(.car-active) .now-primary{position:relative}
+#now-playing .now-extras{position:relative}
+#now-playing .now-extras .lyrics-panel{overflow:hidden;isolation:isolate;flex-shrink:0}
+#now-playing.connections-active .connections-controls>:is(.full-timeline,.full-controls,.now-tools,.now-quality){transform:none;transition:none}
+#now-playing.now-compact .connections-controls>.now-meta{visibility:hidden;pointer-events:none}
+
+/* Put the photo flare above the artwork, below the bookmark/EQ controls.
+   The hotspot sits on the upper right edge, not underneath opaque album art. */
+#now-playing #full-art>.moment-cover-flare{display:none}
+#now-playing[data-moment-period=morning]:not(.now-compact) #full-art>.moment-cover-flare{display:block;position:absolute;inset:0;z-index:5;overflow:visible;pointer-events:none;mix-blend-mode:screen}
+#now-playing[data-moment-period=morning] #full-art>.moment-cover-flare>.moment-photo-flare{position:absolute;display:block;width:142%!important;height:auto!important;max-width:none!important;max-height:none!important;object-fit:contain!important;left:-5%;top:-34%;opacity:1;transform-box:border-box;transform-origin:64.5% 41%;transform:scale(var(--mv-bass,1));pointer-events:none;filter:brightness(1.2)}
+#now-playing.now-compact #full-art>.moment-cover-flare{display:none!important}
+@media(prefers-reduced-motion:reduce){#now-playing[data-moment-period=morning] #full-art>.moment-cover-flare>.moment-photo-flare{transform:none}}
+:root[data-disable-general-motion=true] #now-playing[data-moment-period=morning] #full-art>.moment-cover-flare>.moment-photo-flare{transform:none}
