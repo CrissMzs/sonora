@@ -55,3 +55,12 @@
 @supports not (background:color-mix(in srgb,white,transparent)){
  :root[data-liquid-glass=on]{--glass-surface:var(--panel);--glass-raised:var(--raised);--glass-card:var(--panel);--glass-control:var(--soft);--glass-selected:var(--accent-soft);--glass-edge:var(--line)}
 }
+
+/* Refractive underlay is a separate noninteractive layer. Foreground text and
+   artwork stay sharp; only the copied or native backdrop passes through optics. */
+:root[data-liquid-glass=on] .noise-optical-glass{isolation:isolate}
+:root[data-liquid-glass=on] .noise-optical-relative{position:relative}
+:root[data-liquid-glass=on] .noise-optical-glass>.noise-optical-layer{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;border:0!important;border-radius:inherit!important;overflow:hidden!important;pointer-events:none!important;z-index:-1!important;display:block!important;margin:0!important;padding:0!important;box-shadow:none!important}
+:root[data-liquid-glass=on] .noise-optical-layer::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:linear-gradient(140deg,rgba(255,255,255,var(--glass-highlight)),transparent 43%,rgba(255,255,255,calc(var(--glass-highlight)*.18)));box-shadow:inset 0 1px 1px rgba(255,255,255,var(--glass-rim));}
+:root[data-liquid-glass=on] .noise-optical-layer img{display:block;max-width:none!important;max-height:none!important}
+:root[data-liquid-glass=on] #now-playing .noise-optical-layer>svg{max-width:none!important;max-height:none!important}

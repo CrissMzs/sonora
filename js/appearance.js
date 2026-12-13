@@ -72,7 +72,7 @@ export function liquidGlassTokens(value){const n=normalizeLiquidGlass(value)/100
 const keys=Object.keys(paletteFor('rose',false));
 export function createAppearance(root,meta,getSettings){
  let colors=null,signature='',savedAccent='',glassLevel=-1;
- function applyGlass(value){const level=normalizeLiquidGlass(value);if(level===glassLevel)return;glassLevel=level;const tokens=liquidGlassTokens(level);if(level>0){for(const [key,val] of Object.entries(tokens))root.style.setProperty(key,val);root.dataset.liquidGlass='on'}else{delete root.dataset.liquidGlass;for(const key of Object.keys(tokens))root.style.removeProperty(key)}}
+ function applyGlass(value){const level=normalizeLiquidGlass(value);if(level===glassLevel)return;glassLevel=level;const tokens=liquidGlassTokens(level);if(level>0){for(const [key,val] of Object.entries(tokens))root.style.setProperty(key,val);root.dataset.liquidGlass='on';root.dataset.liquidGlassLevel=String(level)}else{delete root.dataset.liquidGlass;delete root.dataset.liquidGlassLevel;for(const key of Object.keys(tokens))root.style.removeProperty(key)}}
  function apply(){
   const settings=getSettings();applyGlass(settings.liquidGlass);const mode=['light','dark','oled','system'].includes(settings.theme)?settings.theme:'light',id=validTheme(settings.palette)?settings.palette:'lavender';
   const dark=mode==='oled'||mode==='dark'||(mode==='system'&&matchMedia('(prefers-color-scheme:dark)').matches);
