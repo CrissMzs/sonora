@@ -1,4 +1,7 @@
-# Nøise 3.26.11
+# Nøise 3.26.12
+
+- Spectrum de géneros y Connections en Pruebas del administrador, con cálculos locales.
+- Distintivo BETA en Moments, Flow y DJ.
 
 - Nøise DNA: árbol de créditos por canción, generación manual y caché local.
 - Sugerencias de playlists por afinidad, tres por página, con incorporación al final.
