@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.36',changes:Object.freeze(['Audio y reproducción: precarga de la siguiente canción para reducir las pausas, excepto en iOS.','El crossfade conserva prioridad; si la pista no está lista, se mantiene la reproducción normal.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.37',changes:Object.freeze(['Pausa progresiva de 300 ms en navegadores compatibles y pausa antes de reiniciar para actualizar.','Nøise Universe BETA en Pruebas: mapa completo de artistas con zoom por pellizco.'])});
