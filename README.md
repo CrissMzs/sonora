@@ -1,4 +1,6 @@
-# Nøise 3.26.1
+# Nøise 3.26.2
+
+- Caché local de fotos JPEG de perfil por cuenta y referencia, con limpieza de referencias obsoletas de amigos. La etiqueta E consulta el catálogo actual incluso para las colas recuperadas.
 
 - Popularidad por canción como afinidad secundaria, etiqueta E de contenido explícito, menú lateral mediante foto de perfil con contador de mensajes no leídos. Tutorial único tras la actualización; se desactiva el gesto de apertura lateral.
 

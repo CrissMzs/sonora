@@ -90,3 +90,13 @@ export function cleanLegacyImportStorage(){
 }
 export const listManualImports=scope=>{const p=manualPrefix(scope);return tx('state','readonly',s=>s.getAll(IDBKeyRange.bound(p,p+'\uffff')))};
 export const clearManualImports=scope=>{const p=manualPrefix(scope);return tx('state','readwrite',s=>s.delete(IDBKeyRange.bound(p,p+'\uffff')))};
+
+// One content-addressed JPEG per account and reference, shared by all profile views.
+const avatarPrefix=scope=>'profile-photo:v1:'+JSON.stringify(scope)+':';
+const avatarKey=(scope,ref)=>avatarPrefix(scope)+ref;
+export const getProfilePhoto=(scope,ref)=>tx('state','readonly',s=>s.get(avatarKey(scope,ref)));
+export function putProfilePhoto(scope,ref,blob){if(!/^r2j:[a-f0-9]{64}$/.test(ref)||blob?.type!=='image/jpeg'||!blob.size||blob.size>24*1024)return Promise.resolve();return tx('state','readwrite',s=>s.put(blob,avatarKey(scope,ref)))}
+export async function pruneProfilePhotos(scope,refs){
+ const d=await db,prefix=avatarPrefix(scope),keep=new Set(refs);
+ return new Promise((resolve,reject)=>{const t=d.transaction('state','readwrite'),s=t.objectStore('state'),r=s.openKeyCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));r.onsuccess=()=>{const c=r.result;if(!c)return;if(!keep.has(String(c.key).slice(prefix.length)))s.delete(c.key);c.continue()};t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})
+}
