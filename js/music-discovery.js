@@ -366,7 +366,7 @@ function djFocus(i,prompt,intent,referenceTrack){
 }
 function djPolicy(i,pool,model,playlists,f,s,seeds,limit,random,trace){
  const {q,roots,hinted,albumKeys,genres,explicitGenre,exclusive,similar,focus,ref,missingAlbum}=f,freedom=exclusive?0:s.nodeFreedom/100,artistMode=roots.size>0&&!albumKeys.size,genreMode=genres.length>0&&!albumKeys.size,rels=i.relations(roots,freedom>=.70?2:freedom>0?1:0),previous=seeds.length?i.info(seeds.at(-1)):null;
- const musicalMemo=new Map(),anchorProfiles=[];if(ref)anchorProfiles.push(ref);else if(roots.size||albumKeys.size){for(const p of i.rows.values()){if(albumKeys.size?!albumKeys.has(p.albumKey):!roots.has(p.main))continue;if(anchorProfiles.length>=12)break;if(!anchorProfiles.some(x=>x.albumKey===p.albumKey&&x.styles.join('|')===p.styles.join('|')))anchorProfiles.push(p)}}
+ const musicalMemo=new Map(),anchorProfiles=[];if(ref&&(albumKeys.has(ref.albumKey)||ref.names.some(n=>roots.has(n))))anchorProfiles.push(ref);else if(roots.size||albumKeys.size){for(const p of i.rows.values()){if(albumKeys.size?!albumKeys.has(p.albumKey):!p.names.some(n=>roots.has(n)))continue;if(anchorProfiles.length>=12)break;if(!anchorProfiles.some(x=>x.albumKey===p.albumKey&&x.styles.join('|')===p.styles.join('|')))anchorProfiles.push(p)}}
  const rootIds=new Set();for(const a of roots)for(const id of i.artists.get(a)?.tracks||[])rootIds.add(id);const co=coPlaylist(playlists,rootIds),rows=[];
  for(const p of pool){
   const root=p.names.some(a=>roots.has(a)),album=albumKeys.has(p.albumKey),gs=i.profile(p),style=i.affinity(focus,gs),relation=max(p.names.map(a=>rels.scores.get(a)||0)),hint=p.names.some(a=>hinted.has(a));
@@ -389,7 +389,7 @@ function djPolicy(i,pool,model,playlists,f,s,seeds,limit,random,trace){
   else{const title=djCompact(p.t.title),al=djCompact(p.t.album);eligible=direct=!!(title&&q.phrases.has(title)||al&&q.phrases.has(al)&&!['album','disco'].includes(al));if(eligible)path=[trackNode(p)];if(!eligible&&q.groups.length){eligible=direct=p.raw.some(g=>q.groups.some(group=>group.some(x=>genreRelated(g,genreKey(x)))));if(eligible){affinity=.8;path=[genreNode(p.raw[0]),trackNode(p)]}}if(!eligible&&/\b(?:mis gustos|mi musica|mis favoritos|recomienda|sorprendeme)\b/.test(q.text)&&model.has&&model.score(p)>.12){eligible=true;affinity=model.score(p);path=[trackNode(p)]}}
   if(!eligible&&f.year&&!artistMode&&!genreMode&&!albumKeys.size&&!missingAlbum){eligible=direct=true;affinity=1;path=[{type:'year',label:f.year},trackNode(p)]}if(!eligible)continue;
   const musical=anchorProfiles.length?max(anchorProfiles.map(anchor=>{const st=radioStyle(i,anchor,p,musicalMemo),audio=radioAudio(anchor,p);return (st?.score??0)*.78+(audio.score??0)*.22})):0;
-  if(similar&&ref&&!direct&&radioStyle(i,ref,p,musicalMemo)?.best===0)continue;
+  if(similar&&ref&&anchorProfiles.includes(ref)&&!direct&&radioStyle(i,ref,p,musicalMemo)?.best===0)continue;
   const score=popularityScore(i,p)+(direct?1.25:0)+affinity*1.9+(style??0)*1.05+musical*2.4+(genre?.4:0)+(hint?.20:0)+(collab?.40:0)+model.score(p)*.22+(co.get(p.id)||0)*(affinity>.5?.16:0)-(model.rank.has(p.id)?.18:0)+random()*.06;
   rows.push({p,score,root:direct,affinity,path})
  }
