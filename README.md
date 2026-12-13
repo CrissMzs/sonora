@@ -1,4 +1,7 @@
-# Nøise 3.26.3
+# Nøise 3.26.4
+
+- Descargas por enlace original hasta 999 canciones nuevas y recuperación de tandas por referencia de Telegram.
+- DJ conserva la intención inicial, utiliza el año como límite inferior y amplía resultados cuando hay cinco coincidencias o menos.
 
 - Nøise Data cerrado por defecto en artista y reproductor; la lectura de caché ocurre al desplegar, sin generar consultas de IA automáticamente. La descripción aparece con la animación del DJ y un skeleton durante la espera.
 - En OLED, solo la paleta dinámica conserva el tono y saturación de la portada, corrigiendo el contraste sin alterar los demás modos.
