@@ -1,8 +1,9 @@
 // Lightweight optics for Nøise. Vendor: gentpan/liquidglass, MIT, pinned d5db099ef00828496aa2733e4f35542c05a0b1f8.
 import {createGlass,engine} from '../vendor/liquid-glass.js';
-import {normalizeGlassHz,DEFAULT_GLASS_REFRACTION,DEFAULT_GLASS_HZ} from './appearance.js';
+import {normalizeGlassHz,DEFAULT_GLASS_REFRACTION,DEFAULT_GLASS_HZ,DEFAULT_GLASS_SIZE} from './appearance.js';
 export function glassRefreshInterval(hz){return 1000/normalizeGlassHz(hz)}
 export function glassRefraction(level){const n=Math.max(0,Math.min(100,Number(level)||0))/100;return Math.round(n*18*10)/10}
+export function glassRefractionSize(value){const n=Math.max(0,Math.min(100,Number(value)||0))/100;return {bezel:Math.round((.1+.9*n)*1000)/1000,rim:4+18*n}}
 const selectors=['.topbar','#mobile-nav','#player','#settings-drawer','#now-playing .now-header .now-round','#now-playing .now-meta .now-heart','#now-playing .full-controls .play-btn','#now-playing .now-tools>button'];
 const pieces='img,.track-title,.track-sub,.music-card>strong,.music-card>small,.hub-copy>strong,.hub-copy>small,.setting-row p,.setting-row small,h1,h2,h3';
 const intersects=(a,b)=>a.right>b.left&&a.left<b.right&&a.bottom>b.top&&a.top<b.bottom;
@@ -10,7 +11,7 @@ const box=e=>e.getBoundingClientRect();
 const visible=e=>{const r=box(e);return r.width>8&&r.height>8&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth&&!e.closest('[hidden]')&&getComputedStyle(e).visibility!=='hidden'};
 export function createLiquidGlassOptics(root=document.documentElement){
  const records=new Map(),main=document.querySelector('.main'),view=document.querySelector('#view'),sheet=document.querySelector('#now-playing');
- let level=0,refraction=DEFAULT_GLASS_REFRACTION,hz=DEFAULT_GLASS_HZ,timer=0,enabled=false,lastBuild=-Infinity;
+ let level=0,refraction=DEFAULT_GLASS_REFRACTION,hz=DEFAULT_GLASS_HZ,size=DEFAULT_GLASS_SIZE,timer=0,enabled=false,lastBuild=-Infinity;
  const native=engine==='blink',cap=8,watch=new MutationObserver(()=>schedule()),navWatch=new MutationObserver(()=>{if([...records].some(([e,r])=>!r.layer.isConnected))schedule()});
  const sceneWatch=new MutationObserver(()=>schedule());
  function dispose(e,r){r.glass.destroy();r.layer.remove();e.classList.remove('noise-optical-glass','noise-optical-relative');delete e.dataset.opticalId;records.delete(e)}
@@ -42,12 +43,12 @@ export function createLiquidGlassOptics(root=document.documentElement){
   timer=0;if(!enabled||!level||!refraction||document.hidden)return;lastBuild=performance.now();
   const targets=new Set(activeTargets());
   for(const [e,r] of records)if(!targets.has(e)||!r.layer.isConnected)dispose(e,r);
-  for(const e of targets){const rect=box(e),css=getComputedStyle(e);let r=records.get(e);const radius=Math.min(rect.height/2,parseFloat(css.borderTopLeftRadius)||Math.min(18,rect.height/2)),strength=Math.min(glassRefraction(refraction),rect.height*.22);
+  for(const e of targets){const rect=box(e),css=getComputedStyle(e);let r=records.get(e);const radius=Math.min(rect.height/2,parseFloat(css.borderTopLeftRadius)||Math.min(18,rect.height/2)),strength=Math.min(glassRefraction(refraction),rect.height*.22),optics=glassRefractionSize(size);
    if(!r){const layer=document.createElement('div');layer.className='noise-optical-layer';layer.setAttribute('aria-hidden','true');layer.inert=true;e.classList.add('noise-optical-glass');e.dataset.opticalId=String(++serial);if(css.position==='static')e.classList.add('noise-optical-relative');e.prepend(layer);
     if(!native){layer.classList.add('noise-optical-mirror');const copy=document.createElement('div');copy.className='noise-optical-copy';layer.append(copy);mirrorBackground(copy,e,rect);}
-    const glass=createGlass(layer,{fit:true,clip:true,mode:native?'backdrop':'content',radius,refraction:strength,mapScale:.65,chroma:0,blur:0,specular:.12,bezel:.55});r={layer,glass};records.set(e,r);
+    const glass=createGlass(layer,{fit:true,clip:true,mode:native?'backdrop':'content',radius,refraction:strength,mapScale:.65,chroma:0,blur:0,specular:.12,bezel:optics.bezel});r={layer,glass};records.set(e,r);
    }else if(!native){const copy=r.layer.firstElementChild;if(copy){copy.replaceChildren();mirrorBackground(copy,e,rect)}}
-   r.glass.update({radius,refraction:strength});
+   r.glass.update({radius,refraction:strength,bezel:optics.bezel});r.layer.style.setProperty('--glass-optical-rim',Math.min(rect.width/2,rect.height/2,optics.rim)+'px');
    r.layer.style.opacity=String(native?Math.min(.82,level/100*.8):Math.min(.48,level/100*.48));
   }
  }
@@ -57,6 +58,6 @@ export function createLiquidGlassOptics(root=document.documentElement){
  function onVisibility(){if(document.hidden)pause();else schedule()}
  function enable(){if(enabled)return;enabled=true;watch.observe(root,{attributes:true,attributeFilter:['data-theme','data-palette']});if(view)watch.observe(view,{childList:true,subtree:true});if(sheet){sceneWatch.observe(sheet,{attributes:true,attributeFilter:['hidden','class','data-moment-period']});const s=sheet.querySelector('.moment-player-scenery');if(s)sceneWatch.observe(s,{childList:true})}for(const s of ['#mobile-nav','.topbar','#player']){const e=document.querySelector(s);if(e)navWatch.observe(e,{childList:true})}window.addEventListener('resize',schedule,{passive:true});document.addEventListener('scroll',onScroll,{capture:true,passive:true});document.addEventListener('visibilitychange',onVisibility)}
  function disable(){enabled=false;watch.disconnect();navWatch.disconnect();sceneWatch.disconnect();window.removeEventListener('resize',schedule);document.removeEventListener('scroll',onScroll,true);document.removeEventListener('visibilitychange',onVisibility);pause()}
- function sync(){const next=Number(root.dataset.liquidGlassLevel)||0,bend=root.dataset.liquidGlassRefraction==null?DEFAULT_GLASS_REFRACTION:Math.max(0,Math.min(100,Number(root.dataset.liquidGlassRefraction)||0)),rate=normalizeGlassHz(root.dataset.liquidGlassHz);if(next===level&&bend===refraction&&rate===hz)return;level=next;refraction=bend;hz=rate;if(level<=0||refraction<=0){disable();return}enable();clearTimeout(timer);timer=0;schedule()}
- const pref=new MutationObserver(sync);pref.observe(root,{attributes:true,attributeFilter:['data-liquid-glass-level','data-liquid-glass-refraction','data-liquid-glass-hz']});sync();return {sync,dispose(){pref.disconnect();disable()}}
+ function sync(){const next=Number(root.dataset.liquidGlassLevel)||0,bend=root.dataset.liquidGlassRefraction==null?DEFAULT_GLASS_REFRACTION:Math.max(0,Math.min(100,Number(root.dataset.liquidGlassRefraction)||0)),rate=normalizeGlassHz(root.dataset.liquidGlassHz),width=root.dataset.liquidGlassSize==null?DEFAULT_GLASS_SIZE:Math.max(0,Math.min(100,Number(root.dataset.liquidGlassSize)||0));if(next===level&&bend===refraction&&rate===hz&&width===size)return;level=next;refraction=bend;hz=rate;size=width;if(level<=0||refraction<=0){disable();return}enable();clearTimeout(timer);timer=0;schedule()}
+ const pref=new MutationObserver(sync);pref.observe(root,{attributes:true,attributeFilter:['data-liquid-glass-level','data-liquid-glass-refraction','data-liquid-glass-hz','data-liquid-glass-size']});sync();return {sync,dispose(){pref.disconnect();disable()}}
 }

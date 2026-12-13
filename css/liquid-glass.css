@@ -70,7 +70,7 @@
 .liquid-glass-settings .glass-blur-label{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 :root[data-liquid-glass=on] .noise-optical-copy{position:absolute;inset:0;overflow:hidden;pointer-events:none;filter:blur(var(--glass-copy-blur,0px))}
 :root[data-liquid-glass=on] .noise-optical-layer.noise-optical-mirror{
- -webkit-mask-image:linear-gradient(to bottom,#000 0,transparent 13px,transparent calc(100% - 13px),#000 100%),linear-gradient(to right,#000 0,transparent 13px,transparent calc(100% - 13px),#000 100%);
- mask-image:linear-gradient(to bottom,#000 0,transparent 13px,transparent calc(100% - 13px),#000 100%),linear-gradient(to right,#000 0,transparent 13px,transparent calc(100% - 13px),#000 100%);
+ -webkit-mask-image:linear-gradient(to bottom,#000 0,transparent var(--glass-optical-rim,13px),transparent calc(100% - var(--glass-optical-rim,13px)),#000 100%),linear-gradient(to right,#000 0,transparent var(--glass-optical-rim,13px),transparent calc(100% - var(--glass-optical-rim,13px)),#000 100%);
+ mask-image:linear-gradient(to bottom,#000 0,transparent var(--glass-optical-rim,13px),transparent calc(100% - var(--glass-optical-rim,13px)),#000 100%),linear-gradient(to right,#000 0,transparent var(--glass-optical-rim,13px),transparent calc(100% - var(--glass-optical-rim,13px)),#000 100%);
 }
 :root[data-liquid-glass=on] .noise-optical-copy>svg{max-width:none!important;max-height:none!important}

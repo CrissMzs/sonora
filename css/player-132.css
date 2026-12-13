@@ -761,3 +761,7 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #now-playing[data-moment-period] .full-timeline .seek::-moz-range-thumb{background:var(--moment-accent);border-color:var(--moment-panel)}
 #now-playing[data-moment-period] .sheet-handle span{background:var(--moment-muted);opacity:.5}
 @media(prefers-reduced-motion:reduce){#now-playing[data-moment-period] :is(.mv-react-bass,.mv-react-mid,.mv-react-high){transform:none}}
+
+/* Photographic reference flare: alpha-only light, no checkerboard, no SVG approximation. */
+#now-playing[data-moment-period=morning] .moment-player-scenery>.moment-photo-flare{position:absolute;display:block;left:13%;top:3%;width:112%;max-width:none;height:auto;pointer-events:none;transform-origin:64.5% 41%;opacity:.94;filter:none;mix-blend-mode:screen;transform:scale(var(--mv-bass,1))}
+@media(prefers-reduced-motion:reduce){#now-playing[data-moment-period=morning] .moment-player-scenery>.moment-photo-flare{transform:none}}
