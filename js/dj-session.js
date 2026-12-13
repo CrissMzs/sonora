@@ -5,7 +5,7 @@ const str=(v,n=2000)=>typeof v==='string'?v.slice(0,n):'';
 const ids=(v,max=50000)=>Array.isArray(v)?v.filter(x=>typeof x==='string'&&x.length<=256).slice(0,max):[];
 const rows=v=>ids(Array.isArray(v)?v.map(t=>typeof t==='string'?t:t?.id):[],13);
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:null;
-const intent=v=>{if(!object(v))return null;return {Artist:ids(v.Artist,12),Album:ids(v.Album,12),Genre:ids(v.Genre,12),...(typeof v.comand==='string'?{comand:str(v.comand,64)}:{}),...(typeof v.response==='string'?{response:str(v.response)}:{})}};
+const intent=v=>{if(!object(v))return null;return {Artist:ids(v.Artist,12),Album:ids(v.Album,12),Genre:ids(v.Genre,12),...(typeof v.year==='string'?{year:v.year}:{}),...(typeof v.comand==='string'?{comand:str(v.comand,64)}:{}),...(typeof v.response==='string'?{response:str(v.response)}:{})}};
 const context=v=>object(v)?{prompt:str(v.prompt,2000),intent:intent(v.intent)}:null;
 const diagnostic=v=>{try{return object(v)&&JSON.stringify(v).length<=24000?v:null}catch{return null}};
 const notes=v=>(Array.isArray(v)?v:[]).filter(x=>typeof x==='string').slice(-3).map(x=>str(x,350));

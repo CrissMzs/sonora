@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.25.6',changes:Object.freeze(['Sin conexión, los nodos de Flow, DJ y reproducción automática utilizan únicamente las canciones descargadas.','El grafo y sus referencias se actualizan al cambiar la conexión o las descargas.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.0',changes:Object.freeze(['Flow conecta canciones mediante intensidad medida y nodos musicales.','Visor de metadatos del álbum y edición de carátula exclusivos para administradores.','DJ admite búsquedas por año de lanzamiento mediante year.'])});

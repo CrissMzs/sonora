@@ -1,4 +1,6 @@
-# Nøise 3.25.6
+# Nøise 3.26.0
+
+- Flow utiliza intensidad real, relaciones de álbum y colaboraciones sin inventar metadatos. Visor de álbum exclusivo para administradores. DJ añade `year` (año exacto o cadena vacía), con filtrado local y protocolo compatible con clientes antiguos.
 
 - Sin internet o en modo sin conexión, el índice de recomendaciones, sus semillas y las relaciones de playlists se restringen a descargas confirmadas. Al reconectar vuelve a utilizar el catálogo completo. Se conserva el motor de audio y la afinación existente.
 

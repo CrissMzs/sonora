@@ -29,3 +29,5 @@ test('follow-up sends only previous intent and latest prompt, bounded to 1000 ch
 });
 test('offline follow-up inherits only referential short prompts',()=>{const p={prompt:'Jazz'};assert.equal(djLocalFollowup('Más de lo mismo',p),'Jazz');assert.equal(djLocalFollowup('Ahora rock',p),'Ahora rock')});
 test('one hybrid request for the latest turn with compact context',async()=>{let calls=0;const previous={prompt:'Jazz',intent:{Genre:['Jazz']}};const result=await resolveDJIntent('Ahora rock',{previous,signal:new AbortController().signal,generate:async(kind,context)=>{calls++;assert.equal(JSON.parse(context).latest,'Ahora rock');return {text:'{"Artist":[],"Album":[],"Genre":["Rock"],"response":"Cambiemos a rock."}'}}});assert.equal(calls,1);assert.deepEqual(result.Genre,['Rock'])});
+
+test('DJ v6 year field is required, empty or four digits',()=>{const v={Artist:[],Album:[],Genre:[],comand:'',response:'Vamos.',year:'2010'};assert.equal(parseDJIntent(JSON.stringify(v),true,true,true).year,'2010');assert.throws(()=>parseDJIntent(JSON.stringify({...v,year:'abc'}),true,true,true));assert.equal(parseDJIntent(JSON.stringify({...v,year:''}),true,true,true).year,'')});
