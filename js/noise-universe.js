@@ -13,14 +13,41 @@ export function universeGraph(tracks,{artistNames,nameKey,trackGenres,current}){
  for(const group of genres.values()){group.sort((a,b)=>b.count-a.count||a.id.localeCompare(b.id));for(let i=1;i<group.length;i++){link(group[Math.floor((i-1)/12)].id,group[i].id,'genre');if(i>1&&i%4===0)link(group[i-1].id,group[i].id,'genre')}}
  const root=names(current||{}).map(nameKey).find(id=>nodes.has(id))||nodes.keys().next().value;
  const seen=new Set(),components=[],ordered=[root,...nodes.keys()].filter(Boolean);
- for(const id of ordered){if(seen.has(id))continue;const queue=[nodes.get(id)],levels=[];seen.add(id);queue[0].depth=0;queue[0].parent=null;
-  for(let i=0;i<queue.length;i++){const n=queue[i];(levels[n.depth]??=[]).push(n);for(const next of n.links){if(seen.has(next))continue;seen.add(next);const v=nodes.get(next);v.depth=n.depth+1;v.parent=n.id;queue.push(v)}}
-  let radius=0;for(let d=1;d<levels.length;d++){const group=levels[d];radius=Math.max(radius+320,group.length>1?320/(2*Math.sin(Math.PI/group.length)):320);group.forEach((n,i)=>{const a=i*Math.PI*2/group.length-Math.PI/2-d*.18;n.x=Math.cos(a)*radius;n.y=Math.sin(a)*radius})}
-  components.push({nodes:queue,radius:Math.max(160,radius+160)});
+ // Grow each constellation from its actual parent on a collision-free hexagonal lattice.
+ // The first six children are immediately next to their parent, even for very high-degree artists.
+ const spacing=205,vertical=spacing*Math.sqrt(3)/2,gridKey=(q,r)=>q+','+r;
+ const distance=(q,r)=>Math.max(Math.abs(q),Math.abs(r),Math.abs(q+r));
+ const ringCache=new Map();
+ function ring(radius){
+  if(ringCache.has(radius))return ringCache.get(radius);
+  const cells=[];for(let q=-radius;q<=radius;q++)for(let r=Math.max(-radius,-q-radius);r<=Math.min(radius,-q+radius);r++)if(distance(q,r)===radius)cells.push({q,r});
+  cells.sort((a,b)=>Math.atan2(a.r*vertical,(a.q+a.r/2)*spacing)-Math.atan2(b.r*vertical,(b.q+b.r/2)*spacing));ringCache.set(radius,cells);return cells
  }
- // Pack disconnected constellations into separate rows around the central one.
- const main=components[0],span=Math.max(500,Math.sqrt(nodes.size)*380,2*(main?.radius||0));let x=-(main?.radius||0),y=(main?.radius||0)+320,row=0;
- for(const c of components.slice(1)){const d=c.radius*2+320;if(x+d>span&&row){x=-(main?.radius||0);y+=row;row=0}for(const n of c.nodes){n.x+=x+c.radius;n.y+=y+c.radius}x+=d;row=Math.max(row,d)}
+ const position=(n,q,r)=>{n.q=q;n.r=r;n.x=(q+r/2)*spacing;n.y=r*vertical};
+ for(const id of ordered){
+  if(seen.has(id))continue;
+  const first=nodes.get(id),queue=[first],occupied=new Set([gridKey(0,0)]);seen.add(id);first.depth=0;first.parent=null;position(first,0,0);
+  for(let i=0;i<queue.length;i++){
+   const n=queue[i],children=[...n.links].filter(key=>!seen.has(key));
+   // Preserve collaboration priority and put later children in the nearest free rings.
+   let radius=1,slot=0,offsets=ring(radius);
+   for(const next of children){
+    if(seen.has(next))continue;
+    let q,r;
+    do{if(slot===offsets.length){offsets=ring(++radius);slot=0}const cell=offsets[slot++];q=n.q+cell.q;r=n.r+cell.r}while(occupied.has(gridKey(q,r)));
+    const v=nodes.get(next);seen.add(next);occupied.add(gridKey(q,r));v.depth=n.depth+1;v.parent=n.id;position(v,q,r);queue.push(v)
+   }
+  }
+  let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;for(const n of queue){l=Math.min(l,n.x);r=Math.max(r,n.x);t=Math.min(t,n.y);b=Math.max(b,n.y)}components.push({nodes:queue,l,r,t,b});
+ }
+ // Keep separate constellations browsable, with a gap but no artificial inter-artist links.
+ const main=components[0],left=main?.l||0,span=Math.max(1200,Math.sqrt(nodes.size)*spacing, (main?.r||0)-left);
+ let x=left,y=(main?.b||0)+spacing*2,row=0;
+ for(const c of components.slice(1)){
+  const w=c.r-c.l+spacing*2,h=c.b-c.t+spacing*2;
+  if(x+w>left+span&&row){x=left;y+=row;row=0}
+  for(const n of c.nodes){n.x+=x-c.l;n.y+=y-c.t}x+=w;row=Math.max(row,h)
+ }
  return {nodes:[...nodes.values()],edges:[...edges.values()],byId:nodes,root,components:components.length,order:components.flatMap(c=>c.nodes)};
 }
 
