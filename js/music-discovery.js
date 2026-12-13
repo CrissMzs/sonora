@@ -256,20 +256,23 @@ export function artistConnections(source,selected='',limit=8,{anchor=null,allowe
   nodes.push({...describe([key,b]),shared,genres:exact.slice(0,3),affinity,score:shared?2+Math.min(1,Math.log1p(shared)/3)+affinity*.2:affinity*.7+Math.min(1,exact.length/4)*.3});
  }
  nodes.sort((x,y)=>y.score-x.score||y.count-x.count||x.label.localeCompare(y.label,'es'));
- return {matched,root:{...describe([root,a]),genres:profile},nodes:nodes.slice(0,Math.max(0,Math.min(10,limit))),artists:ranked.slice(0,60).map(describe)};
+ return {matched,root:{...describe([root,a]),genres:profile},nodes:nodes.slice(0,Math.max(0,Math.min(80,limit))),artists:ranked.slice(0,60).map(describe)};
 }
-// Three levels, unique artists and evidence attached to the actual parent.
-export function artistConnectionsTree(source,selected,{anchor=null,allowed=null,firstRing=5,secondRing=10,previous=''}={}){
+// Unique artists and evidence attached to the actual parent; optional great-grandchildren.
+export function artistConnectionsTree(source,selected,{anchor=null,allowed=null,firstRing=5,secondRing=10,thirdRing=0,previous=''}={}){
  const capFirst=Math.max(1,Math.min(7,Math.round(firstRing)||5)),first=artistConnections(source,selected,capFirst,{anchor,allowed,primaryOnly:true});
- if(!first.root||!first.matched)return {...first,nodes:[],levels:[[],[]]};
+ if(!first.root||!first.matched)return {...first,nodes:[],levels:[[],[],[]]};
  const i=indexFor(source),prior=djCompact(previous),priorGroup=i.artists.get(prior);let close=first.nodes.slice();
  if(prior&&prior!==first.root.key&&priorGroup){const existing=close.find(n=>n.key===prior);const evidence=existing||artistConnections(source,selected,10,{anchor,allowed,primaryOnly:true}).nodes.find(n=>n.key===prior);const node=evidence||{key:prior,label:i.labels.get(prior)||prior,count:priorGroup.tracks.length,shared:0,genres:[],affinity:null,score:0,navigation:true};close=[node,...close.filter(n=>n.key!==prior)].slice(0,capFirst)}
  const direct=close.map(n=>({...n,parent:first.root.key,parentLabel:first.root.label,level:1})),seen=new Set([first.root.key,...direct.map(n=>n.key)]);
- const branches=direct.map(parent=>artistConnections(source,parent.key,10,{allowed,primaryOnly:true}).nodes.filter(n=>!seen.has(n.key)).map(n=>({...n,parent:parent.key,parentLabel:parent.label,level:2})));
+ const branches=direct.map(parent=>artistConnections(source,parent.key,40,{allowed,primaryOnly:true}).nodes.filter(n=>!seen.has(n.key)).map(n=>({...n,parent:parent.key,parentLabel:parent.label,level:2})));
  const outer=[],cap=Math.max(0,Math.min(14,Math.round(secondRing)||0));
  // Round robin distributes the outer ring across distinct branches.
  while(outer.length<cap){let found=false;for(const branch of branches){while(branch.length&&seen.has(branch[0].key))branch.shift();if(!branch.length)continue;const n=branch.shift();seen.add(n.key);outer.push(n);found=true;if(outer.length>=cap)break}if(!found)break}
- return {...first,nodes:[...direct,...outer],levels:[direct,outer]};
+ const far=[],farCap=Math.max(0,Math.min(28,Math.round(thirdRing)||0));
+ // At most two great-grandchildren per grandchild, no duplicate artists.
+ if(farCap){const farBranches=outer.map(parent=>({parent,rows:artistConnections(source,parent.key,60,{allowed,primaryOnly:true}).nodes,used:0}));while(far.length<farCap){let found=false;for(const branch of farBranches){if(branch.used>=2)continue;while(branch.rows.length&&seen.has(branch.rows[0].key))branch.rows.shift();if(!branch.rows.length)continue;const n=branch.rows.shift();seen.add(n.key);branch.used++;far.push({...n,parent:branch.parent.key,parentLabel:branch.parent.label,level:3});found=true;if(far.length>=farCap)break}if(!found)break}}
+ return {...first,nodes:[...direct,...outer,...far],levels:[direct,outer,far]};
 }
 // Pick the best playable recording of a deliberately selected artist.
 export function connectionTrack(source,anchor,artist,allowed=null){

@@ -2037,11 +2037,11 @@ function autoplayTuneMarkup(){const v=normalizeAutoplayTuning(state.settings.aut
 function resetAutoplayTune(){for(const [k] of autoplayTuneFields){const el=$('[data-auto-tune="'+k+'"]'),out=$('#auto-tune-value-'+k);if(el)el.value=AUTOPLAY_TUNING_DEFAULTS[k];if(out)out.textContent=AUTOPLAY_TUNING_DEFAULTS[k]+'%'}}
 async function applyAutoplayTune(){const panel=$('#autoplay-tune');if(!panel)return;state.settings.autoFlowTuning=normalizeAutoplayTuning(Object.fromEntries(autoplayTuneFields.map(([k])=>[k,Number(panel.querySelector('[data-auto-tune="'+k+'"]').value)])));autoFlowAttempt=null;const automatic=playbackOrigin?.kind!=='dj'&&!(playbackOrigin?.kind==='flow'&&!player.track?.autoFlow);if(automatic){const changed=clearAutoFlow();refillFlow(true,true);if(changed)player.emit('update');savePlayback(true)}await save(false);notify('Reproducción automática configurada')}
 document.addEventListener('input',e=>{const k=e.target.dataset?.autoTune;if(k&&autoplayTuneFields.some(x=>x[0]===k)){const out=$('#auto-tune-value-'+k);if(out)out.textContent=e.target.value+'%'}});
-const labDefaults={first:5,second:10,spacing:100,float:100,waves:100,links:55};
-const labRanges=[['first','Artistas cercanos',1,7,1],['second','Conexiones secundarias',0,14,1],['spacing','Separación',70,150,5],['float','Movimiento flotante',0,150,5],['waves','Intensidad de ondas',0,200,5],['links','Visibilidad de líneas',10,100,5]];
+const labDefaults={first:5,second:10,third:20,spacing:100,float:100,waves:100,links:100};
+const labRanges=[['first','Artistas cercanos',1,7,1],['second','Conexiones secundarias',0,14,1],['third','Conexiones terciarias',0,28,1],['spacing','Separación',70,150,5],['float','Movimiento flotante',0,150,5],['waves','Intensidad de ondas',0,200,5],['links','Visibilidad de líneas',10,100,5]];
 let adminMusicLab={scope:'',mode:'listening',settings:{...labDefaults},closed:false},labMap=null;
 function adminLabScope(){
- const scope=aiScope();if(adminMusicLab.scope!==scope){let saved={};try{saved=JSON.parse(localStorage.getItem('noise-connections:'+scope)||'{}')||{}}catch{}const settings={...labDefaults};for(const [k,,min,max] of labRanges)if(Number.isFinite(saved[k]))settings[k]=Math.max(min,Math.min(max,saved[k]));adminMusicLab={scope,mode:'listening',settings,closed:false}}return adminMusicLab
+ const scope=aiScope();if(adminMusicLab.scope!==scope){let saved={};try{saved=JSON.parse(localStorage.getItem('noise-connections:'+scope)||'{}')||{}}catch{}const settings={...labDefaults};if(saved.third==null&&saved.links===55)delete saved.links;for(const [k,,min,max] of labRanges)if(Number.isFinite(saved[k]))settings[k]=Math.max(min,Math.min(max,saved[k]));adminMusicLab={scope,mode:'listening',settings,closed:false}}return adminMusicLab
 }
 function adminSpectrumMarkup(){
  const s=adminLabScope(),source=djGraphRows(available()),data=genreSpectrum(source,graphOptions().stats,s.mode),axes=data.rows.filter(r=>!r.key.startsWith('__')).slice(0,5);
@@ -2052,13 +2052,13 @@ function adminSpectrumMarkup(){
  const total=s.mode==='library'?data.tracks.toLocaleString('es-MX')+' canciones':Math.round(data.total/60).toLocaleString('es-MX')+' min';
  return '<h2>Nøise Spectrum '+betaBadge+'</h2><p class="sub">Tus cinco géneros principales · '+esc(total)+'</p><div class="lab-switch"><button class="secondary '+(s.mode==='listening'?'active':'')+'" data-action="admin-spectrum-mode" data-id="listening" aria-pressed="'+(s.mode==='listening')+'">Escuchas</button><button class="secondary '+(s.mode==='library'?'active':'')+'" data-action="admin-spectrum-mode" data-id="library" aria-pressed="'+(s.mode==='library')+'">Biblioteca</button></div>'+(data.total?'<svg class="lab-radar" viewBox="0 0 320 248" role="img" aria-label="Radar de cinco géneros. Escala máxima '+ceiling+' por ciento">'+grid+spokes+shape+'</svg><p class="sub lab-radar-scale">Escala exterior: '+ceiling+'% · cada anillo: '+(ceiling/5)+'%</p><div class="lab-genre-list">'+axes.filter(r=>!r.key.startsWith('empty')).map(r=>'<div><i></i><span>'+esc(r.label)+'</span><strong>'+r.percent.toFixed(1)+'%</strong></div>').join('')+'</div><p class="sub">Otros géneros: '+Math.max(0,100-axes.reduce((n,r)=>n+r.percent,0)-(100*(data.total-data.classified)/data.total)).toFixed(1)+'% · Sin clasificar: '+(100*(data.total-data.classified)/data.total).toFixed(1)+'%</p>':'<p class="sub">Todavía no hay datos. Puedes explorar la biblioteca.</p>');
 }
-function labSettingsMarkup(){const s=adminLabScope().settings;return '<div class="lab-settings"><div class="lab-settings-head"><strong>Ajustes del mapa</strong><button data-action="admin-connection-defaults">Restablecer</button></div>'+labRanges.map(([k,label,min,max,step])=>'<label><span>'+label+' <output data-lab-value="'+k+'">'+s[k]+(['first','second'].includes(k)?'':'%')+'</output></span><input type="range" data-lab-setting="'+k+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+s[k]+'"></label>').join('')+'</div>'}
+function labSettingsMarkup(){const s=adminLabScope().settings;return '<div class="lab-settings"><div class="lab-settings-head"><strong>Ajustes del mapa</strong><button data-action="admin-connection-defaults">Restablecer</button></div>'+labRanges.map(([k,label,min,max,step])=>'<label><span>'+label+' <output data-lab-value="'+k+'">'+s[k]+(['first','second','third'].includes(k)?'':'%')+'</output></span><input type="range" data-lab-setting="'+k+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+s[k]+'"></label>').join('')+'</div>'}
 function adminConnectionsMarkup(){
  return '<h2>Nøise Connections '+betaBadge+'</h2><p class="sub">Pulsa ▶ para desplegar las conexiones. Toca un artista cercano para ver por qué fue elegido; vuelve a tocarlo para reproducir.</p><div id="lab-map-content"></div>'+labSettingsMarkup()
 }
 function saveLabSettings(){const s=adminLabScope();try{localStorage.setItem('noise-connections:'+s.scope,JSON.stringify(s.settings))}catch{}}
-function paintLabValue(input){const k=input.dataset.labSetting,out=$('[data-lab-value="'+k+'"]');if(out)out.textContent=input.value+(['first','second'].includes(k)?'':'%')}
-function handleLabSlider(e,commit){const input=e.target,k=input.dataset?.labSetting;if(route!=='tests'||!isOwner()||!k)return;const spec=labRanges.find(r=>r[0]===k);if(!spec)return;const value=Math.max(spec[2],Math.min(spec[3],Number(input.value)));if(!Number.isFinite(value))return;paintLabValue(input);const rebuild=['first','second','spacing'].includes(k);if(commit||!rebuild){adminLabScope().settings[k]=value;labMap?.settings(rebuild)}if(commit)saveLabSettings()}
+function paintLabValue(input){const k=input.dataset.labSetting,out=$('[data-lab-value="'+k+'"]');if(out)out.textContent=input.value+(['first','second','third'].includes(k)?'':'%')}
+function handleLabSlider(e,commit){const input=e.target,k=input.dataset?.labSetting;if(route!=='tests'||!isOwner()||!k)return;const spec=labRanges.find(r=>r[0]===k);if(!spec)return;const value=Math.max(spec[2],Math.min(spec[3],Number(input.value)));if(!Number.isFinite(value))return;paintLabValue(input);const rebuild=['first','second','third','spacing'].includes(k);if(commit||!rebuild){adminLabScope().settings[k]=value;labMap?.settings(rebuild)}if(commit)saveLabSettings()}
 document.addEventListener('input',e=>handleLabSlider(e,false));
 document.addEventListener('change',e=>handleLabSlider(e,true));
 function stopAdminMap(){labMap?.dispose();labMap=null}
@@ -2067,7 +2067,7 @@ function mountAdminMap(){
  if(labMap?.host===host){labMap.refresh();return}if(adminLabScope().closed){if(!host.firstElementChild)host.innerHTML='<button class="secondary" data-action="admin-connection-open">Abrir mapa</button>';return}
  stopAdminMap();
  const NS='http://www.w3.org/2000/svg',owner={},events=new AbortController(),signal=events.signal,reduced=matchMedia('(prefers-reduced-motion: reduce)'),wait=ms=>new Promise(r=>setTimeout(r,ms));
- const OP=[1,.9,.4],LO=[1,1,1],OO=[.3,.25],SPD=[0,0,.6];
+ const OP=[1,.9,.5,.2,.1],LO=[1,.9,.5,.2,.1],OO=[.3,.25,.18,.12],SPD=[0,0,.6,.5,.5];const MAX_DEPTH=3;
  let stage,surface,world,svg,tip,playBtn,root,model,anchor,key='',catalogRef,revision=-1,offline,started=false,busy=true,disposed=false,visible=false,full=!!adminLabScope().fullscreen,serial=0,frame=0,observer,resizer,resizeTimer,previousArtist='',selected=null,armed=null,source=null,samples=null,level=0,lastAudio=0,W,H,sy,SZ,RAD,CS,lines=[],orbits=[],caps=[],waves=[],drag=null,fly=null,suppressUntil=0;
  const cam={x:0,y:0},vel={x:0,y:0},lag={x:0,y:0};
  const allowed=()=>route==='tests'&&isOwner()&&host.isConnected&&!disposed;
@@ -2078,11 +2078,11 @@ function mountAdminMap(){
  function stopFrame(){if(frame)cancelAnimationFrame(frame);frame=0;release()}
  function wake(){if(allowed()&&stage&&(full||visible)&&!document.hidden){if(!frame)frame=requestAnimationFrame(tick)}else stopFrame()}
  function dims(){const rect=surface.getBoundingClientRect();W=Math.max(1,rect.width);H=Math.max(1,rect.height);sy=H*.46;
-  const m=Math.min(W,H),PS=Math.min(130,m*.26),GS=PS*.28,R=Math.min(m*.32,H*.28)*adminLabScope().settings.spacing/100,GD=R*.8;
-  CS=PS*.66;SZ=[PS,CS,GS];RAD=[R,GD];}
+  const m=Math.min(W,H),PS=Math.min(130,m*.26)*1.2,GS=PS*.28,R=Math.min(m*.32,H*.28)*1.15*adminLabScope().settings.spacing/100,GD=R*.8;
+  CS=PS*.66;SZ=[PS,CS,GS,GS*.78,GS*.58];RAD=[R,GD,GD*.8,GD*.65];}
  function place(n,x,y,s,o){n.x=x;n.y=y;n.s=s;n.o=o;const e=n.el;
   e.style.width=e.style.height=s+'px';e.style.transform='translate('+(x-s/2)+'px,'+(y-s/2)+'px)';e.style.opacity=o;
-  n.cap.style.transform='translate('+x+'px,'+(y+s/2+6)+'px)';n.cap.style.fontSize=Math.max(11,s*.18)+'px';n.cap.style.opacity=o>=.85?1:0}
+  n.cap.style.transform='translate('+x+'px,'+(y+s/2+6)+'px)';n.cap.style.fontSize=Math.max(8,Math.min(13,s*.11))+'px';n.cap.style.opacity=s>0?o:0}
  function color(id){let h=0;for(const ch of String(id))h=(Math.imul(h,31)+ch.charCodeAt(0))|0;return 'hsl('+((h>>>0)%360)+' 78% 66%)'}
  function spawn(data,x,y){const e=document.createElement('div'),i=document.createElement('div'),c=document.createElement('div'),t=document.createElement('span');e.className='lab-bubble';i.className='lab-bubble-in';i.style.animationDelay=-Math.random()*4+'s';i.style.setProperty('--lab-glow',color(data.key));
   i.innerHTML='<span class="artist-portrait" data-artist-photo="'+esc(nameKey(data.label))+'" data-fallback-cover="">'+artistImageMarkup(artistPhotos.info(data.label),'').replace('loading="lazy"','loading="eager" decoding="async"')+'</span>';
@@ -2097,14 +2097,14 @@ function mountAdminMap(){
  function draw(a,b,k,delay,op){const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,dx=b.x-a.x,dy=b.y-a.y,p=document.createElementNS(NS,'path');p.setAttribute('d','M'+a.x+' '+a.y+'Q'+(mx-dy*.25*k)+' '+(my+dx*.25*k)+' '+b.x+' '+b.y);p.setAttribute('class','lab-space-line');p.style.setProperty('--edge-opacity',String(op));svg.appendChild(p);const ln=reveal(p,400+Math.random()*500,delay);ln.to=b;ln.from=a;lines.push(ln);return ln.done}
  function orbit(x,y,r,op){const p=document.createElementNS(NS,'path');p.setAttribute('d','M'+x+' '+(y-r)+'A'+r+' '+r+' 0 1 1 '+x+' '+(y+r)+'A'+r+' '+r+' 0 1 1 '+x+' '+(y-r));p.setAttribute('class','lab-space-orbit');p.style.opacity=op;svg.appendChild(p);orbits.push(reveal(p,700+Math.random()*400))}
  function retract(ln){if(!ln)return;const offset=parseFloat(getComputedStyle(ln.p).strokeDashoffset)||0;ln.animation?.cancel();if(!motion()||!ln.p.animate){ln.p.remove();return}const a=ln.p.animate([{strokeDashoffset:offset},{strokeDashoffset:ln.L}],{duration:500+Math.random()*400,fill:'forwards',easing:'ease-in'});ln.animation=a;a.finished.then(()=>ln.p.remove(),()=>ln.p.remove())}
- function getModel(t,prior=''){const pool=playable(available()).filter(v=>player.isPlayable(v)&&v.visible!==false),graph=djGraphRows(pool),name=artistNames(t)[0]||t.artist||'',cfg=adminLabScope().settings;const data=artistConnectionsTree(graph,name,{anchor:djGraphTrack(t),allowed:new Set(pool.map(v=>v.id)),firstRing:cfg.first,secondRing:cfg.second,previous:prior});return {...data,root:data.matched&&data.root?data.root:{key:nameKey(name),label:name}}}
+ function getModel(t,prior=''){const pool=playable(available()).filter(v=>player.isPlayable(v)&&v.visible!==false),graph=djGraphRows(pool),name=artistNames(t)[0]||t.artist||'',cfg=adminLabScope().settings;const data=artistConnectionsTree(graph,name,{anchor:djGraphTrack(t),allowed:new Set(pool.map(v=>v.id)),firstRing:cfg.first,secondRing:cfg.second,thirdRing:cfg.third,previous:prior});return {...data,root:data.matched&&data.root?data.root:{key:nameKey(name),label:name}}}
  function take(data,x,y,keep){const n=keep.get(data.key)||spawn(data,x,y);keep.delete(data.key);n.data=data;n.kids=[];return n}
  function buildKids(n,keep=new Map()){n.kids=model.levels[0].map(data=>take(data,n.x,n.y,keep))}
  async function expand(n,d,g,keep=new Map()){
   if(!valid(g))return;const kids=n.kids,r=RAD[d],nd=d+1;
   kids.forEach((k,i)=>{const a=d===0?n.base+i*2*Math.PI/Math.max(1,kids.length):n.a+(kids.length===1?0:(i-(kids.length-1)/2)*2*SPD[nd]/Math.max(1,kids.length-1));k.a=a;place(k,n.x+r*Math.cos(a),n.y+r*Math.sin(a),SZ[nd],nd===1?.3:0);clickable(k,false)});
   if(d===0&&kids.length)orbit(n.x,n.y,r,OO[d]);
-  await Promise.all(kids.map(async(k,i)=>{await draw(n,k,i%2?1:-1,d===0?i*180:i*150,LO[nd]);if(!valid(g))return;place(k,k.x,k.y,SZ[nd],OP[nd]);if(nd===1){clickable(k,true);k.kids=model.levels[1].filter(v=>v.parent===k.key).map(v=>take(v,k.x,k.y,keep));await expand(k,1,g,keep)}}))
+  await Promise.all(kids.map(async(k,i)=>{await draw(n,k,i%2?1:-1,d===0?i*180:i*150,LO[nd]);if(!valid(g))return;place(k,k.x,k.y,SZ[nd],OP[nd]);if(nd===1)clickable(k,true);if(nd<MAX_DEPTH){k.kids=(model.levels[nd]||[]).filter(v=>v.parent===k.key).map(v=>take(v,k.x,k.y,keep));await expand(k,nd,g,keep)}}))
  }
  function resetCamera(){if(!root)return;vel.x=vel.y=0;drag=null;fly={x:W/2-root.x,y:sy-root.y};if(!motion()){cam.x=fly.x;cam.y=fly.y;fly=null;moveWorld()}}
  function moveWorld(){if(world)world.style.transform='translate('+cam.x+'px,'+cam.y+'px)'}

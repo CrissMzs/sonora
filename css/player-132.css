@@ -606,7 +606,7 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 
 
 /* Original spatial bubble design. */
-#admin-connections .lab-map-stage.lab-space-map{height:clamp(420px,62vh,620px);background:radial-gradient(ellipse at 50% 40%,#4a1d8f 0%,#2a0e56 45%,#0f0426 100%);font-family:system-ui,sans-serif;color:#fff;-webkit-tap-highlight-color:transparent}
+#admin-connections .lab-map-stage.lab-space-map{height:clamp(420px,62vh,620px);background:radial-gradient(ellipse at 21% 24%,#5c288237 0%,#35134d26 25%,transparent 58%),radial-gradient(ellipse at 76% 66%,#74319c32 0%,#3d15552b 24%,transparent 57%),radial-gradient(ellipse at 47% 95%,#43165f36 0%,transparent 55%),radial-gradient(ellipse at 53% 39%,#1e0d2b 0%,#0b0611 49%,#030205 100%);font-family:system-ui,sans-serif;color:#fff;-webkit-tap-highlight-color:transparent}
 #admin-connections .lab-map-stage.lab-space-map.lab-fullscreen{height:100%;height:100dvh}
 .lab-space-stars{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .lab-space-star{position:absolute;border-radius:50%;background:#fff;animation:lab-space-tw 3s ease-in-out infinite alternate;pointer-events:none}
@@ -650,3 +650,6 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 .lab-no-motion .lab-bubble,.lab-no-motion .lab-bubble-caption{transition:none}
 @media(max-height:480px){#admin-connections .lab-space-map.lab-fullscreen .lab-space-play{top:min(calc(46% + 130px),calc(100% - 72px))}}
 @media(prefers-reduced-motion:reduce){.lab-space-star,.lab-bubble-in{animation:none}.lab-bubble,.lab-bubble-caption{transition:none}}
+
+#admin-connections .lab-space-map .lab-space-stars::before{content:"";position:absolute;inset:-12%;pointer-events:none;background:radial-gradient(ellipse at 25% 30%,#8b4fc01b,transparent 24%),radial-gradient(ellipse at 38% 44%,#54217426,transparent 36%),radial-gradient(ellipse at 70% 65%,#5f288b20,transparent 28%),radial-gradient(ellipse at 63% 81%,#8d4ca819,transparent 30%);filter:blur(12px);transform:rotate(-19deg)}
+#admin-connections .lab-space-map .lab-bubble-caption{font-weight:400;line-height:1.1;letter-spacing:.01em}

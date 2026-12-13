@@ -118,3 +118,12 @@ test('Connections exposes ordered primary-artist candidates with the exact playb
  const rows=[root,{id:'b',title:'B',artist:'Beto',artists:['Beto'],genres:['pop'],bpm:101,energy:.6,year:2021},{id:'c',title:'C',artist:'Beto',artists:['Beto'],genres:['rock'],bpm:160,energy:.2},{id:'d',title:'D',artist:'Ana, Beto',artists:['Ana','Beto'],genres:['pop']}];
  const list=connectionCandidates(rows,root,'Beto');assert.deepEqual(list.map(x=>x.track.id),['b','c']);assert.equal(connectionTrack(rows,root,'Beto').track.id,list[0].track.id);assert.equal(list[0].score,Object.values(list[0].components).reduce((a,b)=>a+b,0));assert(list[0].compared.includes('bpm'));assert.deepEqual(connectionCandidates(rows,root,'Beto',new Set(['d'])),[]);
 });
+
+test('Connections third ring adds only unique great-grandchildren with real parents and at most two per branch',()=>{
+ const rows=Array.from({length:40},(_,j)=>t('id'+j,'Artist '+j,['salsa']));
+ const result=artistConnectionsTree(rows,'Artist 0',{anchor:rows[0],firstRing:5,secondRing:10,thirdRing:20});
+ assert.deepEqual(result.levels.map(level=>level.length),[5,10,20]);assert.equal(new Set([result.root.key,...result.nodes.map(n=>n.key)]).size,36);
+ for(const n of result.levels[2]){assert.equal(n.level,3);assert(result.levels[1].some(p=>p.key===n.parent))}
+ for(const n of result.levels[1])assert(result.levels[2].filter(p=>p.parent===n.key).length<=2);
+ assert.equal(artistConnectionsTree(rows,'Artist 0',{thirdRing:0}).levels[2].length,0);
+});
