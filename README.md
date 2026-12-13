@@ -1,4 +1,6 @@
-# Nøise 3.26.5
+# Nøise 3.26.6
+
+- Likes y playlists comparten la detección de canciones existentes; la lectura de items no depende de permisos de metadatos y muestra el conteo antes de segmentar.
 
 - Envío de playlists independiente de la disponibilidad del importador; estado y reanudación visibles en Descargas.
 - Recuperación por el ID del mensaje de Telegram y alternativa explícita si Spotify impide consultar una playlist.
