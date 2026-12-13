@@ -3,6 +3,45 @@ export function trackGenres(t){
  const values=Array.isArray(t?.genres)&&t.genres.length?t.genres:typeof t?.genre==='string'?[t.genre]:[];
  return [...new Map(values.filter(v=>typeof v==='string'&&v.trim()&&v.length<=100).map(v=>[v.trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),v.trim()])).values()];
 }
+// Search normalization is deliberately separate from metadata identity: punctuation
+// is a word boundary, and accents/case do not affect discovery.
+export function musicSearchText(value){
+ return String(value??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+function searchWords(value){return value?value.split(' ').filter(Boolean):[]}
+function prepareSearchFields(values){
+ const fields=[],seen=new Set();for(const raw of values){const value=musicSearchText(raw);if(!value||seen.has(value))continue;seen.add(value);fields.push({value,words:[...new Set(searchWords(value))]})}return fields
+}
+// One insertion, deletion, substitution or adjacent transposition.
+function oneEdit(a,b){
+ if(a===b)return true;const delta=a.length-b.length;if(Math.abs(delta)>1)return false;
+ if(delta===0){let i=0;while(i<a.length&&a[i]===b[i])i++;if(i===a.length)return true;return a.slice(i+1)===b.slice(i+1)||i+1<a.length&&a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2)}
+ const [short,long]=delta<0?[a,b]:[b,a];let i=0;while(i<short.length&&short[i]===long[i])i++;return short.slice(i)===long.slice(i+1)
+}
+function nearWord(a,b,limit){
+ if(oneEdit(a,b))return true;if(limit<2||Math.abs(a.length-b.length)>2)return false;
+ // Banded optimal-string-alignment distance; bounded lengths and 3 reusable rows.
+ const n=b.length,inf=limit+1;let prev2=new Uint8Array(n+1),prev=new Uint8Array(n+1),curr=new Uint8Array(n+1);prev2.fill(inf);prev.fill(inf);for(let j=0;j<=Math.min(n,limit);j++)prev[j]=j;
+ for(let i=1;i<=a.length;i++){curr.fill(inf);if(i<=limit)curr[0]=i;for(let j=Math.max(1,i-limit);j<=Math.min(n,i+limit);j++){let d=Math.min(prev[j]+1,curr[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])d=Math.min(d,prev2[j-2]+1);curr[j]=Math.min(inf,d)}const swap=prev2;prev2=prev;prev=curr;curr=swap}
+ return prev[n]<=limit
+}
+export function createMusicSearchQuery(value){
+ const q=musicSearchText(String(value??'').slice(0,150)),terms=[...new Set(searchWords(q))],memo=terms.map(()=>new Map());
+ function matchWord(term,word,i,fuzzy){
+  if(word===term)return 12;if(word.startsWith(term))return 8;if(word.includes(term))return 4;
+  if(!fuzzy||term.length<4||term.length>48||word.length>50||!/^\p{L}+$/u.test(term)||Math.abs(term.length-word.length)>(term.length>=8?2:1))return 0;
+  const cache=memo[i];if(cache.has(word))return cache.get(word);const hit=nearWord(term,word,term.length>=8?2:1)?2:0;if(cache.size<4096)cache.set(word,hit);return hit
+ }
+ function score(fields,fuzzy=false){
+  if(!terms.length)return 1;if(!fields.length)return 0;
+  let phrase=0;for(let j=0;j<fields.length;j++){const f=fields[j].value,weight=j===0?6:j===1?3:0;phrase=Math.max(phrase,f===q?120+weight:f.startsWith(q)?85+weight:f.includes(q)?60+weight:0)}
+  if(phrase)return phrase;
+  let sum=0;for(let i=0;i<terms.length;i++){let best=0;for(let j=0;j<fields.length;j++){for(const word of fields[j].words){const hit=matchWord(terms[i],word,i,fuzzy);if(hit)best=Math.max(best,hit+(j===0?2:j===1?1:0))}if(best===14)break}if(!best)return 0;sum+=best}
+  return 10+sum/terms.length
+ }
+ function rankName(name,fuzzy=false){return score(prepareSearchFields([name]),fuzzy)}
+ return {key:q,score,rankName};
+}
 export function createLibraryIndex({normalize,albumId,albumName,albumSort,artistNames,preferredName,searchFields}){
  let generation=null,labels=null,meta=new WeakMap(),groupCache=new WeakMap(),recentCache=new WeakMap(),queryCache=new Map(),source=null;
  function reset(rows,names){if(generation===rows&&labels===names)return;generation=rows;labels=names;meta=new WeakMap();groupCache=new WeakMap();recentCache=new WeakMap();queryCache.clear();source=null}
@@ -29,11 +68,13 @@ export function createLibraryIndex({normalize,albumId,albumName,albumSort,artist
  function recent(rows){let value=recentCache.get(rows);if(!value){value=[...rows].sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));recentCache.set(rows,value)}return value}
  function search(rows,value){
   if(source!==rows){source=rows;queryCache.clear()}
-  const q=normalize(value);if(!q)return rows;
+  const query=createMusicSearchQuery(value),q=query.key;if(!q)return rows;
   if(queryCache.has(q)){const hit=queryCache.get(q);queryCache.delete(q);queryCache.set(q,hit);return hit}
-  // Extending a substring can only narrow its previous result set.
-  let candidates=rows,best=0;for(const [prefix,hit] of queryCache)if(q.startsWith(prefix)&&prefix.length>best){best=prefix.length;candidates=hit}
-  const result=candidates.filter(t=>{const m=row(t);m.fields??=searchFields(t);return m.fields.some(x=>x.includes(q))});
+  // Fuzzy results are not monotonic with query prefixes. Never narrow using a
+  // previous result set; reuse prepared fields, not a potentially incomplete hit list.
+  const ranked=[];const scan=fuzzy=>{for(let i=0;i<rows.length;i++){const t=rows[i],m=row(t);m.fields??=prepareSearchFields(searchFields(t));const score=query.score(m.fields,fuzzy);if(score)ranked.push({t,score,i})}};
+  scan(false);if(!ranked.length)scan(true);
+  ranked.sort((a,b)=>b.score-a.score||a.i-b.i);const result=ranked.map(r=>r.t);
   queryCache.set(q,result);while(queryCache.size>8)queryCache.delete(queryCache.keys().next().value);return result
  }
  return {reset,groups,count,collection,recent,search};
