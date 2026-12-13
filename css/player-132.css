@@ -836,7 +836,7 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #noise-universe-map .universe-edge{transition:opacity .24s ease,stroke .24s ease,stroke-width .24s ease}
 #noise-universe-map .universe-edge-dimmed{opacity:calc(var(--edge-opacity,1)*var(--lab-link-alpha,1)*.25)!important}
 #noise-universe-map .universe-edge-selected{opacity:1!important;stroke:#fff;stroke-width:2.3}
-#noise-universe-map .universe-waves-dimmed .lab-space-wave{opacity:.25!important}
+#noise-universe-map .universe-waves-dimmed .lab-space-wave{stroke-opacity:.25}
 #noise-universe-map .lab-no-motion .universe-edge{transition:none}
 .noise-universe-dialog .universe-controls{gap:16px}
 .noise-universe-dialog .universe-progress{align-self:stretch;display:grid;gap:10px;padding:15px 16px 14px;margin:0 0 3px;background:#1c1a20f2;border:1px solid #ffffff26;border-radius:22px;box-shadow:0 8px 28px #0006}
