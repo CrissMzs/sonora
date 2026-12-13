@@ -258,6 +258,17 @@ export function artistConnections(source,selected='',limit=8,{anchor=null,allowe
  nodes.sort((x,y)=>y.score-x.score||y.count-x.count||x.label.localeCompare(y.label,'es'));
  return {matched,root:{...describe([root,a]),genres:profile},nodes:nodes.slice(0,Math.max(0,Math.min(10,limit))),artists:ranked.slice(0,60).map(describe)};
 }
+// Three levels, unique artists and evidence attached to the actual parent.
+export function artistConnectionsTree(source,selected,{anchor=null,allowed=null,firstRing=5,secondRing=10}={}){
+ const first=artistConnections(source,selected,Math.max(1,Math.min(7,Math.round(firstRing)||5)),{anchor,allowed});
+ if(!first.root||!first.matched)return {...first,nodes:[],levels:[[],[]]};
+ const direct=first.nodes.map(n=>({...n,parent:first.root.key,parentLabel:first.root.label,level:1})),seen=new Set([first.root.key,...direct.map(n=>n.key)]);
+ const branches=direct.map(parent=>artistConnections(source,parent.key,10,{allowed}).nodes.filter(n=>!seen.has(n.key)).map(n=>({...n,parent:parent.key,parentLabel:parent.label,level:2})));
+ const outer=[],cap=Math.max(0,Math.min(14,Math.round(secondRing)||0));
+ // Round robin distributes the outer ring across distinct branches.
+ while(outer.length<cap){let found=false;for(const branch of branches){while(branch.length&&seen.has(branch[0].key))branch.shift();if(!branch.length)continue;const n=branch.shift();seen.add(n.key);outer.push(n);found=true;if(outer.length>=cap)break}if(!found)break}
+ return {...first,nodes:[...direct,...outer],levels:[direct,outer]};
+}
 // Pick the best playable recording of a deliberately selected artist.
 export function connectionTrack(source,anchor,artist,allowed=null){
  if(!anchor?.id)return null;
