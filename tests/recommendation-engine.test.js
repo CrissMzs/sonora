@@ -134,3 +134,7 @@ test('Connections reflects the ordered automatic queue, including its root and a
  const data=autoplayConnectionsTree(rows,root,queue,{firstRing:5,secondRing:10});
  assert.equal(data.nodes.length,16);assert.equal(data.levels[0].length,5);assert.equal(data.levels[1].length,11);assert.deepEqual(data.nodes.flatMap(x=>x.recommendations.map(r=>r.track.id)),queue.map(x=>x.id));
 });
+
+test('Radio exposes exact artist, base and sequence weights without changing selection',()=>{
+ const rows=Array.from({length:20},(_,j)=>t('diag'+j,'Artist '+j,['salsa']));const args=[rows,[],[],[],[],rows[0],[],[],8,AUTOPLAY_TUNING_DEFAULTS,()=>.5,rows,null,[]],trace={};const plain=graphAutoplayBatch(...args),actual=graphAutoplayBatch(...args,trace);assert.deepEqual(actual.map(t=>t.id),plain.map(t=>t.id));assert.equal(trace.selected.length,actual.length);for(const d of trace.selected){assert(Math.abs(Object.values(d.radio.components).reduce((a,b)=>a+b,0)-d.score)<1e-9);assert(Math.abs(d.score+Object.values(d.sequence.components).reduce((a,b)=>a+b,0)-d.finalScore)<1e-9);assert.equal(d.radio.artistContribution,d.radio.components.artist);assert(d.alternatives.every(x=>x.score<=d.finalScore))}
+});
