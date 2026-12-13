@@ -243,14 +243,14 @@ export function genreSpectrum(source,stats=[],mode='listening'){
  if(unknown>1e-8)shown.push({key:'__unknown',label:'Sin clasificar',value:unknown,percent:unknown/total*100});
  return {rows:shown,total,classified,tracks,genres:rows.length,mode};
 }
-export function artistConnections(source,selected='',limit=8,{anchor=null,allowed=null}={}){
+export function artistConnections(source,selected='',limit=8,{anchor=null,allowed=null,primaryOnly=false}={}){
  const i=indexFor(source),ranked=[...i.artists].filter(([k])=>k).sort((a,b)=>b[1].tracks.length-a[1].tracks.length||String(i.labels.get(a[0])||a[0]).localeCompare(String(i.labels.get(b[0])||b[0]),'es'));
  const query=djCompact(selected),match=i.artists.has(query)?query:ranked.find(([k])=>query&&k.startsWith(query))?.[0]||ranked.find(([k])=>query&&k.includes(query))?.[0],root=match||ranked[0]?.[0],matched=!query||!!match;
  const describe=([key,a])=>({key,label:i.labels.get(key)||key,count:a.tracks.length});
  if(!root)return {root:null,nodes:[],artists:[],matched:false};
  const a=i.artists.get(root),top=n=>[...n.styles].sort((x,y)=>y[1]-x[1]).slice(0,6).map(([g])=>g),anchorProfile=anchor?.id?i.info(anchor):null,profile=anchorProfile?.styles.length?anchorProfile.styles:top(a),nodes=[];
  for(const [key,b] of ranked){
-  if(key===root||allowed&&!b.tracks.some(id=>allowed.has(id)&&id!==anchor?.id))continue;const shared=a.links.get(key)||0,styles=top(b),exact=profile.filter(g=>styles.includes(g)),affinity=i.affinity(profile,styles)??0;
+  if(key===root||((allowed||primaryOnly)&&!b.tracks.some(id=>(!allowed||allowed.has(id))&&id!==anchor?.id&&(!primaryOnly||i.rows.get(id)?.main===key))))continue;const shared=a.links.get(key)||0,styles=top(b),exact=profile.filter(g=>styles.includes(g)),affinity=i.affinity(profile,styles)??0;
   // Co-credits are actual catalog evidence. Genre links are inferred separately.
   if(!shared&&(!exact.length||affinity<.57))continue;
   nodes.push({...describe([key,b]),shared,genres:exact.slice(0,3),affinity,score:shared?2+Math.min(1,Math.log1p(shared)/3)+affinity*.2:affinity*.7+Math.min(1,exact.length/4)*.3});
@@ -259,11 +259,13 @@ export function artistConnections(source,selected='',limit=8,{anchor=null,allowe
  return {matched,root:{...describe([root,a]),genres:profile},nodes:nodes.slice(0,Math.max(0,Math.min(10,limit))),artists:ranked.slice(0,60).map(describe)};
 }
 // Three levels, unique artists and evidence attached to the actual parent.
-export function artistConnectionsTree(source,selected,{anchor=null,allowed=null,firstRing=5,secondRing=10}={}){
- const first=artistConnections(source,selected,Math.max(1,Math.min(7,Math.round(firstRing)||5)),{anchor,allowed});
+export function artistConnectionsTree(source,selected,{anchor=null,allowed=null,firstRing=5,secondRing=10,previous=''}={}){
+ const capFirst=Math.max(1,Math.min(7,Math.round(firstRing)||5)),first=artistConnections(source,selected,capFirst,{anchor,allowed,primaryOnly:true});
  if(!first.root||!first.matched)return {...first,nodes:[],levels:[[],[]]};
- const direct=first.nodes.map(n=>({...n,parent:first.root.key,parentLabel:first.root.label,level:1})),seen=new Set([first.root.key,...direct.map(n=>n.key)]);
- const branches=direct.map(parent=>artistConnections(source,parent.key,10,{allowed}).nodes.filter(n=>!seen.has(n.key)).map(n=>({...n,parent:parent.key,parentLabel:parent.label,level:2})));
+ const i=indexFor(source),prior=djCompact(previous),priorGroup=i.artists.get(prior);let close=first.nodes.slice();
+ if(prior&&prior!==first.root.key&&priorGroup){const existing=close.find(n=>n.key===prior);const evidence=existing||artistConnections(source,selected,10,{anchor,allowed,primaryOnly:true}).nodes.find(n=>n.key===prior);const node=evidence||{key:prior,label:i.labels.get(prior)||prior,count:priorGroup.tracks.length,shared:0,genres:[],affinity:null,score:0,navigation:true};close=[node,...close.filter(n=>n.key!==prior)].slice(0,capFirst)}
+ const direct=close.map(n=>({...n,parent:first.root.key,parentLabel:first.root.label,level:1})),seen=new Set([first.root.key,...direct.map(n=>n.key)]);
+ const branches=direct.map(parent=>artistConnections(source,parent.key,10,{allowed,primaryOnly:true}).nodes.filter(n=>!seen.has(n.key)).map(n=>({...n,parent:parent.key,parentLabel:parent.label,level:2})));
  const outer=[],cap=Math.max(0,Math.min(14,Math.round(secondRing)||0));
  // Round robin distributes the outer ring across distinct branches.
  while(outer.length<cap){let found=false;for(const branch of branches){while(branch.length&&seen.has(branch[0].key))branch.shift();if(!branch.length)continue;const n=branch.shift();seen.add(n.key);outer.push(n);found=true;if(outer.length>=cap)break}if(!found)break}
@@ -274,7 +276,7 @@ export function connectionTrack(source,anchor,artist,allowed=null){
  if(!anchor?.id)return null;
  const i=indexFor(source),root=i.info(anchor),key=djCompact(artist),group=i.artists.get(key),memo=new Map();if(!group)return null;
  let best=null;
- for(const id of group.tracks){if(id===anchor.id||allowed&&!allowed.has(id))continue;const p=i.rows.get(id);if(!p)continue;
+ for(const id of group.tracks){if(id===anchor.id||allowed&&!allowed.has(id))continue;const p=i.rows.get(id);if(!p||p.main!==key)continue;
   const style=radioStyle(i,root,p,memo),audio=radioAudio(root,p),same=sameArtist(root,p),affinity=style?.score??0,known=style!==null;
   const score=affinity*6+(audio.score??0)*1.5+(audio.year??0)*.15+popularityScore(i,p)*.5+(same?.15:0)-(known&&style.best===0?3:0);
   if(!best||score>best.score||score===best.score&&String(id)<String(best.track.id))best={track:p.t,score,genres:root.raw.filter(g=>p.raw.includes(g)),affinity:known?affinity:null,audio:audio.score};
