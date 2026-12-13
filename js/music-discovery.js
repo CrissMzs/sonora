@@ -387,7 +387,7 @@ function radioStyle(i,a,b,memo){
  const left=mean(x.tags,y.tags),right=mean(y.tags,x.tags),best=max(x.tags.map(g=>max(y.tags.map(h=>i.pair(g,h))))),confidence=Math.min(x.confidence,y.confidence);
  const result={score:(.62*Math.min(left,right)+.23*Math.max(left,right)+.15*best)*confidence,raw:Math.min(left,right),best,confidence};if(memo&&memo.size<4096)memo.set(key,result);return result
 }
-function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random,diversitySeeds,queueSeeds){
+function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random,diversitySeeds,queueSeeds,trace=null){
  const root=i.info(anchor),a=tuning.artistSimilarity/100,g=tuning.genreSimilarity/100,c=tuning.continuity/100,v=tuning.variety/100,d=tuning.discovery/100,flex=a===0&&g===0&&c===0;
  const memo=new Map(),roots=new Set(root.names),relations=i.relations(roots,1),co=coPlaylist(playlists,new Set([root.id])),manual=seeds.filter(t=>t?.id!==root.id&&!t.autoFlow).slice(-12).map(t=>i.info(t)).filter(p=>(radioStyle(i,root,p,memo)?.score??0)>=.58);
  const rows=[],floor=g>=.9?.85:g>=.75?.64:g>=.35?.57:.48;
@@ -408,7 +408,7 @@ function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random,div
  // popular unrelated recordings never get injected simply to fill sixteen.
  const previous=queueSeeds.length?i.info(queueSeeds.at(-1)):root;
  const strong=rows.filter(r=>r.strong);const eligible=!flex&&strong.length>=limit?strong:rows;
- return sequence(i,eligible,{limit,previous,continuity:c,variety:v,discovery:d,model,radioBalance:(diversitySeeds??[]).filter(t=>t?.id).map(t=>i.info(t).main),radioQueue:queueSeeds,linkBetween:(index,x,y)=>{const style=radioStyle(index,x,y,memo),audio=radioAudio(x,y);return style===null?(sameArtist(x,y)?.65:null):Math.min(1,style.score*.85+(audio.score??style.score)*.15)}});
+ return sequence(i,eligible,{limit,previous,continuity:c,variety:v,discovery:d,model,trace,radioBalance:(diversitySeeds??[]).filter(t=>t?.id).map(t=>i.info(t).main),radioQueue:queueSeeds,linkBetween:(index,x,y)=>{const style=radioStyle(index,x,y,memo),audio=radioAudio(x,y);return style===null?(sameArtist(x,y)?.65:null):Math.min(1,style.score*.85+(audio.score??style.score)*.15)}});
 }
 export function normalizeMusicYear(v){const s=String(v??'').trim();return /^(?:18|19|20)\d{2}$/.test(s)?s:''}
 export function trackReleaseYear(t){for(const value of [t?.year,t?.musicMetadata?.year,t?.release_date,t?.musicMetadata?.release_date]){const y=normalizeMusicYear(String(value??'').slice(0,4));if(y)return y}return ''}
@@ -501,10 +501,26 @@ export function playlistSuggestions(catalog,playlistTracks,limit=30,indexSource=
  }
  return sequence(i,rows,{limit:Math.min(60,limit),continuity:0,variety:.8,discovery:0,model:{heard:new Set()},radioQueue:[],radioBalance:[]});
 }
-export function graphAutoplayBatch(catalog,stats,favorites,recent,playlists,anchor,seeds=[],blocked=[],limit=16,tuning=AUTOPLAY_TUNING_DEFAULTS,random=Math.random,indexSource=catalog,diversitySeeds=null,queueSeeds=[]){
- if(!anchor?.id||limit<=0)return [];const i=indexFor(indexSource),pool=candidates(i,catalog,[anchor.id,...seeds.map(t=>t?.id),...blocked]);return pool.length?radioPolicy(i,pool,taste(i,stats,favorites,recent),playlists,anchor,seeds,normalizeAutoplayTuning(tuning),limit,random,diversitySeeds??[anchor],queueSeeds):[]
+export function graphAutoplayBatch(catalog,stats,favorites,recent,playlists,anchor,seeds=[],blocked=[],limit=16,tuning=AUTOPLAY_TUNING_DEFAULTS,random=Math.random,indexSource=catalog,diversitySeeds=null,queueSeeds=[],trace=null){
+ if(trace)trace.selected=[];
+ if(!anchor?.id||limit<=0)return [];const i=indexFor(indexSource),pool=candidates(i,catalog,[anchor.id,...seeds.map(t=>t?.id),...blocked]);return pool.length?radioPolicy(i,pool,taste(i,stats,favorites,recent),playlists,anchor,seeds,normalizeAutoplayTuning(tuning),limit,random,diversitySeeds??[anchor],queueSeeds,trace):[]
 }
 
+// Visual projection of the actual automatic queue. No independent recommendation policy.
+export function autoplayConnectionsTree(source,current,ordered,{firstRing=5,secondRing=10,diagnostics=new Map(),preview=false}={}){
+ const i=indexFor(source),root=i.info(current),rootKey=root.main||djNames(current)[0]||djCompact(current.artist),label=t=>Array.isArray(t.artists)&&t.artists.length?t.artists[0]:t.artist;
+ const rootNode={key:rootKey,label:i.labels.get(rootKey)||label(current)||'Artista',level:0,recommendations:[]},groups=new Map(),memo=new Map();
+ const describe=(t,position)=>{const info=i.info(t),key=info.main||djNames(t)[0];if(!key)return;const trace=diagnostics.get(t.queueId||t.id)||null;
+  let n=key===rootKey?rootNode:groups.get(key);if(!n){n={key,label:i.labels.get(key)||label(t),recommendations:[]};groups.set(key,n)}
+  n.recommendations.push({track:t,position,score:trace?.score??null,finalScore:trace?.finalScore??null,affinity:trace?.affinity??null});
+ };
+ ordered.forEach((t,j)=>{if(t?.id&&t.id!==current.id)describe(t,j+1)});
+ const all=[...groups.values()],direct=all.slice(0,Math.max(1,firstRing)),outer=all.slice(direct.length); // Never omit an actual queued artist to satisfy the decorative cap.
+ const attach=(n,parent,level)=>{const x=i.info(parent.recommendations[0]?.track||current),y=i.info(n.recommendations[0].track),style=radioStyle(i,x,y,memo),shared=i.artists.get(parent.key)?.links.get(n.key)||0;
+  return {...n,parent:parent.key,parentLabel:parent.label,level,shared,affinity:style?.score??null,genres:x.raw.filter(g=>y.raw.includes(g)),score:n.recommendations[0]?.finalScore??null}};
+ const first=direct.map(n=>attach(n,rootNode,1)),load=new Map(),second=outer.map(n=>{let best=first[0],score=-Infinity;for(const p of first){const s=radioStyle(i,i.info(p.recommendations[0].track),i.info(n.recommendations[0].track),memo)?.score??0,shared=i.artists.get(p.key)?.links.get(n.key)||0,value=s+Math.min(1,shared)*.15-(load.get(p.key)||0)*.09;if(value>score){score=value;best=p}}load.set(best.key,(load.get(best.key)||0)+1);return attach(n,best,2)});
+ return {matched:true,root:rootNode,nodes:[...first,...second],levels:[first,second,[]],preview,ordered};
+}
  // Execute allowlisted DJ commands entirely on device; no stats go to the relay.
  export function selectDJCommand(catalog,intent,{stats=[],favorites=[],recent=[],playlists=[],seeds=[],excluded=[],limit=9,random=Math.random,now=new Date(),tuning=DJ_TUNING_DEFAULTS,indexSource=catalog}={}){
   const cmd=intent?.comand;if(!cmd||cmd==='search')return [];const year=normalizeMusicYear(intent?.year);if(year)catalog=catalog.filter(t=>trackReleaseYear(t)&&Number(trackReleaseYear(t))>=Number(year));

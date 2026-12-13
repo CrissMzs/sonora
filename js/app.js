@@ -3,7 +3,7 @@ import {bindVoiceSlider} from './noise-k-voice-slider.js';
 import './release.js';
 import {snapshotDJ,restoreDJ,trimDJHistory} from './dj-session.js';
 import {createDeezerGenreJob,deezerGenreJob,groupGenreAlbums,matchDeezerGenreAlbum,sameGenres,deezerRetryAt,genreResumeDue} from './genre-sync.js';
-import {graphFlowBatch,graphAutoplayBatch,playlistSuggestions,genreSpectrum,artistConnectionsTree,connectionCandidates,autoplayQueueOverflow,normalizeAutoplayTuning,AUTOPLAY_TUNING_DEFAULTS,createDJSessionCatalog,createDJLocalGraph,selectDJCommand,normalizeDJTuning,DJ_TUNING_DEFAULTS,djProactiveMessage,recentArtists,createBookmarks} from './music-discovery.js';
+import {graphFlowBatch,graphAutoplayBatch,playlistSuggestions,genreSpectrum,autoplayConnectionsTree,autoplayQueueOverflow,normalizeAutoplayTuning,AUTOPLAY_TUNING_DEFAULTS,createDJSessionCatalog,createDJLocalGraph,selectDJCommand,normalizeDJTuning,DJ_TUNING_DEFAULTS,djProactiveMessage,recentArtists,createBookmarks} from './music-discovery.js';
 import {referenceCode,parseReference,referenceURL,incomingReference,referenceRoute,shareCacheKey,snapshotFingerprint} from './social-links.js';
 import {createChatStore} from './social-chat.js';
 const APP_BASE=new URL('../',import.meta.url);
@@ -814,6 +814,7 @@ function refillManualFlow(){
 }
 // Recommendations are marked on queue entries, not on the shared catalogue.
 let autoFlowAttempt=null,autoFlowGuard=false,queueOpenRefillTimer=0;
+const autoFlowDiagnostics=new Map();
 function clearAutoFlow(){
  const pending=new Set(player.upcomingTracks().filter(t=>t.autoFlow).map(t=>t.queueId));
  if(!pending.size)return false;
@@ -821,6 +822,24 @@ function clearAutoFlow(){
  if(player.shufflePlan)player.shufflePlan=player.shufflePlan.filter(id=>!pending.has(id));
  player.reindex();autoFlowAttempt=null;return true;
 }
+// The map and queue use the exact same automatic-radio inputs.
+function autoplayProposal(upcoming,needed,share=noiseShare.info()){
+ if(!player.track||needed<=0)return {tracks:[],anchor:null,trace:{selected:[]}};
+  // Only manually selected tracks can supply secondary musical context.
+  const seeds=player.queue.filter(t=>t?.id&&!t.autoFlow&&player.isPlayable(t)&&(!share.room||isCloudTrack(t)&&t.visible!==false)).slice(-12);
+  const blocked=[...new Set([player.track.id,...player.queue.map(t=>t.id)])];
+  const active=player.track.autoFlow===true,anchorId=active?player.track.autoFlowAnchor||player.track.id:player.track.id;
+  const originalAnchor=track(anchorId)||player.queue.find(t=>t.id===anchorId)||player.track,tuning=normalizeAutoplayTuning(state.settings.autoFlowTuning);
+  const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)&&(!share.room||isCloudTrack(t))&&!player.queueExcluded?.has(t.id));
+  const recentRadio=player.shuffle?player.shuffleHistory.slice(-8).map(id=>player.queue.find(t=>t.queueId===id)).filter(Boolean):player.queue.slice(Math.max(0,player.index-8),player.index);
+  const anchor=graphReference(originalAnchor)||graphReference(player.track)||graphSeedRows(seeds).at(-1);if(!anchor)return {tracks:[],anchor:null,trace:{selected:[]}}
+  const {stats,favorites,recent,playlists}=graphOptions();const trace={selected:[]},ts=graphAutoplayBatch(pool,stats,favorites,recent,playlists,anchor,graphSeedRows(seeds),blocked,needed,tuning,Math.random,djGraphRows(pool),graphSeedRows([...recentRadio,player.track,...upcoming]),graphSeedRows(player.upcomingTracks().filter(t=>t.autoFlow)),trace);
+
+ return {tracks:ts,anchor,trace};
+}
+function rememberAutoplayDiagnostics(entries,trace){const by=new Map((trace?.selected||[]).map(v=>[v.id,v]));for(const e of entries){const v=by.get(e.id);if(v)autoFlowDiagnostics.set(e.queueId,v)}while(autoFlowDiagnostics.size>256)autoFlowDiagnostics.delete(autoFlowDiagnostics.keys().next().value)}
+function connectionsAutoplayAllowed(){const share=noiseShare.info();return !!player.track&&!recapAudio&&!deviceControl.remote()&&state.settings.autoFlow!==false&&player.repeat===0&&(!share.room||share.host)&&playbackOrigin?.kind!=='dj'&&!(playbackOrigin?.kind==='flow'&&!player.track.autoFlow)}
+function connectionsAutoplayQueue(){return player.upcomingTracks().filter(t=>t.autoFlow&&player.isPlayable(t)&&(!noiseShare.info().room||isCloudTrack(t)&&t.visible!==false))}
 function refillFlow(force=false,allowPaused=false){
  if(autoFlowGuard||!initialized||!playbackReady||!player.track||recapAudio||deviceControl.remote())return;
  if(playbackOrigin?.kind==='dj'){refillDJ(force);return}if(playbackOrigin?.kind==='flow'&&!player.track.autoFlow){refillManualFlow();return}
@@ -839,17 +858,9 @@ function refillFlow(force=false,allowPaused=false){
   const excess=new Set(autoplayQueueOverflow(player.upcomingTracks()).map(t=>t.queueId));
   if(excess.size){player.queue=player.queue.filter(t=>!excess.has(t.queueId));if(player.shufflePlan)player.shufflePlan=player.shufflePlan.filter(id=>!excess.has(id));player.shuffleHistory=player.shuffleHistory.filter(id=>!excess.has(id));player.reindex();upcoming=upcoming.filter(t=>!excess.has(t.queueId))}
   const needed=Math.max(0,16-upcoming.filter(t=>t.autoFlow).length);if(!needed){if(excess.size)player.emit('update');return}
-  // Only manually selected tracks can supply secondary musical context.
-  const seeds=player.queue.filter(t=>t?.id&&!t.autoFlow&&player.isPlayable(t)&&(!share.room||isCloudTrack(t)&&t.visible!==false)).slice(-12);
-  const blocked=[...new Set([player.track.id,...player.queue.map(t=>t.id)])];
-  const anchorId=active?player.track.autoFlowAnchor||player.track.id:player.track.id;
-  const originalAnchor=track(anchorId)||player.queue.find(t=>t.id===anchorId)||player.track,tuning=normalizeAutoplayTuning(state.settings.autoFlowTuning);
-  const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)&&(!share.room||isCloudTrack(t))&&!player.queueExcluded?.has(t.id));
-  const recentRadio=player.shuffle?player.shuffleHistory.slice(-8).map(id=>player.queue.find(t=>t.queueId===id)).filter(Boolean):player.queue.slice(Math.max(0,player.index-8),player.index);
-  const anchor=graphReference(originalAnchor)||graphReference(player.track)||graphSeedRows(seeds).at(-1);if(!anchor){if(excess.size)player.emit('update');return}
-  const {stats,favorites,recent,playlists}=graphOptions();const ts=graphAutoplayBatch(pool,stats,favorites,recent,playlists,anchor,graphSeedRows(seeds),blocked,needed,tuning,Math.random,djGraphRows(pool),graphSeedRows([...recentRadio,player.track,...upcoming]),graphSeedRows(player.upcomingTracks().filter(t=>t.autoFlow)));
+  const proposal=autoplayProposal(upcoming,needed,share),ts=proposal.tracks,anchor=proposal.anchor;
   if(!ts.length){if(excess.size)player.emit('update');return}
-  const entries=ts.map(t=>player.entry({...t,autoFlow:true,autoFlowAnchor:anchor.id})),plan=player.shuffle?[...player.plan()]:null;
+  const entries=ts.map(t=>player.entry({...t,autoFlow:true,autoFlowAnchor:anchor.id})),plan=player.shuffle?[...player.plan()]:null;rememberAutoplayDiagnostics(entries,proposal.trace);
   // Retain a bounded history during continuous play; never discard an original upcoming track.
   if(active&&!player.shuffle&&player.index>70){player.queue=player.queue.slice(player.index-50);player.reindex()}
   if(active&&player.shuffle&&player.queue.length>100){const keep=new Set([player.currentEntryId,...plan,...player.shuffleHistory.slice(-50)]);player.queue=player.queue.filter(t=>keep.has(t.queueId));player.shuffleHistory=player.shuffleHistory.filter(id=>keep.has(id)).slice(-50);player.reindex()}
@@ -2066,7 +2077,7 @@ function mountAdminMap(){
  stopAdminMap();
  const NS='http://www.w3.org/2000/svg',owner={},events=new AbortController(),signal=events.signal,reduced=matchMedia('(prefers-reduced-motion: reduce)'),wait=ms=>new Promise(r=>setTimeout(r,ms));
  const OP=[1,.9,.5],LO=[1,.9,.5],OO=[.3,.25],SPD=[0,0,.6];const MAX_DEPTH=2;
- let stage,surface,world,svg,tip,playBtn,root,model,anchor,algorithmHint,algorithmHintTimer,key='',catalogRef,revision=-1,offline,started=false,busy=true,disposed=false,visible=false,full=false,serial=0,frame=0,observer,resizer,resizeTimer,previousArtist='',selected=null,armed=null,source=null,samples=null,level=0,lastAudio=0,W,H,sy,SZ,RAD,CS,lines=[],orbits=[],caps=[],waves=[],drag=null,fly=null,suppressUntil=0;
+ let stage,surface,world,svg,tip,playBtn,root,model,anchor,algorithmHint,algorithmHintTimer,key='',catalogRef,revision=-1,offline,radioKey='',started=false,busy=true,disposed=false,visible=false,full=false,serial=0,frame=0,observer,resizer,resizeTimer,previousArtist='',selected=null,armed=null,source=null,samples=null,level=0,lastAudio=0,W,H,sy,SZ,RAD,CS,lines=[],orbits=[],caps=[],waves=[],drag=null,fly=null,suppressUntil=0;
  const cam={x:0,y:0},vel={x:0,y:0},lag={x:0,y:0};
  const allowed=()=>connectionsVisible()&&host.isConnected&&!host.hidden&&!disposed;
  const motion=()=>!reduced.matches&&document.documentElement.dataset.disableGeneralMotion!=='true';
@@ -2095,14 +2106,21 @@ function mountAdminMap(){
  function draw(a,b,k,delay,op){const mx=(a.x+b.x)/2,my=(a.y+b.y)/2,dx=b.x-a.x,dy=b.y-a.y,p=document.createElementNS(NS,'path');p.setAttribute('d','M'+a.x+' '+a.y+'Q'+(mx-dy*.25*k)+' '+(my+dx*.25*k)+' '+b.x+' '+b.y);p.setAttribute('class','lab-space-line');p.style.setProperty('--edge-opacity',String(op));svg.appendChild(p);const ln=reveal(p,400+Math.random()*500,delay);ln.to=b;ln.from=a;lines.push(ln);return ln.done}
  function orbit(x,y,r,op){const p=document.createElementNS(NS,'path');p.setAttribute('d','M'+x+' '+(y-r)+'A'+r+' '+r+' 0 1 1 '+x+' '+(y+r)+'A'+r+' '+r+' 0 1 1 '+x+' '+(y-r));p.setAttribute('class','lab-space-orbit');p.style.opacity=op;svg.appendChild(p);orbits.push(reveal(p,700+Math.random()*400))}
  function retract(ln){if(!ln)return;const offset=parseFloat(getComputedStyle(ln.p).strokeDashoffset)||0;ln.animation?.cancel();if(!motion()||!ln.p.animate){ln.p.remove();return}const a=ln.p.animate([{strokeDashoffset:offset},{strokeDashoffset:ln.L}],{duration:500+Math.random()*400,fill:'forwards',easing:'ease-in'});ln.animation=a;a.finished.then(()=>ln.p.remove(),()=>ln.p.remove())}
- function getModel(t,prior=''){const pool=playable(available()).filter(v=>player.isPlayable(v)&&v.visible!==false),graph=djGraphRows(pool),name=artistNames(t)[0]||t.artist||'',cfg=adminLabScope().settings;const data=artistConnectionsTree(graph,name,{anchor:djGraphTrack(t),allowed:new Set(pool.map(v=>v.id)),firstRing:cfg.first,secondRing:cfg.second,thirdRing:0,previous:prior});return {...data,root:data.matched&&data.root?data.root:{key:nameKey(name),label:name}}}
+ function getModel(t,prior=''){
+  const cfg=adminLabScope().settings,queued=connectionsAutoplayAllowed()?connectionsAutoplayQueue():[],upcoming=player.upcomingTracks().filter(x=>player.isPlayable(x));
+  // Actual queue is authoritative. Only preview if automatic recommendations have not yet been queued.
+  const preview=connectionsAutoplayAllowed()&&!queued.length,proposal=preview?autoplayProposal(upcoming,16):null,ordered=queued.length?queued:proposal?.tracks||[];
+  const diagnostics=preview?new Map((proposal?.trace.selected||[]).map(x=>[x.id,x])):autoFlowDiagnostics;
+  const data=autoplayConnectionsTree(djGraphRows([t,...ordered]),t,ordered,{firstRing:cfg.first,secondRing:cfg.second,diagnostics,preview});
+  return {...data,radioAnchor:proposal?.anchor||track(t.autoFlowAnchor)||player.queue.find(x=>x.id===t.autoFlowAnchor)||t};
+ }
  function take(data,x,y,keep){const n=keep.get(data.key)||spawn(data,x,y);keep.delete(data.key);n.data=data;n.kids=[];return n}
  function buildKids(n,keep=new Map()){n.kids=model.levels[0].map(data=>take(data,n.x,n.y,keep))}
  async function expand(n,d,g,keep=new Map()){
   if(!valid(g))return;const kids=n.kids,r=RAD[d],nd=d+1;
   kids.forEach((k,i)=>{const a=d===0?n.base+i*2*Math.PI/Math.max(1,kids.length):n.a+(kids.length===1?0:(i-(kids.length-1)/2)*2*SPD[nd]/Math.max(1,kids.length-1));k.a=a;place(k,n.x+r*Math.cos(a),n.y+r*Math.sin(a),SZ[nd],nd===1?.3:0);clickable(k,false)});
   if(d===0&&kids.length)orbit(n.x,n.y,r,OO[d]);
-  await Promise.all(kids.map(async(k,i)=>{await draw(n,k,i%2?1:-1,d===0?i*180:i*150,LO[nd]);if(!valid(g))return;place(k,k.x,k.y,SZ[nd],OP[nd]);if(nd===1)clickable(k,true);if(nd<MAX_DEPTH){k.kids=(model.levels[nd]||[]).filter(v=>v.parent===k.key).map(v=>take(v,k.x,k.y,keep));await expand(k,nd,g,keep)}}))
+  await Promise.all(kids.map(async(k,i)=>{await draw(n,k,i%2?1:-1,d===0?i*180:i*150,LO[nd]);if(!valid(g))return;place(k,k.x,k.y,SZ[nd],OP[nd]);clickable(k,true);if(nd<MAX_DEPTH){k.kids=(model.levels[nd]||[]).filter(v=>v.parent===k.key).map(v=>take(v,k.x,k.y,keep));await expand(k,nd,g,keep)}}))
  }
  function resetCamera(){if(!root)return;vel.x=vel.y=0;drag=null;fly={x:W/2-root.x,y:sy-root.y};if(!motion()){cam.x=fly.x;cam.y=fly.y;fly=null;moveWorld()}}
  function moveWorld(){if(world)world.style.transform='translate('+cam.x+'px,'+cam.y+'px)'}
@@ -2119,19 +2137,19 @@ function mountAdminMap(){
   await pause(1000);if(!valid(g))return;buildKids(root,keep);await expand(root,0,g,keep);if(valid(g)){for(const n of keep.values())kill(n);busy=false}
  }
  async function rebuild(){const g=++serial;busy=true;hideTip();initial();if(started){buildKids(root);await expand(root,0,g);if(valid(g))busy=false}}
-  function candidates(artist){if(!anchor)return [];const pool=playable(available()).filter(t=>player.isPlayable(t)&&t.visible!==false),ids=new Set(pool.map(t=>t.id));return connectionCandidates(djGraphRows(pool),djGraphTrack(anchor),artist,ids)}
+ function candidates(artist){return (artist===model?.root.key?model.root:model?.nodes.find(n=>n.key===artist))?.recommendations||[]}
  function choose(artist){return candidates(artist)[0]||null}
- function tooltip(){
-  if(!tip)return;const n=model?.nodes.find(n=>n.key===selected);
-  if(!n){hideTip();return}
-  const ranked=candidates(n.key),candidate=ranked[0],pct=v=>v==null?'Sin datos':Math.round(v*100)+'%',num=v=>Number(v).toFixed(2),names={energy:'Energía',dance:'Bailabilidad',valence:'Valencia',acoustic:'Acústica',gain:'Volumen',bpm:'BPM',year:'Año'},parts={genre:'Género × 6',audio:'Audio × 1.5',year:'Año × 0.15',popularity:'Popularidad',sameArtist:'Mismo artista',penalty:'Penalización'};
-  const why=n.navigation?'Artista anterior, conservado para volver.':n.shared?'Colaboración real: '+n.shared+' créditos compartidos; tiene prioridad sobre conexiones inferidas.':'Afinidad de géneros inferida del catálogo; no implica colaboración.';
-  const list=ranked.map((c,j)=>'<details class="lab-candidate" '+(j===0?'open':'')+'><summary><span>'+esc(c.track.title)+(j===0?' · Elegida':'')+'</span><strong>'+num(c.score)+'</strong></summary><small>Género: '+pct(c.affinity)+' · Audio: '+pct(c.audio)+' · Año: '+pct(c.year)+' · Popularidad: '+(c.popularity||'Sin datos')+'</small><div class="lab-score-parts">'+Object.entries(c.components).map(([k,v])=>'<span>'+esc(parts[k])+': '+num(v)+'</span>').join('')+'</div><small>'+esc(c.compared.length?c.compared.map(k=>names[k]+': '+num(c.referenceFeatures[k])+' → '+num(c.candidateFeatures[k])).join(' · '):'Sin características de audio comparables')+'</small></details>').join('');
-  tip.hidden=false;tip.scrollTop=0;tip.innerHTML='<strong>'+esc(n.label)+'</strong><p>'+esc('Peso del vínculo: '+num(n.score)+' · Nivel '+n.level+' · Con '+n.parentLabel)+'</p><p>'+esc(why)+'</p><small>Similitud de géneros: '+pct(n.affinity)+' · '+esc(n.genres.join(', ')||'Sin géneros coincidentes')+'</small><small>Se compara contra '+esc(anchor.title)+' · solo canciones cuyo artista principal es '+esc(n.label)+', disponibles y distintas de la actual.</small><strong class="lab-candidate-heading">'+ranked.length+' canciones candidatas</strong><p>Ordenadas por puntuación real; empate por identificador. Se reproducirá la primera.</p>'+list+(candidate?'<button class="secondary" data-action="admin-connection-node" data-id="'+esc(n.key)+'">Reproducir '+esc(candidate.track.title)+'</button>':'<small>No hay canciones candidatas disponibles.</small>');
+ function recommendationList(rows){const fmt=v=>Number(v).toFixed(2);return rows.map((r,j)=>'<details class="lab-candidate" '+(j===0?'open':'')+'><summary><span>'+esc(r.track.title)+(j===0?' · Elegida':'')+'</span><strong>#'+r.position+'</strong></summary><small>'+(r.finalScore==null?'Orden real de la cola; puntuación no registrada.':'Puntuación de secuencia: '+fmt(r.finalScore)+' · Base: '+fmt(r.score)+' · Afinidad: '+Math.round(r.affinity*100)+'%')+'</small></details>').join('')}
+ function tooltip(){if(!tip)return;const n=model?.nodes.find(n=>n.key===selected);if(!n){hideTip();return}const ranked=candidates(n.key),candidate=ranked[0];tip.hidden=false;tip.scrollTop=0;
+  tip.innerHTML='<strong>'+esc(n.label)+'</strong><p>'+esc(model.preview?'Vista previa de Reproducir a continuación':'Reproducir a continuación · En cola')+'</p><small>Referencia de radio: '+esc(model.radioAnchor?.title||anchor.title)+'</small><small>'+esc(n.parentLabel)+' · agrupación visual, no un nuevo criterio de selección.</small><strong class="lab-candidate-heading">'+ranked.length+' recomendaciones</strong><p>Ordenadas por la misma secuencia automática de Flow.</p>'+recommendationList(ranked)+(candidate?'<button class="secondary" data-action="admin-connection-node" data-id="'+esc(n.key)+'">Reproducir '+esc(candidate.track.title)+'</button>':'');
  }
 
  function positionTip(){if(!tip||tip.hidden||!armed)return;const s=stage.getBoundingClientRect(),b=armed.el.getBoundingClientRect(),cx=b.left-s.left+b.width/2,cy=b.top-s.top+b.height/2,above=b.top-s.top-12,below=H-(b.bottom-s.top)-12;const preferAbove=below<Math.min(180,above)||cy>sy&&above>=below;tip.style.maxHeight=Math.max(64,Math.min(240,preferAbove?above:below))+'px';const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.max(8,Math.min(W-w-8,cx-w/2))+'px';tip.style.top=Math.max(8,Math.min(H-h-8,preferAbove?b.top-s.top-h-12:b.bottom-s.top+12))+'px'}
- function activate(id){if(!allowed()||!started||!root||!anchor)return;if(id===root.key){if(armed===root){hideTip();return}hideTip();if(algorithmHint)algorithmHint.hidden=true;armed=root;selected=id;root.el.classList.add('lab-node-selected');tip.hidden=false;tip.scrollTop=0;tip.innerHTML='<strong>Algoritmo de recomendaciones</strong><p>Las colaboraciones reales del catálogo tienen prioridad. Los vínculos por género requieren coincidencia y afinidad mínima del 57 %.</p><p>El mapa muestra artistas principales disponibles, sin duplicados; los nietos se calculan a partir de cada hijo.</p><p>Al elegir un artista, las canciones se ordenan por afinidad de género × 6, similitud de audio × 1.5, año × 0.15, popularidad y ajustes por artista y género.</p><small>Toca otro artista para consultar sus puntuaciones y candidatos reales.</small>';positionTip();return}if(busy)return;const n=root.kids.find(v=>v.key===id);if(!n){hideTip();return}if(armed!==n){hideTip();armed=n;selected=id;n.el.classList.add('lab-node-selected');tooltip();positionTip();return}if(player.track?.id!==anchor.id){refresh();return}const result=choose(id);if(!result)return notify('No hay canciones disponibles como artista principal');if(deviceControl.remote()||noiseShare.info().room)return notify('Finaliza la sesión compartida o toma el control para reproducir');hideTip();player.prepareVisualAudio?.();playContext('all',result.track.id)}
+ function activate(id){if(!allowed()||!started||!root||!anchor)return;if(id===root.key){if(armed===root){hideTip();return}hideTip();if(algorithmHint)algorithmHint.hidden=true;armed=root;selected=id;root.el.classList.add('lab-node-selected');tip.hidden=false;tip.scrollTop=0;const tuning=normalizeAutoplayTuning(state.settings.autoFlowTuning),rows=candidates(id);
+  tip.innerHTML='<strong>Algoritmo de recomendaciones</strong><p>Connections usa exactamente Reproducir a continuación de Nøise Flow. '+(model.preview?'Vista previa: aún no hay recomendaciones en cola.':'Los artistas corresponden a la cola automática actual.')+'</p><small>Referencia: '+esc(model.radioAnchor?.title||anchor.title)+'</small><p>Similitud artística '+tuning.artistSimilarity+'% · Género '+tuning.genreSimilarity+'% · Continuidad '+tuning.continuity+'% · Variedad '+tuning.variety+'% · Descubrimiento '+tuning.discovery+'%.</p><small>Respeta géneros, audio, historial, exclusiones, disponibilidad y límites por artista. La radio conserva su referencia inicial; las ramas son agrupaciones visuales.</small>'+recommendationList(rows);positionTip();return}
+  if(busy)return;const n=caps.find(v=>!v.dying&&v.key===id&&v!==root);if(!n){hideTip();return}if(armed!==n){hideTip();armed=n;selected=id;n.el.classList.add('lab-node-selected');tooltip();positionTip();return}if(player.track?.id!==anchor.id){refresh();return}const result=choose(id);if(!result)return notify('No hay recomendaciones disponibles');if(deviceControl.remote()||noiseShare.info().room)return notify('Finaliza la sesión compartida o toma el control para reproducir');
+  const entry=connectionsAutoplayQueue().find(x=>x.queueId===result.track.queueId&&x.id===result.track.id);hideTip();player.prepareVisualAudio?.();if(entry){void player.load(entry);return}if(!model.preview){refresh();return}playContext('all',result.track.id)
+ }
  function updateWaves(now){if(!root)return;const cfg=adminLabScope().settings,wave=cfg.waves/100,enabled=motion()&&wave>0&&document.documentElement.dataset.disableWaves!=='true';for(let j=0;j<waves.length;j++){const p=waves[j],phase=enabled?(now/1700+j/3)%1:0,r=root.s/2+4+phase*(16+level*wave*24),points=[];for(let k=0;k<=64;k++){const a=k*Math.PI*2/64,idx=samples?Math.floor(k*(samples.length-1)/64):0,v=samples?Math.abs(samples[idx]||0):0,rr=r+(v*15+level*Math.sin(a*8+now/150+j)*4)*wave;points.push((root.x+Math.cos(a)*rr).toFixed(2)+','+(root.y+Math.sin(a)*rr).toFixed(2))}p.setAttribute('d','M'+points.join('L')+'Z');p.style.opacity=enabled?String(Math.min(.85,(1-phase)*(.12+level*wave*.72))):'0'}}
  function tick(now){frame=0;if(!allowed()||!stage||document.hidden||(!visible&&!full)){stopFrame();return}
   const moving=motion(),px=cam.x,py=cam.y;if(!drag){if(fly){cam.x+=(fly.x-cam.x)*(moving?.07:1);cam.y+=(fly.y-cam.y)*(moving?.07:1);if(Math.hypot(fly.x-cam.x,fly.y-cam.y)<.5){cam.x=fly.x;cam.y=fly.y;fly=null}}else if(moving){cam.x+=vel.x;cam.y+=vel.y;vel.x*=.95;vel.y*=.95;if(Math.abs(vel.x)<.05)vel.x=0;if(Math.abs(vel.y)<.05)vel.y=0}}
@@ -2154,7 +2172,7 @@ function mountAdminMap(){
   if(typeof ResizeObserver==='function'){resizer?.disconnect();resizer=new ResizeObserver(scheduleResize);resizer.observe(surface)}
   dims();applySettings()
  }
- function refresh(){if(!allowed())return;const t=player.track,trackKey=t?.id||'',rev=downloads.metadataRevision,off=offlineSearch();if(key===trackKey&&catalogRef===catalog&&revision===rev&&offline===off){wake();return}key=trackKey;catalogRef=catalog;revision=rev;offline=off;anchor=t;
+ function refresh(){if(!allowed())return;const t=player.track,trackKey=t?.id||'',rev=downloads.metadataRevision,off=offlineSearch(),rk=JSON.stringify([connectionsAutoplayAllowed(),player.currentEntryId,normalizeAutoplayTuning(state.settings.autoFlowTuning),player.upcomingTracks().map(x=>[x.queueId,x.id,x.autoFlow===true]),[...(player.queueExcluded||[])]]);if(key===trackKey&&catalogRef===catalog&&revision===rev&&offline===off&&radioKey===rk){wake();return}key=trackKey;catalogRef=catalog;revision=rev;offline=off;radioKey=rk;anchor=t;
   if(!t){++serial;stopFrame();resizer?.disconnect();clearNodes();if(stage?.open)stage.close();stage=surface=world=svg=tip=playBtn=null;waves=[];model=null;started=false;busy=true;previousArtist='';full=false;adminMusicLab.fullscreen=false;host.innerHTML='<p class="sub">Reproduce una canción para explorar sus conexiones.</p>';return}
   if(!stage){makeStage();model=getModel(t);initial();positionAlgorithmHint();void start()}else{let data=getModel(t,previousArtist);if(root&&root.key!==data.root.key){previousArtist=root.key;data=getModel(t,previousArtist);if(started){void changeRoot(data)}else{++serial;model=data;initial()}}else{model=data;if(started)void rebuild();else initial()}}
   const notice=host.querySelector('.lab-empty-connections');if(notice)notice.hidden=!!model?.nodes.length;applySettings();wake()

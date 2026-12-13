@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,createDJLocalGraph,selectDJCommand,AUTOPLAY_TUNING_DEFAULTS,playlistSuggestions,genreSpectrum,artistConnections,artistConnectionsTree,connectionTrack,connectionCandidates} from '../js/music-discovery.js';
+import {graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,createDJLocalGraph,selectDJCommand,AUTOPLAY_TUNING_DEFAULTS,playlistSuggestions,genreSpectrum,artistConnections,artistConnectionsTree,connectionTrack,connectionCandidates,autoplayConnectionsTree} from '../js/music-discovery.js';
 const t=(id,artist,genres,album='Record '+artist,artists=[artist])=>({id,title:id,artist,artists,genres,album});
 const tracks=[
  t('lm','Luis Miguel',['bolero','latin pop'],'Romance'),t('lm2','Luis Miguel',['balada romantica'],'Romance'),t('jj','José José',['balada romantica']),t('cam','Camilo Sesto',['balada latina']),t('rock','Luis Miguel',['rock'],'Other'),
@@ -126,4 +126,11 @@ test('Connections third ring adds only unique great-grandchildren with real pare
  for(const n of result.levels[2]){assert.equal(n.level,3);assert(result.levels[1].some(p=>p.key===n.parent))}
  for(const n of result.levels[1])assert(result.levels[2].filter(p=>p.parent===n.key).length<=2);
  assert.equal(artistConnectionsTree(rows,'Artist 0',{thirdRing:0}).levels[2].length,0);
+});
+
+test('Connections reflects the ordered automatic queue, including its root and all distinct artists',()=>{
+ const root=t('root','Ana',['salsa']),rows=[root,...Array.from({length:16},(_,j)=>t('id'+j,'Artist '+j,['salsa']))];
+ const queue=rows.slice(1).map((x,j)=>({...x,queueId:'q'+j,autoFlow:true}));
+ const data=autoplayConnectionsTree(rows,root,queue,{firstRing:5,secondRing:10});
+ assert.equal(data.nodes.length,16);assert.equal(data.levels[0].length,5);assert.equal(data.levels[1].length,11);assert.deepEqual(data.nodes.flatMap(x=>x.recommendations.map(r=>r.track.id)),queue.map(x=>x.id));
 });
