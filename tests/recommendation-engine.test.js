@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,createDJLocalGraph,selectDJCommand,AUTOPLAY_TUNING_DEFAULTS} from '../js/music-discovery.js';
+import {graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,createDJLocalGraph,selectDJCommand,AUTOPLAY_TUNING_DEFAULTS,playlistSuggestions} from '../js/music-discovery.js';
 const t=(id,artist,genres,album='Record '+artist,artists=[artist])=>({id,title:id,artist,artists,genres,album});
 const tracks=[
  t('lm','Luis Miguel',['bolero','latin pop'],'Romance'),t('lm2','Luis Miguel',['balada romantica'],'Romance'),t('jj','José José',['balada romantica']),t('cam','Camilo Sesto',['balada latina']),t('rock','Luis Miguel',['rock'],'Other'),
@@ -53,4 +53,11 @@ test('autoplay ignores its own recommendations as genre anchors and does not pro
 test('autoplay uses BPM and energy only where measured, and rejects incompatible recordings',()=>{
  const a={...t('a','A',['salsa']),musicMetadata:{bpm:98,energy:.8,year:2005}},b={...t('b','B',['salsa']),musicMetadata:{bpm:100,energy:.79,year:2006}},c={...t('c','C',['salsa']),musicMetadata:{bpm:141,energy:.15}},d={...t('d','D',['metal']),musicMetadata:{bpm:98,energy:.8}},e=t('e','E',['salsa']),all=[a,b,c,d,e];
  const result=graphAutoplayBatch(all,[],[],[],[],a,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all);assert.equal(result[0].id,'b');assert(result.some(x=>x.id==='e'));assert(!result.some(x=>['c','d'].includes(x.id)));
+});
+
+test('playlist suggestions exclude its tracks and prefer the shared musical context',()=>{
+ const a={...t('a','Artist A',['salsa']),bpm:98,energy:.8},b={...t('b','Artist B',['salsa']),bpm:100,energy:.78},c={...t('c','Artist C',['salsa']),bpm:99,energy:.79},d={...t('d','Artist D',['metal']),bpm:98,energy:.8,popularity:999999},all=[a,b,c,d];
+ assert.deepEqual(playlistSuggestions(all,[a,b],30).map(t=>t.id),['c']);
+ assert.deepEqual(playlistSuggestions(all,[],30),[]);
+ assert.deepEqual(playlistSuggestions(all,[a,b,c],30),[]);
 });
