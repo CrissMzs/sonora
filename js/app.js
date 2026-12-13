@@ -211,7 +211,8 @@ const carMode=createCarMode({sheet:$('#now-playing'),player,songTitleMarkup,coll
  if(id){const t=track(id);if(t){if(offlineSearch())dialog(t.title,menu('heart','like','Favoritas',id)+menu('queue','enqueue','Agregar a la cola',id));else trackMenu(id)}}else dialog(entry?.label||'Canciones',menu('queue','queue','Cola de reproducción'));
 }});
 const playlistPicker=createPlaylistPicker({dialog:$('#playlist-picker'),getPlaylist:playlist,getPlaylists:()=>state.playlists,getCatalog:()=>catalog,getTrack:track,playlistArt,favoriteIds:()=>state.favorites,recentIds:()=>state.recent,artist:t=>displayArtists(t),art,esc,icon,normalize:nameKey,commit:addManyToPlaylist,notify});
-const queueSheet=createQueueSheet({dialog:$('#queue-sheet'),player,art,songTitleMarkup,artist:t=>displayArtists(t),esc,icon,fmt,onChange:()=>savePlayback(true),canEdit:()=>!noiseShare.guest()&&!deviceControl.remote()&&!recapAudio});
+const queueArtwork=(t,index)=>noiseCover(coverOf(track(t.id)||t)).replace('loading="lazy"',index<8?'loading="eager"':'loading="lazy"');
+const queueSheet=createQueueSheet({dialog:$('#queue-sheet'),player,art:queueArtwork,songTitleMarkup,artist:t=>displayArtists(t),esc,icon,fmt,onChange:()=>savePlayback(true),canEdit:()=>!noiseShare.guest()&&!deviceControl.remote()&&!recapAudio});
 const playlistReorder=createPlaylistReorder({dialog:$('#playlist-reorder'),getPlaylist:playlist,getTrack:track,getAccount:()=>cloud.account()?.id||'local',art,artist:displayArtists,esc,icon,fmt,notify,commit:async(id,order,original,account)=>{
  const p=playlist(id);if(!p||account!==(cloud.account()?.id||'local')||!sameOrder(p.tracks,original))throw Error('La playlist cambió. Vuelve a abrirla.');
  p.tracks=[...order];await save();render();notify('Orden actualizado');
