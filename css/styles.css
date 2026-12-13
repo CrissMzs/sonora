@@ -1346,3 +1346,29 @@ body.dj-playback #share-invite-button{display:none!important}
 .playlist-suggestion-pager{display:flex;align-items:center;justify-content:center;gap:20px;color:var(--muted);padding:10px}
 .playlist-suggestion-pager button{width:38px;height:38px;border-radius:50%;background:var(--soft);font-size:23px}
 .playlist-suggestion-pager button:disabled{opacity:.35}
+
+/* Shared experimental label and administrator-only music lab. */
+.noise-beta-label,.noise-title-beta::after{display:inline-flex;align-items:center;vertical-align:middle;margin-inline-start:6px;padding:2px 5px;border-radius:5px;background:var(--accent-soft);color:var(--accent);font-size:8px;font-weight:800;letter-spacing:.05em;line-height:1;white-space:nowrap}
+.noise-title-beta::after{content:"BETA"}
+.discovery-pair .flow-copy h2{white-space:normal;line-height:1.15}
+.dj-home-card strong{white-space:normal}
+.dj-brand-wave .dj-svg-beta{pointer-events:none}
+.dj-brand-wave .dj-svg-beta text{stroke:none;fill:currentColor}
+.admin-music-lab{margin-top:14px;min-width:0}
+.admin-music-lab h2{margin:0 0 7px}
+.lab-switch{display:flex;gap:8px;margin:12px 0}
+.lab-switch button.active{color:var(--accent);background:var(--accent-soft)}
+.lab-spectrum{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:12px;align-items:center}
+.lab-spectrum svg,.lab-graph{width:100%;height:auto;display:block;overflow:visible}
+.lab-spectrum-total,.lab-spectrum-unit,.lab-graph-label,.lab-graph-initial{fill:var(--text);stroke:none;font-family:inherit;text-anchor:middle}
+.lab-spectrum-total{font-size:19px;font-weight:800}.lab-spectrum-unit{font-size:10px;fill:var(--muted)}
+.lab-genre-list{display:grid;gap:8px;min-width:0}
+.lab-genre-list>div{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:6px;font-size:11px}
+.lab-genre-list i{width:8px;height:8px;border-radius:50%}.lab-genre-list span{overflow-wrap:anywhere}.lab-genre-list strong{font-variant-numeric:tabular-nums}
+.lab-artist-search{display:flex;gap:8px;margin:12px 0}.lab-artist-search input{min-width:0;flex:1;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
+.lab-graph-root{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2}.lab-graph-node{fill:var(--panel);stroke:var(--accent);stroke-width:1.3}
+.lab-graph-initial{font-size:13px;font-weight:750}.lab-graph-label{font-size:10px;paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+.lab-graph g[data-action]{cursor:pointer}.lab-link-real{stroke:var(--accent);stroke-width:1.6}.lab-link-similar{stroke:var(--muted);stroke-dasharray:4 4;stroke-width:1.1;opacity:.7}
+.lab-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;font-size:10px;color:var(--muted);margin-bottom:12px}.lab-legend span{display:inline-flex;align-items:center;gap:5px}.lab-legend i{width:20px;border-top:2px solid var(--accent)}.lab-legend span+span i{border-top:2px dashed var(--muted)}
+.lab-connection-list{display:grid;gap:5px}.lab-connection-list button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:10px;padding:9px 10px;background:var(--panel);border-radius:12px}.lab-connection-list button span{min-width:0}.lab-connection-list small{display:block;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+@media(max-width:360px){.lab-spectrum{grid-template-columns:1fr}.lab-spectrum svg{max-width:170px;margin:auto}}
