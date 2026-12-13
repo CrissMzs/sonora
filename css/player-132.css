@@ -815,3 +815,7 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #noise-universe-map .universe-connection-list button{margin:0;text-align:left;background:#ffffff0b;color:#f4ecff;border:1px solid #ffffff22;min-height:0;padding:7px 9px;border-radius:8px}
 #noise-universe-map .universe-connection-list button small{margin:2px 0 0}
 #noise-universe-map .lab-map-tooltip{width:min(250px,calc(100% - 16px));max-width:250px}
+
+#noise-universe-map .universe-focus-edge{--edge-opacity:.78!important;stroke-width:1.45}
+#noise-universe-map .universe-focus-edge.universe-edge-selected{--edge-opacity:1!important;stroke-width:2.3}
+.noise-universe-dialog [data-universe-focus-status]{color:#e8d8ff;font-weight:600;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
