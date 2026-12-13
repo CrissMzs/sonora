@@ -74,3 +74,66 @@
  mask-image:linear-gradient(to bottom,#000 0,transparent var(--glass-optical-rim,13px),transparent calc(100% - var(--glass-optical-rim,13px)),#000 100%),linear-gradient(to right,#000 0,transparent var(--glass-optical-rim,13px),transparent calc(100% - var(--glass-optical-rim,13px)),#000 100%);
 }
 :root[data-liquid-glass=on] .noise-optical-copy>svg{max-width:none!important;max-height:none!important}
+
+/* Preferences control is shared by both skins; collapsed on entry. */
+.liquid-glass-accordion{padding:0;overflow:hidden}
+.liquid-glass-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;cursor:pointer;list-style:none;font-weight:750}
+.liquid-glass-summary::-webkit-details-marker{display:none}
+.liquid-glass-summary>span{display:flex;align-items:center;gap:7px}
+.liquid-glass-summary>svg{width:18px;height:18px;flex:none;transition:transform .2s ease}
+.liquid-glass-accordion[open]>.liquid-glass-summary>svg{transform:rotate(180deg)}
+.liquid-glass-accordion .glass-switch-row{margin:0 16px;border-top:1px solid var(--line)}
+.liquid-glass-accordion .liquid-glass-settings{padding:2px 16px 18px}
+.liquid-glass-accordion .liquid-glass-settings[hidden]{display:none!important}
+/* Dedicated opt-in visual layout; same DOM, routes, and transport. */
+:root[data-liquid-glass=on]{
+ --glass-pill:999px;--glass-panel-radius:26px;--glass-small-radius:16px;
+ --glass-lens:color-mix(in srgb,var(--raised) calc(100% - var(--glass-clear)),transparent);
+ --glass-plate:linear-gradient(155deg,rgba(255,255,255,calc(var(--glass-highlight)*.75)),transparent 46%),linear-gradient(330deg,color-mix(in srgb,var(--accent) 7%,transparent),transparent 60%);
+}
+:root[data-liquid-glass=on] .main{background-color:var(--bg);background-image:radial-gradient(ellipse at 12% 8%,color-mix(in srgb,var(--accent) calc(var(--glass-ambient)*1.4),transparent),transparent 54%),radial-gradient(ellipse at 88% 45%,color-mix(in srgb,var(--accent) var(--glass-ambient),transparent),transparent 55%);background-attachment:local}
+:root[data-liquid-glass=on] .topbar{border-radius:0 0 22px 22px;background-color:var(--glass-lens)!important;background-image:var(--glass-plate)!important}
+:root[data-liquid-glass=on] .top-actions{gap:9px}
+:root[data-liquid-glass=on] .top-actions :is(.icon-btn,.upload-button,.avatar){border-radius:50%;border:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,var(--glass-rim));background-color:var(--glass-control)}
+:root[data-liquid-glass=on] .sidebar{background-image:var(--glass-plate);border-right:1px solid var(--glass-edge)}
+:root[data-liquid-glass=on] .sidebar button{border-radius:var(--glass-pill)}
+:root[data-liquid-glass=on] .page-title{letter-spacing:-.045em}
+:root[data-liquid-glass=on] :is(.settings-card,.settings-hub,.profile-card,.wrapped-panel,.noise-data-card,.dj-collection,.dj-assistant-bubble,.eq-graph,.ai-provider-choice,.moments-card,.dj-input-shell,.featured,.flow-card,.profile-banner){border-radius:var(--glass-panel-radius);border-color:var(--glass-edge)}
+:root[data-liquid-glass=on] :is(.settings-card,.settings-hub,.profile-card,.wrapped-panel,.noise-data-card,.dj-collection,.eq-graph,.ai-provider-choice,.dj-input-shell){background-image:var(--glass-plate)!important}
+:root[data-liquid-glass=on] :is(.search-box,.main-search-box,.picker-search,.chip,.secondary,.quick,.menu-row,.wrapped-entry,.hub-row,.palette-choice,.theme-choice,.artist-show-more){border-radius:var(--glass-pill)}
+:root[data-liquid-glass=on] :is(.search-box,.main-search-box,.picker-search){border:1px solid var(--glass-edge);box-shadow:var(--glass-depth)}
+:root[data-liquid-glass=on] :is(.palette-choice,.theme-choice,.hub-row,.menu-row){border-radius:var(--glass-small-radius)}
+:root[data-liquid-glass=on] :is(.card-art,.cover){border-radius:18px}
+:root[data-liquid-glass=on] .music-card{border-radius:20px}
+:root[data-liquid-glass=on] .music-card .card-art{box-shadow:0 4px 14px rgba(0,0,0,var(--glass-shadow))}
+:root[data-liquid-glass=on] .track{border-radius:14px}
+:root[data-liquid-glass=on] .track-art{border-radius:10px}
+:root[data-liquid-glass=on] .track.current{background:var(--glass-selected);box-shadow:inset 0 0 0 1px var(--glass-edge)}
+/* Preserve virtualization geometry and avoid a filter per song. */
+:root[data-liquid-glass=on] .track .icon-btn{border-radius:50%}
+:root[data-liquid-glass=on] :is(.primary,.secondary,.chip,.quick,.play-btn){border-radius:var(--glass-pill)}
+:root[data-liquid-glass=on] .primary{background-image:linear-gradient(160deg,rgba(255,255,255,var(--glass-highlight)),transparent 65%);border-color:var(--glass-edge)}
+:root[data-liquid-glass=on] :is(.selection-menu,#settings-drawer,dialog:not(#lyrics-full)){background-image:var(--glass-plate)!important;border-radius:var(--glass-panel-radius)}
+:root[data-liquid-glass=on] :is(#queue-sheet,.selection-menu){border:1px solid var(--glass-edge)}
+:root[data-liquid-glass=on] #queue-sheet{border-radius:30px 30px 0 0}
+:root[data-liquid-glass=on] #queue-sheet :is(.queue-control,.queue-close){border-radius:50%;background-color:var(--glass-control);border:1px solid var(--glass-edge)}
+:root[data-liquid-glass=on] #queue-sheet .queue-control.active{background-color:var(--glass-selected)}
+:root[data-liquid-glass=on] :is(.toast,.track-selection-bar){background-color:var(--glass-raised);border-radius:18px;border-color:var(--glass-edge)}
+:root[data-liquid-glass=on] #player{border:1px solid var(--glass-edge);background-image:var(--glass-plate)!important}
+:root[data-liquid-glass=on] #player .mini-art{border-radius:13px}
+:root[data-liquid-glass=on] #player .controls :is(.icon-btn,.play-btn){border-radius:50%;background-color:var(--glass-control)}
+:root[data-liquid-glass=on] #player .controls .play-btn{background-color:var(--glass-selected)}
+:root[data-liquid-glass=on] #mobile-nav button{border-radius:var(--glass-pill);background:none!important;box-shadow:none!important}
+:root[data-liquid-glass=on] #mobile-nav button.active{background-color:var(--glass-selected)!important;box-shadow:inset 0 0 0 1px var(--glass-edge)!important}
+:root[data-liquid-glass=on] #now-playing:not(.car-active) :is(.now-round,.now-heart,.full-controls .play-btn){border-radius:50%;border:1px solid var(--glass-edge)}
+:root[data-liquid-glass=on] #now-playing:not(.car-active) .now-tools>button{border-radius:var(--glass-pill);border:1px solid var(--glass-edge)}
+:root[data-liquid-glass=on] #now-playing:not(.car-active):not([data-moment-period]):not(.manual-flow):not(.connections-active):not(.connections-entering) #full-art{border-radius:24px}
+@media(max-width:760px) and (orientation:portrait){
+ :root[data-liquid-glass=on] .shell>#mobile-nav{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 6px);height:60px;padding:4px 5px;gap:4px;border:1px solid var(--glass-edge);border-radius:32px;background-image:var(--glass-plate)!important}
+ :root[data-liquid-glass=on] .shell>#player{left:10px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom,0px));border-radius:24px;overflow:hidden}
+ :root[data-liquid-glass=on] body.has-track .main{padding-bottom:calc(164px + env(safe-area-inset-bottom,0px))}
+ :root[data-liquid-glass=on] body:not(.has-track) .main{padding-bottom:calc(83px + env(safe-area-inset-bottom,0px))}
+ :root[data-liquid-glass=on] #mobile-nav button{min-width:0;min-height:46px}
+ :root[data-liquid-glass=on] .topbar{margin-inline:8px;padding-inline:12px;border-radius:0 0 22px 22px}
+}
+@media(prefers-reduced-motion:reduce){.liquid-glass-summary>svg{transition:none}}
