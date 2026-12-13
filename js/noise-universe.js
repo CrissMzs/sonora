@@ -1,16 +1,16 @@
 // Local, finite graph: one vertex per artist, no all-pairs genre comparisons.
 export function universeGraph(tracks,{artistNames,nameKey,trackGenres,current}){
  const nodes=new Map(),edges=new Map(),genres=new Map();
- const link=(a,b,kind)=>{if(a===b)return;const key=JSON.stringify([a,b].sort());if(edges.has(key))return;edges.set(key,{a,b,kind});nodes.get(a).links.add(b);nodes.get(b).links.add(a)};
+ const link=(a,b,kind,evidence)=>{if(a===b)return;const key=JSON.stringify([a,b].sort());let edge=edges.get(key);if(!edge){edge={key,a,b,kind,collaborations:0,examples:[],genres:new Set()};edges.set(key,edge);nodes.get(a).links.add(b);nodes.get(b).links.add(a)}if(kind==='collaboration'){edge.kind=kind;edge.collaborations++;if(evidence?.title&&edge.examples.length<5)edge.examples.push(evidence.title)}else if(evidence)edge.genres.add(evidence)};
  const names=t=>{const value=artistNames(t);return Array.isArray(value)?value:[]};
  for(const t of tracks){
   const ids=[];
   for(const label of names(t)){const id=nameKey(label);if(!id)continue;if(!nodes.has(id))nodes.set(id,{id,label,links:new Set(),count:0,genres:new Set(),depth:0,x:0,y:0});const n=nodes.get(id);if(!ids.includes(id)){ids.push(id);n.count++;for(const g of trackGenres(t)||[])if(g)n.genres.add(String(g).toLowerCase())}}
-  for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)link(ids[i],ids[j],'collaboration');
+  for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)link(ids[i],ids[j],'collaboration',t);
  }
  for(const n of nodes.values())for(const g of n.genres){if(!genres.has(g))genres.set(g,[]);genres.get(g).push(n)}
  // Sparse bridges between artists sharing a genre; collaboration edges have priority.
- for(const group of genres.values()){group.sort((a,b)=>b.count-a.count||a.id.localeCompare(b.id));for(let i=1;i<group.length;i++){link(group[Math.floor((i-1)/12)].id,group[i].id,'genre');if(i>1&&i%4===0)link(group[i-1].id,group[i].id,'genre')}}
+ for(const [genre,group] of genres){group.sort((a,b)=>b.count-a.count||a.id.localeCompare(b.id));for(let i=1;i<group.length;i++){link(group[Math.floor((i-1)/12)].id,group[i].id,'genre',genre);if(i>1&&i%4===0)link(group[i-1].id,group[i].id,'genre',genre)}}
  const root=names(current||{}).map(nameKey).find(id=>nodes.has(id))||nodes.keys().next().value;
  const seen=new Set(),components=[],ordered=[root,...nodes.keys()].filter(Boolean);
  // Grow each constellation from its actual parent on a collision-free hexagonal lattice.
@@ -48,7 +48,7 @@ export function universeGraph(tracks,{artistNames,nameKey,trackGenres,current}){
   if(x+w>left+span&&row){x=left;y+=row;row=0}
   for(const n of c.nodes){n.x+=x-c.l;n.y+=y-c.t}x+=w;row=Math.max(row,h)
  }
- return {nodes:[...nodes.values()],edges:[...edges.values()],byId:nodes,root,components:components.length,order:components.flatMap(c=>c.nodes)};
+ return {nodes:[...nodes.values()],edges:[...edges.values()],edgeByKey:edges,byId:nodes,root,components:components.length,order:components.flatMap(c=>c.nodes)};
 }
 
 // Spatial buckets keep viewport lookups independent of the total rendered graph.
@@ -72,3 +72,10 @@ export function universeLocalCurve(a,b,kind,both,maxReach=280,reverse=false){
  const u={x:a.x+(c.x-a.x)*t,y:a.y+(c.y-a.y)*t},v={x:c.x+(b.x-c.x)*t,y:c.y+(b.y-c.y)*t};
  return {a,c:u,b:{x:u.x+(v.x-u.x)*t,y:u.y+(v.y-u.y)*t}};
 }
+
+export function universeEvidence(edge,graph){
+ const a=graph.byId.get(edge.a),b=graph.byId.get(edge.b);
+ const genres=[...a.genres].filter(g=>b.genres.has(g)).sort();
+ return {a:a.label,b:b.label,kind:edge.kind,collaborations:edge.collaborations,examples:edge.examples,genres};
+}
+export function universeEase(progress){const t=Math.max(0,Math.min(1,progress));return 1-(1-t)**3}
