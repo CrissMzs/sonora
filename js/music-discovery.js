@@ -245,9 +245,9 @@ export function genreSpectrum(source,stats=[],mode='listening'){
 }
 export function artistConnections(source,selected='',limit=8){
  const i=indexFor(source),ranked=[...i.artists].filter(([k])=>k).sort((a,b)=>b[1].tracks.length-a[1].tracks.length||String(i.labels.get(a[0])||a[0]).localeCompare(String(i.labels.get(b[0])||b[0]),'es'));
- const query=djCompact(selected),root=i.artists.has(query)?query:ranked.find(([k])=>k.startsWith(query)&&query)?.[0]||ranked[0]?.[0];
+ const query=djCompact(selected),match=i.artists.has(query)?query:ranked.find(([k])=>query&&k.startsWith(query))?.[0]||ranked.find(([k])=>query&&k.includes(query))?.[0],root=match||ranked[0]?.[0],matched=!query||!!match;
  const describe=([key,a])=>({key,label:i.labels.get(key)||key,count:a.tracks.length});
- if(!root)return {root:null,nodes:[],artists:[]};
+ if(!root)return {root:null,nodes:[],artists:[],matched:false};
  const a=i.artists.get(root),top=n=>[...n.styles].sort((x,y)=>y[1]-x[1]).slice(0,6).map(([g])=>g),profile=top(a),nodes=[];
  for(const [key,b] of ranked){
   if(key===root)continue;const shared=a.links.get(key)||0,styles=top(b),exact=profile.filter(g=>styles.includes(g)),affinity=i.affinity(profile,styles)??0;
@@ -256,7 +256,7 @@ export function artistConnections(source,selected='',limit=8){
   nodes.push({...describe([key,b]),shared,genres:exact.slice(0,3),affinity,score:shared?2+Math.min(1,Math.log1p(shared)/3)+affinity*.2:affinity*.7+Math.min(1,exact.length/4)*.3});
  }
  nodes.sort((x,y)=>y.score-x.score||y.count-x.count||x.label.localeCompare(y.label,'es'));
- return {root:{...describe([root,a]),genres:profile},nodes:nodes.slice(0,Math.max(0,Math.min(10,limit))),artists:ranked.slice(0,60).map(describe)};
+ return {matched,root:{...describe([root,a]),genres:profile},nodes:nodes.slice(0,Math.max(0,Math.min(10,limit))),artists:ranked.slice(0,60).map(describe)};
 }
 function taste(i,stats,favorites,recent){
  const tracks=new Map(),artists=new Map(),genres=new Map(),heard=new Set([...favorites,...recent]),fav=new Set(favorites),rank=new Map(recent.slice(0,80).map((id,n)=>[id,n]));
