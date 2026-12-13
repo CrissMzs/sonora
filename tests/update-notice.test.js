@@ -33,3 +33,11 @@ test('slow network indicators and measured latency avoid expensive checks',async
  let t=0;assert.equal(await quickNetworkProbe({now:()=>t,request:async()=>({ok:true,text:async()=>{t=2000;return ''}})}),false);
  t=0;assert.equal(await quickNetworkProbe({now:()=>t,request:async()=>({ok:true,text:async()=>{t=150;return ''}})}),true);
 });
+
+import {parsePublishedVersion,publishedVersion,bounded} from '../js/update-notice.js';
+test('published version is parsed without evaluating scripts',async()=>{
+ assert.equal(parsePublishedVersion("globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.44',changes:[]});"),'3.26.44');
+ assert.equal(parsePublishedVersion('<html>not a release</html>'),null);
+ assert.equal(await publishedVersion({request:async(url,options)=>{assert.match(url,/noise-network-probe=/);assert.equal(options.cache,'no-store');return {ok:true,text:async()=> "globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.44',changes:[]});"}}}),'3.26.44');
+ await assert.rejects(bounded(()=>new Promise(()=>{}),10),/update-timeout/);
+});
