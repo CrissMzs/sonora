@@ -27,7 +27,7 @@ export function spotifyIdentityMatch(track,item){
 }
 const spotifyCatalogIndexes=new WeakMap();
 export function spotifyExisting(track,catalog){if(!Array.isArray(catalog))return null;let index=spotifyCatalogIndexes.get(catalog);if(!index){index=new Map();for(const t of catalog){if(t.id==null)continue;const k=spotifyTitleKey(t.title);if(!index.has(k))index.set(k,[]);index.get(k).push(t)}spotifyCatalogIndexes.set(catalog,index)}return (index.get(spotifyTitleKey(track?.name))||[]).find(t=>spotifyIdentityMatch(track,t))||null}
-export function normalizeLike(item){const t=item?.track??item?.item;if(!t||t.type!=='track'||t.is_local||!idOK(t.id)||!t.name||!names(t).length)return null;return t}
+export function normalizeLike(item){const t=item?.item??item?.track;if(!t||t.type!=='track'||item?.is_local||t.is_local||!idOK(t.id)||!t.name||!names(t).length)return null;return t}
 export function likeCheckpoint(value,total){
  const n=Math.max(0,Math.min(Math.max(0,Number(total)||0),Math.floor(Number(value?.offset)||0)));
  return {offset:n,anchor:typeof value?.anchor==='string'?value.anchor:'',imported:Math.max(0,Number(value?.imported)||0),duplicates:Math.max(0,Number(value?.duplicates)||0),missing:Math.max(0,Number(value?.missing)||0)};
@@ -41,7 +41,7 @@ export async function spotifyGet(path,token,request=fetch,signal){
  if(!path.startsWith('/')||path.startsWith('//'))throw Error('Consulta Spotify inválida');
  const r=await request(API+path,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal});
  if(r.status===401){clearSpotifyAuthorization();const e=Error('La sesión de Spotify expiró. Vuelve a conectar.');e.code='spotify_expired';throw e}
- if(r.status===403||r.status===404)throw Error('Spotify no habilitó esta consulta para tu aplicación.');
+ if(r.status===403||r.status===404){const e=Error('Spotify rechazó la consulta (HTTP '+r.status+').');e.status=r.status;throw e}
  if(r.status===429)throw Error('Spotify limitó las consultas. Reintenta después de '+(r.headers?.get('Retry-After')||'unos')+' segundos.');
  if(!r.ok)throw Error('Spotify HTTP '+r.status);return r.json();
 }
@@ -99,15 +99,15 @@ export async function removeLikePlaylist(id,token,request=fetch,signal){
 }
 // Filter the source before making any temporary playlist. Remaster variants
 // share a title/primary-artist identity; live/remix versions remain distinct.
+// A single catalog matcher for Likes and pasted playlists; build the title index once.
+function createStoreTrackMatcher(catalog=[]){
+ const titles=new Map();for(const t of catalog){if(t?.id==null||!t.title)continue;const k=spotifyTitleKey(t.title);if(!titles.has(k))titles.set(k,[]);titles.get(k).push(t)}
+ const ids=new Set(),identities=new Set();
+ return {existing:t=>spotifyExisting(t,titles.get(spotifyTitleKey(t.name))||[]),first(t){const identity=JSON.stringify([spotifyTitleKey(t.name),nameKey(names(t)[0])]);if(ids.has(t.id)||identities.has(identity))return false;ids.add(t.id);identities.add(identity);return true}}
+}
 export function uniquePlaylistTracks(items,catalog=[]){
- const ids=new Set(),identities=new Set(),titles=new Map(),tracks=[];
- for(const item of catalog){if(item?.id==null||!item.title)continue;const k=spotifyTitleKey(item.title);if(!titles.has(k))titles.set(k,[]);titles.get(k).push(item)}
- for(const item of items){
-  const t=normalizeLike(item);if(!t)continue;
-  const identity=JSON.stringify([spotifyTitleKey(t.name),nameKey(names(t)[0])]);
-  if(ids.has(t.id)||identities.has(identity)||spotifyExisting(t,titles.get(spotifyTitleKey(t.name))||[]))continue;
-  ids.add(t.id);identities.add(identity);tracks.push({id:t.id,name:t.name,artists:names(t)});
- }
+ const matcher=createStoreTrackMatcher(catalog),tracks=[];
+ for(const item of items){const t=normalizeLike(item);if(!t||matcher.existing(t)||!matcher.first(t))continue;tracks.push({id:t.id,name:t.name,artists:names(t)})}
  return tracks;
 }
 export function playlistSegment(tracks,catalog=[],limit=MAX_LIKE_BATCH){
@@ -117,16 +117,18 @@ export function playlistSegment(tracks,catalog=[],limit=MAX_LIKE_BATCH){
 export async function readStorePlaylist(id,token,request=fetch,signal,onProgress=()=>{}){
  if(!idOK(id))throw Error('Playlist inválida.');
  const get=path=>spotifyGet('/playlists/'+id+path,token,request,signal);
- const meta=await get('?fields=name,snapshot_id');
- const items=[];let offset=0;
+ // Like saved tracks, consume the actual paginated items endpoint. Metadata
+ // access is optional; it must never prevent reading otherwise accessible items.
+ let snapshot='';try{snapshot=(await get('?fields=snapshot_id')).snapshot_id||''}catch(e){if(![403,404].includes(e.status))throw e}
+ const items=[];let offset=0,total=null;
  for(;;){
   if(signal?.aborted)throw Error('Consulta interrumpida.');
-  const page=await get('/items?limit=50&offset='+offset);
-  if(!Array.isArray(page.items)||!Number.isFinite(page.total)||(!page.items.length&&offset<page.total))throw Error('Playlist incompleta. Reintenta.');
-  items.push(...page.items);offset+=page.items.length;onProgress(offset,page.total);
-  if(offset>=page.total)break;
+  let page;try{page=await get('/items?limit=50&offset='+offset)}catch(e){if([403,404].includes(e.status))throw Object.assign(Error('Spotify no permite leer las canciones de esta playlist (HTTP '+e.status+'). Si es una lista propia o pública de otro usuario, revisa el acceso; las listas de Spotify pueden estar restringidas.'),{status:e.status});throw e}
+  if(!Array.isArray(page.items)||!Number.isSafeInteger(page.total)||page.total<0||(!page.items.length&&offset<page.total)||offset+page.items.length>page.total||total!==null&&page.total!==total)throw Error('Playlist incompleta o modificada. Reintenta.');
+  total=page.total;items.push(...page.items);offset+=page.items.length;onProgress(offset,total);
+  if(offset>=total)break;
  }
- const end=await get('?fields=snapshot_id');if(meta.snapshot_id&&meta.snapshot_id!==end.snapshot_id)throw Error('La playlist cambió durante la consulta. Reintenta.');
+ if(snapshot){const end=await get('?fields=snapshot_id');if(snapshot!==end.snapshot_id)throw Error('La playlist cambió durante la consulta. Reintenta.')}
  return items;
 }
 export function planLikeBatch(items,offset,catalog){
@@ -135,8 +137,7 @@ export function planLikeBatch(items,offset,catalog){
 // Batch size is a quota of new tracks, not a fixed span of Likes.
 export async function collectLikeBatch({offset=0,target=10,catalog=[],readPage,shouldStop=()=>false,onProgress=()=>{}}){
  const limit=Math.max(1,Math.min(MAX_LIKE_BATCH,Math.floor(Number(target)||10)));
- let cursor=Math.max(0,Math.floor(Number(offset)||0)),total=cursor,needed=0;const entries=[],titles=new Map(),seen=new Set();
- for(const item of catalog){if(item?.id==null||!item.title)continue;const k=spotifyTitleKey(item.title);if(!titles.has(k))titles.set(k,[]);titles.get(k).push(item)}
+ let cursor=Math.max(0,Math.floor(Number(offset)||0)),total=cursor,needed=0;const entries=[],matcher=createStoreTrackMatcher(catalog),seen=new Set();
  do{
   if(shouldStop())throw Error('Consulta de Likes interrumpida.');
   const page=await readPage(cursor,50);
@@ -146,9 +147,8 @@ export async function collectLikeBatch({offset=0,target=10,catalog=[],readPage,s
   if(!page.items.length){if(cursor<total)throw Error('Spotify devolvió una página vacía antes del final. Reintenta.');break}
   for(const item of page.items){
    if(cursor>=total||needed>=limit)break;
-   const track=normalizeLike(item),candidates=track?titles.get(spotifyTitleKey(track.name))||[]:[];
-   const row=planLikeBatch([item],cursor,candidates)[0];entries.push(row);cursor++;
-   if(!row.outcome&&!seen.has(row.track.id)){seen.add(row.track.id);needed++}
+   const track=normalizeLike(item),row={index:cursor,anchor:likeAnchor(item),track:track?{id:track.id,name:track.name,artists:names(track)}:null,outcome:!track?'missing':matcher.existing(track)?'duplicate':null};entries.push(row);cursor++;
+   if(!row.outcome&&!seen.has(track.id)){seen.add(track.id);needed++}
   }
   onProgress({scanned:entries.length,needed,total});
  }while(cursor<total&&needed<limit);
@@ -376,7 +376,7 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
     if(playlistJob.preparing){
      status('Leyendo contenido de la playlist en Spotify…');let items;try{items=await readStorePlaylist(playlistJob.sourceId,token,fetch,controller.signal,(n,total)=>status('Consultando playlist · '+n+' / '+total))}catch(e){if(current()&&e?.code!=='spotify_expired'){playlistJob.readBlocked=true;persistPlaylist()}throw e}if(!current())break;
      playlistJob.readBlocked=false;status('Comparando canciones con tu biblioteca…');let fresh=getCatalog();if(!Array.isArray(fresh))fresh=await refreshCatalog();if(!current())break;if(!Array.isArray(fresh))throw Error('No se pudo consultar el catálogo.');
-     const tracks=uniquePlaylistTracks(items,fresh);playlistJob.remaining=tracks;playlistJob.direct=tracks.length<=MAX_LIKE_BATCH;playlistJob.preparing=false;persistPlaylist();
+     const tracks=uniquePlaylistTracks(items,fresh);playlistJob.remaining=tracks;playlistJob.direct=tracks.length<=MAX_LIKE_BATCH;playlistJob.preparing=false;playlistJob.scanned=items.length;playlistJob.newCount=tracks.length;persistPlaylist();status(items.length+' revisadas · '+tracks.length+' nuevas · '+(items.length-tracks.length)+' omitidas');
     }
     if(!playlistJob.batch){
      const fresh=getCatalog();if(!current())break;
@@ -397,7 +397,7 @@ export function mountSpotifyStore({host,account,scope,getCatalog,refreshCatalog,
     }
     const pending=batch.entries.filter(e=>!e.outcome);
     if(pending.length&&current()){
-     if(!batch.id){batch.id=await createLikePlaylist(token,fetch,controller.signal);persistPlaylist()}
+     if(!batch.id){status('Creando playlist temporal privada · segmento '+playlistJob.number+'…');batch.id=await createLikePlaylist(token,fetch,controller.signal);persistPlaylist()}
      if(!current())break;
      if(!batch.filled){batch.requestedIds=pending.map(e=>e.track.id);persistPlaylist();await fillLikePlaylist(batch.id,pending.map(e=>e.track),token,fetch,controller.signal);batch.filled=true;persistPlaylist()}
      if(!current())break;
