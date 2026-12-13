@@ -10,7 +10,7 @@ import {referenceCode,parseReference,referenceURL,incomingReference,referenceRou
 import {createChatStore} from './social-chat.js';
 const APP_BASE=new URL('../',import.meta.url);
 import {createUpdateNotice} from './update-notice.js';
-import {universeGraph,universeViewport,universeSpatialIndex,universeZoomClamp,universeLocalCurve,universeEvidence,universeEase,universeFocus,universeWantedEdges,universeClipCurve} from './noise-universe.js';
+import {universeGraph,universeViewport,universeSpatialIndex,universeZoomClamp,universeLocalCurve,universeEvidence,universeEase,universeBuildState,universeBuildStep,universeSceneEdges,universeCurveParts} from './noise-universe.js';
 import {mountTelegramStore,telegramCredentials} from './telegram-store.js';
 import {AI_PROVIDERS,readAI,saveAI,createAIClient,resolveDJHybrid,generateNoiseDataWithRetry,aiUserMessage,djLocalFollowup,localDJCommand,DJ_BATCH_MIN,DJ_BATCH_MAX,shouldRefillDJ} from './noise-ai.js';
 import {getNoiseData,putNoiseData,getGenreJob,putGenreJob,getProfilePhoto,putProfilePhoto,pruneProfilePhotos} from './database.js';
@@ -2075,11 +2075,11 @@ function handleLabSlider(e,commit){const input=e.target,k=input.dataset?.labSett
 document.addEventListener('input',e=>handleLabSlider(e,false));
 document.addEventListener('change',e=>handleLabSlider(e,true));
 function stopAdminMap(){labMap?.dispose();labMap=null}
-let universeMap=null;
+let universeMap=null,universeSnapshot=null;
 function openUniverse(){
  if(universeMap||route!=='tests'||!isOwner())return;
  const dialog=document.createElement('dialog');dialog.className='noise-universe-dialog';dialog.setAttribute('aria-label','Nøise Universe');
- dialog.innerHTML='<div id="noise-universe-map"></div><header class="universe-header"><div><strong>Nøise Universe '+betaBadge+'</strong><small data-universe-summary>Explorando artistas…</small><small data-universe-focus-status></small></div><button type="button" data-universe-close aria-label="Cerrar">×</button></header><footer class="universe-controls"><input type="search" placeholder="Buscar artista" aria-label="Buscar artista" data-universe-search><button type="button" data-universe-zoom="-1" aria-label="Alejar">−</button><button type="button" data-universe-zoom="1" aria-label="Acercar">+</button><button type="button" data-universe-fit>Centrar</button></footer>';
+ dialog.innerHTML='<div id="noise-universe-map"></div><header class="universe-header"><div><strong>Nøise Universe '+betaBadge+'</strong><small data-universe-summary>Explorando artistas…</small></div><button type="button" data-universe-close aria-label="Cerrar">×</button></header><footer class="universe-controls"><div class="universe-control-row"><input type="search" placeholder="Buscar artista" aria-label="Buscar artista" data-universe-search><button type="button" data-universe-zoom="-1" aria-label="Alejar">−</button><button type="button" data-universe-zoom="1" aria-label="Acercar">+</button><button type="button" data-universe-fit>Centrar</button></div><div class="universe-progress"><div><span data-universe-progress-text>Preparando mapa…</span><strong data-universe-percent>0%</strong></div><progress data-universe-progress value="0" max="100" aria-label="Construcción del mapa"></progress></div></footer>';
  document.body.append(dialog);dialog.showModal();
  const host=dialog.querySelector('#noise-universe-map');
  const cleanup=()=>{universeMap?.dispose();universeMap=null;dialog.remove()};
@@ -2098,7 +2098,7 @@ function mountAdminMap(universeHost=null){
  const NS='http://www.w3.org/2000/svg',owner={},events=new AbortController(),signal=events.signal,reduced=matchMedia('(prefers-reduced-motion: reduce)'),wait=ms=>new Promise(r=>setTimeout(r,ms));
  const OP=[1,.9,.5],LO=[1,.9,.5],OO=[.3,.25],SPD=[0,0,.6];const MAX_DEPTH=2;
  let stage,surface,world,svg,tip,playBtn,root,model,anchor,algorithmHint,algorithmHintTimer,key='',catalogRef,revision=-1,offline,radioKey='',started=false,busy=true,disposed=false,visible=false,full=false,serial=0,frame=0,observer,resizer,resizeTimer,previousArtist='',selected=null,armed=null,source=null,samples=null,level=0,lastAudio=0,W,H,sy,SZ,RAD,CS,lines=[],orbits=[],caps=[],waves=[],drag=null,fly=null,suppressUntil=0;
- const cam={x:0,y:0},vel={x:0,y:0},lag={x:0,y:0};let zoomLevel=1,lastCull=0,lastCamera='',universeGraphData=null,worldTransform='',universePinned=null,universeWaveActive=false,universeIndex=null,universeOriginX=0,universeOriginY=0,universeEdgeLayer=null,universeEdgeStamp='',universeEntranceFrame=0,universeSelectedEdge=null,universeFocusId=null,universeEdgeQueue=null,universeFocusStatus='';const universeNodes=new Map(),pointers=new Map(),universePending=new Map(),universeAdjacency=new Map(),universeEdges=new Map(),universeEntering=new Map();
+ const cam={x:0,y:0},vel={x:0,y:0},lag={x:0,y:0};let zoomLevel=1,lastCull=0,lastCamera='',universeGraphData=null,worldTransform='',universePinned=null,universeWaveActive=false,universeIndex=null,universeOriginX=0,universeOriginY=0,universeEdgeLayer=null,universeEdgeStamp='',universeEntranceFrame=0,universeSelectedEdge=null,universeBuild=null,universeEdgeQueue=null,universeNextBuild=0,universePlayArtist=null,universeGeometryStamp='';const universeNodes=new Map(),pointers=new Map(),universePending=new Map(),universeAdjacency=new Map(),universeEdges=new Map(),universeEntering=new Map();
  const allowed=()=>(universe?universeDialog?.open:connectionsVisible())&&host.isConnected&&!host.hidden&&!disposed;
  const motion=()=>!reduced.matches&&document.documentElement.dataset.disableGeneralMotion!=='true';
  const valid=g=>allowed()&&g===serial;
@@ -2144,11 +2144,11 @@ function mountAdminMap(universeHost=null){
  }
  function resetCamera(){if(!root)return;vel.x=vel.y=0;drag=null;fly={x:W/2-root.x,y:sy-root.y};if(!motion()){cam.x=fly.x;cam.y=fly.y;fly=null;moveWorld()}}
  function moveWorld(){if(!world)return;const value='translate('+(cam.x+(universe?universeOriginX*zoomLevel:0))+'px,'+(cam.y+(universe?universeOriginY*zoomLevel:0))+'px)'+(universe?' scale('+zoomLevel+')':'');if(!universe||worldTransform!==value){world.style.transform=value;worldTransform=value}}
- function universeSize(n){return n.id===universeGraphData.root?SZ[0]:Math.max(42,Math.min(76,42+Math.log2(n.count+1)*5))}
+ function universeSize(n){return n.id===(universePlayArtist||universeGraphData.root)?SZ[0]:Math.max(42,Math.min(76,42+Math.log2(n.count+1)*5))}
  function universeZoom(value,x=W/2,y=H/2){const next=universeZoomClamp(value),ratio=next/zoomLevel;cam.x=x-(x-cam.x)*ratio;cam.y=y-(y-cam.y)*ratio;zoomLevel=next;fly=null;vel.x=vel.y=0;if(armed)hideTip();moveWorld();wake()}
  function fitUniverse(){if(!universeGraphData?.root)return;zoomLevel=.8;hideTip();focusUniverse(universeGraphData.root)}
  function focusUniverse(id,show=false){
-  const n=universeGraphData?.byId.get(id);if(!n)return;if(show){hideTip();universePinned=id;zoomLevel=universeZoomClamp(Math.max(1,zoomLevel))}
+  const n=universeGraphData?.byId.get(id);if(!n)return;if(!universeBuild?.loaded.has(id)){notify('Este artista aparecerá al completar su generación.');return}if(show){hideTip();universePinned=id;zoomLevel=universeZoomClamp(Math.max(1,zoomLevel))}
   const target={x:W/2-n.x*zoomLevel,y:H*.5-n.y*zoomLevel};vel.x=vel.y=0;
   if(!motion()||Math.hypot(target.x-cam.x,target.y-cam.y)>Math.max(W,H)*2){cam.x=target.x;cam.y=target.y;fly=null;rebaseUniverse();moveWorld();cullUniverse(true)}
   else fly=target;
@@ -2167,52 +2167,53 @@ function mountAdminMap(universeHost=null){
   for(const ln of lines){ln.animation?.cancel();ln.p.remove()}lines=[];universeEdgeStamp='';
   moveWorld();void world.offsetWidth;world.classList.remove('universe-rebasing');return true
  }
- function universeLocalEdges(desired){
-  const focus=universeFocus(desired,{x:cam.x,y:cam.y,zoom:zoomLevel,width:W,height:H}),id=focus?.id||null;
-  if(id!==universeFocusId){universeNodes.get(universeFocusId)?.el.classList.remove('universe-focus-node');universeFocusId=id;universeNodes.get(id)?.el.classList.add('universe-focus-node')}
-  const stamp=(id||'')+'|'+desired.map(n=>n.id).sort().join('|');
-  if(stamp!==universeEdgeStamp){
-   universeEdgeStamp=stamp;universeEdgeQueue=universeWantedEdges(desired,universeAdjacency,focus);
-   for(const [key,record] of universeEdges){if(universeEdgeQueue.has(key))continue;record.p.remove();record.hit.remove();universeEdges.delete(key);if(universeSelectedEdge===key)hideTip()}
-   for(const r of universeEdges.values())r.p.classList.toggle('universe-focus-edge',r.e.a===id||r.e.b===id)
-  }
-  updateUniverseFocusStatus()
- }
- function updateUniverseFocusStatus(){
-  const item=universeGraphData?.byId.get(universeFocusId),total=item?.links.size||0;let drawn=0;
-  if(item)for(const r of universeEdges.values())if((r.e.a===item.id||r.e.b===item.id)&&r.last&&r.p.style.visibility==='visible')drawn++;
-  const value=item?item.label+' · '+drawn+'/'+total+' conexiones':'';
-  if(value!==universeFocusStatus){universeFocusStatus=value;const el=universeDialog.querySelector('[data-universe-focus-status]');if(el)el.textContent=value}
+ function universeRect(padding=36){return {left:(-cam.x-padding)/zoomLevel,right:(W-cam.x+padding)/zoomLevel,top:(-cam.y-padding)/zoomLevel,bottom:(H-cam.y+padding)/zoomLevel}}
+ function universeLocalEdges(){
+  if(!universeBuild)return;
+  const rect=universeRect(95),stamp=universeBuild.edges.size+'|'+[rect.left,rect.top,rect.right,rect.bottom].map(Math.round).join('|');
+  if(stamp===universeEdgeStamp)return;universeEdgeStamp=stamp;universeEdgeQueue=universeSceneEdges(universeBuild,rect);
+  for(const [key,record] of universeEdges){if(universeEdgeQueue.has(key))continue;record.p.remove();record.hit.remove();universeEdges.delete(key);if(universeSelectedEdge===key)hideTip()}
+  universeGeometryStamp=''
  }
  function mountUniverseEdges(){
   if(!universeEdgeQueue)return false;let count=0;
-  for(const [key,e] of universeEdgeQueue){if(universeEdges.has(key))continue;if(count>=12)return true;count++;
-   const p=document.createElementNS(NS,'path'),hit=document.createElementNS(NS,'path');
-   p.setAttribute('class','lab-space-line universe-edge universe-edge-'+e.kind);p.setAttribute('pathLength','1');p.classList.toggle('universe-focus-edge',e.a===universeFocusId||e.b===universeFocusId);
+  for(const [key,r] of universeEdgeQueue){if(universeEdges.has(key))continue;if(count>=16)return true;count++;
+   const e=r.e,p=document.createElementNS(NS,'path'),hit=document.createElementNS(NS,'path');
+   p.setAttribute('class','lab-space-line universe-edge universe-edge-'+e.kind);p.setAttribute('pathLength','1');
    p.style.setProperty('--edge-opacity',e.kind==='genre'?'.35':'.72');hit.setAttribute('class','universe-edge-hit');hit.dataset.action='universe-edge';hit.dataset.id=key;hit.setAttribute('aria-label','Información de la conexión');hit.setAttribute('role','button');
    p.style.visibility=hit.style.visibility='hidden';universeEdgeLayer.append(p,hit);universeEdges.set(key,{e,p,hit,started:null,last:'',anchor:null})
-  }
-  return false
+  }return false
  }
  function updateUniverseEdges(now){
-  let active=mountUniverseEdges();
-  const rect={left:(-cam.x-36)/zoomLevel-universeOriginX,right:(W-cam.x+36)/zoomLevel-universeOriginX,top:(-cam.y-36)/zoomLevel-universeOriginY,bottom:(H-cam.y+36)/zoomLevel-universeOriginY};
-  const inside=p=>p.x>=rect.left&&p.x<=rect.right&&p.y>=rect.top&&p.y<=rect.bottom;
+  let active=mountUniverseEdges();const rect=universeRect(),stamp=[rect.left,rect.top,rect.right,rect.bottom,universeOriginX,universeOriginY,universeEdges.size].map(v=>v.toFixed(1)).join('|');
+  const changed=stamp!==universeGeometryStamp||universeEntering.size>0;universeGeometryStamp=stamp;
   for(const [key,r] of universeEdges){
-   const a=universeNodes.get(r.e.a),b=universeNodes.get(r.e.b),ga=universeGraphData.byId.get(r.e.a),gb=universeGraphData.byId.get(r.e.b);
-   const pa=a?.s?a:{x:ga.x-universeOriginX,y:ga.y-universeOriginY},pb=b?.s?b:{x:gb.x-universeOriginX,y:gb.y-universeOriginY};
-   const focusA=r.e.a===universeFocusId,focusB=r.e.b===universeFocusId;
-   const reverse=focusB||(!focusA&&!inside(pa)&&inside(pb)),from=reverse?pb:pa,to=reverse?pa:pb;
-   const curve=universeClipCurve(universeLocalCurve(from,to,r.e.kind,true,280,reverse),rect);
-   if(!curve||(!focusA&&!focusB&&(!a?.s||!b?.s))){r.p.style.visibility=r.hit.style.visibility='hidden';continue}
-   const q=v=>Math.round(v.x*10)/10+' '+Math.round(v.y*10)/10,d='M'+q(curve.a)+'Q'+q(curve.c)+' '+q(curve.b);
-   if(d!==r.last){r.p.setAttribute('d',d);r.hit.setAttribute('d',d);r.last=d;r.anchor={x:(curve.a.x+2*curve.c.x+curve.b.x)/4,y:(curve.a.y+2*curve.c.y+curve.b.y)/4}}
-   r.p.style.visibility=r.hit.style.visibility='visible';
+   if(changed||!r.last){
+    const a=universeNodes.get(r.e.a),b=universeNodes.get(r.e.b),ga=universeGraphData.byId.get(r.e.a),gb=universeGraphData.byId.get(r.e.b);
+    const pa=a?.s?{x:a.x+universeOriginX,y:a.y+universeOriginY}:ga,pb=b?.s?{x:b.x+universeOriginX,y:b.y+universeOriginY}:gb;
+    const parts=universeCurveParts(universeLocalCurve(pa,pb,r.e.kind,true),rect);
+    if(!parts.length){r.p.style.visibility=r.hit.style.visibility='hidden';continue}
+    const q=v=>Math.round((v.x-universeOriginX)*10)/10+' '+Math.round((v.y-universeOriginY)*10)/10,d=parts.map(c=>'M'+q(c.a)+'Q'+q(c.c)+' '+q(c.b)).join('');
+    if(d!==r.last){r.p.setAttribute('d',d);r.hit.setAttribute('d',d);r.last=d;const c=parts[0];r.anchor={x:(c.a.x+2*c.c.x+c.b.x)/4-universeOriginX,y:(c.a.y+2*c.c.y+c.b.y)/4-universeOriginY}}
+    r.p.style.visibility=r.hit.style.visibility='visible'
+   }
+   if(r.p.style.visibility!=='visible')continue;
    if(r.started===null){r.started=now;if(motion()){r.p.style.strokeDasharray='1';r.p.style.strokeDashoffset='1'}}
    const t=motion()?Math.min(1,(now-r.started)/680):1;
    if(t<1){r.p.style.strokeDashoffset=String(1-universeEase(t));active=true}else if(r.p.style.strokeDashoffset!=='0')r.p.style.strokeDashoffset='0'
-  }
-  updateUniverseFocusStatus();return active
+  }return active
+ }
+ function advanceUniverseBuild(now){
+  if(!universeBuild||universeBuild.complete||now<universeNextBuild)return;
+  const before=universeBuild.level;universeBuildStep(universeBuild,24);
+  universeNextBuild=now+(universeBuild.level!==before&&motion()?100:32);
+  paintUniverseProgress();cullUniverse(true)
+ }
+ function paintUniverseProgress(){
+  if(!universeBuild)return;const b=universeBuild,total=b.graph.nodes.length+b.graph.edges.length,done=b.loaded.size+b.edges.size,percent=total?Math.floor(100*done/total):100;
+  const bar=universeDialog.querySelector('[data-universe-progress]');bar.value=percent;universeDialog.querySelector('[data-universe-percent]').textContent=percent+'%';
+  universeDialog.querySelector('[data-universe-progress-text]').textContent=b.complete?'Mapa completo · '+b.loaded.size+' artistas': 'Generación '+b.level+' · '+b.loaded.size+'/'+b.graph.nodes.length+' artistas · '+b.edges.size+'/'+b.graph.edges.length+' conexiones';
+  universeDialog.classList.toggle('universe-complete',b.complete)
  }
  function advanceUniverseEntrances(now){
   for(const [id,entry] of universeEntering){const n=universeNodes.get(id),item=universeGraphData.byId.get(id);if(!n||!item){universeEntering.delete(id);continue}
@@ -2232,9 +2233,9 @@ function mountAdminMap(universeHost=null){
  }
  function cullUniverse(force=false){
   if(!universe||!universeGraphData||!stage)return;
-  const rebased=rebaseUniverse(),stamp=cam.x.toFixed(0)+'|'+cam.y.toFixed(0)+'|'+zoomLevel.toFixed(3)+'|'+universeGraphData.root;
+  const rebased=rebaseUniverse(),stamp=cam.x.toFixed(0)+'|'+cam.y.toFixed(0)+'|'+zoomLevel.toFixed(3)+'|'+universeBuild?.loaded.size+'|'+universePlayArtist;
   if(!force&&!rebased&&stamp===lastCamera)return;lastCamera=stamp;
-  const desired=universeViewport(universeGraphData.nodes,{x:cam.x,y:cam.y,zoom:zoomLevel,width:W,height:H,index:universeIndex,padding:95}).sort((a,b)=>Number(b.id===universeGraphData.root)-Number(a.id===universeGraphData.root)||a.depth-b.depth),wanted=new Set(desired.map(n=>n.id));
+  const desired=universeViewport(universeGraphData.nodes,{x:cam.x,y:cam.y,zoom:zoomLevel,width:W,height:H,index:universeIndex,padding:95}).filter(n=>universeBuild?.loaded.has(n.id)).sort((a,b)=>Number(b.id===universeGraphData.root)-Number(a.id===universeGraphData.root)||a.depth-b.depth),wanted=new Set(desired.map(n=>n.id));
   for(const [id,n] of universeNodes){if(wanted.has(id))continue;if(armed===n)hideTip();n.el.remove();n.cap.remove();universeNodes.delete(id);universePending.delete(id);universeEntering.delete(id)}
   caps=caps.filter(n=>universeNodes.has(n.key));
   for(const ln of [...lines])if(!wanted.has(ln.from?.key)||!wanted.has(ln.to?.key)){ln.animation?.cancel();ln.p.remove();lines=lines.filter(x=>x!==ln)}
@@ -2244,8 +2245,8 @@ function mountAdminMap(universeHost=null){
     if(motion()){universePending.set(item.id,item);fresh=true}else{place(n,localX,localY,universeSize(item),1);clickable(n,true)}
    }else if(!universeEntering.has(item.id)&&n.s>0&&n.s!==universeSize(item))place(n,item.x-universeOriginX,item.y-universeOriginY,universeSize(item),1)
   }
-  root=universeNodes.get(universeGraphData.root)||null;
-  universeLocalEdges(desired);
+  root=universeNodes.get(universePlayArtist||universeGraphData.root)||null;
+  universeLocalEdges();
   if(fresh&&!universeEntranceFrame){void world.offsetWidth;universeEntranceFrame=requestAnimationFrame(drainUniverseEntrances)}
   if(universePinned&&!armed){const n=universeNodes.get(universePinned);if(n&&n.s>0){armed=n;selected=n.key;n.el.classList.add('lab-node-selected');universeTooltip(n)}}
  }
@@ -2261,8 +2262,8 @@ function mountAdminMap(universeHost=null){
   const edges=[...all].sort((a,b)=>Number(b.a===item.parent||b.b===item.parent)-Number(a.a===item.parent||a.b===item.parent)||b.collaborations-a.collaborations);
   tip.hidden=false;tip.scrollTop=0;tip.innerHTML='<strong>'+esc(item.label)+'</strong><small>'+item.count+' canciones · '+item.links.size+' conexiones</small><small>Nivel '+item.depth+' · '+esc([...item.genres].slice(0,4).join(', ')||'Sin géneros')+'</small>'+
    (parent?'<small>Rama de '+esc(parent.label)+'</small>':'')+
-   '<div class="universe-connection-list">'+edges.slice(0,12).map(e=>{const other=universeGraphData.byId.get(e.a===item.id?e.b:e.a);return '<button type="button" data-action="universe-edge" data-id="'+esc(e.key)+'"><span>'+esc(other.label)+'</span><small>'+esc(e.collaborations?'Colaboración · '+e.collaborations:'Géneros compartidos')+'</small></button>'}).join('')+'</div>'+
-   (edges.length>12?'<small>Mostrando 12 de '+edges.length+' conexiones</small>':'')+'<button class="secondary" data-action="universe-artist" data-id="'+esc(item.label)+'">Ver artista</button>';positionTip()
+   '<div class="universe-connection-list">'+edges.map(e=>{const other=universeGraphData.byId.get(e.a===item.id?e.b:e.a);return '<button type="button" data-action="universe-edge" data-id="'+esc(e.key)+'"><span>'+esc(other.label)+'</span><small>'+esc(e.collaborations?'Colaboración · '+e.collaborations:'Géneros compartidos')+'</small></button>'}).join('')+'</div>'+
+   '<button class="secondary" data-action="universe-artist" data-id="'+esc(item.label)+'">Ver artista</button>';positionTip()
  }
  function showUniverseEdge(key){
   if(!allowed()||!universeGraphData)return;const e=universeGraphData.edgeByKey.get(key);if(!e)return;const old=armed;hideTip();universeSelectedEdge=key;const record=universeEdges.get(key);record?.p.classList.add('universe-edge-selected');armed=old&&universeNodes.has(old.key)?old:universeNodes.get(e.a)||universeNodes.get(e.b)||null;
@@ -2271,14 +2272,15 @@ function mountAdminMap(universeHost=null){
  }
  async function buildUniverse(){
   const token=++serial,summary=universeDialog.querySelector('[data-universe-summary]');await new Promise(resolve=>requestAnimationFrame(resolve));if(!valid(token))return;
-  const data=universeGraph(djGraphRows(available()),{artistNames,nameKey,trackGenres,current:player.track});universeGraphData=data;universeIndex=universeSpatialIndex(data.nodes);started=true;busy=false;clearNodes();universeNodes.clear();universePending.clear();universeAdjacency.clear();zoomLevel=1;universeOriginX=universeOriginY=0;
+  const rows=djGraphRows(available()),scope=aiScope();if(!universeSnapshot||universeSnapshot.rows!==rows||universeSnapshot.scope!==scope){const graph=universeGraph(rows,{artistNames,nameKey,trackGenres,current:player.track});universeSnapshot={rows,scope,build:universeBuildState(graph)}}universeBuild=universeSnapshot.build;const data=universeBuild.graph;universeGraphData=data;universePlayArtist=artistNames(player.track||{}).map(nameKey).find(id=>data.byId.has(id))||data.root;universeIndex=universeSpatialIndex(data.nodes);started=true;busy=false;clearNodes();universeNodes.clear();universePending.clear();universeAdjacency.clear();zoomLevel=1;universeOriginX=universeOriginY=0;
   for(const e of data.edges)for(const id of [e.a,e.b]){if(!universeAdjacency.has(id))universeAdjacency.set(id,[]);universeAdjacency.get(id).push(e)}
-  universeEdges.clear();universeEntering.clear();universeFocusId=null;universeEdgeQueue=null;universeEdgeStamp='';universeEdgeLayer=document.createElementNS(NS,'g');svg.insertBefore(universeEdgeLayer,svg.firstChild)
+  universeEdges.clear();universeEntering.clear();universeEdgeQueue=null;universeEdgeStamp='';universeEdgeLayer=document.createElementNS(NS,'g');svg.insertBefore(universeEdgeLayer,svg.firstChild)
   summary.textContent=data.nodes.length+' artistas · '+data.edges.length+' conexiones · '+data.components+' constelaciones';
-  if(!data.root){summary.textContent='No hay artistas disponibles';return}
+  if(!data.root){summary.textContent='No hay artistas disponibles';paintUniverseProgress();return}
+  if(!universeBuild.loaded.size)universeBuildStep(universeBuild,1);paintUniverseProgress();universeNextBuild=performance.now()+180;
   const first=data.byId.get(data.root);zoomLevel=.8;cam.x=W/2-first.x*zoomLevel;cam.y=H*.46-first.y*zoomLevel;moveWorld();cullUniverse(true);wake()
  }
- function followUniverseTrack(){if(!universeGraphData)return;const id=artistNames(player.track||{}).map(nameKey).find(id=>universeGraphData.byId.has(id));if(!id||id===universeGraphData.root)return;universeGraphData.root=id;hideTip();cullUniverse(true);focusUniverse(id)}
+ function followUniverseTrack(){if(!universeGraphData)return;const id=artistNames(player.track||{}).map(nameKey).find(id=>universeGraphData.byId.has(id))||universeGraphData.root;if(id===universePlayArtist)return;universePlayArtist=id;cullUniverse(true);wake()}
 
  function initial(){clearNodes();root=spawn(model.root,0,0);root.base=-Math.PI/2;place(root,0,0,SZ[0],1);clickable(root,true);root.el.setAttribute('aria-label',root.label+' · Conoce el algoritmo de recomendaciones');cam.x=W/2;cam.y=sy;vel.x=vel.y=0;fly=null;moveWorld();busy=true;updateWaves(0)}
  async function start(){if(started||!root||!allowed())return;started=true;busy=true;const g=++serial;buildKids(root);await expand(root,0,g);if(valid(g))busy=false}
@@ -2309,7 +2311,7 @@ function mountAdminMap(universeHost=null){
   tip.innerHTML='<strong>'+esc(n.label)+'</strong><p>'+esc(model.preview?'Vista previa de Reproducir a continuación':'Reproducir a continuación · En cola')+'</p><small>Referencia de radio: '+esc(model.radioAnchor?.title||anchor.title)+'</small><small>'+esc(n.parentLabel)+' · agrupación visual, no un nuevo criterio de selección.</small>'+artistWeights(ranked)+'<strong class="lab-candidate-heading">'+ranked.length+' recomendaciones</strong><p>Ordenadas por la misma secuencia automática de Flow.</p>'+recommendationList(ranked)+(candidate?'<button class="secondary" data-action="admin-connection-node" data-id="'+esc(n.key)+'">Reproducir '+esc(candidate.track.title)+'</button>':'');
  }
 
- function positionTip(){if(!tip||tip.hidden)return;if(universe&&universeSelectedEdge){const e=universeGraphData?.edgeByKey.get(universeSelectedEdge);if(!e)return;const a=universeNodes.get(e.a),b=universeNodes.get(e.b),n=a||b;if(!n)return;const hit=universeEdges.get(universeSelectedEdge)?.anchor;const x=(hit?.x??(a&&b?(a.x+b.x)/2:n.x))+universeOriginX,y=(hit?.y??(a&&b?(a.y+b.y)/2:n.y))+universeOriginY;tip.style.maxHeight='250px';tip.style.left=Math.max(8,Math.min(W-tip.offsetWidth-8,x*zoomLevel+cam.x-tip.offsetWidth/2))+'px';tip.style.top=Math.max(75,Math.min(H-tip.offsetHeight-85,y*zoomLevel+cam.y+15))+'px';return}if(!armed)return;const s=stage.getBoundingClientRect(),b=armed.el.getBoundingClientRect(),cx=b.left-s.left+b.width/2,cy=b.top-s.top+b.height/2,above=b.top-s.top-12,below=H-(b.bottom-s.top)-12;const preferAbove=below<Math.min(180,above)||cy>sy&&above>=below;tip.style.maxHeight=Math.max(64,Math.min(240,preferAbove?above:below))+'px';const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.max(8,Math.min(W-w-8,cx-w/2))+'px';tip.style.top=Math.max(8,Math.min(H-h-8,preferAbove?b.top-s.top-h-12:b.bottom-s.top+12))+'px'}
+ function positionTip(){if(!tip||tip.hidden)return;if(universe&&universeSelectedEdge){const e=universeGraphData?.edgeByKey.get(universeSelectedEdge);if(!e)return;const a=universeNodes.get(e.a),b=universeNodes.get(e.b),n=a||b;const hit=universeEdges.get(universeSelectedEdge)?.anchor;if(!n&&!hit)return;const x=(hit?.x??(a&&b?(a.x+b.x)/2:n?.x||0))+universeOriginX,y=(hit?.y??(a&&b?(a.y+b.y)/2:n?.y||0))+universeOriginY;tip.style.maxHeight='250px';tip.style.left=Math.max(8,Math.min(W-tip.offsetWidth-8,x*zoomLevel+cam.x-tip.offsetWidth/2))+'px';tip.style.top=Math.max(75,Math.min(H-tip.offsetHeight-85,y*zoomLevel+cam.y+15))+'px';return}if(!armed)return;const s=stage.getBoundingClientRect(),b=armed.el.getBoundingClientRect(),cx=b.left-s.left+b.width/2,cy=b.top-s.top+b.height/2,above=b.top-s.top-12,below=H-(b.bottom-s.top)-12;const preferAbove=below<Math.min(180,above)||cy>sy&&above>=below;tip.style.maxHeight=Math.max(64,Math.min(240,preferAbove?above:below))+'px';const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.max(8,Math.min(W-w-8,cx-w/2))+'px';tip.style.top=Math.max(8,Math.min(H-h-8,preferAbove?b.top-s.top-h-12:b.bottom-s.top+12))+'px'}
  function activate(id){if(universe){if(!allowed()||!started)return;const n=universeNodes.get(id);if(!n||armed===n){hideTip();return}hideTip();universePinned=id;armed=n;selected=id;n.el.classList.add('lab-node-selected');universeTooltip(n);return}if(!allowed()||!started||!root||!anchor)return;if(id===root.key){if(armed===root){hideTip();return}hideTip();if(algorithmHint)algorithmHint.hidden=true;armed=root;selected=id;root.el.classList.add('lab-node-selected');tip.hidden=false;tip.scrollTop=0;const tuning=normalizeAutoplayTuning(state.settings.autoFlowTuning),rows=candidates(id);
   tip.innerHTML='<strong>Algoritmo de recomendaciones</strong><p>Connections usa exactamente Reproducir a continuación de Nøise Flow. '+(model.preview?'Vista previa: aún no hay recomendaciones en cola.':'Los artistas corresponden a la cola automática actual.')+'</p><small>Referencia: '+esc(model.radioAnchor?.title||anchor.title)+'</small><p>Similitud artística '+tuning.artistSimilarity+'% · Género '+tuning.genreSimilarity+'% · Continuidad '+tuning.continuity+'% · Variedad '+tuning.variety+'% · Descubrimiento '+tuning.discovery+'%.</p><small>Respeta géneros, audio, historial, exclusiones, disponibilidad y límites por artista. La radio conserva su referencia inicial; las ramas son agrupaciones visuales.</small>'+recommendationList(rows);positionTip();return}
   if(busy)return;const n=caps.find(v=>!v.dying&&v.key===id&&v!==root);if(!n){hideTip();return}if(armed!==n){hideTip();armed=n;selected=id;n.el.classList.add('lab-node-selected');tooltip();positionTip();return}if(player.track?.id!==anchor.id){refresh();return}const result=choose(id);if(!result)return notify('No hay recomendaciones disponibles');if(deviceControl.remote()||noiseShare.info().room)return notify('Finaliza la sesión compartida o toma el control para reproducir');
@@ -2318,7 +2320,7 @@ function mountAdminMap(universeHost=null){
  function updateWaves(now){if(!root)return;const cfg=adminLabScope().settings,wave=cfg.waves/100,enabled=motion()&&wave>0&&document.documentElement.dataset.disableWaves!=='true';for(let j=0;j<waves.length;j++){const p=waves[j],phase=enabled?(now/1700+j/3)%1:0,r=root.s/2+4+phase*(16+level*wave*24),points=[];for(let k=0;k<=64;k++){const a=k*Math.PI*2/64,idx=samples?Math.floor(k*(samples.length-1)/64):0,v=samples?Math.abs(samples[idx]||0):0,rr=r+(v*15+level*Math.sin(a*8+now/150+j)*4)*wave;points.push((root.x+Math.cos(a)*rr).toFixed(2)+','+(root.y+Math.sin(a)*rr).toFixed(2))}p.setAttribute('d','M'+points.join('L')+'Z');p.style.opacity=enabled?String(Math.min(.85,(1-phase)*(.12+level*wave*.72))):'0'}}
  function tick(now){frame=0;if(!allowed()||!stage||document.hidden||(!visible&&!full)){stopFrame();return}
   const moving=motion(),px=cam.x,py=cam.y;if(!drag){if(fly){cam.x+=(fly.x-cam.x)*(moving?.07:1);cam.y+=(fly.y-cam.y)*(moving?.07:1);if(Math.hypot(fly.x-cam.x,fly.y-cam.y)<.5){cam.x=fly.x;cam.y=fly.y;fly=null}}else if(moving){cam.x+=vel.x;cam.y+=vel.y;vel.x*=.95;vel.y*=.95;if(Math.abs(vel.x)<.05)vel.x=0;if(Math.abs(vel.y)<.05)vel.y=0}}
-  moveWorld();const fx=cam.x-px,fy=cam.y-py;lag.x+=(Math.max(-45,Math.min(45,-fx*6))-lag.x)*.12;lag.y+=(Math.max(-45,Math.min(45,-fy*6))-lag.y)*.12;const tr=moving?'translate('+lag.x.toFixed(2)+'px,'+lag.y.toFixed(2)+'px)':'none';if(universe){if(now-lastCull>48){lastCull=now;cullUniverse()}advanceUniverseEntrances(now);const edgeMotion=updateUniverseEdges(now);const live=!!(root&&root.s>0&&moving&&adminLabScope().settings.waves>0&&!player.audio.paused&&!player.audio.ended&&document.documentElement.dataset.disableWaves!=='true');if(live&&now-lastAudio>42){lastAudio=now;if(!source){source=player.visualAnalyser?.(owner)||null;samples=source?new Float32Array(source.fftSize):null}if(source&&samples){source.getFloatTimeDomainData(samples);let sum=0;for(const x of samples)sum+=x*x;level+=(Math.min(1,Math.sqrt(sum/samples.length)*5)-level)*.4}updateWaves(now);universeWaveActive=true}else if(!live&&universeWaveActive){release();for(const p of waves)p.style.opacity='0';universeWaveActive=false}if((armed||universeSelectedEdge)&&(cam.x!==px||cam.y!==py||fly||universeEntering.size))positionTip();if(live||fly||vel.x||vel.y||drag||universePending.size||universeEntering.size||edgeMotion){frame=requestAnimationFrame(tick)}else{cullUniverse();if(updateUniverseEdges(now))wake();release()}return}else for(const n of caps)n.capIn.style.transform=tr;
+  moveWorld();const fx=cam.x-px,fy=cam.y-py;lag.x+=(Math.max(-45,Math.min(45,-fx*6))-lag.x)*.12;lag.y+=(Math.max(-45,Math.min(45,-fy*6))-lag.y)*.12;const tr=moving?'translate('+lag.x.toFixed(2)+'px,'+lag.y.toFixed(2)+'px)':'none';if(universe){advanceUniverseBuild(now);if(now-lastCull>48){lastCull=now;cullUniverse()}const wasEntering=universeEntering.size>0;advanceUniverseEntrances(now);if(wasEntering&&!universeEntering.size)universeGeometryStamp='';const edgeMotion=updateUniverseEdges(now);const live=!!(root&&root.s>0&&moving&&adminLabScope().settings.waves>0&&!player.audio.paused&&!player.audio.ended&&document.documentElement.dataset.disableWaves!=='true');if(live&&now-lastAudio>42){lastAudio=now;if(!source){source=player.visualAnalyser?.(owner)||null;samples=source?new Float32Array(source.fftSize):null}if(source&&samples){source.getFloatTimeDomainData(samples);let sum=0;for(const x of samples)sum+=x*x;level+=(Math.min(1,Math.sqrt(sum/samples.length)*5)-level)*.4}updateWaves(now);universeWaveActive=true}else if(!live&&universeWaveActive){release();for(const p of waves)p.style.opacity='0';universeWaveActive=false}if((armed||universeSelectedEdge)&&(cam.x!==px||cam.y!==py||fly||universeEntering.size))positionTip();if(live||fly||vel.x||vel.y||drag||universePending.size||universeEntering.size||edgeMotion||(universeBuild&&!universeBuild.complete)){frame=requestAnimationFrame(tick)}else{cullUniverse();if(updateUniverseEdges(now))wake();release()}return}else for(const n of caps)n.capIn.style.transform=tr;
   if(now-lastAudio>32){lastAudio=now;const live=moving&&adminLabScope().settings.waves>0&&!player.audio.paused&&!player.audio.ended&&document.documentElement.dataset.disableWaves!=='true';if(live){const a=player.visualAnalyser?.(owner);if(a){if(source!==a){release();source=player.visualAnalyser?.(owner)||null;samples=source?new Float32Array(source.fftSize):null}if(source&&samples){source.getFloatTimeDomainData(samples);let sum=0;for(const x of samples)sum+=x*x;level+=(Math.min(1,Math.sqrt(sum/samples.length)*5)-level)*.4}}else release()}else release();updateWaves(now)}
   if(armed)positionTip();positionAlgorithmHint();frame=requestAnimationFrame(tick)
  }
@@ -2356,7 +2358,7 @@ function mountAdminMap(universeHost=null){
  document.addEventListener('pointerdown',e=>{if(!armed&&!universeSelectedEdge)return;if(e.target.closest?.('.lab-map-tooltip')||e.target.closest?.('.lab-bubble')===armed?.el)return;hideTip()},{capture:true,signal});
  document.addEventListener('visibilitychange',wake,{signal});document.addEventListener('noise:motion-preferences',()=>{applySettings();wake()},{signal});reduced.addEventListener?.('change',()=>{applySettings();wake()},{signal});window.addEventListener('resize',scheduleResize,{signal});
  if(universe){visible=true;player.addEventListener('track',followUniverseTrack,{signal});player.addEventListener('update',wake,{signal})}else if(typeof IntersectionObserver==='function'){observer=new IntersectionObserver(entries=>{visible=entries.some(e=>e.isIntersecting);wake()},{root:$('#now-playing')});observer.observe(host)}else visible=true;
- const controller={host,refresh,activate,edge:showUniverseEdge,focus:id=>focusUniverse(id,true),fit:fitUniverse,zoom:direction=>universeZoom(zoomLevel*(direction>0?1.35:1/1.35)),search:value=>{const q=nameKey(value.trim());if(q&&universeGraphData){const n=universeGraphData.byId.get(q)||universeGraphData.nodes.find(n=>n.id.includes(q));if(n)focusUniverse(n.id,true)}},reset(){hideTip();resetCamera()},fullscreen(){fullscreen(!full)},close(){if(full){fullscreen(false);return}exitConnections()},settings(rebuildMap){applySettings();if(rebuildMap&&stage){dims();revision=-1;refresh()}else wake()},dispose(){disposed=true;++serial;stopFrame();if(universeEntranceFrame)cancelAnimationFrame(universeEntranceFrame);universePending.clear();universeEntering.clear();universeEdges.clear();universeEdgeQueue=null;universeFocusId=null;universeAdjacency.clear();universeIndex=null;universeGraphData=null;clearTimeout(resizeTimer);clearTimeout(algorithmHintTimer);clearNodes();if(stage?.open)stage.close();observer?.disconnect();resizer?.disconnect();events.abort();drag=null;pointers.clear();universeNodes.clear()}};
+ const controller={host,refresh,activate,edge:showUniverseEdge,focus:id=>focusUniverse(id,true),fit:fitUniverse,zoom:direction=>universeZoom(zoomLevel*(direction>0?1.35:1/1.35)),search:value=>{const q=nameKey(value.trim());if(q&&universeGraphData){const n=universeGraphData.byId.get(q)||universeGraphData.nodes.find(n=>n.id.includes(q));if(n)focusUniverse(n.id,true)}},reset(){hideTip();resetCamera()},fullscreen(){fullscreen(!full)},close(){if(full){fullscreen(false);return}exitConnections()},settings(rebuildMap){applySettings();if(rebuildMap&&stage){dims();revision=-1;refresh()}else wake()},dispose(){disposed=true;++serial;stopFrame();if(universeEntranceFrame)cancelAnimationFrame(universeEntranceFrame);universePending.clear();universeEntering.clear();universeEdges.clear();universeEdgeQueue=null;universeBuild=null;universeAdjacency.clear();universeIndex=null;universeGraphData=null;clearTimeout(resizeTimer);clearTimeout(algorithmHintTimer);clearNodes();if(stage?.open)stage.close();observer?.disconnect();resizer?.disconnect();events.abort();drag=null;pointers.clear();universeNodes.clear()}};
  if(!universe)labMap=controller;refresh();return controller
 }
 
