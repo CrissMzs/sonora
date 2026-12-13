@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.9',changes:Object.freeze(['Cola de reproducción: carátulas sin desvanecimientos, filas por bloques pequeños y referencias actualizadas.','El trabajo pendiente del DOM se cancela al cerrar la cola.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.10',changes:Object.freeze(['Las playlists restringidas por Spotify ya no dejan una preparación activa.','Permite cancelar o sustituir una consulta restringida por una playlist accesible.'])});
