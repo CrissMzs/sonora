@@ -258,6 +258,18 @@ export function artistConnections(source,selected='',limit=8){
  nodes.sort((x,y)=>y.score-x.score||y.count-x.count||x.label.localeCompare(y.label,'es'));
  return {matched,root:{...describe([root,a]),genres:profile},nodes:nodes.slice(0,Math.max(0,Math.min(10,limit))),artists:ranked.slice(0,60).map(describe)};
 }
+// Pick the best playable recording of a deliberately selected artist.
+export function connectionTrack(source,anchor,artist,allowed=null){
+ if(!anchor?.id)return null;
+ const i=indexFor(source),root=i.info(anchor),key=djCompact(artist),group=i.artists.get(key),memo=new Map();if(!group)return null;
+ let best=null;
+ for(const id of group.tracks){if(id===anchor.id||allowed&&!allowed.has(id))continue;const p=i.rows.get(id);if(!p)continue;
+  const style=radioStyle(i,root,p,memo),audio=radioAudio(root,p),same=sameArtist(root,p),affinity=style?.score??0,known=style!==null;
+  const score=affinity*6+(audio.score??0)*1.5+(audio.year??0)*.15+popularityScore(i,p)*.5+(same?.15:0)-(known&&style.best===0?3:0);
+  if(!best||score>best.score||score===best.score&&String(id)<String(best.track.id))best={track:p.t,score,genres:root.raw.filter(g=>p.raw.includes(g)),affinity:known?affinity:null,audio:audio.score};
+ }
+ return best;
+}
 function taste(i,stats,favorites,recent){
  const tracks=new Map(),artists=new Map(),genres=new Map(),heard=new Set([...favorites,...recent]),fav=new Set(favorites),rank=new Map(recent.slice(0,80).map((id,n)=>[id,n]));
  const newest=stats.reduce((d,r)=>typeof r?.day==='string'&&r.day>d?r.day:d,''),now=Date.parse(newest);
