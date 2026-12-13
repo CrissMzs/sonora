@@ -584,3 +584,17 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 .lab-settings-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.lab-settings-head button{font-size:12px;color:var(--muted)}
 .lab-settings label{display:grid;gap:7px}.lab-settings label>span{display:flex;justify-content:space-between;gap:8px;font-size:12px}.lab-settings output{font-variant-numeric:tabular-nums;color:var(--muted)}
 .lab-settings input[type=range]{width:100%;accent-color:#9ca3af;margin:0}
+
+/* Individual artist halos, independent of the app accent, and a larger constellation. */
+#admin-connections .lab-orbits{fill:none;stroke:#abc5f0;stroke-width:.65;opacity:.14;pointer-events:none}
+#admin-connections .lab-node-halo{fill:none;stroke:var(--node-color,#a6bde8);stroke-width:4;opacity:.28;filter:blur(3px);pointer-events:none}
+#admin-connections .lab-graph-node{stroke:var(--node-color,#a6bde8);stroke-width:2;fill:#151e30}
+#admin-connections [data-lab-root] .lab-graph-node{stroke-width:3}
+#admin-connections [data-lab-root] .lab-node-halo{stroke-width:6;opacity:.48}
+#admin-connections .lab-node-selected .lab-graph-node,#admin-connections g[data-action]:focus-visible .lab-graph-node{stroke:#fff;stroke-width:3}
+#admin-connections .lab-graph-label{font-size:10px;stroke-width:3px}
+#admin-connections .lab-root-label{font-size:13px;font-weight:800}
+#admin-connections .lab-song-label{font-size:9px}
+#admin-connections .lab-live-map foreignObject{pointer-events:none}
+#admin-connections .lab-link-real,#admin-connections .lab-link-similar{opacity:var(--lab-link-alpha,.55);stroke:#c3d9fb}
+#admin-connections .lab-link-similar{stroke:#829ac1;stroke-width:.85}
