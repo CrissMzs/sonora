@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.50',changes:Object.freeze(['Universe permite alejar el mapa hasta 2.5 veces (0.4×), manteniendo el acercamiento máximo de 2×.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.51',changes:Object.freeze(['Universe: al seleccionar un artista se resaltan todas sus conexiones directas y sus vecinos.','Modo Focus bloqueado: el siguiente toque en el mapa sale del enfoque sin seleccionar otro artista o conexión.'])});
