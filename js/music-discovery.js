@@ -366,6 +366,7 @@ function djFocus(i,prompt,intent,referenceTrack){
 }
 function djPolicy(i,pool,model,playlists,f,s,seeds,limit,random,trace){
  const {q,roots,hinted,albumKeys,genres,explicitGenre,exclusive,similar,focus,ref,missingAlbum}=f,freedom=exclusive?0:s.nodeFreedom/100,artistMode=roots.size>0&&!albumKeys.size,genreMode=genres.length>0&&!albumKeys.size,rels=i.relations(roots,freedom>=.70?2:freedom>0?1:0),previous=seeds.length?i.info(seeds.at(-1)):null;
+ const musicalMemo=new Map(),anchorProfiles=[];if(ref)anchorProfiles.push(ref);else if(roots.size||albumKeys.size){for(const p of i.rows.values()){if(albumKeys.size?!albumKeys.has(p.albumKey):!roots.has(p.main))continue;if(anchorProfiles.length>=12)break;if(!anchorProfiles.some(x=>x.albumKey===p.albumKey&&x.styles.join('|')===p.styles.join('|')))anchorProfiles.push(p)}}
  const rootIds=new Set();for(const a of roots)for(const id of i.artists.get(a)?.tracks||[])rootIds.add(id);const co=coPlaylist(playlists,rootIds),rows=[];
  for(const p of pool){
   const root=p.names.some(a=>roots.has(a)),album=albumKeys.has(p.albumKey),gs=i.profile(p),style=i.affinity(focus,gs),relation=max(p.names.map(a=>rels.scores.get(a)||0)),hint=p.names.some(a=>hinted.has(a));
@@ -387,11 +388,13 @@ function djPolicy(i,pool,model,playlists,f,s,seeds,limit,random,trace){
   }else if(genreMode){direct=genre;eligible=genre||similar&&freedom>=.35&&genreFit>=(freedom>=.70?.60:.78);if(eligible){affinity=genre?1:genreFit;path=[genreNode(gs.find(g=>genres.some(h=>i.pair(g,h)>=.60))||genres[0]),trackNode(p)]}}
   else{const title=djCompact(p.t.title),al=djCompact(p.t.album);eligible=direct=!!(title&&q.phrases.has(title)||al&&q.phrases.has(al)&&!['album','disco'].includes(al));if(eligible)path=[trackNode(p)];if(!eligible&&q.groups.length){eligible=direct=p.raw.some(g=>q.groups.some(group=>group.some(x=>genreRelated(g,genreKey(x)))));if(eligible){affinity=.8;path=[genreNode(p.raw[0]),trackNode(p)]}}if(!eligible&&/\b(?:mis gustos|mi musica|mis favoritos|recomienda|sorprendeme)\b/.test(q.text)&&model.has&&model.score(p)>.12){eligible=true;affinity=model.score(p);path=[trackNode(p)]}}
   if(!eligible&&f.year&&!artistMode&&!genreMode&&!albumKeys.size&&!missingAlbum){eligible=direct=true;affinity=1;path=[{type:'year',label:f.year},trackNode(p)]}if(!eligible)continue;
-  const score=popularityScore(i,p)+(direct?1.25:0)+affinity*1.9+(style??0)*1.05+(genre?.4:0)+(hint?.20:0)+(collab?.40:0)+model.score(p)*.22+(co.get(p.id)||0)*(affinity>.5?.16:0)-(model.rank.has(p.id)?.18:0)+random()*.06;
+  const musical=anchorProfiles.length?max(anchorProfiles.map(anchor=>{const st=radioStyle(i,anchor,p,musicalMemo),audio=radioAudio(anchor,p);return (st?.score??0)*.78+(audio.score??0)*.22})):0;
+  if(similar&&ref&&!direct&&radioStyle(i,ref,p,musicalMemo)?.best===0)continue;
+  const score=popularityScore(i,p)+(direct?1.25:0)+affinity*1.9+(style??0)*1.05+musical*2.4+(genre?.4:0)+(hint?.20:0)+(collab?.40:0)+model.score(p)*.22+(co.get(p.id)||0)*(affinity>.5?.16:0)-(model.rank.has(p.id)?.18:0)+random()*.06;
   rows.push({p,score,root:direct,affinity,path})
  }
  if(trace)Object.assign(trace,{evaluated:pool.length,affine:rows.length,eligible:rows.length,direct:rows.filter(r=>r.root).length,nodes:i.size,anchors:roots.size+genres.length+albumKeys.size,selected:[],tuning:{requested:s,eligible:rows.length}});
- const out=sequence(i,rows,{limit,previous,continuity:s.continuity/100,variety:s.variety/100,discovery:s.discovery/100,model,preferRoot:artistMode||genreMode,freedom,trace});
+ const out=sequence(i,rows,{limit,previous,continuity:s.continuity/100,variety:s.variety/100,discovery:s.discovery/100,model,preferRoot:artistMode||genreMode,freedom,trace,linkBetween:(index,x,y)=>{if(!x||!y)return null;const st=radioStyle(index,x,y,musicalMemo),audio=radioAudio(x,y);return st===null?transition(index,x,y):st.score*.8+(audio.score??st.score)*.2}});
  if(trace)trace.tuning.count=out.length;return out
 }
 export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorites=[],recent=[],intent=null,diagnostics=false,strictIntent=false,referenceTrack=null,random=Math.random}={}){
@@ -417,6 +420,21 @@ export function createDJLocalGraph(catalog,prompt,{playlists=[],stats=[],favorit
 }
 export function graphFlowBatch(catalog,stats,favorites,recent,playlists,seeds=[],blocked=[],limit=20,random=Math.random,indexSource=catalog){
  if(limit<=0)return [];const i=indexFor(indexSource),pool=candidates(i,catalog,blocked);return pool.length?flowPolicy(i,pool,taste(i,stats,favorites,recent),playlists,seeds,limit,random):[]
+}
+// A representative sample of the whole playlist, balanced by artist and spread
+// across its order. All existing IDs remain excluded, including unavailable rows.
+export function playlistSuggestions(catalog,playlistTracks,limit=30,indexSource=catalog){
+ if(!playlistTracks.length||limit<=0)return [];
+ const i=indexFor(indexSource),blocked=new Set(playlistTracks.map(t=>t.id)),seeds=[],counts=new Map(),seen=new Set();
+ const stride=Math.max(1,Math.ceil(playlistTracks.length/96));
+ for(let j=0;j<playlistTracks.length&&seeds.length<24;j+=stride){const p=i.info(playlistTracks[j]);if(!p.id||seen.has(p.id)||(counts.get(p.main)||0)>=3)continue;seen.add(p.id);add(counts,p.main);seeds.push(p)}
+ if(!seeds.length)return [];
+ const memo=new Map(),relations=i.relations(new Set(seeds.flatMap(p=>p.names)),1),rows=[];
+ for(const p of candidates(i,catalog,blocked)){
+  let best=0,sum=0,support=0;for(const seed of seeds){const st=radioStyle(i,seed,p,memo),audio=radioAudio(seed,p),same=sameArtist(seed,p);if(st&&st.confidence>=.78&&st.best===0)continue;const affinity=st?.score??0;if(affinity<.57&&!same)continue;const value=affinity*0.77+(same?.16:0)+(audio.score??.5)*.07;if(value>best)best=value;sum+=value;support++}
+  if(!support)continue;const rel=max(p.names.map(n=>relations.scores.get(n)||0));rows.push({p,score:best*5+sum/seeds.length*2+support/seeds.length*.8+rel*.25+popularityScore(i,p)*.35,affinity:best})
+ }
+ return sequence(i,rows,{limit:Math.min(60,limit),continuity:0,variety:.8,discovery:0,model:{heard:new Set()},radioQueue:[],radioBalance:[]});
 }
 export function graphAutoplayBatch(catalog,stats,favorites,recent,playlists,anchor,seeds=[],blocked=[],limit=16,tuning=AUTOPLAY_TUNING_DEFAULTS,random=Math.random,indexSource=catalog,diversitySeeds=null,queueSeeds=[]){
  if(!anchor?.id||limit<=0)return [];const i=indexFor(indexSource),pool=candidates(i,catalog,[anchor.id,...seeds.map(t=>t?.id),...blocked]);return pool.length?radioPolicy(i,pool,taste(i,stats,favorites,recent),playlists,anchor,seeds,normalizeAutoplayTuning(tuning),limit,random,diversitySeeds??[anchor],queueSeeds):[]
