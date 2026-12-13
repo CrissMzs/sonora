@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.19',changes:Object.freeze(['Connections: mapa limitado al artista central, hijos y nietos.','Fondo negro con nebulosas violetas mucho más sutiles.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.20',changes:Object.freeze(['Connections Beta: integrado en el reproductor mediante pulsación larga de la portada.','Transición progresiva a espacio oscuro, expansión automática y controles reales en panel inferior.','Pruebas: interruptor Connections activado por defecto.'])});

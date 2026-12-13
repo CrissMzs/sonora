@@ -27,7 +27,7 @@ export function createPlayerSheet(sheet){
   if(animate&&!reduced()){animateFrom(next?compactArt:fullArt,fromArt,true);animateFrom(next?compactCopy:fullCopy,fromCopy)}
  }
  function paintCompact(){
-  scrollFrame=0;if(sheet.hidden||sheet.classList.contains('car-active')||!threshold)return;
+  scrollFrame=0;if(sheet.hidden||sheet.classList.contains('car-active')||sheet.classList.contains('connections-entering')||sheet.classList.contains('connections-active')||!threshold)return;
   setCompact(compactPlayerMode(sheet.scrollTop,threshold,compact));
  }
  function scheduleCompact(){if(!scrollFrame)scrollFrame=requestAnimationFrame(paintCompact)}
@@ -63,22 +63,22 @@ export function createPlayerSheet(sheet){
  if(artSpace&&typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(sizeCover);observer.observe(artSpace);if(meta)observer.observe(meta);if(compactHeader)observer.observe(compactHeader)}
  function reset(){sheet.classList.remove('sheet-dragging','sheet-closing');offset(0)}
  function open(immediate=false,onOpened=null){
-  settleOpen(false);clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();setCompact(false,false);cancelAnimations();sheet.scrollTop=0;syncViewport();paintCompact();
+  sheet.dispatchEvent(new Event('noise:player-open'));settleOpen(false);clearTimeout(closingTimer);gesture=null;sheet.hidden=false;reset();setCompact(false,false);cancelAnimations();sheet.scrollTop=0;syncViewport();paintCompact();
   const animated=!immediate&&!reduced();if(animated){sheet.classList.add('sheet-dragging');offset(sheet.clientHeight||window.innerHeight);sheet.getBoundingClientRect();sheet.classList.remove('sheet-dragging');offset(0)}
   if(onOpened){const task={done:onOpened,timer:0,frame:0,end:e=>{if(e.target===sheet&&e.propertyName==='transform')settleOpen(!sheet.hidden&&!sheet.classList.contains('sheet-closing'))}};opening=task;if(animated){sheet.addEventListener('transitionend',task.end);task.timer=setTimeout(()=>settleOpen(!sheet.hidden&&!sheet.classList.contains('sheet-closing')),380)}else task.frame=requestAnimationFrame(()=>settleOpen(!sheet.hidden&&!sheet.classList.contains('sheet-closing')))}
  }
  function close(immediate=false){
-  settleOpen(false);clearTimeout(closingTimer);gesture=null;sheet.classList.remove('sheet-dragging');
+  sheet.dispatchEvent(new Event('noise:player-close'));settleOpen(false);clearTimeout(closingTimer);gesture=null;sheet.classList.remove('sheet-dragging');
   if(sheet.hidden||immediate||reduced()){sheet.hidden=true;setCompact(false,false);cancelAnimations();reset();return}
   sheet.classList.add('sheet-closing');offset(sheet.clientHeight||window.innerHeight);
   closingTimer=setTimeout(()=>{sheet.hidden=true;setCompact(false,false);cancelAnimations();reset();sheet.scrollTop=0},310);
  }
  function begin(id,x,y,target){
-  if(sheet.hidden||sheet.classList.contains('car-active')||sheet.classList.contains('sheet-closing')||sheet.scrollTop>2||!target.closest('.now-primary')||target.closest('button,input,select,a,textarea,[contenteditable],.noise-cover-controls'))return;
+  if(sheet.hidden||sheet.classList.contains('car-active')||sheet.classList.contains('sheet-closing')||sheet.scrollTop>2||!target.closest('.now-primary')||target.closest('button,input,select,a,textarea,[contenteditable],.noise-cover-controls,#player-connections-map'))return;
   gesture={id,x,y,lastY:y,lastAt:performance.now(),velocity:0,active:false,distance:0};
  }
  function move(id,x,y,event){
-  const g=gesture;if(!g||g.id!==id)return;
+  const g=gesture;if(!g||g.id!==id)return;if(sheet.classList.contains('connections-entering')||sheet.classList.contains('connections-active')){if(!g.active){gesture=null;return}}
   const dy=y-g.y,dx=x-g.x;
   if(!g.active){
    if(dy< -6||Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)||sheet.scrollTop>2){gesture=null;return}
