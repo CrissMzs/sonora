@@ -10,7 +10,7 @@ import {referenceCode,parseReference,referenceURL,incomingReference,referenceRou
 import {createChatStore} from './social-chat.js';
 const APP_BASE=new URL('../',import.meta.url);
 import {createUpdateNotice} from './update-notice.js';
-import {universeGraph,universeViewport,universeSpatialIndex,universeZoomClamp,universeLocalCurve,universeEvidence,universeEase,universeBuildState,universeBuildStep,universeSceneEdges,universeCurveParts} from './noise-universe.js';
+import {universeGraph,universeViewport,universeSpatialIndex,universeZoomClamp,universeLocalCurve,universeEvidence,universeEase,universeBuildState,universeBuildStep,universeSceneEdges,universeCurveParts,universeSelection} from './noise-universe.js';
 import {mountTelegramStore,telegramCredentials} from './telegram-store.js';
 import {AI_PROVIDERS,readAI,saveAI,createAIClient,resolveDJHybrid,generateNoiseDataWithRetry,aiUserMessage,djLocalFollowup,localDJCommand,DJ_BATCH_MIN,DJ_BATCH_MAX,shouldRefillDJ} from './noise-ai.js';
 import {getNoiseData,putNoiseData,getGenreJob,putGenreJob,getProfilePhoto,putProfilePhoto,pruneProfilePhotos} from './database.js';
@@ -2079,7 +2079,7 @@ let universeMap=null,universeSnapshot=null;
 function openUniverse(){
  if(universeMap||route!=='tests'||!isOwner())return;
  const dialog=document.createElement('dialog');dialog.className='noise-universe-dialog';dialog.setAttribute('aria-label','Nøise Universe');
- dialog.innerHTML='<div id="noise-universe-map"></div><header class="universe-header"><div><strong>Nøise Universe '+betaBadge+'</strong><small data-universe-summary>Explorando artistas…</small></div><button type="button" data-universe-close aria-label="Cerrar">×</button></header><footer class="universe-controls"><div class="universe-control-row"><input type="search" placeholder="Buscar artista" aria-label="Buscar artista" data-universe-search><button type="button" data-universe-zoom="-1" aria-label="Alejar">−</button><button type="button" data-universe-zoom="1" aria-label="Acercar">+</button><button type="button" data-universe-fit>Centrar</button></div><div class="universe-progress"><div><span data-universe-progress-text>Preparando mapa…</span><strong data-universe-percent>0%</strong></div><progress data-universe-progress value="0" max="100" aria-label="Construcción del mapa"></progress></div></footer>';
+ dialog.innerHTML='<div id="noise-universe-map"></div><header class="universe-header"><div><strong>Nøise Universe '+betaBadge+'</strong><small data-universe-summary>Explorando artistas…</small></div><button type="button" data-universe-close aria-label="Cerrar">×</button></header><footer class="universe-controls"><div class="universe-progress"><div class="universe-progress-heading"><span data-universe-progress-title>Construyendo universo…</span><strong data-universe-percent>0%</strong></div><progress data-universe-progress value="0" max="100" aria-label="Construcción del mapa"></progress><small data-universe-progress-text>Preparando mapa…</small></div><div class="universe-control-row"><input type="search" placeholder="Buscar artista" aria-label="Buscar artista" data-universe-search><button type="button" data-universe-zoom="-1" aria-label="Alejar">−</button><button type="button" data-universe-zoom="1" aria-label="Acercar">+</button><button type="button" data-universe-fit>Centrar</button></div></footer>';
  document.body.append(dialog);dialog.showModal();
  const host=dialog.querySelector('#noise-universe-map');
  const cleanup=()=>{universeMap?.dispose();universeMap=null;dialog.remove()};
@@ -2111,7 +2111,7 @@ function mountAdminMap(universeHost=null){
   CS=PS*.66;SZ=[PS,CS,GS];RAD=[R,GD];}
  function place(n,x,y,s,o){n.x=x;n.y=y;n.s=s;n.o=o;const e=n.el;
   e.style.width=e.style.height=s+'px';e.style.transform='translate('+(x-s/2)+'px,'+(y-s/2)+'px)';e.style.opacity=o;
-  n.cap.style.transform='translate('+x+'px,'+(y+s/2+6)+'px)';n.cap.style.fontSize=Math.max(8,Math.min(13,s*.11))+'px';n.cap.style.opacity=s>0?o:0}
+  n.cap.style.transform='translate('+x+'px,'+(y+s/2+6)+'px)';n.cap.style.fontSize=Math.max(8,Math.min(13,s*.11))+'px';n.cap.style.opacity=s>0?o:0;if(universe){e.style.setProperty('--universe-node-opacity',String(o));n.cap.style.setProperty('--universe-node-opacity',String(s>0?o:0))}}
  function color(id){let h=0;for(const ch of String(id))h=(Math.imul(h,31)+ch.charCodeAt(0))|0;return 'hsl('+((h>>>0)%360)+' 78% 66%)'}
  function spawn(data,x,y){const e=document.createElement('div'),i=document.createElement('div'),c=document.createElement('div'),t=document.createElement('span');e.className='lab-bubble';i.className='lab-bubble-in';i.style.animationDelay=-Math.random()*4+'s';i.style.setProperty('--lab-glow',color(data.key));
   i.innerHTML='<span class="artist-portrait" data-artist-photo="'+esc(nameKey(data.label))+'" data-fallback-cover="">'+artistImageMarkup(artistPhotos.info(data.label),'') .replace('loading="lazy"',universe?'loading="lazy" decoding="async"':'loading="eager" decoding="async"')+'</span>';
@@ -2119,7 +2119,8 @@ function mountAdminMap(universeHost=null){
   const n={key:data.key,label:data.label,data,el:e,cap:c,capIn:t,kids:[],x,y,s:0,o:0};e._labNode=n;caps.push(n);place(n,x,y,0,0);if(!universe)void e.offsetWidth;return n}
  function clickable(n,on){n.el.classList.toggle('lab-bubble-clickable',on);if(on){n.el.dataset.action=universe?'universe-node':'admin-connection-node';n.el.dataset.id=n.key;n.el.setAttribute('role','button');n.el.setAttribute('tabindex','0');n.el.setAttribute('aria-label',n.label)}else{delete n.el.dataset.action;delete n.el.dataset.id;n.el.removeAttribute('role');n.el.removeAttribute('tabindex');n.el.removeAttribute('aria-label')}}
  function kill(n){if(n.dying)return;n.dying=true;clickable(n,false);place(n,n.x,n.y,0,0);const remove=()=>{n.el.remove();n.cap.remove();caps=caps.filter(v=>v!==n)};if(motion())setTimeout(remove,800);else remove()}
- function hideTip(){if(universe){armed?.el.classList.remove('lab-node-selected');universePinned=null;universeSelectedEdge=null;for(const record of universeEdges.values())record.p.classList.remove('universe-edge-selected')}selected=armed=null;if(tip&&!tip.hidden){tip.hidden=true;tip.replaceChildren()}if(!universe)for(const n of caps)n.el.classList.remove('lab-node-selected')}
+ function applyUniverseSelection(){if(!universe)return;const edge=universeGraphData?.edgeByKey.get(universeSelectedEdge);for(const [id,n] of universeNodes){const dim=!universeSelection(edge,id);n.el.classList.toggle('universe-dimmed',dim);n.cap.classList.toggle('universe-dimmed',dim)}for(const [key,record] of universeEdges){record.p.classList.toggle('universe-edge-selected',!!edge&&key===edge.key);record.p.classList.toggle('universe-edge-dimmed',!!edge&&key!==edge.key)}stage?.classList.toggle('universe-waves-dimmed',!!edge&&!universeSelection(edge,root?.key))}
+ function hideTip(){if(universe){armed?.el.classList.remove('lab-node-selected');universePinned=null;universeSelectedEdge=null;applyUniverseSelection()}selected=armed=null;if(tip&&!tip.hidden){tip.hidden=true;tip.replaceChildren()}if(!universe)for(const n of caps)n.el.classList.remove('lab-node-selected')}
  function clearShapes(){for(const a of [...lines,...orbits]){a.animation?.cancel();a.p.remove()}lines=[];orbits=[];for(const p of svg?.querySelectorAll('.lab-space-line,.lab-space-orbit')||[])p.remove()}
  function clearNodes(){for(const n of caps){n.el.remove();n.cap.remove()}caps=[];root=null;clearShapes()}
  function reveal(p,dur,delay=0){const L=p.getTotalLength();p.style.strokeDasharray=String(L);p.style.strokeDashoffset=String(L);if(!motion()||!p.animate){p.style.strokeDashoffset='0';return {p,L,done:Promise.resolve()}}const animation=p.animate([{strokeDashoffset:L},{strokeDashoffset:0}],{duration:dur,delay,fill:'forwards',easing:'ease-in-out'});return {p,L,animation,done:animation.finished.catch(()=>{})}}
@@ -2181,7 +2182,7 @@ function mountAdminMap(universeHost=null){
    const e=r.e,p=document.createElementNS(NS,'path'),hit=document.createElementNS(NS,'path');
    p.setAttribute('class','lab-space-line universe-edge universe-edge-'+e.kind);p.setAttribute('pathLength','1');
    p.style.setProperty('--edge-opacity',e.kind==='genre'?'.35':'.72');hit.setAttribute('class','universe-edge-hit');hit.dataset.action='universe-edge';hit.dataset.id=key;hit.setAttribute('aria-label','Información de la conexión');hit.setAttribute('role','button');
-   p.style.visibility=hit.style.visibility='hidden';universeEdgeLayer.append(p,hit);universeEdges.set(key,{e,p,hit,started:null,last:'',anchor:null})
+   p.style.visibility=hit.style.visibility='hidden';universeEdgeLayer.append(p,hit);universeEdges.set(key,{e,p,hit,started:null,last:'',anchor:null});if(universeSelectedEdge){p.classList.toggle('universe-edge-selected',key===universeSelectedEdge);p.classList.toggle('universe-edge-dimmed',key!==universeSelectedEdge)}
   }return false
  }
  function updateUniverseEdges(now){
@@ -2212,7 +2213,8 @@ function mountAdminMap(universeHost=null){
  function paintUniverseProgress(){
   if(!universeBuild)return;const b=universeBuild,total=b.graph.nodes.length+b.graph.edges.length,done=b.loaded.size+b.edges.size,percent=total?Math.floor(100*done/total):100;
   const bar=universeDialog.querySelector('[data-universe-progress]');bar.value=percent;universeDialog.querySelector('[data-universe-percent]').textContent=percent+'%';
-  universeDialog.querySelector('[data-universe-progress-text]').textContent=b.complete?'Mapa completo · '+b.loaded.size+' artistas': 'Generación '+b.level+' · '+b.loaded.size+'/'+b.graph.nodes.length+' artistas · '+b.edges.size+'/'+b.graph.edges.length+' conexiones';
+  universeDialog.querySelector('[data-universe-progress-title]').textContent=b.complete?'Universo completo':'Construyendo universo…';
+  universeDialog.querySelector('[data-universe-progress-text]').textContent=b.complete?b.loaded.size+' artistas · '+b.edges.size+' conexiones': 'Generación '+b.level+' · '+b.loaded.size+'/'+b.graph.nodes.length+' artistas · '+b.edges.size+'/'+b.graph.edges.length+' conexiones';
   universeDialog.classList.toggle('universe-complete',b.complete)
  }
  function advanceUniverseEntrances(now){
@@ -2246,7 +2248,7 @@ function mountAdminMap(universeHost=null){
    }else if(!universeEntering.has(item.id)&&n.s>0&&n.s!==universeSize(item))place(n,item.x-universeOriginX,item.y-universeOriginY,universeSize(item),1)
   }
   root=universeNodes.get(universePlayArtist||universeGraphData.root)||null;
-  universeLocalEdges();
+  applyUniverseSelection();universeLocalEdges();
   if(fresh&&!universeEntranceFrame){void world.offsetWidth;universeEntranceFrame=requestAnimationFrame(drainUniverseEntrances)}
   if(universePinned&&!armed){const n=universeNodes.get(universePinned);if(n&&n.s>0){armed=n;selected=n.key;n.el.classList.add('lab-node-selected');universeTooltip(n)}}
  }
@@ -2266,7 +2268,7 @@ function mountAdminMap(universeHost=null){
    '<button class="secondary" data-action="universe-artist" data-id="'+esc(item.label)+'">Ver artista</button>';positionTip()
  }
  function showUniverseEdge(key){
-  if(!allowed()||!universeGraphData)return;const e=universeGraphData.edgeByKey.get(key);if(!e)return;const old=armed;hideTip();universeSelectedEdge=key;const record=universeEdges.get(key);record?.p.classList.add('universe-edge-selected');armed=old&&universeNodes.has(old.key)?old:universeNodes.get(e.a)||universeNodes.get(e.b)||null;
+  if(!allowed()||!universeGraphData)return;const e=universeGraphData.edgeByKey.get(key);if(!e)return;hideTip();universeSelectedEdge=key;armed=universeNodes.get(e.a)||universeNodes.get(e.b)||null;applyUniverseSelection();
   tip.hidden=false;tip.scrollTop=0;tip.innerHTML=connectionMarkup(e)+'<small>Relación calculada con tu biblioteca local.</small>'+[e.a,e.b].map(id=>'<button type="button" class="secondary" data-action="universe-focus" data-id="'+esc(id)+'">Explorar '+esc(universeGraphData.byId.get(id).label)+'</button>').join('');
   positionTip();wake()
  }
