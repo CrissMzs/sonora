@@ -598,3 +598,8 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #admin-connections .lab-live-map foreignObject{pointer-events:none}
 #admin-connections .lab-link-real,#admin-connections .lab-link-similar{opacity:var(--lab-link-alpha,.55);stroke:#c3d9fb}
 #admin-connections .lab-link-similar{stroke:#829ac1;stroke-width:.85}
+
+#admin-connections .lab-live-map{aspect-ratio:1}
+#admin-connections .lab-fullscreen .lab-live-map{aspect-ratio:auto}
+#admin-connections .lab-link-real{opacity:calc(var(--lab-link-alpha,.55)*var(--lab-edge-fade,1)*.8)}
+#admin-connections .lab-link-similar{opacity:calc(var(--lab-link-alpha,.55)*var(--lab-edge-fade,1)*.5)}
