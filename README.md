@@ -1,4 +1,7 @@
-# Nøise 3.26.14
+# Nøise 3.26.15
+
+- Connections: retratos más grandes, halos de color por artista y transición continua del centro, conservando al artista anterior en el lado opuesto.
+- Los candidatos de Connections deben tener al artista elegido como principal; las colaboraciones siguen aportando evidencia de afinidad.
 
 - Connections: mapa espacial neutro con retratos de artistas, tres niveles, líneas curvas, pantalla completa y tooltip descartable.
 - Seis ajustes locales persistentes para densidad, separación, flotación, ondas y líneas. Spectrum sin color de acento.
