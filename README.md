@@ -1,4 +1,7 @@
-# Nøise 3.26.7
+# Nøise 3.26.8
+
+- Reproducción automática con afinidad musical anclada, géneros específicos y metadatos acústicos disponibles.
+- Otros álbumes del artista al final de cada álbum, del más reciente al más antiguo.
 
 - Búsqueda por palabras en título, artistas, álbum, género y etiquetas; ignora signos y acentos, acepta cualquier orden y tolera errores de escritura cuando no hay coincidencias directas.
 - Índice de campos reutilizado por generación de catálogo, caché acotada y búsqueda local compatible con descargas.
