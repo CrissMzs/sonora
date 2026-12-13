@@ -844,3 +844,7 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 .noise-universe-dialog .universe-progress strong{font-size:15px;font-weight:700}
 .noise-universe-dialog .universe-progress progress{height:6px}
 .noise-universe-dialog .universe-progress>small{font-size:11px;line-height:1.35;color:#b8b3c0}
+
+/* A focus selection is locked until an explicit extra map tap. */
+#noise-universe-map .universe-focus-active :is(.lab-bubble-clickable,.universe-edge-hit){cursor:default}
+#noise-universe-map .universe-focus-active .universe-edge-selected{opacity:1!important;stroke:#fff;stroke-width:2.3}
