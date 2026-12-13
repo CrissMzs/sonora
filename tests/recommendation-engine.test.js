@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,createDJLocalGraph,selectDJCommand,AUTOPLAY_TUNING_DEFAULTS,playlistSuggestions} from '../js/music-discovery.js';
+import {graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,createDJLocalGraph,selectDJCommand,AUTOPLAY_TUNING_DEFAULTS,playlistSuggestions,genreSpectrum,artistConnections} from '../js/music-discovery.js';
 const t=(id,artist,genres,album='Record '+artist,artists=[artist])=>({id,title:id,artist,artists,genres,album});
 const tracks=[
  t('lm','Luis Miguel',['bolero','latin pop'],'Romance'),t('lm2','Luis Miguel',['balada romantica'],'Romance'),t('jj','José José',['balada romantica']),t('cam','Camilo Sesto',['balada latina']),t('rock','Luis Miguel',['rock'],'Other'),
@@ -60,4 +60,21 @@ test('playlist suggestions exclude its tracks and prefer the shared musical cont
  assert.deepEqual(playlistSuggestions(all,[a,b],30).map(t=>t.id),['c']);
  assert.deepEqual(playlistSuggestions(all,[],30),[]);
  assert.deepEqual(playlistSuggestions(all,[a,b,c],30),[]);
+});
+
+test('genre spectrum divides multi-genre weight and preserves unclassified listening',()=>{
+ const rows=[t('s','Ana',['salsa','bachata']),t('u','Ana',[])];
+ const result=genreSpectrum(rows,[{id:'s',seconds:120},{id:'u',seconds:60}]);
+ assert.equal(result.total,180);assert.equal(result.classified,120);
+ assert.equal(result.rows.find(r=>r.key==='salsa').value,60);
+ assert.equal(result.rows.find(r=>r.key==='__unknown').value,60);
+ assert(Math.abs(result.rows.reduce((n,r)=>n+r.percent,0)-100)<1e-8);
+ assert.equal(genreSpectrum(rows,[],'library').total,2);
+});
+test('artist connections distinguish actual collaborations from genre affinity',()=>{
+ const rows=[t('a','Ana',['salsa'],'A',['Ana','Beto']),t('b','Caro',['salsa']),t('c','Dani',['metal'])];
+ const result=artistConnections(rows,'Ana');
+ assert.equal(result.root.label,'Ana');assert(result.nodes.some(n=>n.label==='Beto'&&n.shared===1));
+ assert(result.nodes.some(n=>n.label==='Caro'&&n.shared===0));
+ assert(!result.nodes.some(n=>n.label==='Dani'));assert.equal(artistConnections(rows,'no existe').matched,false);
 });
