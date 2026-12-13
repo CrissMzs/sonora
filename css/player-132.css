@@ -801,3 +801,5 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #noise-universe-map .universe-base-edge{stroke-width:.85;vector-effect:non-scaling-stroke}
 #noise-universe-map .lab-space-world{will-change:auto}
 #noise-universe-map .universe-rebasing :is(.lab-bubble,.lab-bubble-caption){transition:none!important}
+
+.noise-universe-dialog [data-universe-close]{font-size:30px;line-height:1;min-width:44px;display:grid;place-items:center;padding:6px}
