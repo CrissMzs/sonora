@@ -1,0 +1,57 @@
+/* Opt-in Liquid Glass for the web/PWA. No styles match at level zero.
+   Existing themes and semantic foreground colors remain authoritative. */
+:root[data-liquid-glass=on]{
+ --glass-surface:color-mix(in srgb,var(--panel) calc(100% - var(--glass-clear)),transparent);
+ --glass-raised:color-mix(in srgb,var(--raised) calc(100% - var(--glass-clear)),transparent);
+ --glass-card:color-mix(in srgb,var(--panel) calc(100% - var(--glass-card-clear)),transparent);
+ --glass-control:color-mix(in srgb,var(--soft) calc(100% - var(--glass-control-clear)),transparent);
+ --glass-selected:color-mix(in srgb,var(--accent-soft) calc(100% - var(--glass-control-clear)),transparent);
+ --glass-edge:color-mix(in srgb,var(--line),rgba(255,255,255,var(--glass-rim)) 65%);
+ --glass-reflection:linear-gradient(145deg,rgba(255,255,255,var(--glass-highlight)),transparent 45%,rgba(255,255,255,calc(var(--glass-highlight)*.18)) 100%);
+ --glass-depth:inset 0 1px 0 rgba(255,255,255,var(--glass-rim)),inset 0 -1px 0 rgba(255,255,255,calc(var(--glass-rim)*.32)),0 6px 24px rgba(0,0,0,var(--glass-shadow));
+}
+:root[data-liquid-glass=on] .main{
+ background-image:radial-gradient(ellipse at 95% 8%,color-mix(in srgb,var(--accent) var(--glass-ambient),transparent),transparent 50%),radial-gradient(ellipse at 4% 64%,color-mix(in srgb,var(--accent) calc(var(--glass-ambient)*.6),transparent),transparent 48%);
+ background-attachment:local;
+}
+/* Real backdrop blur only on persistent chrome and top-level overlays.
+   No filters on virtualized song rows, nor on ancestors of fixed controls. */
+:root[data-liquid-glass=on] :is(.topbar,.bottom-nav,.player,#settings-drawer,.selection-menu,dialog:not(#lyrics-full)){
+ background-color:var(--glass-raised)!important;
+ background-image:var(--glass-reflection)!important;
+ border-color:var(--glass-edge)!important;
+ box-shadow:var(--glass-depth)!important;
+ -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
+ backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
+}
+:root[data-liquid-glass=on] .sidebar{background-color:var(--glass-surface);background-image:var(--glass-reflection);border-color:var(--glass-edge)}
+:root[data-liquid-glass=on] :is(.settings-card,.settings-hub,.profile-card,.wrapped-panel,.noise-data-card,.dj-collection,.dj-assistant-bubble,.selection-toolbar,.eq-graph,.ai-provider-choice,.local-mode-banner,.moments-card,.dj-input-shell){
+ background-color:var(--glass-card)!important;background-image:var(--glass-reflection)!important;border-color:var(--glass-edge)!important;box-shadow:var(--glass-depth)!important
+}
+:root[data-liquid-glass=on] :is(.hub-row,.quick,.chip,.secondary,.menu-row,.search-box,.wrapped-entry,.palette-choice,.theme-choice,.artist-show-more,.picker-search,.picker-source-option,.account-action-grid button,.up-next,.now-artist-card){
+ background-color:var(--glass-control);background-image:var(--glass-reflection);border-color:var(--glass-edge);box-shadow:inset 0 1px 0 rgba(255,255,255,var(--glass-rim));
+}
+:root[data-liquid-glass=on] :is(.chip.active,.palette-choice.selected,.theme-choice.selected,.hub-row.active,.secondary.active){background-color:var(--glass-selected)}
+:root[data-liquid-glass=on] :is(.topbar .icon-btn,.bottom-nav button,.player .icon-btn,.picker-close,.queue-control,.queue-close){box-shadow:inset 0 1px 0 rgba(255,255,255,var(--glass-highlight))}
+:root[data-liquid-glass=on] :is(.primary,.play-btn){box-shadow:inset 0 1px 0 rgba(255,255,255,var(--glass-rim)),0 4px 14px rgba(0,0,0,var(--glass-shadow))}
+:root[data-liquid-glass=on] :is(.search-box,.dj-input-shell,.selection-menu,.picker-search){border-radius:calc(16px + var(--glass-radius))}
+:root[data-liquid-glass=on] .bottom-nav{border-radius:calc(var(--glass-radius)*1.7) calc(var(--glass-radius)*1.7) 0 0}
+:root[data-liquid-glass=on] #now-playing:not(.car-active):not([data-moment-period]):not(.connections-active):not(.connections-entering):not(.manual-flow) .now-primary{
+ background-image:radial-gradient(ellipse at 70% 16%,color-mix(in srgb,var(--accent) var(--glass-ambient),transparent),transparent 55%);
+}
+/* Preserve unique Moments, Flow, Connections and car-mode backgrounds.
+   Glass on their controls is additive rather than replacing their palettes. */
+:root[data-liquid-glass=on] #now-playing:not(.car-active) :is(.now-round,.now-tools>button,.full-controls .play-btn){
+ box-shadow:var(--glass-depth)!important;
+ -webkit-backdrop-filter:blur(var(--glass-control-blur)) saturate(var(--glass-saturation));
+ backdrop-filter:blur(var(--glass-control-blur)) saturate(var(--glass-saturation));
+}
+:root[data-liquid-glass=on] #now-playing:not(.car-active):not([data-moment-period]):not(.connections-active):not(.connections-entering):not(.manual-flow) :is(.now-round,.now-tools>button,.full-controls .play-btn){
+ background-color:var(--glass-control)!important;background-image:var(--glass-reflection)!important;border-color:var(--glass-edge)!important
+}
+:root[data-liquid-glass=on] #now-playing:not(.car-active):not([data-moment-period]):not(.connections-active):not(.connections-entering):not(.manual-flow) :is(.now-round.active,.now-tools>button.active,.full-controls .play-btn){background-color:var(--glass-selected)!important}
+:root[data-liquid-glass=on] #now-playing.connections-active .connections-controls{box-shadow:var(--glass-depth)!important;-webkit-backdrop-filter:blur(var(--glass-blur));backdrop-filter:blur(var(--glass-blur))}
+:root[data-liquid-glass=on] #now-playing .now-fixed-header{box-shadow:var(--glass-depth);-webkit-backdrop-filter:blur(var(--glass-control-blur));backdrop-filter:blur(var(--glass-control-blur))}
+@supports not (background:color-mix(in srgb,white,transparent)){
+ :root[data-liquid-glass=on]{--glass-surface:var(--panel);--glass-raised:var(--raised);--glass-card:var(--panel);--glass-control:var(--soft);--glass-selected:var(--accent-soft);--glass-edge:var(--line)}
+}
