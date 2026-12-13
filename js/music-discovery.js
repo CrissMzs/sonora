@@ -243,14 +243,14 @@ export function genreSpectrum(source,stats=[],mode='listening'){
  if(unknown>1e-8)shown.push({key:'__unknown',label:'Sin clasificar',value:unknown,percent:unknown/total*100});
  return {rows:shown,total,classified,tracks,genres:rows.length,mode};
 }
-export function artistConnections(source,selected='',limit=8){
+export function artistConnections(source,selected='',limit=8,{anchor=null,allowed=null}={}){
  const i=indexFor(source),ranked=[...i.artists].filter(([k])=>k).sort((a,b)=>b[1].tracks.length-a[1].tracks.length||String(i.labels.get(a[0])||a[0]).localeCompare(String(i.labels.get(b[0])||b[0]),'es'));
  const query=djCompact(selected),match=i.artists.has(query)?query:ranked.find(([k])=>query&&k.startsWith(query))?.[0]||ranked.find(([k])=>query&&k.includes(query))?.[0],root=match||ranked[0]?.[0],matched=!query||!!match;
  const describe=([key,a])=>({key,label:i.labels.get(key)||key,count:a.tracks.length});
  if(!root)return {root:null,nodes:[],artists:[],matched:false};
- const a=i.artists.get(root),top=n=>[...n.styles].sort((x,y)=>y[1]-x[1]).slice(0,6).map(([g])=>g),profile=top(a),nodes=[];
+ const a=i.artists.get(root),top=n=>[...n.styles].sort((x,y)=>y[1]-x[1]).slice(0,6).map(([g])=>g),anchorProfile=anchor?.id?i.info(anchor):null,profile=anchorProfile?.styles.length?anchorProfile.styles:top(a),nodes=[];
  for(const [key,b] of ranked){
-  if(key===root)continue;const shared=a.links.get(key)||0,styles=top(b),exact=profile.filter(g=>styles.includes(g)),affinity=i.affinity(profile,styles)??0;
+  if(key===root||allowed&&!b.tracks.some(id=>allowed.has(id)&&id!==anchor?.id))continue;const shared=a.links.get(key)||0,styles=top(b),exact=profile.filter(g=>styles.includes(g)),affinity=i.affinity(profile,styles)??0;
   // Co-credits are actual catalog evidence. Genre links are inferred separately.
   if(!shared&&(!exact.length||affinity<.57))continue;
   nodes.push({...describe([key,b]),shared,genres:exact.slice(0,3),affinity,score:shared?2+Math.min(1,Math.log1p(shared)/3)+affinity*.2:affinity*.7+Math.min(1,exact.length/4)*.3});
