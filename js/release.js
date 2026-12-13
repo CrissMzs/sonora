@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.49',changes:Object.freeze(['Universe: máximo de siete conexiones bilaterales por artista, con prioridad a las colaboraciones.','La separación entre artistas aumenta gradualmente con la distancia al origen del universo.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.50',changes:Object.freeze(['Universe permite alejar el mapa hasta 2.5 veces (0.4×), manteniendo el acercamiento máximo de 2×.'])});
