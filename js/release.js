@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.3',changes:Object.freeze(['Nøise Data se despliega bajo demanda, con phantom loading y aparición suave del texto.','Paleta dinámica OLED más fiel a los colores de la portada, con contraste legible.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.4',changes:Object.freeze(['Descargas de playlists por enlace original hasta 999 canciones nuevas; tandas temporales y recuperación por referencia.','DJ mantiene el contexto original, amplía coincidencias escasas y busca desde el año indicado.'])});
