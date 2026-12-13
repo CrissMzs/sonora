@@ -78,7 +78,7 @@ export function createPlayerSheet(sheet){
   gesture={id,x,y,lastY:y,lastAt:performance.now(),velocity:0,active:false,distance:0};
  }
  function move(id,x,y,event){
-  const g=gesture;if(!g||g.id!==id)return;if(sheet.classList.contains('connections-entering')||sheet.classList.contains('connections-active')){if(!g.active){gesture=null;return}}
+  const g=gesture;if(!g||g.id!==id)return;if(sheet.classList.contains('connections-active')){if(!g.active){gesture=null;return}}
   const dy=y-g.y,dx=x-g.x;
   if(!g.active){
    if(dy< -6||Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)||sheet.scrollTop>2){gesture=null;return}

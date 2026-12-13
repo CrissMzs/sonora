@@ -660,13 +660,13 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #now-playing .connections-label{display:none}
 #now-playing #full-art-image{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 #now-playing .now-primary{position:relative}
-#now-playing .now-primary::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 21% 24%,#3c1a561b,transparent 55%),radial-gradient(ellipse at 76% 66%,#50216e19,transparent 52%),#000;opacity:0;pointer-events:none;transition:opacity .54s ease;z-index:0}
+#now-playing .now-primary::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 21% 24%,#3c1a561b,transparent 55%),radial-gradient(ellipse at 76% 66%,#50216e19,transparent 52%),#000;opacity:0;pointer-events:none;transition:opacity 1.5s ease;z-index:0}
 #now-playing:is(.connections-entering,.connections-active) .now-primary::before{opacity:1}
 #now-playing:is(.connections-entering,.connections-active){--text:#fff;--muted:#c4bec8;--soft:#ffffff14;--line:#ffffff1c;--accent-soft:color-mix(in srgb,var(--accent) 22%,#171219);color:#fff;overflow:hidden}
 #now-playing.connections-active{background:#000!important}
 #now-playing:is(.connections-entering,.connections-active) .now-primary>*{position:relative}
-#now-playing:is(.connections-entering,.connections-active) #full-art{transform:scale(.001)!important;opacity:0;box-shadow:none!important;transition:transform .54s cubic-bezier(.55,0,.2,1),opacity .54s ease!important;pointer-events:none}
-#now-playing:is(.connections-entering,.connections-active) .flow-art-aura{opacity:0!important;transition:opacity .48s ease}
+#now-playing:is(.connections-entering,.connections-active) #full-art{transform:scale(.001)!important;opacity:0;box-shadow:none!important;transition:transform 1.5s cubic-bezier(.55,0,.2,1),opacity 1.5s ease!important;pointer-events:none}
+#now-playing:is(.connections-entering,.connections-active) .flow-art-aura{opacity:0!important;transition:opacity 1.5s ease}
 #now-playing.connections-active .now-primary{grid-template-rows:10px 40px minmax(0,1fr) auto;gap:0;padding-bottom:0}
 #now-playing.connections-active .sheet-handle,#now-playing.connections-active .now-header{z-index:5}
 #now-playing.connections-active .sheet-handle{margin-bottom:4px}
@@ -696,3 +696,14 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 @media(max-height:530px){#now-playing.connections-active .now-primary{grid-template-rows:7px 32px minmax(0,1fr) auto}#now-playing.connections-active .connections-controls{gap:5px;padding-top:7px;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 6px)}#now-playing.connections-active #player-connections-map{top:calc(-1 * (env(safe-area-inset-top,0px) + 42px))}}
 @media(prefers-reduced-motion:reduce){#now-playing .now-primary::before,#now-playing:is(.connections-entering,.connections-active) #full-art,#now-playing.connections-active #player-connections-map{transition:none!important}#now-playing.connections-active .connections-controls{animation:none}}
 :root[data-disable-general-motion=true] #now-playing .now-primary::before,:root[data-disable-general-motion=true] #now-playing:is(.connections-entering,.connections-active) #full-art,:root[data-disable-general-motion=true] #now-playing.connections-active #player-connections-map{transition:none!important}
+
+/* Entry guidance repeats on every entry; the existing detailed tooltip stays interactive. */
+#now-playing .connections-label{position:relative;overflow:visible}
+#now-playing .connections-entry-hint[hidden]{display:none!important}
+#now-playing .connections-entry-hint{position:absolute;z-index:7;max-width:min(190px,calc(100vw - 20px));width:max-content;box-sizing:border-box;padding:8px 11px;border:1px solid #ffffff32;border-radius:10px;background:#241e2eea;color:#fff;font-size:11px;font-weight:500;line-height:1.35;letter-spacing:0;text-align:center;white-space:normal;box-shadow:0 5px 18px #0009;pointer-events:none;animation:connections-hint-in .3s ease both}
+#now-playing .connections-entry-hint::after{content:"";position:absolute;left:50%;top:100%;width:7px;height:7px;background:#241e2e;border-right:1px solid #ffffff32;border-bottom:1px solid #ffffff32;transform:translate(-50%,-4px) rotate(45deg)}
+#now-playing .connections-exit-hint{bottom:calc(100% + 12px);left:50%;transform:translateX(-50%)}
+#now-playing .connections-algorithm-hint{max-width:180px}
+#now-playing .connections-algorithm-hint.hint-below::after{top:0;transform:translate(-50%,-4px) rotate(225deg)}
+@keyframes connections-hint-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#now-playing .connections-entry-hint{animation:none}}
