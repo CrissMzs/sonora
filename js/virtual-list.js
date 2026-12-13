@@ -17,7 +17,7 @@ export function mountVirtualList({host,scroller,tracks,row,onPaint,rowHeight=64}
   const offset=viewport.top-box.top;
   const w=visibleWindow(tracks.length,offset,scroller.clientHeight,rowHeight);
   const key=w.start+':'+w.end;if(!force&&key===range)return;range=key;
-  top.style.height=w.top+'px';bottom.style.height=w.bottom+'px';
+  const topHeight=w.top+'px',bottomHeight=w.bottom+'px';if(top.style.height!==topHeight)top.style.height=topHeight;if(bottom.style.height!==bottomHeight)bottom.style.height=bottomHeight;
   patchMarkup(body,tracks.slice(w.start,w.end).map((t,i)=>row(t,w.start+i)).join(''));
   onPaint?.();
  }

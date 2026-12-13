@@ -762,10 +762,6 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #now-playing[data-moment-period] .sheet-handle span{background:var(--moment-muted);opacity:.5}
 @media(prefers-reduced-motion:reduce){#now-playing[data-moment-period] :is(.mv-react-bass,.mv-react-mid,.mv-react-high){transform:none}}
 
-/* Photographic reference flare: alpha-only light, no checkerboard, no SVG approximation. */
-#now-playing[data-moment-period=morning] .moment-player-scenery>.moment-photo-flare{position:absolute;display:block;left:13%;top:3%;width:112%;max-width:none;height:auto;pointer-events:none;transform-origin:64.5% 41%;opacity:.94;filter:none;mix-blend-mode:screen;transform:scale(var(--mv-bass,1))}
-@media(prefers-reduced-motion:reduce){#now-playing[data-moment-period=morning] .moment-player-scenery>.moment-photo-flare{transform:none}}
-
 /* Compact transport and extras share one translation, regardless of player skin.
    The real DOM is nested in .connections-controls, not directly in .now-primary. */
 #now-playing:not(.connections-active):not(.car-active) .now-primary{position:relative}
@@ -774,11 +770,9 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #now-playing.connections-active .connections-controls>:is(.full-timeline,.full-controls,.now-tools,.now-quality){transform:none;transition:none}
 #now-playing.now-compact .connections-controls>.now-meta{visibility:hidden;pointer-events:none}
 
-/* Put the photo flare above the artwork, below the bookmark/EQ controls.
-   The hotspot sits on the upper right edge, not underneath opaque album art. */
-#now-playing #full-art>.moment-cover-flare{display:none}
-#now-playing[data-moment-period=morning]:not(.now-compact) #full-art>.moment-cover-flare{display:block;position:absolute;inset:0;z-index:5;overflow:visible;pointer-events:none;mix-blend-mode:screen}
-#now-playing[data-moment-period=morning] #full-art>.moment-cover-flare>.moment-photo-flare{position:absolute;display:block;width:142%!important;height:auto!important;max-width:none!important;max-height:none!important;object-fit:contain!important;left:-5%;top:-34%;opacity:1;transform-box:border-box;transform-origin:64.5% 41%;transform:scale(var(--mv-bass,1));pointer-events:none;filter:brightness(1.2)}
-#now-playing.now-compact #full-art>.moment-cover-flare{display:none!important}
-@media(prefers-reduced-motion:reduce){#now-playing[data-moment-period=morning] #full-art>.moment-cover-flare>.moment-photo-flare{transform:none}}
-:root[data-disable-general-motion=true] #now-playing[data-moment-period=morning] #full-art>.moment-cover-flare>.moment-photo-flare{transform:none}
+
+/* Morning: linen light and distant sage hills; preserve normal controls. */
+#now-playing[data-moment-period=morning]{--moment-bg:#d8d0bd;--moment-panel:#e2d9c8;--moment-text:#34372f;--moment-muted:#62675a;--moment-accent:#7b775c;--moment-soft:#f6f1df55;--moment-active:#9c9b7935;--moment-line:#797b5a28;--moment-sky:linear-gradient(158deg,#e7ddca 0%,#dcd4bf 38%,#c5c9b4 78%,#b9c0ab 100%)}
+#now-playing[data-moment-period=morning] .mv-morning-rays{transform-origin:85% 0;opacity:.8}
+#now-playing[data-moment-period=morning] .mv-morning-birds{transform-origin:center}
+#now-playing[data-moment-period=morning] .mv-morning-breeze{transform-origin:center}

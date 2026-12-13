@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+test('Visual work is coalesced without replacing playback engine',()=>{const a=read('js/app.js'),o=read('js/liquid-glass-optics.js');assert(a.includes('musicWindowHost===virtualHost&&musicWindowContext===ctx'));assert(a.includes('setVisualText(el,elapsedText)'));assert(a.includes('if(!momentDesignTimer)'));assert(o.includes('mirrorScenes=new WeakMap()'));assert(o.includes('if(r.geometry!==geometry)'));assert(o.includes('glassRefreshInterval(hz)'))});
