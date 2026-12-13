@@ -1,4 +1,6 @@
-# Nøise 3.26.8
+# Nøise 3.26.9
+
+- Cola de reproducción: montaje de filas por bloques pequeños, carátulas actuales y sin animaciones de entrada.
 
 - Reproducción automática con afinidad musical anclada, géneros específicos y metadatos acústicos disponibles.
 - Otros álbumes del artista al final de cada álbum, del más reciente al más antiguo.
