@@ -830,3 +830,17 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 .noise-universe-dialog .universe-progress progress::-webkit-progress-bar{background:#ffffff22;border-radius:10px}
 .noise-universe-dialog .universe-progress progress::-webkit-progress-value{background:#b89af1;border-radius:10px;transition:width .25s ease}
 .noise-universe-dialog .universe-progress progress::-moz-progress-bar{background:#b89af1;border-radius:10px}
+
+/* Universe relation inspection: dim unrelated graphics, not the map controls. */
+#noise-universe-map .universe-dimmed{opacity:calc(var(--universe-node-opacity,1)*.25)!important}
+#noise-universe-map .universe-edge{transition:opacity .24s ease,stroke .24s ease,stroke-width .24s ease}
+#noise-universe-map .universe-edge-dimmed{opacity:calc(var(--edge-opacity,1)*var(--lab-link-alpha,1)*.25)!important}
+#noise-universe-map .universe-edge-selected{opacity:1!important;stroke:#fff;stroke-width:2.3}
+#noise-universe-map .universe-waves-dimmed .lab-space-wave{opacity:.25!important}
+#noise-universe-map .lab-no-motion .universe-edge{transition:none}
+.noise-universe-dialog .universe-controls{gap:16px}
+.noise-universe-dialog .universe-progress{align-self:stretch;display:grid;gap:10px;padding:15px 16px 14px;margin:0 0 3px;background:#1c1a20f2;border:1px solid #ffffff26;border-radius:22px;box-shadow:0 8px 28px #0006}
+.noise-universe-dialog .universe-progress>div.universe-progress-heading{font-size:14px;color:#f7f4fb;line-height:1.25}
+.noise-universe-dialog .universe-progress strong{font-size:15px;font-weight:700}
+.noise-universe-dialog .universe-progress progress{height:6px}
+.noise-universe-dialog .universe-progress>small{font-size:11px;line-height:1.35;color:#b8b3c0}
