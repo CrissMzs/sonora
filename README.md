@@ -1,4 +1,7 @@
-# Nøise 3.26.6
+# Nøise 3.26.7
+
+- Búsqueda por palabras en título, artistas, álbum, género y etiquetas; ignora signos y acentos, acepta cualquier orden y tolera errores de escritura cuando no hay coincidencias directas.
+- Índice de campos reutilizado por generación de catálogo, caché acotada y búsqueda local compatible con descargas.
 
 - Likes y playlists comparten la detección de canciones existentes; la lectura de items no depende de permisos de metadatos y muestra el conteo antes de segmentar.
 
