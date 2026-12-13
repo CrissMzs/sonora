@@ -349,16 +349,20 @@ export class Player extends EventTarget{
  }
  // Independent transport envelope: never write to the crossfade or EQ gains.
  cancelPauseFade(){
+  if(this.singleMedia)return;
   const f=this.pauseFade;if(!f)return;this.pauseFade=null;clearTimeout(f.timer);clearInterval(f.interval);
   if(f.gain&&this.context){const at=this.context.currentTime;f.gain.cancelScheduledValues(at);f.gain.setValueAtTime(1,at)}
   if(f.native)try{f.audio.volume=this.volume}catch{}
   f.resolve();
  }
+ // Native iOS pause has no transport envelope, volume write or timer.
+ pauseNative(){this.wantPlay=false;this.cancelGapless();this.cancelCrossfade();this.audio.pause();this.syncMediaState();this.emit('update')}
  pause({local=false}={}){
   if(!local&&(this.deviceGate?.('pause')||this.shareGate?.('pause')))return;
+  if(this.singleMedia){this.pauseNative();return}
   if(this.pauseFade)return this.pauseFade.promise;
   const audio=this.audio;this.wantPlay=false;this.cancelGapless();
-  if(this.singleMedia||audio.paused||audio.ended||this.loading){this.cancelCrossfade();audio.pause();this.syncMediaState();this.emit('update');return Promise.resolve()}
+  if(audio.paused||audio.ended||this.loading){this.pauseNative();return}
   const gain=this.context?.state==='running'&&this.graphs.has(audio)?this.pauseGain?.gain:null;
   let resolve;const promise=new Promise(r=>{resolve=r}),start=performance.now();
   const f={audio,gain,native:!gain,factor:1,promise,resolve,timer:0,interval:0};this.pauseFade=f;
