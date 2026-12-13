@@ -135,3 +135,11 @@ export function universeSceneEdges(state,rect){
 }
 
 export function universeSelection(edge,id){return !edge||edge.a===id||edge.b===id}
+
+ // Artist focus is the one-hop neighborhood; edge focus is exactly its endpoints.
+ export function universeFocusSelection(graph,artistId,edgeKey){
+  const edge=graph?.edgeByKey.get(edgeKey),artist=graph?.byId.get(artistId);
+  if(edge)return {nodes:new Set([edge.a,edge.b]),edges:new Set([edge.key])};
+  if(artist){const nodes=new Set([artist.id,...artist.links]),edges=new Set();for(const id of artist.links){const key=JSON.stringify([artist.id,id].sort());if(graph.edgeByKey.has(key))edges.add(key)}return {nodes,edges}}
+  return null
+ }
