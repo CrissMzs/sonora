@@ -39,3 +39,18 @@ test('individual popularity breaks ties without overriding the Flow genre constr
 test('explicit badge resolves current catalog and downloads, not stale queue entries',()=>{const src=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');new Function("const catalog=new Map([['a',{id:'a',musicMetadata:{explicit_lyrics:true}}],['b',{id:'b',musicMetadata:{explicit_lyrics:false}}]]),downloads={items:new Map([['c',{track:{id:'c',musicMetadata:{explicit_content_lyrics:1}}}]])};const ensureIndex=()=>catalog;const esc=String;"+src.slice(src.indexOf('function explicitFlag'),src.indexOf('function trackRow'))+";if(!explicitTrack({id:'a'})||explicitTrack({id:'b',explicit_lyrics:true})||!explicitTrack({id:'c'})||explicitTrack({id:'d',musicMetadata:{album_explicit:true}})||!songTitleMarkup({id:'a',title:'Song'}).includes('Contenido explícito'))throw Error('Explicit regression');")()});
 
 test('adaptive DJ fills sparse intent using only unused playable candidates',()=>{const all=[{...t('s1','A',['salsa']),year:2001},{...t('s2','B',['salsa']),year:2005},{...t('r1','C',['rock']),year:2010},t('r2','D',['rock']),{...t('hidden','E',['salsa']),visible:false}];const graph=createDJLocalGraph(all,'salsa del 2000',{intent:{Artist:[],Album:[],Genre:['salsa'],year:'2000'},random:rng});const out=graph.select(['s2','r1','r2','hidden'],{adaptive:true,target:9});assert.equal(out.length,3);assert.equal(out[0].id,'s2');assert(!out.some(x=>x.id==='s1'||x.id==='hidden'));});
+
+test('autoplay ignores its own recommendations as genre anchors and does not promote unrelated popular tracks',()=>{
+ const anchor={...t('seed','Artist A',['reggaeton mexicano','dembow']),bpm:96,energy:.8,year:2025};
+ const same={...t('same','Artist A',['reggaeton mexicano','dembow']),bpm:98,energy:.82};
+ const neighbor={...t('neighbor','Artist B',['reggaeton mexicano','dembow']),bpm:100,energy:.77};
+ const wrong={...t('wrong','Artist C',['rock']),bpm:96,energy:.8,popularity:999999,autoFlow:true};
+ const wrong2={...t('wrong2','Artist D',['rock']),bpm:96,energy:.8,popularity:999999};
+ const weak=t('broad','Artist E',['latin','pop']),all=[anchor,same,neighbor,wrong,wrong2,weak];
+ const next=graphAutoplayBatch(all,[{id:'wrong2',seconds:999999,plays:999}],['wrong2'],[],[{tracks:['seed','wrong2']}],anchor,[wrong],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all,[wrong],[]);
+ assert.deepEqual(new Set(ids(next)),new Set(['same','neighbor']));
+});
+test('autoplay uses BPM and energy only where measured, and rejects incompatible recordings',()=>{
+ const a={...t('a','A',['salsa']),musicMetadata:{bpm:98,energy:.8,year:2005}},b={...t('b','B',['salsa']),musicMetadata:{bpm:100,energy:.79,year:2006}},c={...t('c','C',['salsa']),musicMetadata:{bpm:141,energy:.15}},d={...t('d','D',['metal']),musicMetadata:{bpm:98,energy:.8}},e=t('e','E',['salsa']),all=[a,b,c,d,e];
+ const result=graphAutoplayBatch(all,[],[],[],[],a,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all);assert.equal(result[0].id,'b');assert(result.some(x=>x.id==='e'));assert(!result.some(x=>['c','d'].includes(x.id)));
+});
