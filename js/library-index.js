@@ -26,11 +26,11 @@ function nearWord(a,b,limit){
  return prev[n]<=limit
 }
 export function createMusicSearchQuery(value){
- const q=musicSearchText(String(value??'').slice(0,150)),terms=[...new Set(searchWords(q))],memo=terms.map(()=>new Map());
+ const q=musicSearchText(String(value??'').slice(0,150)),terms=[...new Set(searchWords(q))],memo=terms.map(()=>new Map()),limits=terms.map(t=>t.length>=4&&t.length<=48&&/^\p{L}+$/u.test(t)?t.length>=8?2:1:0),numeric=terms.map(t=>/^\p{N}+$/u.test(t)),canFuzzy=limits.some(Boolean);
  function matchWord(term,word,i,fuzzy){
-  if(word===term)return 12;if(word.startsWith(term))return 8;if(word.includes(term))return 4;
-  if(!fuzzy||term.length<4||term.length>48||word.length>50||!/^\p{L}+$/u.test(term)||Math.abs(term.length-word.length)>(term.length>=8?2:1))return 0;
-  const cache=memo[i];if(cache.has(word))return cache.get(word);const hit=nearWord(term,word,term.length>=8?2:1)?2:0;if(cache.size<4096)cache.set(word,hit);return hit
+  if(word===term)return 12;if(word.startsWith(term))return 8;if(!numeric[i]&&word.includes(term))return 4;
+  const limit=limits[i];if(!fuzzy||!limit||word.length>50||Math.abs(term.length-word.length)>limit)return 0;
+  const cache=memo[i];if(cache.has(word))return cache.get(word);const hit=nearWord(term,word,limit)?2:0;if(cache.size<4096)cache.set(word,hit);return hit
  }
  function score(fields,fuzzy=false){
   if(!terms.length)return 1;if(!fields.length)return 0;
@@ -40,7 +40,7 @@ export function createMusicSearchQuery(value){
   return 10+sum/terms.length
  }
  function rankName(name,fuzzy=false){return score(prepareSearchFields([name]),fuzzy)}
- return {key:q,score,rankName};
+ return {key:q,score,rankName,canFuzzy};
 }
 export function createLibraryIndex({normalize,albumId,albumName,albumSort,artistNames,preferredName,searchFields}){
  let generation=null,labels=null,meta=new WeakMap(),groupCache=new WeakMap(),recentCache=new WeakMap(),queryCache=new Map(),source=null;
@@ -73,7 +73,7 @@ export function createLibraryIndex({normalize,albumId,albumName,albumSort,artist
   // Fuzzy results are not monotonic with query prefixes. Never narrow using a
   // previous result set; reuse prepared fields, not a potentially incomplete hit list.
   const ranked=[];const scan=fuzzy=>{for(let i=0;i<rows.length;i++){const t=rows[i],m=row(t);m.fields??=prepareSearchFields(searchFields(t));const score=query.score(m.fields,fuzzy);if(score)ranked.push({t,score,i})}};
-  scan(false);if(!ranked.length)scan(true);
+  scan(false);if(!ranked.length&&query.canFuzzy)scan(true);
   ranked.sort((a,b)=>b.score-a.score||a.i-b.i);const result=ranked.map(r=>r.t);
   queryCache.set(q,result);while(queryCache.size>8)queryCache.delete(queryCache.keys().next().value);return result
  }
