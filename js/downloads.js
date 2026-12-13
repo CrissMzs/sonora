@@ -80,7 +80,7 @@ export class Downloads extends EventTarget{
  async updateMetadata(track,coverBlob=null,{signal,current=()=>true}={}){
   if(signal?.aborted||!current())return;
   const item=this.items.get(track.id);if(!item||this.active.has(track.id))return;
-  const fields=['artists','albumArtist','trackNumber','discNumber','metadataVersion','artist','album','title'];
+  const fields=['artists','albumArtist','trackNumber','discNumber','metadataVersion','artist','album','title','musicMetadata','read','genre','genres','year','release_date','bpm','energy','intensity','gain','rank','explicit_lyrics','explicit_content_lyrics'];
   const coverChanged=!!track.coverKey&&item.track.coverKey!==track.coverKey;
   if(!coverChanged&&fields.every(k=>JSON.stringify(item.track[k])===JSON.stringify(track[k])))return;
   const stored=await getAudio(track.id);if(!stored||signal?.aborted||!current())return;

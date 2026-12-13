@@ -523,3 +523,5 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #now-playing .device-listening-chip svg{width:14px;height:14px;flex:none}
 #now-playing .device-listening-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #now-playing .device-listening-chip:active{opacity:.72}
+
+#settings-drawer-edge{display:none!important;pointer-events:none!important}#settings-drawer-hint{top:calc(env(safe-area-inset-top) + 70px);right:16px;max-width:min(270px,calc(100vw - 32px));padding:14px;pointer-events:auto;text-align:left}#settings-drawer-hint[hidden]{display:none!important}#settings-drawer-hint strong,#settings-drawer-hint small{display:block;line-height:1.4}#settings-drawer-hint small{font-weight:400;color:var(--muted);margin:6px 0 10px}#settings-drawer-hint button{color:var(--accent);font-size:13px;font-weight:700;padding:3px 0}body.settings-profile-tutorial #settings-drawer-open{outline:2px solid var(--accent);outline-offset:3px}

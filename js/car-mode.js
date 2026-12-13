@@ -32,7 +32,7 @@ export function carTrackRelease(dx,velocity,width){
  return null;
 }
 export function carShake(dx){const d=Math.sign(dx);return [0,d*24,-d*9,d*5,0]}
-export function createCarMode({sheet,player,collections,origin,play,art,cover,artist,esc,icon,fmt,normalize,onMore,onChange,onExit,globalSearch=()=>({entries:[],rows:[]}),clock24=()=>true,coverDuration}){
+export function createCarMode({sheet,player,collections,origin,play,art,cover,artist,esc,icon,fmt,normalize,onMore,onChange,onExit,songTitleMarkup=t=>esc(t?.title||'Tu música te espera'),globalSearch=()=>({entries:[],rows:[]}),clock24=()=>true,coverDuration}){
  const root=sheet.querySelector('#car-mode'),landscape=matchMedia('(orientation:landscape) and (any-pointer:coarse)'),reduced=matchMedia('(prefers-reduced-motion:reduce)');
  const q=s=>root.querySelector(s);let active=false,view='player',entries=[],index=0,entry=null,rows=[],list=null,search='',gesture=null,suppress=0,titleKey='',artKey=null,highlightKey='',anim=null;
  const generalReduced=()=>reduced.matches||document.documentElement.dataset.disableGeneralMotion==='true';
@@ -81,7 +81,7 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
  function carousel(keep=null,selectedKey=null){refreshEntries();if(selectedKey){const found=entries.findIndex(e=>e.key===selectedKey);if(found>=0)index=railPosition=found}show('carousel',keep);measureRail();paintRail(railPosition,true)}
  function step(delta){if(entries.length<2)return;settleRail(Math.round(railPosition)+delta)}
  function highlight(){const id=player.track?.id||'';for(const row of q('#car-list').querySelectorAll('[data-car-track]'))row.classList.toggle('current',row.dataset.carTrack===id)}
- function rowMarkup(t){return '<div class="car-song-row" data-car-track="'+esc(t.id)+'"><button type="button" class="car-song-main" data-car-play="'+esc(t.id)+'"><span class="car-song-art">'+art(t)+'</span><span class="car-song-copy"><strong>'+esc(t.title)+'</strong><small>'+esc(artist(t))+'</small></span><span class="car-equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="car-song-duration">'+esc(fmt(t.duration))+'</span></button><button type="button" class="car-icon car-song-more" data-car-more="'+esc(t.id)+'" aria-label="Opciones de '+esc(t.title)+'">'+icon('more')+'</button></div>'}
+ function rowMarkup(t){return '<div class="car-song-row" data-car-track="'+esc(t.id)+'"><button type="button" class="car-song-main" data-car-play="'+esc(t.id)+'"><span class="car-song-art">'+art(t)+'</span><span class="car-song-copy"><strong>'+songTitleMarkup(t)+'</strong><small>'+esc(artist(t))+'</small></span><span class="car-equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="car-song-duration">'+esc(fmt(t.duration))+'</span></button><button type="button" class="car-icon car-song-more" data-car-more="'+esc(t.id)+'" aria-label="Opciones de '+esc(t.title)+'">'+icon('more')+'</button></div>'}
  function paintList(reset=false){
   if(!entry)return;const query=normalize(search),filtered=query?rows.filter(t=>normalize(t.title+' '+artist(t)+' '+(t.album||'')).includes(query)):rows;
   const scroller=q('#car-list-scroll');if(reset)scroller.scrollTop=0;
@@ -174,8 +174,8 @@ export function createCarMode({sheet,player,collections,origin,play,art,cover,ar
   if(next===active)return;for(const panel of sheet.querySelectorAll('.noise-cover-controls .noise-k-tooltip'))panel.hidden=true;for(const button of sheet.querySelectorAll('.noise-cover-controls [aria-expanded]'))button.setAttribute('aria-expanded','false');resetInteractions();active=next;sheet.classList.toggle('car-active',next);root.hidden=!next;
   if(next){sheet.scrollTop=0;show('player');paintPlayer(false);paintClock();clockTimer=setInterval(paintClock,1000)}else{clearInterval(clockTimer);clockTimer=0;stopGlobal();disposeList();entry=null;rows=[];anim?.cancel();view='player';onChange?.()}
  }
- function paintPlayer(animateChange=true){const t=player.track,k=(t?.id||'')+'|'+(t?.title||'')+'|'+(t?.artist||'');
-   if(titleKey!==k||artKey===null){titleKey=k;q('#car-title').textContent=t?.title||'Tu música te espera';q('#car-artist').textContent=t?artist(t):'Nøise'}
+ function paintPlayer(animateChange=true){const t=player.track,k=(t?.id||'')+'|'+(t?.title||'')+'|'+(t?.artist||'')+'|'+songTitleMarkup(t);
+   if(titleKey!==k||artKey===null){titleKey=k;q('#car-title').innerHTML=songTitleMarkup(t);q('#car-artist').textContent=t?artist(t):'Nøise'}
    const src=cover(t),id=t?.id||'';if(artKey!==src||artTrack!==id){artKey=src;artTrack=id;spinCover(artButton,id,()=>patchMarkup(artButton,art(t)),animateChange&&active&&!playerScreen.hidden,player.coverDirection)}artFrame.toggleAttribute('data-eq-active',!!t&&!!player.eq?.enabled);
    const playing=!!t&&!player.audio.paused&&!player.audio.ended;root.classList.toggle('car-playing',playing);root.classList.toggle('car-paused',!!t&&player.audio.paused&&!player.wantPlay);artButton.setAttribute('aria-label',(playing?'Pausar':'Reanudar')+'. Desliza a izquierda para siguiente, derecha para anterior, arriba para menú, abajo para minimizar');artButton.setAttribute('aria-pressed',String(playing));
  }

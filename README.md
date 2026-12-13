@@ -1,4 +1,6 @@
-# Nøise 3.26.0
+# Nøise 3.26.1
+
+- Popularidad por canción como afinidad secundaria, etiqueta E de contenido explícito, menú lateral mediante foto de perfil con contador de mensajes no leídos. Tutorial único tras la actualización; se desactiva el gesto de apertura lateral.
 
 - Flow utiliza intensidad real, relaciones de álbum y colaboraciones sin inventar metadatos. Visor de álbum exclusivo para administradores. DJ añade `year` (año exacto o cadena vacía), con filtrado local y protocolo compatible con clientes antiguos.
 

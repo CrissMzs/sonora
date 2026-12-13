@@ -205,6 +205,9 @@ const families=[
 const familyCache=new Map();
 function family(g){if(!familyCache.has(g)){if(familyCache.size>=4096)familyCache.clear();familyCache.set(g,families.flatMap((f,i)=>f.has(g)?[i]:[]))}return familyCache.get(g)}
 function tax(a,b){if(a===b)return 1;if(broad.has(a)||broad.has(b))return 0;const x=family(a),y=family(b);if(x.some(i=>y.includes(i)))return genreRelated(a,b)?.82:.68;if((!x.length||!y.length)&&genreRelated(a,b))return .76;return 0}
+// Per-song Deezer rank, normalized against the active graph (downloads only offline).
+function musicPopularity(t){for(const raw of [t?.musicMetadata?.rank,t?.rank,t?.popularity])if((typeof raw==='number'||typeof raw==='string'&&raw.trim())&&Number.isFinite(Number(raw))&&Number(raw)>0)return Number(raw);return 0}
+function popularityScore(i,p){const value=musicPopularity(p?.t);return value>0&&i.popularityPeak>0?.28*Math.min(1,value/i.popularityPeak):0}
 function makeProfile(t){const names=djNames(t||{}),main=names[0]||'',album=djCompact(t?.album),valid=album&&!['sencillos','singles','unknown','desconocido','album','disco'].includes(album);return {id:t?.id,t,names,main,album,albumKey:JSON.stringify([main,valid?album:t?.id]),raw:musicGenreKeys(t||{}),styles:styles(t||{})}}
 function buildIndex(source){
  const rows=new Map(),artists=new Map(),albums=new Map(),genreCounts=new Map(),rawGenres=new Set(),genrePairs=new Map(),labels=new Map();
@@ -221,7 +224,7 @@ function buildIndex(source){
  function affinity(a,b){if(!a.length||!b.length)return null;let best=0,s=0,u=0;for(const g of a){const v=max(b.map(h=>pair(g,h)));best=Math.max(best,v);s+=v}for(const h of b)u+=max(a.map(g=>pair(g,h)));return best?clamp(.75*best+.25*Math.min(s/a.length,u/b.length)):0}
  function profile(p){if(p.styles.length)return p.styles;const al=albums.get(p.albumKey);return al?.styles.size?[...al.styles.keys()]:[...(artists.get(p.main)?.styles.keys()||[])]}
  function relations(roots,depth){const scores=new Map(),paths=new Map();let front=new Map();for(const a of roots){scores.set(a,1);front.set(a,1);paths.set(a,[a])}for(let hop=0;hop<depth&&front.size;hop++){const next=new Map();for(const [a,v] of front)for(const [b,n] of artists.get(a)?.links||[]){const w=v*(.76+.16*Math.min(1,Math.log1p(n)/2))*(hop?.68:1);if(w>(scores.get(b)||0)){scores.set(b,w);paths.set(b,[...(paths.get(a)||[a]),b]);put(next,b,w)}}front=next}return {scores,paths}}
- return {rows,artists,albums,genreCounts,rawGenres,labels,pair,affinity,profile,relations,info:t=>rows.get(t?.id)||makeProfile(t),size:rows.size+artists.size+albums.size+genreCounts.size}
+ const popularityPeak=max([...rows.values()].map(p=>musicPopularity(p.t)));return {popularityPeak,rows,artists,albums,genreCounts,rawGenres,labels,pair,affinity,profile,relations,info:t=>rows.get(t?.id)||makeProfile(t),size:rows.size+artists.size+albums.size+genreCounts.size}
 }
 function indexFor(source){let i=indexes.get(source);if(!i){i=buildIndex(source);indexes.set(source,i)}return i}
 function taste(i,stats,favorites,recent){
@@ -283,7 +286,7 @@ function flowTransition(i,a,b){
  return genre
 }
 function flowPolicy(i,pool,model,playlists,seeds,limit,random){
- let previous=seeds.length?i.info(seeds.at(-1)):null;const co=coPlaylist(playlists,new Set(seeds.slice(-5).map(t=>t.id))),rows=pool.map(p=>({p,score:2.1*model.score(p)-(model.rank.has(p.id)?.55:0)+random()*.25,affinity:model.score(p)}));let first=[];
+ let previous=seeds.length?i.info(seeds.at(-1)):null;const co=coPlaylist(playlists,new Set(seeds.slice(-5).map(t=>t.id))),rows=pool.map(p=>({p,score:2.1*model.score(p)+popularityScore(i,p)-(model.rank.has(p.id)?.55:0)+random()*.25,affinity:model.score(p)}));let first=[];
  if(!previous&&rows.length){sortRows(rows);const n=!model.has?rows.findIndex(r=>r.p.styles.length):0;const [r]=rows.splice(Math.max(0,n),1);previous=r.p;first=[r.p.t]}
  for(const r of rows){const link=flowTransition(i,previous,r.p);r.score+=(link??0)*.75+(co.get(r.p.id)||0)*(link>=.48?.25:0)}
  return [...first,...sequence(i,rows,{limit:limit-first.length,previous,continuity:.94,variety:.65,discovery:.20,novelEvery:5,model,strict:true,linkBetween:flowTransition,intensityWeight:1.35})]
@@ -312,7 +315,7 @@ function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random,div
   const compatible=style>=.60||same&&style!==0||rel>=.72&&style!==0,adjacent=style>=.48;
   const blended=style===null?0:.40*style+.60*mean;
   const energy=measuredIntensity(p.t),energyScore=context.intensity===null||energy===null?0:(1-Math.abs(context.intensity-energy))*.45*c;
-  const score=energyScore+blended*(1+2.4*g)+artist*(.45+2*a)+mean*c*.65+Math.min(support,.35)*a*.55+(compatible?(a+g)*.35:0)+model.score(p)*.35+(co.get(p.id)||0)*(compatible?.22:0)-(model.rank.has(p.id)?.26:0)+random()*.08;
+  const score=popularityScore(i,p)+energyScore+blended*(1+2.4*g)+artist*(.45+2*a)+mean*c*.65+Math.min(support,.35)*a*.55+(compatible?(a+g)*.35:0)+model.score(p)*.35+(co.get(p.id)||0)*(compatible?.22:0)-(model.rank.has(p.id)?.26:0)+random()*.08;
   rows.push({p,score,root:same,affinity:Math.max(artist,style||0),compatible,adjacent})
  }
  let eligible=rows;if(!flex&&(a>=.35||g>=.35||c>=.5)){const close=rows.filter(r=>r.compatible||r.adjacent);if(close.length)eligible=close;else if(a>=.35||g>=.35){const supported=rows.filter(r=>r.affinity>=.35);if(supported.length)eligible=supported;else return []}}
@@ -349,7 +352,7 @@ function djPolicy(i,pool,model,playlists,f,s,seeds,limit,random,trace){
   const near=freedom>=.35&&exact&&p.styles.length>0||freedom>=.80&&style>=.68&&p.styles.length>0&&(!focus.some(g=>/ mexicano| chileno| colombiano/.test(g))||exact);
   const aiNear=freedom>=.55&&similar&&hint&&(collab||exact||style===null&&freedom>=.85);
   let eligible=false,direct=false,path=[],affinity=0;
-  if(f.year&&trackReleaseYear(p.t)!==f.year)continue;if(f.yearOnly){rows.push({p,score:model.score(p)+random()*.06,root:true,affinity:1,path:[{type:'year',label:f.year},trackNode(p)]});continue}if(missingAlbum)continue;
+  if(f.year&&trackReleaseYear(p.t)!==f.year)continue;if(f.yearOnly){rows.push({p,score:model.score(p)+popularityScore(i,p)+random()*.06,root:true,affinity:1,path:[{type:'year',label:f.year},trackNode(p)]});continue}if(missingAlbum)continue;
   if(albumKeys.size){eligible=direct=album;if(album)path=[{type:'album',label:i.albums.get(p.albumKey)?.label||p.t.album},trackNode(p)]}
   else if(artistMode){
    eligible=root||collab||near||aiNear;direct=root;if(similar&&ref&&roots.has(ref.main)&&style===0)eligible=false;if(explicitGenre&&!genre&&(!similar||freedom<.70||genreFit<.68))eligible=false;
@@ -360,7 +363,7 @@ function djPolicy(i,pool,model,playlists,f,s,seeds,limit,random,trace){
   }else if(genreMode){direct=genre;eligible=genre||similar&&freedom>=.35&&genreFit>=(freedom>=.70?.60:.78);if(eligible){affinity=genre?1:genreFit;path=[genreNode(gs.find(g=>genres.some(h=>i.pair(g,h)>=.60))||genres[0]),trackNode(p)]}}
   else{const title=djCompact(p.t.title),al=djCompact(p.t.album);eligible=direct=!!(title&&q.phrases.has(title)||al&&q.phrases.has(al)&&!['album','disco'].includes(al));if(eligible)path=[trackNode(p)];if(!eligible&&q.groups.length){eligible=direct=p.raw.some(g=>q.groups.some(group=>group.some(x=>genreRelated(g,genreKey(x)))));if(eligible){affinity=.8;path=[genreNode(p.raw[0]),trackNode(p)]}}if(!eligible&&/\b(?:mis gustos|mi musica|mis favoritos|recomienda|sorprendeme)\b/.test(q.text)&&model.has&&model.score(p)>.12){eligible=true;affinity=model.score(p);path=[trackNode(p)]}}
   if(!eligible&&f.year&&!artistMode&&!genreMode&&!albumKeys.size&&!missingAlbum){eligible=direct=true;affinity=1;path=[{type:'year',label:f.year},trackNode(p)]}if(!eligible)continue;
-  const score=(direct?1.25:0)+affinity*1.9+(style??0)*1.05+(genre?.4:0)+(hint?.20:0)+(collab?.40:0)+model.score(p)*.22+(co.get(p.id)||0)*(affinity>.5?.16:0)-(model.rank.has(p.id)?.18:0)+random()*.06;
+  const score=popularityScore(i,p)+(direct?1.25:0)+affinity*1.9+(style??0)*1.05+(genre?.4:0)+(hint?.20:0)+(collab?.40:0)+model.score(p)*.22+(co.get(p.id)||0)*(affinity>.5?.16:0)-(model.rank.has(p.id)?.18:0)+random()*.06;
   rows.push({p,score,root:direct,affinity,path})
  }
  if(trace)Object.assign(trace,{evaluated:pool.length,affine:rows.length,eligible:rows.length,direct:rows.filter(r=>r.root).length,nodes:i.size,anchors:roots.size+genres.length+albumKeys.size,selected:[],tuning:{requested:s,eligible:rows.length}});
