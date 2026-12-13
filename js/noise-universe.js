@@ -11,6 +11,11 @@ export function universeGraph(tracks,{artistNames,nameKey,trackGenres,current}){
  for(const n of nodes.values())for(const g of n.genres){if(!genres.has(g))genres.set(g,[]);genres.get(g).push(n)}
  // Sparse bridges between artists sharing a genre; collaboration edges have priority.
  for(const [genre,group] of genres){group.sort((a,b)=>b.count-a.count||a.id.localeCompare(b.id));for(let i=1;i<group.length;i++){link(group[Math.floor((i-1)/12)].id,group[i].id,'genre',genre);if(i>1&&i%4===0)link(group[i-1].id,group[i].id,'genre',genre)}}
+ // A single undirected connection consumes one slot at BOTH endpoints.
+ // Keep strongest actual collaborations first, then the existing genre candidates.
+ const candidates=[...edges.values()].sort((a,b)=>b.collaborations-a.collaborations||b.genres.size-a.genres.size);
+ edges.clear();for(const n of nodes.values())n.links.clear();
+ for(const e of candidates){const a=nodes.get(e.a),b=nodes.get(e.b);if(a.links.size>=15||b.links.size>=15)continue;edges.set(e.key,e);a.links.add(b.id);b.links.add(a.id)}
  const root=names(current||{}).map(nameKey).find(id=>nodes.has(id))||nodes.keys().next().value;
  const seen=new Set(),components=[],ordered=[root,...nodes.keys()].filter(Boolean);
  // Grow each constellation from its actual parent on a collision-free hexagonal lattice.
@@ -116,3 +121,5 @@ export function universeSceneEdges(state,rect){
   const parts=universeCurveParts(r.curve,rect);if(parts.length)out.set(key,{...r,parts})
  }return out
 }
+
+export function universeSelection(edge,id){return !edge||edge.a===id||edge.b===id}
