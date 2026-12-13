@@ -1,4 +1,7 @@
-# Nøise 3.26.13
+# Nøise 3.26.14
+
+- Connections: mapa espacial neutro con retratos de artistas, tres niveles, líneas curvas, pantalla completa y tooltip descartable.
+- Seis ajustes locales persistentes para densidad, separación, flotación, ondas y líneas. Spectrum sin color de acento.
 
 - Spectrum de cinco géneros en radar pentagonal con escala porcentual.
 - Connections sigue la canción actual, con ondas de audio, nodos flotantes, desplazamiento del mapa y selección musical en dos toques.
