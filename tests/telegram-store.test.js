@@ -196,3 +196,6 @@ test('playlist imports use Likes identity matching before partitioning',()=>{
 test('restricted item access is never treated as an empty playlist',async()=>{
  await assert.rejects(readStorePlaylist('S'.repeat(22),'token',async()=>new Response('{}',{status:404})),e=>e.status===404);
 });
+
+import {playlistAccessDenied} from '../js/spotify-store.js';
+test('restricted playlist access is distinguished from transient failures',()=>{assert.equal(playlistAccessDenied({status:403}),true);assert.equal(playlistAccessDenied({status:404}),true);for(const e of [new Error('network'),{status:429},{status:500},{code:'spotify_expired'}])assert.equal(playlistAccessDenied(e),false)});
