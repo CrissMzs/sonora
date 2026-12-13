@@ -69,7 +69,7 @@ export function universeSpread(x,y){
 }
 
 // Spatial buckets keep viewport lookups independent of the total rendered graph.
-export const UNIVERSE_MIN_ZOOM=.8,UNIVERSE_MAX_ZOOM=2;
+export const UNIVERSE_MIN_ZOOM=.4,UNIVERSE_MAX_ZOOM=2;
 export const universeZoomClamp=value=>Math.max(UNIVERSE_MIN_ZOOM,Math.min(UNIVERSE_MAX_ZOOM,Number.isFinite(value)?value:1));
 export function universeSpatialIndex(nodes,cell=512){
  const cells=new Map();for(const n of nodes){const key=Math.floor(n.x/cell)+','+Math.floor(n.y/cell);if(!cells.has(key))cells.set(key,[]);cells.get(key).push(n)}
