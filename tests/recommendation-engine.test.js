@@ -97,3 +97,18 @@ test('Connections tree has unique artists and credits each secondary relationshi
  assert.equal(artistConnectionsTree(rows,'Ana',{firstRing:1,secondRing:0}).levels[1].length,0);
  assert.equal(artistConnectionsTree(rows,'Unknown').nodes.length,0);
 });
+
+test('Connections never picks a featuring-only song over a primary-artist recording',()=>{
+ const root=t('root','Ana',['salsa']),featured={...t('feat','Ana',['salsa'],'A',['Ana','Beto']),popularity:999999},primary=t('own','Beto',['bachata']),rows=[root,featured,primary];
+ assert.equal(connectionTrack(rows,root,'Beto').track.id,'own');
+ assert.equal(connectionTrack(rows,root,'Beto',new Set(['feat'])),null);
+ assert(!artistConnectionsTree([root,featured],'Ana',{anchor:root}).nodes.some(n=>n.label==='Beto'));
+});
+test('Connections retains the previous center as a unique navigation node when affinity is absent',()=>{
+ const a=t('a','Ana',['salsa']),b=t('b','Beto',['metal']),c=t('c','Caro',['metal']),rows=[a,b,c];
+ const result=artistConnectionsTree(rows,'Beto',{anchor:b,previous:'Ana',firstRing:2,secondRing:4});
+ assert.equal(result.levels[0][0].label,'Ana');assert.equal(result.levels[0][0].navigation,true);
+ assert.equal(result.nodes.filter(n=>n.label==='Ana').length,1);
+ assert.equal(result.levels[0][0].parent,result.root.key);
+ assert.equal(connectionTrack(rows,b,'Ana').track.id,'a');
+});
