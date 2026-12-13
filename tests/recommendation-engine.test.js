@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,createDJLocalGraph,selectDJCommand,AUTOPLAY_TUNING_DEFAULTS,playlistSuggestions,genreSpectrum,artistConnections,connectionTrack} from '../js/music-discovery.js';
+import {graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,createDJLocalGraph,selectDJCommand,AUTOPLAY_TUNING_DEFAULTS,playlistSuggestions,genreSpectrum,artistConnections,artistConnectionsTree,connectionTrack} from '../js/music-discovery.js';
 const t=(id,artist,genres,album='Record '+artist,artists=[artist])=>({id,title:id,artist,artists,genres,album});
 const tracks=[
  t('lm','Luis Miguel',['bolero','latin pop'],'Romance'),t('lm2','Luis Miguel',['balada romantica'],'Romance'),t('jj','José José',['balada romantica']),t('cam','Camilo Sesto',['balada latina']),t('rock','Luis Miguel',['rock'],'Other'),
@@ -85,4 +85,15 @@ test('Connections selects the most compatible playable song of the chosen artist
  assert.equal(connectionTrack(rows,anchor,'Beto',new Set(['other'])),null);
  assert.equal(connectionTrack(rows,anchor,'Beto',new Set(['wrong'])).track.id,'wrong');
  assert.equal(artistConnections(rows,'Ana',8,{anchor,allowed:new Set(['good'])}).nodes[0].label,'Beto');
+});
+
+test('Connections tree has unique artists and credits each secondary relationship to its actual parent',()=>{
+ const rows=[t('root','Ana',['salsa']),t('ab','Ana',['salsa'],'A',['Ana','Beto']),t('bc','Beto',['salsa'],'B',['Beto','Caro']),t('d','Dani',['metal']),t('e','Eva',['salsa'])];
+ const result=artistConnectionsTree(rows,'Ana',{anchor:rows[0],firstRing:1,secondRing:4});
+ assert.equal(result.root.label,'Ana');assert.equal(result.levels[0][0].label,'Beto');
+ const child=result.levels[1].find(n=>n.label==='Caro');assert(child);assert.equal(child.parent,result.levels[0][0].key);assert.equal(child.shared,1);
+ assert.equal(new Set([result.root.key,...result.nodes.map(n=>n.key)]).size,result.nodes.length+1);
+ assert(!result.nodes.some(n=>n.label==='Dani'));
+ assert.equal(artistConnectionsTree(rows,'Ana',{firstRing:1,secondRing:0}).levels[1].length,0);
+ assert.equal(artistConnectionsTree(rows,'Unknown').nodes.length,0);
 });
