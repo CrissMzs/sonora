@@ -549,3 +549,5 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 .lab-reset-map{position:absolute;right:8px;top:8px;min-height:30px;font-size:11px;padding:6px 10px}
 .lab-map-tooltip{padding:12px;border:1px solid var(--accent);border-radius:14px;background:var(--panel);margin-top:10px}
 .lab-map-tooltip[hidden]{display:none!important}.lab-map-tooltip p{margin:5px 0;color:var(--muted);font-size:12px}.lab-map-tooltip small{display:block;margin:5px 0}.lab-map-tooltip button{margin-top:8px;width:100%;overflow-wrap:anywhere}
+
+.lab-map-stage .lab-map-tooltip{position:absolute;z-index:2;left:8px;right:8px;bottom:8px;margin:0;pointer-events:none;box-shadow:0 6px 20px #0003}.lab-map-stage .lab-map-tooltip.lab-tip-top{top:45px;bottom:auto}.lab-map-stage .lab-map-tooltip button{pointer-events:auto}
