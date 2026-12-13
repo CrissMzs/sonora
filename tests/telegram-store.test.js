@@ -179,3 +179,20 @@ test('fixed batch total includes duplicates, conflicts, missing and pending exac
 
 import {audioOrdinal,storeRecoveryNeeded} from '../js/telegram-store.js';
 test('numbered bot responses count errors and do not close incomplete recovery',()=>{assert.deepEqual(audioOrdinal('🎵 Audio 17 / 20'),{index:17,total:20});assert.deepEqual(audioOrdinal('Audio 2 de 4'),{index:2,total:4});assert.equal(audioOrdinal('Audio 21/20'),null);const r=new Map([[1,'audio'],[2,'missing'],[3,'audio']]),positions=new Map([[1,1],[2,2],[3,1]]);const partial=queryOutcome(3,r,true,true,positions);assert.equal(partial.processed,2);assert.equal(partial.unconfirmed,1);assert.equal(storeRecoveryNeeded(partial),true);r.set(4,'audio');positions.set(4,3);assert.equal(storeRecoveryNeeded(queryOutcome(3,r,true,true,positions)),false)});
+
+import {readStorePlaylist,uniquePlaylistTracks,playlistSegment} from '../js/spotify-store.js';
+test('playlist items remain readable if metadata endpoint is forbidden',async()=>{
+ const source='S'.repeat(22),items=Array.from({length:51},(_,i)=>({item:{id:String(i+1).padStart(22,'0'),type:'track',name:'Song '+i,artists:[{name:'Artist'}]}}));
+ const read=await readStorePlaylist(source,'token',async url=>{if(url.includes('fields='))return new Response('{}',{status:403});const offset=Number(new URL(url).searchParams.get('offset'));return new Response(JSON.stringify({items:items.slice(offset,offset+50),total:items.length}))});
+ assert.equal(read.length,51);assert.equal(read[50].item.name,'Song 50');
+});
+test('playlist imports use Likes identity matching before partitioning',()=>{
+ const items=Array.from({length:1003},(_,i)=>({item:{id:String(i+1).padStart(22,'0'),type:'track',name:'Song '+i,artists:[{name:'Artist'}]}}));
+ items.push({item:{id:'Z'.repeat(22),type:'track',name:'Song 1 - Remastered 2011',artists:[{name:'Artist'}]}},{item:null});
+ const existing=[{id:'local-a',title:'Song 0',artist:'Artist'},{id:'local-b',title:'Song 3',artist:'Artist'}];
+ const fresh=uniquePlaylistTracks(items,existing);assert.equal(fresh.length,1001);
+ const first=playlistSegment(fresh,existing),last=playlistSegment(first.remaining,existing);assert.equal(first.segment.length,999);assert.equal(last.segment.length,2);assert.equal(last.remaining.length,0);
+});
+test('restricted item access is never treated as an empty playlist',async()=>{
+ await assert.rejects(readStorePlaylist('S'.repeat(22),'token',async()=>new Response('{}',{status:404})),e=>e.status===404);
+});
