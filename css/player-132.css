@@ -819,3 +819,14 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #noise-universe-map .universe-focus-edge{--edge-opacity:.78!important;stroke-width:1.45}
 #noise-universe-map .universe-focus-edge.universe-edge-selected{--edge-opacity:1!important;stroke-width:2.3}
 .noise-universe-dialog [data-universe-focus-status]{color:#e8d8ff;font-weight:600;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Full map build, independent of the camera. Only viewport graphics are mounted. */
+.noise-universe-dialog .universe-controls{display:flex;flex-direction:column;align-items:stretch;gap:9px}
+.noise-universe-dialog .universe-control-row{display:flex;gap:8px;align-items:center;min-width:0}
+.noise-universe-dialog .universe-progress{display:grid;gap:5px;padding:0 2px}
+.noise-universe-dialog .universe-progress>div{display:flex;align-items:center;justify-content:space-between;gap:6px;color:#d6c8ee;font-size:10px}
+.noise-universe-dialog .universe-progress strong{font-variant-numeric:tabular-nums;color:#f4ecff}
+.noise-universe-dialog .universe-progress progress{appearance:none;-webkit-appearance:none;width:100%;height:4px;border:0;border-radius:10px;overflow:hidden;background:#ffffff22}
+.noise-universe-dialog .universe-progress progress::-webkit-progress-bar{background:#ffffff22;border-radius:10px}
+.noise-universe-dialog .universe-progress progress::-webkit-progress-value{background:#b89af1;border-radius:10px;transition:width .25s ease}
+.noise-universe-dialog .universe-progress progress::-moz-progress-bar{background:#b89af1;border-radius:10px}
