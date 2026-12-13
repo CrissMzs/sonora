@@ -1,6 +1,7 @@
 import {createKaraokeRelay} from './noise-k-relay.js';
 import {bindVoiceSlider} from './noise-k-voice-slider.js';
 import './release.js';
+import {createMomentVisuals} from './moment-visuals.js';
 import {snapshotDJ,restoreDJ,trimDJHistory} from './dj-session.js';
 import {createDeezerGenreJob,deezerGenreJob,groupGenreAlbums,matchDeezerGenreAlbum,sameGenres,deezerRetryAt,genreResumeDue} from './genre-sync.js';
 import {graphFlowBatch,graphAutoplayBatch,playlistSuggestions,genreSpectrum,autoplayConnectionsTree,evaluateAutoplayDiagnostics,autoplayQueueOverflow,normalizeAutoplayTuning,AUTOPLAY_TUNING_DEFAULTS,createDJSessionCatalog,createDJLocalGraph,selectDJCommand,normalizeDJTuning,DJ_TUNING_DEFAULTS,djProactiveMessage,recentArtists,createBookmarks} from './music-discovery.js';
@@ -2237,6 +2238,7 @@ function syncConnections(){if(!connectionsEligible()){if(connectionsPhase!=='idl
  new MutationObserver(()=>{if(!connectionsEligible()){cancel();if(connectionsPhase!=='idle')exitConnections(true)}}).observe(connectionsSheet,{attributes:true,attributeFilter:['hidden','class']});
 }
 let momentPreview=null,momentClosing=false,momentPreviewHour=new Date().getHours(),momentDesignTimer=0;
+const momentVisuals=createMomentVisuals($('#now-playing'),player);
 const momentHourText=h=>String(h).padStart(2,'0')+':00';
 function momentTestMarkup(){
  const hour=momentPreviewHour;return '<div class="settings-card admin-music-lab moment-test"><h2>Nøise Moments · Diseños por hora '+betaBadge+'</h2><p class="sub">Prueba el diseño del reproductor sin cambiar la hora del dispositivo, la canción ni la cola.</p><div class="moment-test-periods">'+MOMENT_PERIODS.map(p=>'<button type="button" class="secondary moment-test-period" data-action="moment-test-hour" data-id="'+p.start+'" aria-pressed="'+(momentPeriod(hour)?.id===p.id)+'"><strong>'+p.label+'</strong><small>'+momentHourText(p.start)+' – '+String(p.end-1).padStart(2,'0')+':59</small></button>').join('')+'</div><label class="setting-row"><div><p>Hora</p><small>Hora local simulada</small></div><select id="moment-test-hour" aria-label="Hora de prueba">'+Array.from({length:24},(_,h)=>'<option value="'+h+'" '+(h===hour?'selected':'')+'>'+momentHourText(h)+' · '+momentPeriod(h).label+'</option>').join('')+'</select></label><button type="button" class="primary moment-test-launch" data-action="moment-test-launch">'+icon('play')+' Lanzar player</button></div>';
@@ -2244,18 +2246,19 @@ function momentTestMarkup(){
 function setMomentTestHour(hour){const p=momentPeriod(hour);if(!p)return;momentPreviewHour=Number(hour);const select=$('#moment-test-hour');if(select)select.value=String(hour);for(const b of $$('.moment-test-period'))b.setAttribute('aria-pressed',String(momentPeriod(Number(b.dataset.id))?.id===p.id))}
 function syncMomentDesign(){
  const sheet=$('#now-playing'),visible=!sheet.hidden&&!sheet.classList.contains('car-active'),period=visible&&(momentPreview||playbackOrigin?.kind==='moments')?momentPeriod(momentPreview?.hour??new Date().getHours()):null;
- if(momentClosing&&!sheet.hidden&&!sheet.classList.contains('car-active'))return;
+ if(momentClosing&&!sheet.hidden&&!sheet.classList.contains('car-active')){momentVisuals.stop();return}
  const id=period?.id||'';if((sheet.dataset.momentPeriod||'')!==id){if(id){sheet.dataset.momentPeriod=id;sheet.querySelector('.moment-player-period').textContent=period.greeting}else{delete sheet.dataset.momentPeriod;sheet.querySelector('.moment-player-period').textContent=''}}
+ momentVisuals.sync(id);
  const preview=!!momentPreview&&!!period;if(sheet.classList.contains('moment-preview')!==preview)sheet.classList.toggle('moment-preview',preview);
  clearTimeout(momentDesignTimer);if(period&&!momentPreview){const now=new Date();momentDesignTimer=setTimeout(syncMomentDesign,Math.max(1000,(60-now.getMinutes())*60000-now.getSeconds()*1000-now.getMilliseconds()+50))}
 }
-function launchMomentTest(){if(route!=='tests'||!isOwner())return;const p=momentPeriod(momentPreviewHour);if(!p)return;exitConnections(true);playerSheet.open(true);momentPreview={hour:momentPreviewHour};momentClosing=false;syncMomentDesign();updatePlayer()}
+function launchMomentTest(){if(route!=='tests'||!isOwner())return;const p=momentPeriod(momentPreviewHour);if(!p)return;exitConnections(true);player.prepareVisualAudio?.();playerSheet.open(true);momentPreview={hour:momentPreviewHour};momentClosing=false;syncMomentDesign();updatePlayer()}
 {
  const sheet=$('#now-playing');
  sheet.addEventListener('noise:player-open',()=>{momentPreview=null;momentClosing=false;queueMicrotask(syncMomentDesign)});
- sheet.addEventListener('noise:player-close',()=>{momentClosing=true;clearTimeout(momentDesignTimer)});
+ sheet.addEventListener('noise:player-close',()=>{momentClosing=true;momentVisuals.stop();clearTimeout(momentDesignTimer)});
  new MutationObserver(()=>{if(sheet.hidden){momentPreview=null;momentClosing=false}if(sheet.classList.contains('car-active'))momentPreview=null;syncMomentDesign()}).observe(sheet,{attributes:true,attributeFilter:['hidden','class']});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncMomentDesign()});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)momentVisuals.stop();else syncMomentDesign()});
  document.addEventListener('change',e=>{if(e.target.id==='moment-test-hour'&&route==='tests'&&isOwner())setMomentTestHour(Number(e.target.value))});
 }
 function adminMusicLabMarkup(){if(!isOwner())return '';return '<div class="settings-card admin-music-lab" id="admin-spectrum">'+adminSpectrumMarkup()+'</div>'+momentTestMarkup()}

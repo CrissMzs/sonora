@@ -26,8 +26,8 @@ export function createMomentHistory(scope,storage=localStorage){
 export const MOMENT_PERIODS=Object.freeze([
  Object.freeze({id:'dawn',label:'Madrugada',greeting:'De madrugada',start:0,end:6}),
  Object.freeze({id:'morning',label:'Mañana',greeting:'Buenos días',start:6,end:12}),
- Object.freeze({id:'afternoon',label:'Tarde',greeting:'Tu tarde',start:12,end:18}),
- Object.freeze({id:'night',label:'Noche',greeting:'Tu noche',start:18,end:24})
+ Object.freeze({id:'afternoon',label:'Tarde',greeting:'Buenas tardes',start:12,end:18}),
+ Object.freeze({id:'night',label:'Noche',greeting:'Buenas noches',start:18,end:24})
 ]);
 export function momentPeriod(hour){const h=Number(hour);return Number.isInteger(h)&&h>=0&&h<24?MOMENT_PERIODS[Math.floor(h/6)]:null}
 export function momentSelection(tracks,daily,hourly,now=new Date()){
