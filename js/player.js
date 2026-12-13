@@ -7,7 +7,7 @@ import {createNeuralPlayback} from './noise-k-playback.js';
 
 export class Player extends EventTarget{
  constructor(){
-  super();this.audio=new Audio();this.audio.preload='metadata';this.track=null;this.coverDirection=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.noiseK=normalizeNeuralSettings();this.voiceMix=1;this.neural=createNeuralPlayback(this);this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';this.normalization=false;this.crossfade=0;this.fadePending=null;this.fadeTail=null;this.fadeFailed='';this.fadeStandby=null;this.fadePrime=null;this.boundAudio=new WeakSet();this.mediaActionsSession=null;this.singleMedia=singleMediaPlatform(navigator);this.sourceBlob=null;this.bufferTail=null;this.seekHoldUntil=0;this.nativeSeekUntil=0;this.nativeSeekTimer=0;this.mediaPositionValue=null;this.gapless=false;this.gaplessPending=null;this.gaplessFailed='';this.gaplessSpare=null;
+  super();this.audio=new Audio();this.audio.preload='metadata';this.track=null;this.coverDirection=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.noiseK=normalizeNeuralSettings();this.voiceMix=1;this.neural=createNeuralPlayback(this);this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';this.normalization=false;this.crossfade=0;this.fadePending=null;this.fadeTail=null;this.fadeFailed='';this.fadeStandby=null;this.fadePrime=null;this.boundAudio=new WeakSet();this.mediaActionsSession=null;this.singleMedia=singleMediaPlatform(navigator);this.sourceBlob=null;this.bufferTail=null;this.seekHoldUntil=0;this.nativeSeekUntil=0;this.nativeSeekTimer=0;this.mediaPositionValue=null;this.gapless=false;this.gaplessPending=null;this.gaplessFailed='';this.gaplessSpare=null;this.pauseFade=null;this.pauseGain=null;
   this.audioSession();this.bindAudio(this.audio);this.bindMediaActions();
   document.addEventListener('visibilitychange',()=>{this.audioSession();this.bindMediaActions(true);this.syncMediaState();if(!this.audio.paused){this.resumeEQ();this.tickEffects()}});
   window.addEventListener('pageshow',()=>{this.audioSession();this.bindMediaActions(true);this.syncMediaState();if(this.track)this.media(this.track)});
@@ -67,7 +67,7 @@ export class Player extends EventTarget{
  repeatMode(){return this.repeat}
  noiseKActive(){return this.noiseK.enabled&&this.noiseK.mode!=='off'&&(this.neuralAllowed?.()??true)}
  setAudioEffects({normalization=false,crossfade=0}={},unlock=false){const next=Math.max(0,Math.min(12,Number(crossfade)||0));if(next!==this.crossfade)this.cancelCrossfade();this.crossfade=next;this.normalization=normalization===true;const g=this.graphs.get(this.audio);if(!this.normalization&&g?.level){g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setTargetAtTime(1,this.context.currentTime,.04);g.energy=0}if(unlock&&(this.normalization||this.crossfade)){this.unlockProcessing();if(this.audio.paused)this.primeCrossfade();this.tickEffects()}}
- setVolume(v){this.volume=Math.max(0,Math.min(1,Number(v)||0));if(this.bufferTail)this.stopBufferTail();for(const a of [this.audio,this.fadePending?.audio,this.fadeTail?.audio])if(a)try{a.volume=this.volume}catch{}this.neural.volumeChanged()}
+ setVolume(v){this.volume=Math.max(0,Math.min(1,Number(v)||0));if(this.bufferTail)this.stopBufferTail();for(const a of [this.audio,this.fadePending?.audio,this.fadeTail?.audio])if(a)try{a.volume=this.pauseFade?.native&&a===this.pauseFade.audio?this.volume*this.pauseFade.factor:this.volume}catch{}this.neural.volumeChanged()}
  setEqualizer(value,unlock=false){this.eq=normalizeEQ(value);if(this.eqBus&&this.context)applyEQ(this.eqBus,this.eq,this.context);if(unlock)this.unlockProcessing()}
  resumeEQ(){try{if(this.context&&this.context.state!=='running'&&this.context.state!=='closed')void this.context.resume().catch(()=>{})}catch{}}
  unlockProcessing(){
@@ -110,7 +110,7 @@ export class Player extends EventTarget{
   if(!this.context||this.context.state==='closed')return null;
   if(this.graphs.has(audio))return this.graphs.get(audio);
   try{
-   const ctx=this.context;if(!this.eqBus)this.eqBus=createEQBus(ctx,this.eq);const source=ctx.createMediaElementSource(audio),meter=ctx.createAnalyser(),level=ctx.createGain(),fade=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain();wet.gain.value=0;meter.fftSize=2048;source.connect(dry);dry.connect(meter);wet.connect(meter);meter.connect(level);level.connect(fade);fade.connect(this.eqBus.input);
+   const ctx=this.context;if(!this.eqBus){this.eqBus=createEQBus(ctx,this.eq);const transport=ctx.createGain();this.eqBus.analyser.disconnect(ctx.destination);this.eqBus.analyser.connect(transport);transport.connect(ctx.destination);this.pauseGain=transport;}const source=ctx.createMediaElementSource(audio),meter=ctx.createAnalyser(),level=ctx.createGain(),fade=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain();wet.gain.value=0;meter.fftSize=2048;source.connect(dry);dry.connect(meter);wet.connect(meter);meter.connect(level);level.connect(fade);fade.connect(this.eqBus.input);
    const g={source,meter,level,fade,dry,wet,samples:new Float32Array(meter.fftSize),energy:0};this.graphs.set(audio,g);return g;
   }catch{return null}
  }
@@ -161,6 +161,7 @@ export class Player extends EventTarget{
   }catch{if(valid()){this.fadeFailed=key;this.fadePending=null;this.clearFadeAudio(item)}}
  }
  tickEffects(){
+  if(this.pauseFade)return;
   if(this.normalization)this.normalizeAudio();
   if(this.noiseKActive()||this.shareBarrier||!this.crossfade||this.loading||!this.wantPlay||this.repeat===2){if(this.fadePending)this.cancelCrossfade();return}
   // A temporary pause, seek or suspended context must not throw away a prepared song.
@@ -290,7 +291,7 @@ export class Player extends EventTarget{
  get position(){return this.pendingPosition!==null?this.pendingPosition:(Number.isFinite(this.audio.currentTime)?this.audio.currentTime:0)}
  get duration(){if(!this.track)return 0;return this.audio.getAttribute('src')&&this.audio.readyState>=1&&Number.isFinite(this.audio.duration)&&this.audio.duration>0?this.audio.duration:(Number(this.track.duration)||0)}
  emit(name,detail){if(name==='update')this.neural.sync();this.dispatchEvent(new CustomEvent(name,{detail}))}
- release(){this.cancelGapless();this.neural.stop();this.fadePrime?.cleanup();this.cancelCrossfade();this.sourceBlob=null;clearTimeout(this.nativeSeekTimer);this.nativeSeekTimer=0;this.nativeSeekUntil=0;this.mediaPositionKey='';this.seekHoldUntil=0;this.fadeFailed='';const g=this.graphs.get(this.audio);if(g?.level&&this.context){g.energy=0;g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setValueAtTime(1,this.context.currentTime)}this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
+ release(){this.cancelPauseFade();this.cancelGapless();this.neural.stop();this.fadePrime?.cleanup();this.cancelCrossfade();this.sourceBlob=null;clearTimeout(this.nativeSeekTimer);this.nativeSeekTimer=0;this.nativeSeekUntil=0;this.mediaPositionKey='';this.seekHoldUntil=0;this.fadeFailed='';const g=this.graphs.get(this.audio);if(g?.level&&this.context){g.energy=0;g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setValueAtTime(1,this.context.currentTime)}this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
  stop(){this.resetNoiseK();++this.generation;this.loading=false;this.wantPlay=false;this.coverDirection=null;this.track=null;this.queue=[];this.queueExcluded=new Set();this.index=-1;this.currentEntryId=null;this.pendingPosition=null;this.shufflePlan=null;this.shuffleHistory=[];this.sourceQuality='';this.release();this.media(null);this.syncMediaState();this.emit('stopped');this.emit('update')}
  suspend(){const pos=this.position;++this.generation;this.loading=false;this.wantPlay=false;this.pendingPosition=pos;this.sourceQuality='En pausa';this.release();this.syncMediaState();this.emit('update')}
  restore(track,queue,position=0,localQuality=null,shufflePlan=null,currentEntryId=null,shuffleHistory=[]){
@@ -333,21 +334,44 @@ export class Player extends EventTarget{
  }
  async playSource(gen=this.generation){
   if(this.deviceGate?.('playSource')||this.shareGate?.('playSource'))return;
-  const permit=this.deviceAuthorize?.('playSource',this.track);if(permit===false||permit?.then&&!(await permit))return;if(gen!==this.generation)return;
+  const permit=this.deviceAuthorize?.('playSource',this.track);if(permit===false||permit?.then&&!(await permit))return;if(gen!==this.generation||!this.wantPlay)return;
   const audio=this.audio;this.audioSession();this.bindMediaActions(true);
-  try{if(this.eq.enabled||this.normalization||this.crossfade||this.noiseKActive()){this.unlockProcessing();this.graph(audio)}await audio.play();if(gen!==this.generation||audio!==this.audio)return;if(!this.wantPlay)audio.pause();this.bindMediaActions(true);this.syncMediaState();this.tickEffects()}
+  try{if(this.eq.enabled||this.normalization||this.crossfade||this.noiseKActive()){this.unlockProcessing();this.graph(audio)}await audio.play();if(gen!==this.generation||audio!==this.audio)return;if(!this.wantPlay&&!this.pauseFade)audio.pause();this.bindMediaActions(true);this.syncMediaState();this.tickEffects()}
   catch(e){if(gen===this.generation&&audio===this.audio&&this.wantPlay){this.wantPlay=false;this.syncMediaState();this.emit('problem',e.name==='NotAllowedError'?'Pulsa reproducir para iniciar el audio.':e.message);this.emit('update')}}
  }
  async resume(){
   if(this.deviceGate?.('play')||this.shareGate?.('play')||!this.track)return;
   const permit=this.deviceAuthorize?.('play',this.track);if(permit===false)return;if(permit?.then){this.unlockProcessing();if(!await permit)return;}
-  this.wantPlay=true;this.fadeFailed='';this.unlockProcessing();this.primeCrossfade();
+  this.cancelPauseFade();this.wantPlay=true;this.fadeFailed='';this.unlockProcessing();this.primeCrossfade();
   if(this.loading)return;
   if(!this.audio.getAttribute('src')||this.audio.error)return this.load(this.track,null,true,this.position,false);
   this.applyPosition();return this.playSource();
  }
- pause(){if(this.deviceGate?.('pause')||this.shareGate?.('pause'))return;this.cancelGapless();this.cancelCrossfade();this.wantPlay=false;this.audio.pause();this.syncMediaState();this.emit('update')}
- toggle(){if(this.deviceGate?.('toggle')||this.shareGate?.('toggle'))return;if(this.loading?this.wantPlay:!this.audio.paused)this.pause();else this.resume()}
+ // Independent transport envelope: never write to the crossfade or EQ gains.
+ cancelPauseFade(){
+  const f=this.pauseFade;if(!f)return;this.pauseFade=null;clearTimeout(f.timer);clearInterval(f.interval);
+  if(f.gain&&this.context){const at=this.context.currentTime;f.gain.cancelScheduledValues(at);f.gain.setValueAtTime(1,at)}
+  if(f.native)try{f.audio.volume=this.volume}catch{}
+  f.resolve();
+ }
+ pause({local=false}={}){
+  if(!local&&(this.deviceGate?.('pause')||this.shareGate?.('pause')))return;
+  if(this.pauseFade)return this.pauseFade.promise;
+  const audio=this.audio;this.wantPlay=false;this.cancelGapless();
+  if(audio.paused||audio.ended||this.loading){this.cancelCrossfade();audio.pause();this.syncMediaState();this.emit('update');return Promise.resolve()}
+  const gain=this.context?.state==='running'&&this.graphs.has(audio)?this.pauseGain?.gain:null;
+  let resolve;const promise=new Promise(r=>{resolve=r}),start=performance.now();
+  const f={audio,gain,native:!gain,factor:1,promise,resolve,timer:0,interval:0};this.pauseFade=f;
+  if(gain){const at=this.context.currentTime;gain.cancelScheduledValues(at);gain.setValueAtTime(1,at);gain.linearRampToValueAtTime(0,at+.3)}
+  else f.interval=setInterval(()=>{if(this.pauseFade!==f)return;f.factor=Math.max(0,1-(performance.now()-start)/300);try{audio.volume=this.volume*f.factor}catch{}},15);
+  f.timer=setTimeout(()=>{
+   if(this.pauseFade!==f)return;
+   if(this.audio===audio){try{if(f.native)audio.volume=0;audio.pause()}catch{}this.cancelCrossfade()}
+   this.cancelPauseFade();this.syncMediaState();this.emit('update');
+  },300);
+  this.syncMediaState();return promise;
+ }
+ toggle(){if(this.deviceGate?.('toggle')||this.shareGate?.('toggle'))return;if(this.pauseFade)return this.resume();if(this.loading?this.wantPlay:!this.audio.paused)return this.pause();return this.resume()}
  seek(t,{native=false,fast=false}={}){
   if(!this.track||!Number.isFinite(t)||this.deviceGate?.('seek',t)||this.shareGate?.('seek',t))return;
   if(!native){clearTimeout(this.nativeSeekTimer);this.nativeSeekUntil=0}this.neural.invalidate();this.cancelGapless();this.cancelCrossfade();this.fadeFailed='';this.seekHoldUntil=Date.now()+1500;
