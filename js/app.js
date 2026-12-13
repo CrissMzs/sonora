@@ -2055,11 +2055,11 @@ function adminConnectionsMarkup(){
 }
 function stopAdminMap(){labMap?.dispose();labMap=null}
 function mountAdminMap(){
- const host=$('#lab-map-content');if(route!=='tests'||!isOwner()||!host){stopAdminMap();return}
+ if(route!=='tests'||!isOwner()){if(labMap)stopAdminMap();return}const host=$('#lab-map-content');if(!host){stopAdminMap();return}
  if(labMap?.host===host){labMap.refresh();return}
  stopAdminMap();
  const owner={},events=new AbortController(),signal=events.signal,reduced=matchMedia('(prefers-reduced-motion: reduce)');
- let source=null,samples=null,frame=0,last=0,level=0,visible=false,pan={x:0,y:0},gesture=null,suppressUntil=0,selected=null,model=null,anchor=null,key='',catalogRef=null,revision=-1,offline=false,nodes=[],world=null,waves=[],tip=null,observer=null,disposed=false;
+ let source=null,samples=null,frame=0,last=0,level=0,visible=false,still=true,pan={x:0,y:0},gesture=null,suppressUntil=0,selected=null,model=null,anchor=null,key='',catalogRef=null,revision=-1,offline=false,nodes=[],world=null,waves=[],tip=null,observer=null,disposed=false;
  const allowed=()=>route==='tests'&&isOwner()&&host.isConnected&&!disposed;
  const release=()=>{if(source)player.releaseVisualAnalyser?.(source,owner);source=null;samples=null;level=0};
  const stop=()=>{if(frame)cancelAnimationFrame(frame);frame=0;last=0;release()};
@@ -2071,7 +2071,7 @@ function mountAdminMap(){
   for(let j=0;j<waves.length;j++){const ring=waves[j],radius=38+j*7+level*(5+j*3);ring.setAttribute('r',radius.toFixed(2));ring.setAttribute('opacity',String(.13+level*(.45-j*.08)))}
  }
  function step(now){
-  frame=0;if(!moving()){stop();draw(0,false);return}
+  frame=0;if(!moving()){stop();draw(0,false);still=true;return}
   if(!last||now-last>=40){last=now;
    const live=!player.audio.paused&&!player.audio.ended&&document.documentElement.dataset.disableWaves!=='true';
    if(live){const a=player.visualAnalyser?.(owner);if(a&&typeof a.getFloatTimeDomainData==='function'){if(source!==a||samples?.length!==a.fftSize){release();source=player.visualAnalyser?.(owner)||null;samples=source?new Float32Array(source.fftSize):null}if(source&&samples){source.getFloatTimeDomainData(samples);let sum=0;for(let j=0;j<samples.length;j++)sum+=samples[j]*samples[j];const rms=Math.sqrt(sum/samples.length);level+=(Math.min(1,rms*5)-level)*.4}}else release()}else release();
@@ -2079,11 +2079,11 @@ function mountAdminMap(){
   }
   frame=requestAnimationFrame(step)
  }
- function wake(){if(moving()&&world){if(!frame)frame=requestAnimationFrame(step)}else{stop();draw(0,false)}}
+ function wake(){if(moving()&&world){still=false;if(!frame)frame=requestAnimationFrame(step)}else{stop();if(!still){draw(0,false);still=true}}}
  function tooltip(){
   if(!tip)return;const n=model?.nodes.find(n=>n.key===selected);
   if(!n){tip.hidden=true;tip.replaceChildren();return}
-  const candidate=choose(n.key),why=[n.shared?n.shared+' colaboraciones registradas en tu catálogo':'',n.genres.length?'Géneros compartidos: '+n.genres.join(', '):''].filter(Boolean).join(' · ');
+  const candidate=choose(n.key),why=[n.shared?n.shared+' canciones con créditos compartidos en tu catálogo':'',n.genres.length?'Géneros compartidos: '+n.genres.join(', '):'',candidate?.audio!=null?'Similitud acústica: '+Math.round(candidate.audio*100)+'%':''].filter(Boolean).join(' · ');
   tip.hidden=false;tip.innerHTML='<strong>'+esc(n.label)+'</strong><p>'+esc(why||'Afinidad musical del catálogo')+'</p><small>'+esc(candidate?'Mejor coincidencia: '+candidate.track.title:'No hay otra canción disponible de este artista')+'</small>'+(candidate?'<button class="secondary" data-action="admin-connection-node" data-id="'+esc(n.key)+'">Reproducir '+esc(candidate.track.title)+'</button>':'');
  }
  function choose(artist){if(!anchor)return null;const pool=playable(available()).filter(t=>player.isPlayable(t)&&t.visible!==false),ids=new Set(pool.map(t=>t.id));return connectionTrack(djGraphRows(pool),djGraphTrack(anchor),artist,ids)}
@@ -2102,7 +2102,7 @@ function mountAdminMap(){
   stop();const changed=key!==trackKey;key=trackKey;catalogRef=catalog;revision=rev;offline=off;anchor=t;selected=null;if(changed)pan={x:0,y:0};gesture=null;
   world=null;waves=[];nodes=[];tip=null;
   if(!t){host.innerHTML='<p class="sub">Reproduce una canción para explorar sus conexiones.</p>';return}
-  const pool=playable(available()).filter(t=>player.isPlayable(t)&&t.visible!==false),graph=djGraphRows(pool),name=artistNames(t)[0]||t.artist||'',data=artistConnections(graph,name,8);model=data;
+  const pool=playable(available()).filter(t=>player.isPlayable(t)&&t.visible!==false),graph=djGraphRows(pool),name=artistNames(t)[0]||t.artist||'',data=artistConnections(graph,name,8,{anchor:djGraphTrack(t),allowed:new Set(pool.map(t=>t.id))});model=data;
   const shorten=s=>Array.from(String(s||'')).length>19?Array.from(String(s)).slice(0,17).join('')+'…':String(s||''),initial=s=>Array.from(String(s||'')).slice(0,2).join('').toUpperCase();
   const positions=(data.matched?data.nodes:[]).map((n,j,all)=>{const angle=-Math.PI/2+j*2*Math.PI/all.length;return {...n,x:180+116*Math.cos(angle),y:175+117*Math.sin(angle)}});
   host.innerHTML='<div class="lab-map-stage"><svg class="lab-graph lab-live-map" viewBox="0 0 360 350" aria-label="Mapa de '+esc(name)+'"><g data-lab-world>'+positions.map(n=>'<line data-lab-edge="'+esc(n.key)+'" x1="180" y1="175" x2="'+n.x+'" y2="'+n.y+'" class="'+(n.shared?'lab-link-real':'lab-link-similar')+'"/>').join('')+[0,1,2].map(j=>'<circle data-lab-wave cx="180" cy="175" r="'+(38+j*7)+'" fill="none" stroke="var(--accent)" opacity=".13"/>').join('')+'<circle cx="180" cy="175" r="32" class="lab-graph-root"/><text x="180" y="179" class="lab-graph-initial">'+esc(initial(name))+'</text><text x="180" y="218" class="lab-graph-label">'+esc(shorten(name))+'</text><text x="180" y="231" class="lab-graph-label lab-song-label">'+esc(shorten(t.title))+'</text>'+positions.map(n=>'<g data-action="admin-connection-node" data-id="'+esc(n.key)+'" role="button" tabindex="0" aria-label="'+esc(n.label)+'" transform="translate('+n.x+' '+n.y+')"><circle r="23" class="lab-graph-node"/><text y="4" class="lab-graph-initial">'+esc(initial(n.label))+'</text><text y="36" class="lab-graph-label">'+esc(shorten(n.label))+'</text></g>').join('')+'</g></svg><button class="lab-reset-map secondary" data-action="admin-connection-reset" aria-label="Centrar mapa">Centrar</button></div><div class="lab-legend"><span><i></i> Colaboración</span><span><i></i> Afinidad de géneros</span></div><div class="lab-map-tooltip" hidden role="status"></div>'+(!positions.length?'<p class="sub">No hay suficientes conexiones para esta canción.</p>':'');
@@ -2111,7 +2111,7 @@ function mountAdminMap(){
  host.addEventListener('pointerdown',e=>{const svg=e.target.closest?.('.lab-live-map');if(!svg||!e.isPrimary||e.button!==0)return;player.prepareVisualAudio?.();gesture={id:e.pointerId,x:e.clientX,y:e.clientY,px:pan.x,py:pan.y,svg,drag:false}},{signal});
  host.addEventListener('pointermove',e=>{const g=gesture;if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!g.drag&&Math.hypot(dx,dy)<7)return;if(!g.drag){g.drag=true;g.svg.setPointerCapture?.(e.pointerId)}const rect=g.svg.getBoundingClientRect(),scale=360/Math.max(1,rect.width);pan={x:Math.max(-270,Math.min(270,g.px+dx*scale)),y:Math.max(-250,Math.min(250,g.py+dy*scale))};moveWorld();e.preventDefault()},{signal,passive:false});
  const finish=e=>{if(gesture?.id!==e.pointerId)return;if(gesture.drag)suppressUntil=performance.now()+350;gesture=null};
- for(const event of ['pointerup','pointercancel','lostpointercapture'])host.addEventListener(event,finish,{signal});
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])host.addEventListener(event,finish,{signal});host.addEventListener('pointerleave',e=>{if(gesture?.id===e.pointerId&&!gesture.drag)gesture=null},{signal});
  host.addEventListener('click',e=>{if(performance.now()<suppressUntil&&e.target.closest?.('.lab-live-map')){e.preventDefault();e.stopPropagation()}},{capture:true,signal});
  host.addEventListener('keydown',e=>{const el=e.target.closest?.('svg [data-action="admin-connection-node"]');if(el&&['Enter',' '].includes(e.key)){e.preventDefault();activate(el.dataset.id)}},{signal});
  document.addEventListener('visibilitychange',wake,{signal});document.addEventListener('noise:motion-preferences',wake,{signal});reduced.addEventListener?.('change',wake,{signal});
