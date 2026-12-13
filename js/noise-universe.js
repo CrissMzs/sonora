@@ -80,25 +80,39 @@ export function universeEvidence(edge,graph){
 }
 export function universeEase(progress){const t=Math.max(0,Math.min(1,progress));return 1-(1-t)**3}
 
-// The central artist owns every one of its connections, even off screen.
-export function universeFocus(nodes,{x,y,zoom,width,height}){
- let best=null,distance=Infinity;for(const n of nodes){const px=n.x*zoom+x,py=n.y*zoom+y;if(px<0||px>width||py<0||py>height)continue;const d=(px-width/2)**2+(py-height/2)**2;if(d<distance){distance=d;best=n}}return best
+// Breadth-first, permanent map model. Each edge is unlocked once both artists exist.
+export function universeBuildState(graph){
+ const adjacency=new Map(),loaded=new Set(),edges=new Map();
+ for(const e of graph.edges)for(const id of [e.a,e.b]){if(!adjacency.has(id))adjacency.set(id,[]);adjacency.get(id).push(e)}
+ return {graph,adjacency,loaded,edges,cursor:0,level:0,complete:graph.nodes.length===0}
 }
-export function universeWantedEdges(nodes,adjacency,focus){
- const ids=new Set(nodes.map(n=>n.id)),wanted=new Map();
- if(focus)for(const e of adjacency.get(focus.id)||[])wanted.set(e.key,e);
- for(const n of nodes)for(const e of adjacency.get(n.id)||[])if(ids.has(e.a)&&ids.has(e.b))wanted.set(e.key,e);
- return wanted
+export function universeBuildStep(state,budget=24){
+ if(state.complete)return 0;
+ const order=state.graph.order,depth=order[state.cursor]?.depth;let count=0;
+ while(state.cursor<order.length&&count<budget&&order[state.cursor].depth===depth){
+  const n=order[state.cursor++];state.loaded.add(n.id);state.level=n.depth;count++;
+  for(const e of state.adjacency.get(n.id)||[]){if(state.edges.has(e.key)||!state.loaded.has(e.a)||!state.loaded.has(e.b))continue;
+   const curve=universeLocalCurve(state.graph.byId.get(e.a),state.graph.byId.get(e.b),e.kind,true),{a,c,b}=curve;
+   state.edges.set(e.key,{e,curve,left:Math.min(a.x,c.x,b.x),right:Math.max(a.x,c.x,b.x),top:Math.min(a.y,c.y,b.y),bottom:Math.max(a.y,c.y,b.y)})
+  }
+ }
+ state.complete=state.cursor===order.length;return count
 }
-// Clip the actual quadratic at the first viewport exit, without a giant SVG.
-export function universeClipCurve(curve,rect){
- const {a,c,b}=curve,inside=p=>p.x>=rect.left&&p.x<=rect.right&&p.y>=rect.top&&p.y<=rect.bottom;
- if(!inside(a))return null;
- if(inside(c)&&inside(b))return curve;
+// Clip any quadratic to a rectangle, including links with both endpoints offscreen.
+export function universeCurveParts(curve,rect){
+ const {a,c,b}=curve,inside=p=>p.x>=rect.left-1e-7&&p.x<=rect.right+1e-7&&p.y>=rect.top-1e-7&&p.y<=rect.bottom+1e-7;
  const at=t=>{const u=1-t;return {x:u*u*a.x+2*u*t*c.x+t*t*b.x,y:u*u*a.y+2*u*t*c.y+t*t*b.y}};
- let lo=0,hi=1,found=false;
- for(let i=1;i<=24;i++){const t=i/24;if(!inside(at(t))){hi=t;lo=(i-1)/24;found=true;break}}
- if(!found)return curve;
- for(let i=0;i<16;i++){const m=(lo+hi)/2;if(inside(at(m)))lo=m;else hi=m}
- return {a,c:{x:a.x+(c.x-a.x)*lo,y:a.y+(c.y-a.y)*lo},b:at(lo)}
+ if(inside(a)&&inside(b)&&inside(c))return [curve];
+ const cuts=[0,1],add=(axis,bound)=>{const A=a[axis]-2*c[axis]+b[axis],B=2*(c[axis]-a[axis]),C=a[axis]-bound,put=t=>{if(t>0&&t<1)cuts.push(t)};
+  if(Math.abs(A)<1e-9){if(Math.abs(B)>1e-9)put(-C/B);return}const D=B*B-4*A*C;if(D>=0){const s=Math.sqrt(D);put((-B-s)/(2*A));put((-B+s)/(2*A))}
+ };
+ add('x',rect.left);add('x',rect.right);add('y',rect.top);add('y',rect.bottom);cuts.sort((a,b)=>a-b);
+ const parts=[];for(let i=1;i<cuts.length;i++){const t=cuts[i-1],u=cuts[i];if(u-t<1e-8||!inside(at((t+u)/2)))continue;
+  const p=at(t),q=at(u),mid={x:p.x+(u-t)*((1-t)*(c.x-a.x)+t*(b.x-c.x)),y:p.y+(u-t)*((1-t)*(c.y-a.y)+t*(b.y-c.y))};parts.push({a:p,c:mid,b:q})
+ }return parts
+}
+export function universeSceneEdges(state,rect){
+ const out=new Map();for(const [key,r] of state.edges){if(r.right<rect.left||r.left>rect.right||r.bottom<rect.top||r.top>rect.bottom)continue;
+  const parts=universeCurveParts(r.curve,rect);if(parts.length)out.set(key,{...r,parts})
+ }return out
 }
