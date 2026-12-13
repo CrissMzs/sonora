@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.38',changes:Object.freeze(['Pausa progresiva de 300 ms en navegadores compatibles y pausa antes de reiniciar para actualizar.','Nøise Universe BETA en Pruebas: mapa completo de artistas con zoom por pellizco.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.39',changes:Object.freeze(['Nøise Universe reutiliza el mapa original de Connections, sus fotos, ondas, líneas animadas y movimiento flotante.','Ramas sin límite de profundidad, más hijos por artista, conexiones cruzadas y zoom por pellizco.'])});
