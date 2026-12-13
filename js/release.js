@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.8',changes:Object.freeze(['Reproducir a continuación mantiene la afinidad con la canción de referencia y aprovecha metadatos acústicos sin desviar la cola.','Otros álbumes del artista ordenados por año al final de la vista de álbum.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.9',changes:Object.freeze(['Cola de reproducción: carátulas sin desvanecimientos, filas por bloques pequeños y referencias actualizadas.','El trabajo pendiente del DOM se cancela al cerrar la cola.'])});
