@@ -796,3 +796,9 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #noise-universe-map .universe-offscreen .lab-bubble-in,#noise-universe-map .universe-distant .lab-bubble-in{animation-play-state:paused}
 #noise-universe-map .universe-distant .lab-bubble-caption{visibility:hidden}
 #noise-universe-map .universe-distant .lab-bubble-in{box-shadow:none}
+
+/* Keep the complete graph in a handful of static paths, and animate only nearby portraits. */
+#noise-universe-map .universe-dot{stroke-width:2.4;vector-effect:non-scaling-stroke;stroke-linecap:round;opacity:.82}
+#noise-universe-map .universe-base-edge{stroke-width:.85;vector-effect:non-scaling-stroke}
+#noise-universe-map .universe-distant .universe-base-edge{stroke-width:.45}
+#noise-universe-map .universe-distant .lab-space-wave{visibility:hidden}
