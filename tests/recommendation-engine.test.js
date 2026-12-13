@@ -88,7 +88,7 @@ test('Connections selects the most compatible playable song of the chosen artist
 });
 
 test('Connections tree has unique artists and credits each secondary relationship to its actual parent',()=>{
- const rows=[t('root','Ana',['salsa']),t('ab','Ana',['salsa'],'A',['Ana','Beto']),t('bc','Beto',['salsa'],'B',['Beto','Caro']),t('d','Dani',['metal']),t('e','Eva',['salsa'])];
+ const rows=[t('root','Ana',['salsa']),t('ab','Ana',['salsa'],'A',['Ana','Beto']),t('bc','Beto',['salsa'],'B',['Beto','Caro']),t('caro','Caro',['salsa']),t('d','Dani',['metal']),t('e','Eva',['salsa'])];
  const result=artistConnectionsTree(rows,'Ana',{anchor:rows[0],firstRing:1,secondRing:4});
  assert.equal(result.root.label,'Ana');assert.equal(result.levels[0][0].label,'Beto');
  const child=result.levels[1].find(n=>n.label==='Caro');assert(child);assert.equal(child.parent,result.levels[0][0].key);assert.equal(child.shared,1);
