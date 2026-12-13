@@ -23,3 +23,17 @@ export function universeGraph(tracks,{artistNames,nameKey,trackGenres,current}){
  for(const c of components.slice(1)){const d=c.radius*2+70;if(x+d>span&&row){x=-(main?.radius||0);y+=row;row=0}for(const n of c.nodes){n.x+=x+c.radius;n.y+=y+c.radius}x+=d;row=Math.max(row,d)}
  return {nodes:[...nodes.values()],edges:[...edges.values()],byId:nodes,root,components:components.length,order:components.flatMap(c=>c.nodes)};
 }
+
+// The graph remains complete; only nearby portraits become animated DOM nodes.
+export function universeViewport(nodes,{x,y,zoom,width,height,root,pinned,limit=96}){
+ const result=[],priority=new Set([root,pinned].filter(Boolean)),extra=[];
+ for(const n of nodes){
+  if(priority.has(n.id)){result.push(n);continue}
+  if(zoom<.28)continue;
+  const px=n.x*zoom+x,py=n.y*zoom+y;
+  if(px< -100||px>width+100||py< -100||py>height+100)continue;
+  extra.push({n,d:(px-width/2)**2+(py-height/2)**2});
+ }
+ if(extra.length>limit)extra.sort((a,b)=>a.d-b.d);
+ return result.concat(extra.slice(0,Math.max(0,limit-result.length)).map(x=>x.n));
+}
