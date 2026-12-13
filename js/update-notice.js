@@ -16,6 +16,14 @@ export async function quickNetworkProbe({request=fetch,now=()=>performance.now()
  const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeout),start=now();
  try{const r=await request('js/release.js?noise-network-probe='+Date.now(),{cache:'no-store',signal:c.signal});if(!r.ok)return false;await r.text();return now()-start<timeout}catch{return false}finally{clearTimeout(timer)}
 }
+// Read the published version without waiting for the service worker installation.
+export function parsePublishedVersion(text){const m=String(text||'').match(/NOISE_RELEASE\s*=\s*Object\.freeze\(\s*\{\s*version\s*:\s*['"](\d+\.\d+\.\d+)['"]/);return m?.[1]||null}
+export function bounded(task,ms=7000){
+ let timer;return Promise.race([Promise.resolve().then(task),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('update-timeout')),ms)})]).finally(()=>clearTimeout(timer))
+}
+export async function publishedVersion({request=fetch,timeout=6500}={}){
+ const controller=new AbortController();try{return await bounded(async()=>{const response=await request('js/release.js?noise-network-probe='+Date.now(),{cache:'no-store',signal:controller.signal});if(!response.ok)throw Error('release-http');const version=parsePublishedVersion(await response.text());if(!version)throw Error('release-invalid');return version},timeout)}finally{controller.abort()}
+}
 export function shouldCheckUpdate({opening=false,wifi=false,last=0,now=Date.now()}={}){return (opening&&wifi)||updateDue(last,now)}
 export function shouldShowUpdate(mode,seen,version,last,now=Date.now(),manual=false){return mode==='installed'?seen!==version:manual||updateDue(last,now)}
 function readTime(key){try{return Number(localStorage.getItem(key))||0}catch{return 0}}
@@ -24,7 +32,7 @@ function writeTime(key,now){try{localStorage.setItem(key,String(now))}catch{}}
 export function createUpdateNotice({release,dialog,canCheck,canRestart,beforeRestart}){
  if(!dialog||!validRelease(release)||!('serviceWorker'in navigator))return {start(){},ready(){},check(){},async manual(){return {state:'unsupported'}}};
  const sw=navigator.serviceWorker,title=dialog.querySelector('[data-update-title]'),label=dialog.querySelector('[data-update-version]'),list=dialog.querySelector('[data-update-changes]'),description=dialog.querySelector('[data-update-description]'),later=dialog.querySelector('[data-update-later]'),restart=dialog.querySelector('[data-update-restart]'),status=dialog.querySelector('[data-update-status]');
- let reg=null,started=false,ready=false,checking=null,lastCheck=readTime(LAST_CHECK),lastNotice=readTime(LAST_NOTICE),pending=null,activating=false,timer=0,installedSeen=false,probeAfter=0,manualNotice=false;
+ let reg=null,started=false,ready=false,checking=null,lastCheck=readTime(LAST_CHECK),lastNotice=readTime(LAST_NOTICE),pending=null,activating=false,timer=0,installedSeen=false,probeAfter=0,manualNotice=false,manualTarget=null,manualJob=null,updateFlight=null,registrationFlight=null;const watched=new WeakSet(),registrations=new WeakSet();
  const seen=()=>{try{return localStorage.getItem(SEEN)}catch{return null}};
  const legacySeen=()=>{try{return localStorage.getItem(LEGACY_SEEN)}catch{return null}};
  const mark=v=>{installedSeen=true;try{localStorage.setItem(SEEN,v)}catch{}};
@@ -46,50 +54,50 @@ export function createUpdateNotice({release,dialog,canCheck,canRestart,beforeRes
   const worker=reg.waiting||reg.active;
   const info=await workerInfo(worker);
   if(info&&compareVersions(info.version,release.version)>0){
-   pending={info,mode:'restart',worker:reg.waiting===worker?worker:null};if(force)manualNotice=true;paint();return info
+   pending={info,mode:'restart',worker:reg.waiting===worker?worker:null};if(force||manualTarget){manualNotice=true;if(manualTarget&&compareVersions(info.version,manualTarget)>=0)manualTarget=null}paint();return info
   }else if(pending?.mode==='restart'&&!dialog.open){pending=null}
  }
- function watch(worker){if(!worker)return;worker.addEventListener('statechange',()=>{if(worker.state==='installed'||worker.state==='activated')void discover()})}
+ function watch(worker){if(!worker||watched.has(worker))return;watched.add(worker);worker.addEventListener('statechange',()=>{if(worker.state==='installed'||worker.state==='activated')void discover(!!manualTarget);else if(worker.state==='redundant'&&manualTarget){status.textContent='No se pudo preparar la actualización. Intenta buscarla nuevamente.'}})}
+ function bindRegistration(value){if(!value)return null;reg=value;if(!registrations.has(value)){registrations.add(value);value.addEventListener('updatefound',()=>watch(value.installing))}watch(value.installing);return value}
+ function registration(){if(reg)return Promise.resolve(reg);if(!registrationFlight){const run=Promise.resolve().then(async()=>bindRegistration(await sw.getRegistration()||await sw.register('service-worker.js',{updateViaCache:'none'})));registrationFlight=run;run.then(()=>{if(registrationFlight===run)registrationFlight=null},()=>{if(registrationFlight===run)registrationFlight=null})}return registrationFlight}
+ function requestUpdate(){if(updateFlight)return updateFlight;const run=Promise.resolve().then(async()=>{const current=await registration();if(!current.installing&&!current.waiting)await current.update();watch(current.installing);await discover(!!manualTarget)});updateFlight=run;run.then(()=>{if(updateFlight===run)updateFlight=null},()=>{if(updateFlight===run)updateFlight=null});return run}
  async function check({opening=false}={}){
   if(!ready||document.visibilityState!=='visible')return;
   if(checking)return checking;
   checking=(async()=>{try{
    // Inspect an already staged release without making a network request.
-   if(!reg){reg=await sw.getRegistration();if(reg){reg.addEventListener('updatefound',()=>watch(reg.installing));watch(reg.installing)}}
+   if(!reg)bindRegistration(await bounded(()=>sw.getRegistration(),3500));
    await discover();
    if(!canCheck()||!shouldCheckUpdate({opening,wifi:confirmedWifi(navigator),last:Math.max(lastCheck,readTime(LAST_CHECK))}))return;
    if(Date.now()<probeAfter||slowConnection(navigator))return;
    probeAfter=Date.now()+5*60*1000;
    if(!await quickNetworkProbe()||!canCheck()||document.visibilityState!=='visible')return;
-   if(!reg){reg=await sw.register('service-worker.js',{updateViaCache:'none'});reg.addEventListener('updatefound',()=>watch(reg.installing));watch(reg.installing)}
-   else await reg.update();
+   await bounded(requestUpdate,10000);
    lastCheck=Date.now();writeTime(LAST_CHECK,lastCheck);
    await discover();
   }catch{/* Cached app remains usable offline. */}})();
   try{await checking}finally{checking=null}
  }
- async function waitForInstall(worker){
-  if(!worker||['installed','activated','redundant'].includes(worker.state))return;
-  await new Promise(resolve=>{let timer;const finish=()=>{clearTimeout(timer);worker.removeEventListener('statechange',changed);resolve()};const changed=()=>{if(['installed','activated','redundant'].includes(worker.state))finish()};worker.addEventListener('statechange',changed);timer=setTimeout(finish,45000);changed()});
- }
  async function manual(){
   if(navigator.onLine===false)return {state:'offline'};
-  if(checking)await checking;
-  if(checking)return checking;
-  const run=(async()=>{try{
-   if(!reg){reg=await sw.getRegistration();if(!reg)reg=await sw.register('service-worker.js',{updateViaCache:'none'});reg.addEventListener('updatefound',()=>watch(reg.installing));watch(reg.installing)}
-   if(await discover(true))return {state:'available'};
-   await reg.update();
-   await waitForInstall(reg.installing);
-   lastCheck=Date.now();writeTime(LAST_CHECK,lastCheck);
-   if(await discover(true))return {state:'available'};
-   if(reg.installing)return {state:'installing'};
-   if(reg.waiting)return {state:'unknown'};
-   const info=await workerInfo(reg.active||sw.controller);
-   return {state:info&&compareVersions(info.version,release.version)===0?'current':'unknown'};
-  }catch{return {state:'error'}}})();
-  checking=run;try{return await run}finally{if(checking===run)checking=null}
+  if(manualJob)return manualJob;
+  const run=(async()=>{
+   try{
+    // Detection is independent of the automatic check and shell download.
+    const version=await publishedVersion();
+    if(compareVersions(version,release.version)<=0){
+     if(reg&&(reg.waiting||reg.active)&&await discover(true))return {state:'available'};
+     return {state:'current',version}
+    }
+    manualTarget=version;manualNotice=true;
+    if(reg?.waiting&&await discover(true))return {state:'available',version};
+    const task=requestUpdate();task.catch(()=>{});
+    return {state:'installing',version}
+   }catch(error){return {state:error?.message==='update-timeout'?'timeout':'error'}}
+  })();
+  manualJob=run;try{return await run}finally{if(manualJob===run)manualJob=null}
  }
+
  function postpone(){if(!pending)return;if(pending.mode==='installed'){mark(release.version);pending=null;dialog.close();void discover();return}else{lastNotice=Date.now();writeTime(LAST_NOTICE,lastNotice)}dialog.close()}
  later.onclick=postpone;
  dialog.addEventListener('cancel',e=>{e.preventDefault();if(!activating)postpone()});
@@ -117,7 +125,7 @@ export function createUpdateNotice({release,dialog,canCheck,canRestart,beforeRes
  function opened(){
   if(document.visibilityState!=='visible'){wasHidden=true;return}
   const returning=wasHidden;wasHidden=false;paint();
-  if(returning)void check({opening:true});else void discover();
+  if(returning)void check({opening:true});if(manualTarget){void discover(true);if(!reg?.installing&&!reg?.waiting)void requestUpdate().catch(()=>{})}else if(!returning)void discover();
  }
  function start({existing=false}={}){
   if(started)return;started=true;
@@ -133,7 +141,7 @@ export function createUpdateNotice({release,dialog,canCheck,canRestart,beforeRes
  function finishStartup(){
   if(ready)return;ready=true;
   void check({opening:true});
-  setInterval(()=>{if(document.visibilityState==='visible'){paint();void check()}},60000);
+  setInterval(()=>{if(document.visibilityState==='visible'){paint();if(manualTarget)void discover(true);void check()}},60000);
  }
  return {start,ready:finishStartup,check,manual};
 }
