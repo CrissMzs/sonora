@@ -110,7 +110,7 @@ export class Player extends EventTarget{
   if(!this.context||this.context.state==='closed')return null;
   if(this.graphs.has(audio))return this.graphs.get(audio);
   try{
-   const ctx=this.context;if(!this.eqBus){this.eqBus=createEQBus(ctx,this.eq);const transport=ctx.createGain();this.eqBus.analyser.disconnect(ctx.destination);this.eqBus.analyser.connect(transport);transport.connect(ctx.destination);this.pauseGain=transport;}const source=ctx.createMediaElementSource(audio),meter=ctx.createAnalyser(),level=ctx.createGain(),fade=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain();wet.gain.value=0;meter.fftSize=2048;source.connect(dry);dry.connect(meter);wet.connect(meter);meter.connect(level);level.connect(fade);fade.connect(this.eqBus.input);
+   const ctx=this.context;if(!this.eqBus){this.eqBus=createEQBus(ctx,this.eq);if(!this.singleMedia){const transport=ctx.createGain();this.eqBus.analyser.disconnect(ctx.destination);this.eqBus.analyser.connect(transport);transport.connect(ctx.destination);this.pauseGain=transport;}}const source=ctx.createMediaElementSource(audio),meter=ctx.createAnalyser(),level=ctx.createGain(),fade=ctx.createGain(),dry=ctx.createGain(),wet=ctx.createGain();wet.gain.value=0;meter.fftSize=2048;source.connect(dry);dry.connect(meter);wet.connect(meter);meter.connect(level);level.connect(fade);fade.connect(this.eqBus.input);
    const g={source,meter,level,fade,dry,wet,samples:new Float32Array(meter.fftSize),energy:0};this.graphs.set(audio,g);return g;
   }catch{return null}
  }
@@ -358,7 +358,7 @@ export class Player extends EventTarget{
   if(!local&&(this.deviceGate?.('pause')||this.shareGate?.('pause')))return;
   if(this.pauseFade)return this.pauseFade.promise;
   const audio=this.audio;this.wantPlay=false;this.cancelGapless();
-  if(audio.paused||audio.ended||this.loading){this.cancelCrossfade();audio.pause();this.syncMediaState();this.emit('update');return Promise.resolve()}
+  if(this.singleMedia||audio.paused||audio.ended||this.loading){this.cancelCrossfade();audio.pause();this.syncMediaState();this.emit('update');return Promise.resolve()}
   const gain=this.context?.state==='running'&&this.graphs.has(audio)?this.pauseGain?.gain:null;
   let resolve;const promise=new Promise(r=>{resolve=r}),start=performance.now();
   const f={audio,gain,native:!gain,factor:1,promise,resolve,timer:0,interval:0};this.pauseFade=f;
