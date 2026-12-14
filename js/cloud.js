@@ -391,6 +391,10 @@ export async function migrateVisibility(cursor){
  if(!r.ok)throw await workerFailure(r);return r.json();
 }
 
+export async function adminADN(uid,signal=AbortSignal.timeout(20000)){
+ const u=workerEndpoint('/admin-adn');u.searchParams.set('user',uid);const me=account()?.id;
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});if(!r.ok)throw await workerFailure(r);if(account()?.id!==me)throw Error('La sesión cambió');return r.json()
+}
 export async function listManagedUsers(page=1){
  const u=workerEndpoint('/users');u.searchParams.set('page',String(page));
  const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},cache:'no-store',signal:AbortSignal.timeout(20000)});
