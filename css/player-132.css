@@ -966,62 +966,6 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #now-playing[data-moment-period] .moment-extras-heading{justify-content:flex-end}
 #now-playing[data-moment-period] .moment-extras-heading:not(:has([data-moment-moon]:not([hidden]))){display:none}
 
-/* Shared Connections-inspired glass card for the regular full player.
-   The original Flow/DJ canvases, waveform elements and palette are untouched. */
-#now-playing{
- --transport-glass-alpha:82%;
- --transport-glass-edge:var(--line);
- --transport-glass-shadow:0 10px 30px #00000010;
- --transport-glass-blur:24px;
- --transport-glass-base:var(--panel);
-}
-:root[data-theme=dark] #now-playing{
- --transport-glass-alpha:78%;
- --transport-glass-shadow:0 12px 32px #0004;
-}
-@media(prefers-color-scheme:dark){
- :root[data-theme=system] #now-playing{--transport-glass-alpha:78%;--transport-glass-shadow:0 12px 32px #0004}
-}
-:root[data-theme=oled] #now-playing{
- --transport-glass-alpha:94%;
- --transport-glass-shadow:none;
- --transport-glass-base:#000;
-}
-#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-primary{
- grid-template-rows:10px 40px minmax(0,1fr) auto;
-}
-#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls{
- display:grid;grid-template-columns:minmax(0,1fr);
- align-self:end;min-width:0;min-height:0;box-sizing:border-box;
- gap:clamp(8px,1.35dvh,14px);padding:15px 16px 13px;margin:0;
- position:relative;z-index:2;overflow:visible;
- border:1px solid var(--transport-glass-edge);border-radius:26px;
- background:var(--transport-glass-base);
- background:linear-gradient(145deg,color-mix(in srgb,var(--transport-glass-base) var(--transport-glass-alpha),transparent),color-mix(in srgb,var(--transport-glass-base) 94%,transparent));
- -webkit-backdrop-filter:blur(var(--transport-glass-blur));
- backdrop-filter:blur(var(--transport-glass-blur));
- box-shadow:var(--transport-glass-shadow),inset 0 1px 0 color-mix(in srgb,var(--text) 4%,transparent);
- transition:transform .26s cubic-bezier(.22,.72,.19,1);
-}
-#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>.now-meta{min-width:0}
-#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>.now-meta .now-title-wrap{min-width:0}
-#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>.full-controls .play-btn{width:clamp(48px,8.3dvh,68px);height:clamp(48px,8.3dvh,68px)}
-#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>.now-tools{gap:8px}
-#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>.now-tools>button{height:42px}
-#now-playing.now-compact:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls{transform:translateY(calc(-1 * var(--compact-lift)))}
-#now-playing.now-compact:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>:is(.full-timeline,.full-controls,.now-tools,.now-quality){transform:none}
-@media(max-height:680px){
- #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls{gap:7px;padding:10px 13px}
- #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>.now-tools>button{height:36px}
-}
-@media(max-height:530px){
- #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-primary{grid-template-rows:7px 32px minmax(0,1fr) auto}
- #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls{gap:5px;padding-block:7px}
-}
-@media(prefers-reduced-motion:reduce){
- #now-playing .connections-controls{transition:none}
-}
-
 /* ADN administration, inheriting the active Nøise theme. */
 .adn-picker label{display:grid;gap:6px;margin:12px 0}.adn-picker .field{width:100%;min-width:0}
 .adn-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.adn-metrics>div{display:grid;gap:7px;padding:13px;border:1px solid var(--line);border-radius:15px;background:var(--soft)}.adn-metrics strong{font-size:23px;color:var(--accent);font-variant-numeric:tabular-nums}.adn-metrics small,.adn-rules small,.adn-decision small{color:var(--muted);font-size:12px}
@@ -1029,69 +973,56 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 .adn-rules{display:grid;gap:8px}.adn-rules article,.adn-decision{padding:12px;border-radius:13px;border:1px solid var(--line);background:var(--soft)}.adn-rules article{display:grid;grid-template-columns:1fr auto;gap:5px}.adn-rules article p{grid-column:1/-1;margin:0;font-size:13px;color:var(--muted);line-height:1.4}.adn-decision{margin-top:8px}.adn-decision summary{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}.adn-decision summary span{display:grid;gap:4px;min-width:0}.adn-decision p{font-size:13px;line-height:1.4}
 
 
-/* Nøise: one cover-tinted frosted material for the full transport and lyrics.
-   Broad gradients simulate a blurred palette without another animated layer.
-   Keep geometry, hit targets, Flow/DJ waves and all mode animations intact. */
-#now-playing{
- --noise-card-a:var(--flow-color-a,var(--accent));
- --noise-card-b:var(--flow-color-b,var(--noise-card-a));
- --noise-card-base:var(--panel);
- --noise-card-tint:23%;
- --noise-card-secondary:18%;
- --noise-card-edge:color-mix(in srgb,var(--noise-card-a) 18%,var(--line));
- --noise-card-shadow:0 10px 28px #00000012;
+
+/* Desktop is an independent layout; mobile retains the original unboxed transport. */
+.desktop-expand,.desktop-library-links{display:none}
+@media(min-width:761px) and (hover:hover) and (pointer:fine){
+ .shell{grid-template-columns:clamp(205px,19vw,260px) minmax(0,1fr);grid-template-rows:68px minmax(0,1fr)}
+ .shell>.sidebar{grid-column:1;grid-row:1/-1;padding:20px 12px 12px;gap:5px}
+ .sidebar .brand{font-size:23px;padding:0 9px 12px}
+ .sidebar .nav-item{border-radius:7px;padding:9px 10px;min-height:36px}
+ .sidebar .nav-item.active{background:var(--soft)}
+ .sidebar .side-label{margin-top:12px;padding-inline:10px}
+ .desktop-library-links{display:grid;gap:2px}
+ .desktop-library-links .nav-item{padding-left:24px}
+ .shell>.main{grid-column:2;grid-row:2;min-height:0;padding-bottom:0}
+ .shell>.player{grid-column:2;grid-row:1;display:grid;grid-template-columns:minmax(180px,1fr) minmax(180px,1.45fr) auto auto minmax(95px,.65fr);grid-template-rows:minmax(0,1fr);gap:10px;padding:8px 16px;border-top:0;border-bottom:1px solid var(--line);background:var(--panel);visibility:visible}
+ body:not(.has-track) .shell{grid-template-rows:68px minmax(0,1fr)}
+ body:not(.has-track) .shell>.player{visibility:visible;pointer-events:none}
+ .shell>.player .player-center{grid-column:1;grid-row:1;display:flex;flex-direction:column;justify-content:center;min-width:0;gap:2px}
+ .shell>.player .controls{gap:6px}
+ .shell>.player .controls .icon-btn{width:29px;height:29px}
+ .shell>.player .controls .play-btn{width:34px;height:34px}
+ .shell>.player .controls svg{width:19px;height:19px}
+ .shell>.player .timeline{margin:0;gap:4px}
+ .shell>.player .mini-track{grid-column:2;grid-row:1;cursor:default;min-width:0;border-radius:9px;padding:4px 7px;background:var(--soft);gap:8px}
+ .shell>.player .mini-art{width:42px;height:42px;flex:0 0 42px;border-radius:5px}
+ .shell>.player .mini-like{grid-column:3;grid-row:1}
+ .shell>.player .desktop-expand{display:grid;place-items:center;grid-column:4;grid-row:1;width:32px;height:32px}
+ .shell>.player .player-right{grid-column:5;grid-row:1;gap:5px}
+ .shell>.player .player-right .volume{width:clamp(35px,6vw,90px)}
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]){
+  background:radial-gradient(ellipse at 12% 85%,color-mix(in srgb,var(--flow-color-a,var(--accent)) 45%,transparent),transparent 70%),radial-gradient(ellipse at 91% 5%,color-mix(in srgb,var(--flow-color-b,var(--accent)) 42%,transparent),transparent 67%),#17151d;
+  --text:#fff;--muted:#d0cbd5;--soft:#ffffff16;--line:#ffffff26;--bg:#17151d;--panel:#24202b;color:#fff;
+ }
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-inner{
+  max-width:1320px;display:grid;grid-template-columns:minmax(300px,.85fr) minmax(320px,1.15fr);gap:clamp(18px,4vw,64px);padding:0 clamp(24px,5vw,70px);align-items:start;min-height:100%;
+ }
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-fixed-anchor{display:none}
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-primary{
+  grid-column:1;position:sticky;top:0;grid-template-rows:0 40px minmax(0,1fr) auto auto auto auto auto;gap:9px;padding:14px 0 20px;max-height:850px;min-height:470px;
+ }
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .sheet-handle{visibility:hidden}
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-header>.now-round:first-child{position:relative}
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-extras{grid-column:2;min-height:0;gap:18px;padding:65px 0 25px;transform:none}
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-extras .lyrics-panel{aspect-ratio:auto;height:clamp(300px,65dvh,690px);max-height:none;border:0;border-radius:0;background:transparent;box-shadow:none}
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .lyrics-lines p{font-size:clamp(24px,2.7vw,42px)}
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .lyric-waves{opacity:.4}
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-meta h1{color:#fff}
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-artist{color:#d0cbd5}
 }
-:root[data-theme=dark] #now-playing{
- --noise-card-tint:38%;--noise-card-secondary:30%;--noise-card-shadow:0 12px 30px #0004;
+@media(min-width:761px) and (max-width:1000px) and (hover:hover) and (pointer:fine){
+ .shell>.player{grid-template-columns:minmax(145px,1fr) minmax(120px,1fr) auto auto minmax(35px,.35fr);gap:5px;padding:7px 9px}
+ .shell>.player .player-right .volume,.shell>.player .player-right .volume-icon{display:none}
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-inner{grid-template-columns:minmax(250px,.9fr) minmax(250px,1.1fr);padding-inline:22px;gap:22px}
 }
-@media(prefers-color-scheme:dark){
- :root[data-theme=system] #now-playing{--noise-card-tint:38%;--noise-card-secondary:30%;--noise-card-shadow:0 12px 30px #0004}
-}
-:root[data-theme=oled] #now-playing{
- --noise-card-base:#050505;--noise-card-tint:24%;--noise-card-secondary:19%;--noise-card-shadow:none;
-}
-:root #now-playing:is(.connections-active,[data-moment-period]){
- --noise-card-base:#16131c;--noise-card-tint:38%;--noise-card-secondary:30%;
- --noise-card-edge:color-mix(in srgb,var(--noise-card-a) 22%,#ffffff18);
- --noise-card-shadow:0 12px 30px #0004;
-}
-:root[data-theme=oled] #now-playing:is(.connections-active,[data-moment-period]){
- --noise-card-base:#050505;--noise-card-tint:24%;--noise-card-secondary:19%;--noise-card-shadow:none;
-}
-#now-playing[data-moment-period]{
- --noise-card-a:var(--flow-color-a,var(--moment-live-accent,var(--accent)));
- --noise-card-b:var(--flow-color-b,var(--moment-live-haze,var(--noise-card-a)));
-}
-#now-playing:not(.car-active) .connections-controls,
-#now-playing:not(.car-active) .now-extras .lyrics-panel,
-#lyrics-full{
- --noise-card-material:
-   radial-gradient(ellipse at 4% 0%,color-mix(in srgb,var(--noise-card-a) var(--noise-card-tint),transparent),transparent 74%),
-   radial-gradient(ellipse at 100% 58%,color-mix(in srgb,var(--noise-card-b) var(--noise-card-secondary),transparent),transparent 78%),
-   linear-gradient(155deg,color-mix(in srgb,var(--noise-card-base) 96%,transparent),var(--noise-card-base));
- background:var(--noise-card-base);
- background:var(--noise-card-material)!important;
-}
-#now-playing:not(.car-active) .connections-controls,
-#now-playing:not(.car-active) .now-extras .lyrics-panel{
- border-color:var(--noise-card-edge);
- box-shadow:var(--noise-card-shadow),inset 0 1px 0 color-mix(in srgb,var(--noise-card-a) 15%,transparent);
- -webkit-backdrop-filter:blur(20px);
- backdrop-filter:blur(20px);
-}
-#now-playing:not(.car-active) .now-extras .lyrics-panel,
-#lyrics-full{
- --noise-card-a:var(--lyrics-a,var(--flow-color-a,var(--accent,#9b85bd)));
- --noise-card-b:var(--lyrics-b,var(--flow-color-b,var(--noise-card-a)));
- --noise-card-base:#191620;
- --noise-card-tint:44%;
- --noise-card-secondary:35%;
- --noise-card-edge:color-mix(in srgb,var(--noise-card-a) 22%,#ffffff18);
- --noise-card-shadow:0 8px 24px #0002;
-}
-:root[data-theme=oled] :is(#now-playing .now-extras .lyrics-panel,#lyrics-full){
- --noise-card-base:#050505;--noise-card-tint:31%;--noise-card-secondary:25%;--noise-card-shadow:none;
-}
-#now-playing:not(.car-active) .now-extras .lyrics-panel{border:1px solid var(--noise-card-edge)}
-/* Preserve the lyrics' own waveform and text; remove decorative speckles in Moments. */
-#now-playing[data-moment-period] .now-extras .lyrics-panel::before{opacity:0}
