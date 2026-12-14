@@ -9,3 +9,18 @@ export async function decodeTail(ctx,blob,seconds){if(!blob||blob.size>16*1024*1
 export function fitsTailDecodeBudget(duration,sampleRate=48000,channels=2,budget=80*1024*1024){
  return Number.isFinite(duration)&&duration>0&&Number.isFinite(sampleRate)&&sampleRate>0&&duration*sampleRate*Math.max(2,Number(channels)||2)*4<=budget;
 }
+
+// Hardware output latency is shared by both branches of the same AudioContext.
+// Estimate source handoff cost separately, using the context clock.
+export function iosFadeLead(estimate,baseLatency=0){
+ const base=Number.isFinite(baseLatency)?Math.max(0,Math.min(.08,baseLatency)):0;
+ return Math.max(.08,Math.min(.75,(Number.isFinite(estimate)?estimate:.18)+base))
+}
+export function iosFadeEstimate(previous,elapsed){
+ if(!Number.isFinite(elapsed)||elapsed<0||elapsed>3)return previous;
+ const sample=Math.min(.65,elapsed);return Number.isFinite(previous)?previous*.7+sample*.3:sample
+}
+export function iosFadeWindow(start,length,ready,requested){
+ const end=start+length,at=Math.max(start,Math.min(end,ready));
+ return {at,end:Math.min(end,at+Math.max(0,requested)),remaining:Math.max(0,end-at)}
+}
