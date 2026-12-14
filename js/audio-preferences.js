@@ -167,3 +167,30 @@ export function iosReverseHandoffPlan(previous,next,now,earliest,rate=48000){
  if(at-next.clock>.12||Math.abs(drift)>.025||Math.abs(next.error)>.004||Math.abs(next.error+drift*(at-next.clock))>.004)return null;
  return {at,ramp:.008,verified:true,error:next.error};
 }
+
+// A valid match must advance with the audio clock. A cached analyser frame
+// or a repeated beat must not qualify as a fresh position measurement.
+export function iosStablePCM(history,{count=3,tolerance=.004,minSpan=.08,maxSpan=.3}={}){
+ const rows=history.slice(-count);
+ if(rows.length<count||rows.some(x=>![x.clock,x.rendered].every(Number.isFinite)))return false;
+ const dt=rows.at(-1).clock-rows[0].clock;
+ if(dt<minSpan||dt>maxSpan)return false;
+ for(let i=1;i<rows.length;i++){
+  const a=rows[i-1],b=rows[i],elapsed=b.clock-a.clock;
+  if(elapsed<=0||Math.abs(b.rendered-a.rendered-elapsed)>tolerance)return false;
+  if(Number.isFinite(a.decoded)&&Number.isFinite(b.decoded)&&Math.abs(b.decoded-a.decoded-elapsed)>tolerance)return false;
+ }
+ return true;
+}
+export function iosVerifiedHandoffPlan(history,now,earliest,rate=48000){
+ if(!iosStablePCM(history))return null;
+ const rows=history.slice(-3);
+ if(rows.some(x=>!Number.isFinite(x.error)||Math.abs(x.error)>.003))return null;
+ return iosReverseHandoffPlan(rows[1],rows[2],now,earliest,rate);
+}
+// Every seek calibration is scoped to the current transport, not inherited
+// from another song. Compute the offset from the actual write timestamp.
+export function iosTrackSeekLead(attempt,sample){
+ if(!attempt||!sample||![attempt.target,attempt.clock,sample.clock,sample.rendered].every(Number.isFinite)||sample.clock<attempt.clock)return null;
+ return Math.max(-.45,Math.min(1.5,attempt.target+(sample.clock-attempt.clock)-sample.rendered));
+}
