@@ -138,3 +138,30 @@ test('Connections reflects the ordered automatic queue, including its root and a
 test('Radio exposes exact artist, base and sequence weights without changing selection',()=>{
  const rows=Array.from({length:20},(_,j)=>t('diag'+j,'Artist '+j,['salsa']));const args=[rows,[],[],[],[],rows[0],[],[],8,AUTOPLAY_TUNING_DEFAULTS,()=>.5,rows,null,[]],trace={};const plain=graphAutoplayBatch(...args),actual=graphAutoplayBatch(...args,trace);assert.deepEqual(actual.map(t=>t.id),plain.map(t=>t.id));assert.equal(trace.selected.length,actual.length);for(const d of trace.selected){assert(Math.abs(Object.values(d.radio.components).reduce((a,b)=>a+b,0)-d.score)<1e-9);assert(Math.abs(d.score+Object.values(d.sequence.components).reduce((a,b)=>a+b,0)-d.finalScore)<1e-9);assert.equal(d.radio.artistContribution,d.radio.components.artist);assert(d.alternatives.every(x=>x.score<=d.finalScore))}
 });
+
+test('English trap radio never leaks into reggaeton or Latin trap despite strong ADN',()=>{
+ const anchor={...t('trap','Artist A',['trap','hip hop']),language:'en',bpm:140,energy:.8};
+ const own={...t('own','Artist A',['trap']),language:'en',bpm:142,energy:.78};
+ const near={...t('near','Artist B',['trap','hip hop']),language:'en',bpm:145,energy:.77};
+ const latin={...t('latin','Artist C',['latin trap','trap','hip hop']),language:'es',bpm:140,energy:.8};
+ const reggaeton={...t('reggaeton','Artist D',['reggaeton','trap']),bpm:140,energy:.8};
+ const featured={...t('featured','Artist A',['reggaeton','trap'],'Other',['Artist A','Artist C']),bpm:140,energy:.8};
+ const spanish={...t('spanish','Artist E',['trap','hip hop']),language:'es',bpm:140,energy:.8};
+ const all=[anchor,own,near,latin,reggaeton,featured,spanish],favorites=['latin','reggaeton','featured','spanish'];
+ const stats=favorites.map(id=>({id,day:'2026-12-14',seconds:99999,plays:999,completed:999}));
+ const run=(blocked=[])=>ids(graphAutoplayBatch(all,stats,favorites,favorites,[{tracks:all.map(x=>x.id)}],anchor,[],blocked,16,AUTOPLAY_TUNING_DEFAULTS,rng,all));
+ assert.deepEqual(new Set(run()),new Set(['own','near']));
+ assert.deepEqual(run(['own','near']),[]);
+});
+test('Latin trap radio retains the selected scene instead of crossing into generic English trap',()=>{
+ const a=t('a','A',['latin trap','trap']),b=t('b','B',['latin trap','trap']),c=t('c','C',['trap','hip hop']),all=[a,b,c];
+ assert.deepEqual(ids(graphAutoplayBatch(all,[{id:'c',completed:999,seconds:99999,plays:999}],['c'],[],[],a,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all)),['b']);
+});
+test('autoplay ranks better song-level similarity ahead of ADN and artist balancing',()=>{
+ const a={...t('a','A',['trap']),bpm:140,energy:.85,danceability:.8};
+ const similar={...t('similar','B',['trap']),bpm:142,energy:.83,danceability:.78};
+ const less={...t('less','C',['hip hop']),bpm:140,energy:.5,danceability:.5};
+ const all=[a,similar,less],history=[{id:'less',day:'2026-12-14',completed:999,seconds:99999,plays:999}];
+ const actual=graphAutoplayBatch(all,history,['less'],['less'],[],a,[],[],2,AUTOPLAY_TUNING_DEFAULTS,rng,all,[similar,similar,similar,similar],[]);
+ assert.equal(actual[0]?.id,'similar');
+});
