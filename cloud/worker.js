@@ -377,7 +377,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:7,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:8,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/personal-usage'&&req.method==='GET'){
  const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -541,6 +541,10 @@ if(u.pathname==='/lyrics'&&req.method==='GET'){
 if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
  stage='artist photo authorization';const photoActor=await member(req,env);if(photoActor.status!==200)return reply('Unauthorized',photoActor.status);
  if(!photoActor.admin&&(req.method!=='GET'||u.searchParams.has('choices')||u.searchParams.has('file')||u.searchParams.has('artwork')))return reply('Unauthorized',403);
+ if(req.method==='GET'&&u.searchParams.get('index')==='1'){
+  const page=await env.MUSIC.list({prefix:'music/artists/',limit:1000,include:['customMetadata'],...(u.searchParams.get('cursor')?{cursor:u.searchParams.get('cursor')}:{})});
+  return json({photos:page.objects.filter(o=>/^music\/artists\/[a-f0-9]{64}\.jpg$/.test(o.key)&&o.customMetadata?.name).map(o=>({name:o.customMetadata.name,version:o.etag,uploaded:o.uploaded?.getTime()||0})),cursor:page.truncated?page.cursor:null});
+ }
  const name=(u.searchParams.get('name')||'').trim(),normalize=v=>String(v||'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es').replace(/\s+/g,' '),normalized=normalize(name);
  if(!normalized||name.length>120)return reply('Invalid artist',400);
  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(normalized)))].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -571,7 +575,7 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
   galleryBytes+=bytes.length;seen.add(source);choices.push({source,credit,type:response.headers.get('Content-Type'),data:btoa(binary),current:response.headers.get('X-Sonora-Photo-Cached')==='1'});return null;
  };
  const existing=!selectedFile&&!selectedArtwork&&page===0?await env.MUSIC.get(key):null;if(existing){const result=await offer(new Response(existing.body,{headers:photoHeaders(existing.customMetadata?.source,existing.customMetadata?.credit,true)}));if(result)return result;}
- if(!photoActor.admin)return reply('artist-photo:not-found',404);
+ if(u.searchParams.get('cachedOnly')==='1'||!photoActor.admin)return reply('artist-photo:not-found',404);
  stage='artist profile lookup';
  // Provider failures are not evidence that an artist has no photo.
  const galleryDeadline=Date.now()+55000;
