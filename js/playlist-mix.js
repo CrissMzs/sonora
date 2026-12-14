@@ -26,7 +26,7 @@ export function mixWaveform(buffer,start,length,count=110){
 // Negative incoming offset delays the first sample instead of seeking it.
 export function mixWindow(mix,outDuration,inDuration=Infinity){
  const outRate=mixRate(mix.outRate),inRate=mixRate(mix.inRate);
- const duration=Math.min(mix.duration,Math.max(0,outDuration/2),Number.isFinite(inDuration)?Math.max(0,inDuration/2):Infinity);
+ const duration=Math.min(mix.duration,Math.max(0,outDuration*.45/outRate),Number.isFinite(inDuration)?Math.max(0,inDuration*.5/inRate):Infinity);
  const outSpan=duration*outRate, outMax=Math.max(0,outDuration*.45-outSpan),inMax=Math.max(0,Math.min(inDuration*.45,inDuration-duration*inRate));
  const outOffset=clamp(mix.outOffset,-Math.max(0,duration-.25)*outRate,outMax);
  const inOffset=clamp(mix.inOffset,-Math.max(0,duration-.25),inMax);
