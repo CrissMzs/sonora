@@ -279,7 +279,7 @@ export class Player extends EventTarget{
    this.iosHandoffEstimate=iosFadeEstimate(this.iosHandoffEstimate,ctx.currentTime-before);
    if(audio.paused||!this.wantPlay)throw Error('Native mix handoff unavailable');
    if(!await this.waitMixClock(ctx.currentTime+.06,active)){if(active())throw Error('Audio clock suspended');return}
-   let difference=audio.currentTime-tail.position();try{g.meter.getFloatTimeDomainData(g.samples);const found=iosTailAlignment(item.incoming,audio.currentTime,g.samples,ctx.sampleRate);if(found?.matched)difference=found.offset+item.incoming.start-tail.position()}catch{}
+   let difference=audio.currentTime-tail.position();try{const measuredAt=ctx.currentTime;g.meter.getFloatTimeDomainData(g.samples);const found=iosTailAlignment(item.incoming,audio.currentTime,g.samples,ctx.sampleRate);if(found?.matched)difference=found.offset+item.incoming.start+(ctx.currentTime-measuredAt)-tail.position()}catch{}
    if(Math.abs(difference)>.018&&Math.abs(difference)<1.5){await this.playMixPosition(gen,audio,Math.max(0,Math.min(item.incoming.duration-.05,tail.position()+Math.max(0,this.iosHandoffEstimate||0)*.5)));if(!active())return}
    const handoff=ctx.currentTime;inc.gain.gain.cancelScheduledValues(handoff);inc.gain.gain.setValueAtTime(1,handoff);inc.gain.gain.linearRampToValueAtTime(0,handoff+.018);g.fade.gain.cancelScheduledValues(handoff);g.fade.gain.setValueAtTime(0,handoff);g.fade.gain.linearRampToValueAtTime(1,handoff+.018);
    if(await this.waitMixClock(handoff+.02,active)){tail.completed=true;this.stopBufferTail();this.syncMediaState();this.emit('update')}else if(active())throw Error('Audio clock suspended');
