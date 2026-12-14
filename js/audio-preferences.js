@@ -95,3 +95,31 @@ export function iosMixStartPlan({now,observedAt,rendered,mark,duration,inDelay=0
  const origin=at-phase,entry=origin+inDelay,entryAt=Math.max(at,entry),entryElapsed=Math.max(0,at-entry);
  return {at,origin,phase,source,entry,entryAt,entrySource:inStart+entryElapsed*inRate,remaining:duration-phase,inRemaining:duration-Math.max(phase,inDelay)};
 }
+
+// No fixed duration or compressed-file size restriction for custom mixes.
+// Ordinary tracks use the original context. For long sources, decode at a
+// supported lower sample rate so the PCM allocation scales with the device budget.
+export function mixDecodeRates(duration,rate,budget=64*1024*1024){
+ const native=Number.isFinite(rate)&&rate>0?rate:48000;
+ const seconds=Number.isFinite(duration)&&duration>0?duration:0;
+ const target=seconds?Math.min(native,Math.max(8000,budget/(seconds*8))):native;
+ const rates=[native,48000,44100,32000,24000,22050,16000,12000,8000].filter(n=>n<=target+1);
+ if(!rates.length)rates.push(Math.max(8000,Math.floor(target)));
+ return [...new Set(rates)].sort((a,b)=>b-a);
+}
+export async function decodeMixAudio(ctx,blob,duration,signal){
+ if(!blob?.size)throw Error('Audio no disponible');
+ let error;
+ for(const rate of mixDecodeRates(duration,ctx.sampleRate)){
+  if(signal?.aborted)throw Error('Cancelado');
+  try{
+   const Offline=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;
+   const decoder=rate===ctx.sampleRate||!Offline?ctx:new Offline(1,1,rate);
+   const decoded=await decoder.decodeAudioData(await blob.arrayBuffer());
+   if(signal?.aborted)throw Error('Cancelado');
+   if(!decoded?.length||!Number.isFinite(decoded.duration)||decoded.duration<=0)throw Error('Audio no válido');
+   return decoded;
+  }catch(e){if(signal?.aborted)throw e;error=e;if(!(globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext))break}
+ }
+ throw error||Error('No se pudo preparar el audio');
+}
