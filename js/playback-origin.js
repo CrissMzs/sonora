@@ -1,3 +1,4 @@
+import {normalizePlaylistMix} from './playlist-mix.js';
 // The origin belongs to the playback queue, not the currently displayed screen.
 const fixed={search:'Búsqueda',favorites:'Favoritos',songs:'Música',all:'Biblioteca',downloads:'Descargadas',recent:'Recientes',wrapped:'Resumen mensual',flow:'Nøise Flow',dj:'Nøise DJ',moments:'Nøise Moments',bookmarks:'Marcadores'};
 const decode=v=>{try{return decodeURIComponent(v)}catch{return ''}};
@@ -16,6 +17,7 @@ export function createPlaybackOrigin(context,{title='',fromSearch=false}={}){
 }
 export function restorePlaybackOrigin(value){
  if(!value||typeof value!=='object')return null;
+ if(value.kind==='shared-mix'&&typeof value.route==='string'&&/^(shared-playlist|person-playlist):[^:]+(?::[^:]+)?$/.test(value.route)&&value.route.length<=2048&&typeof value.label==='string'&&Array.isArray(value.tracks)){const tracks=[...new Set(value.tracks.filter(x=>typeof x==='string'&&x.length>0&&x.length<=150))].slice(0,50000),mix=normalizePlaylistMix(value.mix,tracks);if(mix?.enabled&&tracks.length)return {kind:'shared-mix',label:value.label.slice(0,250),route:value.route,tracks,mix};return null;}
  if(['playlist','album','artist','genre'].includes(value.kind)&&typeof value.route==='string'&&value.route.startsWith(value.kind+':')&&typeof value.label==='string'&&value.label.trim())return createPlaybackOrigin(value.route,{title:value.label});
  if(value.kind==='selection'&&typeof value.route==='string'&&value.route.startsWith('noise-selection:'))return createPlaybackOrigin(value.route);
  if(Object.hasOwn(fixed,value.kind))return createPlaybackOrigin(value.kind);
