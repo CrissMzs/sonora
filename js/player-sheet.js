@@ -35,12 +35,13 @@ export function createPlayerSheet(sheet){
  function measureCompact(){
   if(!meta||!compactHeader||!timeline)return;
   const s=sheet.getBoundingClientRect(),title=sheet.querySelector('#full-title'),m=(title||meta).getBoundingClientRect(),h=compactHeader.getBoundingClientRect(),tl=timeline.getBoundingClientRect();
+  const transport=timeline.closest('.connections-controls');let cardY=0;try{const matrix=transport&&getComputedStyle(transport).transform;if(matrix&&matrix!=='none')cardY=new DOMMatrixReadOnly(matrix).m42}catch{}
   // The title remains in the original layout, even while hidden. Only the lower
   // controls are translated, so measuring the threshold cannot feed back into itself.
-  const titleTop=m.top-s.top+sheet.scrollTop;
+  const titleTop=m.top-s.top+sheet.scrollTop-cardY;
   threshold=compactPlayerThreshold(titleTop,sheet.clientHeight,h.height);
   const transform=getComputedStyle(timeline).transform;let translatedY=0;try{if(transform&&transform!=='none')translatedY=new DOMMatrixReadOnly(transform).m42}catch{if(compact)translatedY=-(parseFloat(sheet.style.getPropertyValue('--compact-lift'))||0)}
-  const unshifted=tl.top-s.top+sheet.scrollTop-translatedY;
+  const unshifted=tl.top-s.top+sheet.scrollTop-translatedY-cardY;
   const lift=Math.max(0,unshifted-threshold.enter-h.height-12);
   sheet.style.setProperty('--compact-lift',Math.round(lift)+'px');
   sheet.style.setProperty('--collapse-distance',Math.ceil(threshold.enter+lift+24)+'px');
