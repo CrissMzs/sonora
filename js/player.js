@@ -55,7 +55,7 @@ export class Player extends EventTarget{
  syncMediaPosition(force=false){
   const session=navigator.mediaSession;if(typeof session?.setPositionState!=='function')return;
   try{
-   const duration=this.duration,tail=this.bufferTail,elapsed=tail?.rateMix?this.context.currentTime-tail.startIn:0,rate=tail?.rateMix?(elapsed<=tail.hold?tail.rate:tail.recovery?tail.rate+(1-tail.rate)*Math.min(1,Math.max(0,(elapsed-tail.hold)/tail.recovery)):1):this.audio.playbackRate;
+   const duration=this.duration,tail=this.bufferTail,elapsed=tail?.rateMix?this.context.currentTime-tail.startIn:0,rate=tail?.rateMix&&!tail.nativeCommitted?(elapsed<=tail.hold?tail.rate:tail.recovery?tail.rate+(1-tail.rate)*Math.min(1,Math.max(0,(elapsed-tail.hold)/tail.recovery)):1):this.audio.playbackRate;
    if(Date.now()<this.nativeSeekUntil||(!force&&this.audio.seeking))return;
    if(!this.track){if(force)session.setPositionState();this.mediaPositionKey='';return}
    if(!Number.isFinite(duration)||duration<=0)return;
@@ -236,8 +236,12 @@ export class Player extends EventTarget{
  // On iOS only one HTMLMediaElement ever plays or loads media. The outgoing
  // tail is a short AudioBufferSourceNode, not a second Now Playing candidate.
  stopBufferTail(){
-  const tail=this.bufferTail;if(!tail)return;this.bufferTail=null;
-  clearTimeout(tail.timer);clearInterval(tail.timer);if(tail.rateMix){if(!tail.completed&&tail.gen===this.generation&&tail.trackId===this.track?.id){if(!tail.assigned){this.audio.pause();this.audio.src=tail.src;this.audio.preload='auto';tail.assigned=true;if(tail.oldURL)URL.revokeObjectURL(tail.oldURL);this.media(this.track)}this.pendingPosition=tail.position();this.applyPosition();if(this.wantPlay)queueMicrotask(()=>{if(this.generation===tail.gen&&!this.bufferTail&&this.wantPlay)void this.playSource(tail.gen)})}if(!tail.assigned&&tail.oldURL)URL.revokeObjectURL(tail.oldURL);for(const n of tail.nodes){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}}tail.node.onended=null;try{tail.node.stop()}catch{}for(const node of [tail.node,tail.gain,tail.bass])try{node?.disconnect()}catch{}
+  const tail=this.bufferTail;if(!tail)return;
+  // A scheduled swap may already be audible while JS is still waiting for
+  // the cleanup callback. Never use the recovery seek after that boundary.
+  if(tail.nativeScheduled&&this.context?.currentTime>=tail.nativeAudibleAt&&tail.gen===this.generation&&tail.trackId===this.track?.id){tail.nativeCommitted=true;tail.completed=true;this.pendingPosition=null}
+  this.bufferTail=null;
+  clearTimeout(tail.timer);clearInterval(tail.timer);if(tail.rateMix){if(!tail.completed&&!tail.nativeCommitted&&tail.gen===this.generation&&tail.trackId===this.track?.id){if(!tail.assigned){this.audio.pause();this.audio.src=tail.src;this.audio.preload='auto';tail.assigned=true;if(tail.oldURL)URL.revokeObjectURL(tail.oldURL);this.media(this.track)}this.pendingPosition=tail.position();this.applyPosition();if(this.wantPlay)queueMicrotask(()=>{if(this.generation===tail.gen&&!this.bufferTail&&this.wantPlay)void this.playSource(tail.gen)})}if(!tail.assigned&&tail.oldURL)URL.revokeObjectURL(tail.oldURL);for(const n of tail.nodes){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}}tail.node.onended=null;try{tail.node.stop()}catch{}for(const node of [tail.node,tail.gain,tail.bass])try{node?.disconnect()}catch{}
   const g=this.graphs.get(this.audio);if(g&&this.context){const at=this.context.currentTime;g.fade.gain.cancelScheduledValues(at);g.fade.gain.setValueAtTime(1,at);this.resetMixBass(g)}
  }
  async prepareSingleCrossfade(track,key,mix=null){
@@ -328,18 +332,39 @@ export class Player extends EventTarget{
  // On iOS, reverse the outgoing handoff: keep the decoded lane audible,
  // warm up the native lane muted, measure both rendered waveforms, and
  // schedule the swap before its deadline on the same audio clock.
+ // Internal seeks must never enter pendingPosition: a delayed canplay or
+ // loadedmetadata can otherwise replay a previously requested timestamp.
+ async seekMutedMixIOS(tail,audio,target,active){
+  const ctx=this.context;
+  const ready=()=>active()&&this.audio===audio&&this.generation===tail.gen&&!tail.nativeCommitted&&!tail.nativeScheduled;
+  if(!ready())return false;
+  this.pendingPosition=null;
+  const until=ctx.currentTime+2.5;
+  while(ready()&&audio.readyState<1&&ctx.currentTime<until){if(!await this.waitMixClock(Math.min(until,ctx.currentTime+.035),ready))return false}
+  if(!ready()||audio.readyState<1||!Number.isFinite(audio.duration))return false;
+  const position=Math.max(0,Math.min(audio.duration-.025,target));
+  // Exactly one native time write per attempt, and only while muted.
+  try{if(Math.abs(audio.currentTime-position)>.001)audio.currentTime=position}catch{return false}
+  if(!ready())return false;
+  const seekDeadline=ctx.currentTime+2;
+  while(ready()&&(audio.seeking||audio.readyState<2)&&ctx.currentTime<seekDeadline){if(!await this.waitMixClock(Math.min(seekDeadline,ctx.currentTime+.035),ready))return false}
+  if(!ready()||audio.seeking||audio.readyState<2)return false;
+  if(audio.paused)await this.playSource(tail.gen);
+  return ready()&&!audio.paused&&!audio.seeking&&audio.readyState>=2;
+ }
  async alignReverseIOS(item,tail,g,end,active){
   const ctx=this.context,audio=this.audio,reference=item.incoming;
-  const deadline=Math.min(end+7,ctx.currentTime+Math.max(0,reference.start+reference.buffer.duration-tail.position()-.18));
+  const deadline=Math.min(end+12,ctx.currentTime+Math.max(0,reference.start+reference.buffer.duration-tail.position()-.35));
   let lead=Number.isFinite(this.iosReverseLead)?this.iosReverseLead:(this.iosIncomingStartup??.15)+(this.iosIncomingLag??0);
-  let previous=null,last=null,retries=0,nextRetry=0,learned=false,appliedLead=lead,rateTrial=false;
+  let previous=null,last=null,retries=0,nextRetry=0,learned=false,appliedLead=lead;
   const projected=()=>ctx.currentTime<end&&tail.recovery?tail.positionAt(end)-(end-ctx.currentTime):tail.position();
   const seek=async()=>{
    if(!active())return false;
    const position=projected(),target=Math.max(0,Math.min(reference.duration-.05,position+lead));
    appliedLead=target-position;learned=false;previous=null;last=null;
-   await this.playMixPosition(tail.gen,audio,target);
-   nextRetry=ctx.currentTime+.22;return active()&&!audio.paused;
+   if(!await this.seekMutedMixIOS(tail,audio,target,active))return false;
+   // Do not accept PCM left in the analyser from before the seek.
+   nextRetry=ctx.currentTime+.24;return active()&&!audio.paused;
   };
   const read=()=>{
    if(audio.paused||audio.seeking||audio.readyState<2||audio.playbackRate!==1||!tail.reverseMeter)return null;
@@ -355,7 +380,7 @@ export class Player extends EventTarget{
    // compare PCM at 1x, once both lanes have the same sample progression.
    if(tail.recovery&&ctx.currentTime<end&&!await this.waitMixClock(end,active))return null;
    while(active()&&ctx.currentTime<deadline){
-    if(!await this.waitMixClock(Math.min(deadline,ctx.currentTime+.045),active))return null;
+    if(!await this.waitMixClock(Math.min(deadline,Math.max(ctx.currentTime+.045,nextRetry)),active))return null;
     let sample=null;try{sample=read()}catch{}
     if(!active())return null;
     if(!sample){previous=null;continue}
@@ -366,19 +391,10 @@ export class Player extends EventTarget{
     if(plan)return plan;
     previous=sample;
     if(Math.abs(sample.error)>.004&&ctx.currentTime>=nextRetry&&deadline-ctx.currentTime>1.1){
-     // For a small residual error, steer only the inaudible native lane;
-     // avoid re-seeking WebKit and then measure again at normal speed.
-     if(!rateTrial&&Math.abs(sample.error)<=.045){
-      rateTrial=true;const correction=sample.error>0?-.08:.08;
-      this.applyNativeMixRate(audio,1+correction);
-      const until=ctx.currentTime+Math.abs(sample.error/correction);
-      if(!await this.waitMixClock(until,active))return null;
-      this.resetNativeMixRate(audio);previous=null;nextRetry=ctx.currentTime+.14;
-      if(!await this.waitMixClock(nextRetry,active))return null;
-     }else if(retries<4){
-      retries++;if(!rateTrial)lead=iosReverseSeekLead(appliedLead,sample.error);rateTrial=false;this.iosReverseLead=lead;
-      if(!await seek())return null;
-     }
+     // Never change the playback rate of the native lane: WebKit can
+     // rebuild its decode pipeline when it returns to 1x. Correct only
+     // while muted, then allow it to settle and verify fresh PCM again.
+     if(retries<6){retries++;lead=iosReverseSeekLead(appliedLead,sample.error);this.iosReverseLead=lead;if(!await seek())return null}
     }
    }
    // Emergency path only: if the signal is silent/ambiguous or the browser
@@ -386,7 +402,8 @@ export class Player extends EventTarget{
    if(!active()||audio.paused||audio.seeking||audio.readyState<2)return null;
    return {at:Math.max(end,ctx.currentTime+.025),ramp:.008,verified:false,error:last?.error};
   }finally{
-   if(this.audio===audio&&this.generation===tail.gen)this.resetNativeMixRate(audio);
+   // Never touch playbackRate or currentTime after the native lane is armed.
+   if(active()&&this.audio===audio&&this.generation===tail.gen)this.pendingPosition=null;
   }
  }
  async startRateMixIOS(item){
@@ -460,9 +477,14 @@ export class Player extends EventTarget{
     if(!swap||audio.paused||audio.seeking||audio.readyState<2)throw Error('Native mix handoff unavailable');
     // Both sides are scheduled together, not sequentially by JS callbacks.
     const handoff=swap.at,ramp=swap.ramp,finished=handoff+(swap.verified?ramp:2*ramp);
+    this.pendingPosition=null;tail.nativeScheduled=true;tail.nativeAudibleAt=handoff+(swap.verified?0:ramp);
     inc.gain.gain.cancelScheduledValues(handoff);inc.gain.gain.setValueAtTime(1,handoff);inc.gain.gain.linearRampToValueAtTime(0,handoff+ramp);
     g.fade.gain.cancelScheduledValues(handoff);g.fade.gain.setValueAtTime(0,handoff);if(!swap.verified)g.fade.gain.setValueAtTime(0,handoff+ramp);g.fade.gain.linearRampToValueAtTime(1,finished);
-    if(await this.waitMixClock(finished+.003,active)){tail.completed=true;this.stopBufferTail();this.syncMediaState();this.emit('update')}else if(active())throw Error('Audio clock suspended');
+    if(await this.waitMixClock(finished,active)){
+     // Commit native ownership BEFORE any cleanup, UI or Media Session update.
+     // There is no seek, play(), rate reset or second transfer after this point.
+     tail.nativeCommitted=true;tail.completed=true;this.pendingPosition=null;this.stopBufferTail();this.mediaPositionKey='';this.syncMediaState();this.emit('update');
+    }else if(active())throw Error('Audio clock suspended');
     return;
    }
    const warmAt=recovery?end:Math.max(startIn+.08,end-.65);
@@ -553,7 +575,7 @@ export class Player extends EventTarget{
    this.gaplessPending=null;return item;
   }catch{if(this.gaplessPending===item)this.cancelGapless();return null}
  }
- get position(){if(this.bufferTail?.rateMix)return this.bufferTail.position();return this.pendingPosition!==null?this.pendingPosition:(Number.isFinite(this.audio.currentTime)?this.audio.currentTime:0)}
+ get position(){if(this.bufferTail?.rateMix&&!this.bufferTail.nativeCommitted)return this.bufferTail.position();return this.pendingPosition!==null?this.pendingPosition:(Number.isFinite(this.audio.currentTime)?this.audio.currentTime:0)}
  get duration(){if(!this.track)return 0;if(this.bufferTail?.rateMix)return this.bufferTail.duration;return this.audio.getAttribute('src')&&this.audio.readyState>=1&&Number.isFinite(this.audio.duration)&&this.audio.duration>0?this.audio.duration:(Number(this.track.duration)||0)}
  emit(name,detail){if(name==='update')this.neural.sync();this.dispatchEvent(new CustomEvent(name,{detail}))}
  release(){this.cancelPauseFade();this.cancelGapless();this.neural.stop();this.fadePrime?.cleanup();this.cancelCrossfade();this.sourceBlob=null;clearTimeout(this.nativeSeekTimer);this.nativeSeekTimer=0;this.nativeSeekUntil=0;this.mediaPositionKey='';this.seekHoldUntil=0;this.fadeFailed='';const g=this.graphs.get(this.audio);if(g?.level&&this.context){g.energy=0;g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setValueAtTime(1,this.context.currentTime)}this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
@@ -564,6 +586,7 @@ export class Player extends EventTarget{
   this.resetNoiseK();++this.generation;this.loading=false;this.wantPlay=false;this.coverDirection=null;this.track=track;this.queue=queue.map(t=>this.entry(t,t.queueId));this.index=this.queue.findIndex(t=>t.queueId===currentEntryId&&t.id===track.id);if(this.index<0)this.index=this.queue.findIndex(t=>t.id===track.id);if(this.index<0){this.queue.push(this.entry(track));this.index=this.queue.length-1}this.currentEntryId=this.queue[this.index].queueId;this.track=this.queue[this.index];this.pendingPosition=Math.max(0,Math.min(Number(position)||0,Number(track.duration)||Infinity));const entryIds=new Set(this.queue.map(t=>t.queueId)),legacyIds=new Map(this.queue.map(t=>[t.id,t.queueId]));this.shufflePlan=Array.isArray(shufflePlan)?shufflePlan.map(id=>entryIds.has(id)?id:legacyIds.get(id)).filter(Boolean):null;this.shuffleHistory=Array.isArray(shuffleHistory)?shuffleHistory.filter(id=>entryIds.has(id)):[];const quality=localQuality|| (track.sources?.['128']?'128':track.sources?.original?'original':Object.keys(track.sources||{})[0]);this.sourceQuality=quality?(quality==='original'?'Original':quality+' kbps')+' · '+(localQuality?'Descargado':'Streaming'):'En pausa';this.release();this.media(track);this.syncMediaState();this.emit('update');
  }
  applyPosition(){
+  if(this.bufferTail?.nativeCommitted){this.pendingPosition=null;return}
   if(this.pendingPosition===null||!this.audio.getAttribute('src')||!Number.isFinite(this.audio.duration)||this.audio.readyState<1)return;
   const t=Math.max(0,Math.min(this.pendingPosition,this.audio.duration));
   try{if(Math.abs(this.audio.currentTime-t)>.001)this.audio.currentTime=t;this.pendingPosition=null}catch{}
