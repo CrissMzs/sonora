@@ -80,3 +80,17 @@ export function iosIncomingStartupSample(requestLead,measurement){
  const delay=requestLead-measurement?.lag-measurement?.error;
  return Number.isFinite(delay)&&delay>=0&&delay<=1.5?delay:null;
 }
+
+// iOS mix start is anchored to the rendered outgoing PCM, not timeupdate.
+// Schedule far enough ahead for all nodes and automation to reach the render
+// thread. A late callback advances both lanes by the same saved mix phase.
+export function iosMixStartPlan({now,observedAt,rendered,mark,duration,inDelay=0,inStart=0,outRate=1,inRate=1,sampleRate=48000,baseLatency=0}){
+ const guard=Math.max(.075,Math.min(.20,(Number(baseLatency)||0)+.055),8*128/sampleRate);
+ const projected=rendered+Math.max(0,now-observedAt);
+ const at=now+Math.max(guard,mark-projected);
+ const source=projected+at-now;
+ const phase=Math.max(0,(source-mark)/outRate);
+ if(!Number.isFinite(phase)||duration-phase<.12)return null;
+ const origin=at-phase,entry=origin+inDelay,entryAt=Math.max(at,entry),entryElapsed=Math.max(0,at-entry);
+ return {at,origin,phase,source,entry,entryAt,entrySource:inStart+entryElapsed*inRate,remaining:duration-phase,inRemaining:duration-Math.max(phase,inDelay)};
+}
