@@ -215,7 +215,7 @@ export class Player extends EventTarget{
  // tail is a short AudioBufferSourceNode, not a second Now Playing candidate.
  stopBufferTail(){
   const tail=this.bufferTail;if(!tail)return;this.bufferTail=null;
-  clearTimeout(tail.timer);try{tail.node.onended=null;tail.node.stop();tail.node.disconnect();tail.gain.disconnect();tail.bass?.disconnect()}catch{}
+  clearTimeout(tail.timer);tail.node.onended=null;try{tail.node.stop()}catch{}for(const node of [tail.node,tail.gain,tail.bass])try{node?.disconnect()}catch{}
   const g=this.graphs.get(this.audio);if(g&&this.context){const at=this.context.currentTime;g.fade.gain.cancelScheduledValues(at);g.fade.gain.setValueAtTime(1,at);this.resetMixBass(g)}
  }
  async prepareSingleCrossfade(track,key,mix=null){
@@ -257,7 +257,7 @@ export class Player extends EventTarget{
    }
    const at=ctx.currentTime,elapsed=at-observedAt,matched=alignment?.matched&&elapsed>=0&&elapsed<.035;
    const offset=Math.max(0,Math.min(item.tail.buffer.duration,matched?alignment.offset+elapsed:audio.currentTime-item.tail.start));
-   const length=Math.min(requested+lead,item.tail.buffer.duration-offset,w?this.duration-audio.currentTime+(matched?Math.max(0,-alignment.correction):0):this.duration-audio.currentTime+(matched?Math.max(0,-alignment.correction):0));
+   const length=Math.min(requested+lead,item.tail.buffer.duration-offset,this.duration-audio.currentTime+(matched?Math.max(0,-alignment.correction):0));
    if(length<.12){node.disconnect();gain.disconnect();bass?.disconnect();this.cancelCrossfade();return}
    const outgoingGain=g.level.gain.value*this.volume,attack=Math.min(.003,length/4);gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(outgoingGain,at+attack);gain.gain.setValueAtTime(outgoingGain,Math.max(at+attack,at+length-requested));gain.gain.linearRampToValueAtTime(0,at+length);node.start(at,offset,length);
    const mixStart=w?at+Math.max(0,Math.min(lead,this.duration-audio.currentTime-w.outOffset-requested)):at,mixEnd=mixStart+requested;
@@ -268,7 +268,7 @@ export class Player extends EventTarget{
    this.resetNoiseK();this.track=next;this.index=this.queue.findIndex(t=>t.queueId===next.queueId);this.currentEntryId=next.queueId;this.pendingPosition=w?.inStart||0;this.loading=true;this.mediaPositionKey='';this.url=item.url;this.sourceBlob=item.blob;this.sourceQuality=item.quality;this.fadeFailed='';if(this.shufflePlan)this.shufflePlan=this.shufflePlan.filter(id=>id!==this.currentEntryId);
    g.fade.gain.cancelScheduledValues(at);g.fade.gain.setValueAtTime(0,at);g.level.gain.cancelScheduledValues(at);g.level.gain.setValueAtTime(1,at);g.energy=0;
    audio.src=item.src;audio.preload='auto';if(oldURL)URL.revokeObjectURL(oldURL);this.media(item.metadata);this.bindMediaActions(true);this.loading=false;
-   const playback=w? (async()=>{const valid=()=>gen===this.generation&&this.bufferTail===tail&&this.wantPlay; if(w.inDelay&&!await this.waitMixClock(mixStart+w.inDelay,valid))return;if(!valid())return;return w.inStart?this.playMixPosition(gen,audio,w.inStart):this.playSource(gen)})():this.playSource(gen);this.emit('track',next);this.emit('update');
+   const playback=w? (async()=>{const valid=()=>gen===this.generation&&this.bufferTail===tail&&this.wantPlay; if(w.inDelay&&!await this.waitMixClock(mixStart+w.inDelay,valid)){if(valid())return this.playSource(gen);return;}if(!valid())return;return w.inStart?this.playMixPosition(gen,audio,w.inStart):this.playSource(gen)})():this.playSource(gen);this.emit('track',next);this.emit('update');
    await playback;if(gen!==this.generation||this.bufferTail!==tail)return;
    if(!this.wantPlay||audio.paused){this.stopBufferTail();return}
    const now=ctx.currentTime;if(w){const start=Math.max(now,mixStart),end=mixEnd,progress=Math.max(0,Math.min(.99999,(start-mixStart)/requested));if(end-start<=.04){this.stopBufferTail();this.syncMediaState();return}const inBass=this.mixBass(g);scheduleMixCurve(g.fade.gain,mixRemaining(item.mix.inVolume,progress),start,end-start);if(inBass)scheduleMixCurve(inBass.gain,mixRemaining(item.mix.inBass,progress),start,end-start);this.syncMediaState();return}this.iosHandoffEstimate=iosFadeEstimate(this.iosHandoffEstimate,now-at);const window=iosFadeWindow(at,length,now,requested);if(window.remaining<=.04){this.stopBufferTail();this.syncMediaState();return}const fadeStart=window.at,fadeEnd=window.end;const hold=Math.max(at,at+length-requested),fraction=now<=hold?1:Math.max(0,1-(now-hold)/Math.max(.001,at+length-hold));if(item.mix){const length=fadeEnd-fadeStart,inBass=this.mixBass(g);scheduleMixCurve(gain.gain,item.mix.outVolume.map((p,i)=>i===0?{...p,v:fraction}:p),fadeStart,length,outgoingGain);scheduleMixCurve(g.fade.gain,item.mix.inVolume,fadeStart,length);if(bass)scheduleMixCurve(bass.gain,item.mix.outBass,fadeStart,length);if(inBass)scheduleMixCurve(inBass.gain,item.mix.inBass,fadeStart,length)}else{gain.gain.cancelScheduledValues(now);gain.gain.setValueAtTime(outgoingGain*fraction,now);gain.gain.linearRampToValueAtTime(0,fadeEnd);g.fade.gain.cancelScheduledValues(now);g.fade.gain.setValueAtTime(0,fadeStart);g.fade.gain.linearRampToValueAtTime(1,fadeEnd)}this.syncMediaState();
