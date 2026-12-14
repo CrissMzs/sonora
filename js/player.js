@@ -1,4 +1,4 @@
-import {singleMediaPlatform,decodeTail} from './audio-preferences.js';
+import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow} from './audio-preferences.js';
 import {getAudio} from './database.js';
 import {audioURL} from './cloud.js';
 import {defaultEQ,normalizeEQ,createEQBus,applyEQ} from './equalizer.js';
@@ -7,7 +7,7 @@ import {createNeuralPlayback} from './noise-k-playback.js';
 
 export class Player extends EventTarget{
  constructor(){
-  super();this.audio=new Audio();this.audio.preload='metadata';this.track=null;this.coverDirection=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.noiseK=normalizeNeuralSettings();this.voiceMix=1;this.neural=createNeuralPlayback(this);this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';this.normalization=false;this.crossfade=0;this.fadePending=null;this.fadeTail=null;this.fadeFailed='';this.fadeStandby=null;this.fadePrime=null;this.boundAudio=new WeakSet();this.mediaActionsSession=null;this.singleMedia=singleMediaPlatform(navigator);this.sourceBlob=null;this.bufferTail=null;this.seekHoldUntil=0;this.nativeSeekUntil=0;this.nativeSeekTimer=0;this.mediaPositionValue=null;this.gapless=false;this.gaplessPending=null;this.gaplessFailed='';this.gaplessSpare=null;this.pauseFade=null;this.pauseGain=null;
+  super();this.audio=new Audio();this.audio.preload='metadata';this.track=null;this.coverDirection=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.noiseK=normalizeNeuralSettings();this.voiceMix=1;this.neural=createNeuralPlayback(this);this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';this.normalization=false;this.crossfade=0;this.fadePending=null;this.fadeTail=null;this.fadeFailed='';this.fadeStandby=null;this.fadePrime=null;this.boundAudio=new WeakSet();this.mediaActionsSession=null;this.singleMedia=singleMediaPlatform(navigator);this.iosHandoffEstimate=null;this.sourceBlob=null;this.bufferTail=null;this.seekHoldUntil=0;this.nativeSeekUntil=0;this.nativeSeekTimer=0;this.mediaPositionValue=null;this.gapless=false;this.gaplessPending=null;this.gaplessFailed='';this.gaplessSpare=null;this.pauseFade=null;this.pauseGain=null;
   this.audioSession();this.bindAudio(this.audio);this.bindMediaActions();
   document.addEventListener('visibilitychange',()=>{this.audioSession();this.bindMediaActions(true);this.syncMediaState();if(!this.audio.paused){this.resumeEQ();this.tickEffects()}});
   window.addEventListener('pageshow',()=>{this.audioSession();this.bindMediaActions(true);this.syncMediaState();if(this.track)this.media(this.track)});
@@ -74,7 +74,7 @@ export class Player extends EventTarget{
   this.audioSession();
   if(!this.eq.enabled&&!this.normalization&&!this.crossfade&&!this.noiseKActive()&&!this.graphs.has(this.audio))return;
   try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
-   if(!this.context)this.context=new C({latencyHint:'playback'});
+   if(!this.context)this.context=new C({latencyHint:this.singleMedia?'interactive':'playback'});
    if((this.eq.enabled||this.normalization||this.crossfade||this.noiseKActive())&&this.audio.getAttribute('src'))this.graph(this.audio);
    this.resumeEQ();
   }catch{}
@@ -85,7 +85,7 @@ export class Player extends EventTarget{
   try{
    if((!this.track&&!allowEmpty)||document.documentElement.dataset.disableWaves==='true'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
    const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
-   if(!this.context)this.context=new C({latencyHint:'playback'});
+   if(!this.context)this.context=new C({latencyHint:this.singleMedia?'interactive':'playback'});
    this.resumeEQ();
   }catch{}
  }
@@ -173,7 +173,7 @@ export class Player extends EventTarget{
   if(!track||index===this.index||!this.isPlayable(track)){if(this.fadePending)this.cancelCrossfade();return}
   if(this.fadePending&&this.fadePending.key!==key)this.cancelCrossfade();
   if(!this.fadePending){if(this.fadeFailed!==key&&!this.fadePrime&&!this.tailDecodeInFlight)void (this.singleMedia?this.prepareSingleCrossfade(track,key):this.prepareCrossfade(track,key));return}
-  const item=this.fadePending;if(item.ready&&!item.starting&&remaining<=seconds&&remaining>.12){if(this.singleMedia)void this.startSingleCrossfade(item);else if(item.audio?.readyState>=2)void this.startCrossfade(item)}
+  const item=this.fadePending,lead=this.singleMedia?Math.min(seconds*.35,iosFadeLead(this.iosHandoffEstimate,this.context.baseLatency)):0;if(item.ready&&!item.starting&&remaining<=seconds+lead&&remaining>.12){if(this.singleMedia)void this.startSingleCrossfade(item);else if(item.audio?.readyState>=2)void this.startCrossfade(item)}
  }
  async startCrossfade(item){
   item.starting=true;const old=this.audio,gen=this.generation;
@@ -226,7 +226,7 @@ export class Player extends EventTarget{
     }finally{clearTimeout(timeout)}
    }
    if(!valid())return;
-   this.tailDecodeInFlight=true;let tail;try{tail=await decodeTail(ctx,blob,this.crossfade)}finally{this.tailDecodeInFlight=false}if(!valid())return;item.tail=tail;if(!item.tail)throw Error('Tail unavailable');item.ready=true;this.tickEffects();
+   this.tailDecodeInFlight=true;let tail;try{tail=await decodeTail(ctx,blob,this.crossfade+.75)}finally{this.tailDecodeInFlight=false}if(!valid())return;item.tail=tail;if(!item.tail)throw Error('Tail unavailable');item.ready=true;this.tickEffects();
   }catch{if(valid()){this.fadeFailed=key;this.fadePending=null;this.clearFadeAudio(item)}}
  }
  async startSingleCrossfade(item){
@@ -235,9 +235,9 @@ export class Player extends EventTarget{
   const audio=this.audio,ctx=this.context,g=this.graphs.get(audio);if(!g||ctx?.state!=='running'||!item.tail)return;
   item.starting=true;let node,gain;
   try{
-   const offset=Math.max(0,audio.currentTime-item.tail.start),length=Math.min(this.crossfade,item.tail.buffer.duration-offset,this.duration-audio.currentTime);
+   const lead=Math.min(this.crossfade*.35,iosFadeLead(this.iosHandoffEstimate,ctx.baseLatency));const offset=Math.max(0,audio.currentTime-item.tail.start),length=Math.min(this.crossfade+lead,item.tail.buffer.duration-offset,this.duration-audio.currentTime);
    if(length<.12){this.cancelCrossfade();return}
-   const at=ctx.currentTime;node=ctx.createBufferSource();gain=ctx.createGain();node.buffer=item.tail.buffer;node.connect(gain);gain.connect(this.eqBus.input);gain.gain.setValueAtTime(g.level.gain.value*this.volume,at);gain.gain.linearRampToValueAtTime(0,at+length);node.start(at,offset,length);
+   const at=ctx.currentTime;node=ctx.createBufferSource();gain=ctx.createGain();node.buffer=item.tail.buffer;node.connect(gain);gain.connect(this.eqBus.input);const outgoingGain=g.level.gain.value*this.volume;gain.gain.setValueAtTime(outgoingGain,at);gain.gain.setValueAtTime(outgoingGain,Math.max(at,at+length-this.crossfade));gain.gain.linearRampToValueAtTime(0,at+length);node.start(at,offset,length);
    const tail={node,gain,timer:null};this.bufferTail=tail;node.onended=()=>{if(this.bufferTail===tail)this.stopBufferTail()};tail.timer=setTimeout(()=>{if(this.bufferTail===tail)this.stopBufferTail()},length*1000+150);
    const oldURL=this.url,next=this.queue.find(t=>t.queueId===item.track.queueId);if(!next)throw Error('Missing track');this.fadePending=null;item.abort.abort();
    this.emit('beforeaudiochange');this.coverDirection='forward';this.rememberShuffle(next.queueId);this.generation++;const gen=this.generation;
@@ -247,7 +247,7 @@ export class Player extends EventTarget{
    const playback=this.playSource(gen);this.emit('track',next);this.emit('update');
    await playback;if(gen!==this.generation||this.bufferTail!==tail)return;
    if(!this.wantPlay||audio.paused){this.stopBufferTail();return}
-   const now=ctx.currentTime;g.fade.gain.cancelScheduledValues(now);g.fade.gain.setValueAtTime(0,now);g.fade.gain.linearRampToValueAtTime(1,Math.max(now+.04,at+length));this.syncMediaState();
+   const now=ctx.currentTime;this.iosHandoffEstimate=iosFadeEstimate(this.iosHandoffEstimate,now-at);const window=iosFadeWindow(at,length,now,this.crossfade);if(window.remaining<=.04){this.stopBufferTail();this.syncMediaState();return}const fadeStart=window.at,fadeEnd=window.end;const hold=Math.max(at,at+length-this.crossfade),fraction=now<=hold?1:Math.max(0,1-(now-hold)/Math.max(.001,at+length-hold));gain.gain.cancelScheduledValues(now);gain.gain.setValueAtTime(outgoingGain*fraction,now);gain.gain.linearRampToValueAtTime(0,fadeEnd);g.fade.gain.cancelScheduledValues(now);g.fade.gain.setValueAtTime(0,fadeStart);g.fade.gain.linearRampToValueAtTime(1,fadeEnd);this.syncMediaState();
   }catch{if(this.fadePending===item){this.fadePending=null;this.fadeFailed=item.key;this.clearFadeAudio(item)}if(this.bufferTail)this.stopBufferTail();else try{node?.stop();node?.disconnect();gain?.disconnect()}catch{}}
  }
  // Independent prebuffering; the current track keeps its native clock.
