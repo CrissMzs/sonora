@@ -31,30 +31,64 @@ export function createMomentVisuals(sheet,player){
   let raw=[0,0,0];if(node&&bins){node.getByteFrequencyData(bins);raw=momentBands(bins,node.context?.sampleRate||48000,node.fftSize)}
   for(let j=0;j<3;j++){const b=raw[j];baseline[j]+=(b-baseline[j])*.055;peaks[j]=Math.max(b,peaks[j]*.98);const target=clamp((Math.max(0,b-baseline[j])*3.2+b*.18)/Math.max(.3,peaks[j]*.8));envelopes[j]+=(target-envelopes[j])*(target>envelopes[j]?.5:.12);const key='--mv-'+keys[j],value=momentScale(period,envelopes[j]).toFixed(4);if(sheet.style.getPropertyValue(key)!==value)sheet.style.setProperty(key,value)}
  }frame=requestAnimationFrame(tick)}
- function sync(id,minute){const was=!!period;period=id||'';if(!period){if(was){stop();scene.replaceChildren();paintedMinute=-1}}else{if(!was){scene.innerHTML=continuousMomentScene();paintedMinute=-1}if(minute!==paintedMinute){paintedMinute=minute;paintMomentAtmosphere(scene,sheet,minute)}}if(canRun()){if(!frame)frame=requestAnimationFrame(tick)}else if(frame||node)stop()}
+ function sync(id,minute){const was=!!period;period=id||'';if(!period){if(was){stop();scene.replaceChildren();delete sheet.dataset.momentChrome;paintedMinute=-1}}else{if(!was){scene.innerHTML=continuousMomentScene();paintedMinute=-1}if(minute!==paintedMinute){paintedMinute=minute;paintMomentAtmosphere(scene,sheet,minute)}}if(canRun()){if(!frame)frame=requestAnimationFrame(tick)}else if(frame||node)stop()}
  return {sync,stop}
 }
 
+// A continuous art-directed day. All atmospheric layers are mounted once.
 const skyStops=[
- [0,[10,17,32],[28,42,65],[158,191,218]],[270,[22,23,43],[65,54,81],[180,165,214]],
- [360,[94,75,101],[226,151,117],[255,211,166]],[480,[153,191,215],[238,222,192],[255,237,191]],
- [720,[95,161,207],[208,229,233],[255,245,206]],[1020,[104,132,166],[231,170,118],[255,217,155]],
- [1140,[63,48,87],[172,93,87],[255,175,131]],[1260,[17,25,45],[52,56,87],[180,181,228]],
- [1440,[10,17,32],[28,42,65],[158,191,218]]
+ [0,'Noche profunda',[9,15,32],[22,37,63],[159,198,238],[115,138,193]],
+ [120,'Luz de luna',[16,22,47],[40,48,84],[187,189,242],[141,150,219]],
+ [270,'Antes del alba',[30,29,61],[100,62,105],[222,183,234],[183,128,184]],
+ [330,'Hora azul',[42,61,110],[170,103,140],[199,211,255],[220,151,185]],
+ [390,'Amanecer',[88,105,157],[246,153,113],[255,222,174],[255,175,144]],
+ [450,'Luz dorada',[105,158,191],[246,208,161],[255,229,175],[247,200,150]],
+ [540,'Mañana serena',[93,170,204],[204,225,212],[222,247,242],[176,211,221]],
+ [660,'Cielo abierto',[66,137,195],[177,219,234],[211,242,255],[131,190,222]],
+ [780,'Sol de mediodía',[51,126,189],[187,220,229],[255,238,185],[172,206,224]],
+ [900,'Tarde tranquila',[88,135,176],[223,210,182],[255,222,174],[211,185,160]],
+ [1020,'Hora dorada',[111,116,165],[248,166,111],[255,215,158],[255,152,103]],
+ [1080,'Atardecer',[93,75,131],[224,109,113],[255,194,171],[246,119,145]],
+ [1140,'Crepúsculo',[46,49,94],[144,78,123],[221,183,242],[203,123,191]],
+ [1200,'Hora violeta',[28,32,69],[76,57,106],[205,187,249],[157,120,209]],
+ [1320,'Cielo estrellado',[11,26,46],[33,60,82],[166,222,234],[108,163,191]],
+ [1440,'Noche profunda',[9,15,32],[22,37,63],[159,198,238],[115,138,193]]
 ];
 export function momentAtmosphere(minute){
- const t=((Number(minute)||0)%1440+1440)%1440;let i=1;while(i<skyStops.length-1&&t>skyStops[i][0])i++;
+ const t=((Number(minute)||0)%1440+1440)%1440;let i=1;while(i<skyStops.length-1&&t>=skyStops[i][0])i++;
  const a=skyStops[i-1],b=skyStops[i],f=(t-a[0])/(b[0]-a[0]),mix=(x,y)=>x.map((v,j)=>Math.round(v+(y[j]-v)*f)),rgb=v=>'rgb('+v.join(',')+')';
- const angle=(t-360)/1440*Math.PI*2,elevation=Math.sin(angle),pos=angle=>({x:200-190*Math.cos(angle),y:320-245*Math.sin(angle)});
- return {top:rgb(mix(a[1],b[1])),bottom:rgb(mix(a[2],b[2])),accent:rgb(mix(a[3],b[3])),sun:pos(angle),moon:pos(angle+Math.PI),sunOpacity:clamp((elevation+.12)/.25),moonOpacity:clamp((-elevation+.08)/.22),stars:clamp((-elevation+.05)/.4),angle:t/4}
+ const angle=(t-360)/1440*Math.PI*2,elevation=Math.sin(angle),day=clamp((elevation+.07)/.45),twilight=clamp(1-Math.abs(elevation)*3.8);
+ // Keep the sun and moon away from the title, with a wide arc across the sky.
+ const pos=angle=>({x:200-165*Math.cos(angle),y:372-195*Math.sin(angle)});
+ const top=mix(a[2],b[2]),bottom=mix(a[3],b[3]),accent=mix(a[4],b[4]),haze=mix(a[5],b[5]);
+ const chrome=top.map(v=>Math.round(v*.50)),ink=top.map(v=>Math.round(v*.20+13));
+ return {name:a[1],top:rgb(top),bottom:rgb(bottom),accent:rgb(accent),haze:rgb(haze),chrome:rgb(chrome),card:rgb(ink),sun:pos(angle),moon:pos(angle+Math.PI),sunOpacity:clamp((elevation+.12)/.25),moonOpacity:clamp((-elevation+.08)/.22),stars:clamp((-elevation+.04)/.35),day,twilight,angle:t/4,minute:t}
 }
 function continuousMomentScene(){
- return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 840" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="mv-sun-glow"><stop stop-color="#fff4bf" stop-opacity=".7"/><stop offset="1" stop-color="#ffe5ae" stop-opacity="0"/></radialGradient><radialGradient id="mv-moon-glow"><stop stop-color="#c8d4ff" stop-opacity=".28"/><stop offset="1" stop-color="#c8d4ff" stop-opacity="0"/></radialGradient></defs><g data-mv-stars color="#dbe7ff">'+stars(68,793,true)+'</g><g data-mv-sun><circle r="66" fill="url(#mv-sun-glow)"/><g class="mv-react-bass"><circle r="24" fill="#fff0b9"/><circle r="29" fill="none" stroke="#fff0b9" opacity=".32"/></g></g><g data-mv-moon><circle r="60" fill="url(#mv-moon-glow)"/><g class="mv-react-bass" color="#dce5ff">'+crescent+'</g></g><g fill="none" stroke="#fff" opacity=".13"><path d="M-40 690Q100 635 230 687T440 660"/><path d="M-40 705Q100 650 230 702T440 675"/></g></svg>'
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 840" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">'+
+ '<defs><radialGradient id="mv-sun-glow"><stop stop-color="#fff4d1" stop-opacity=".65"/><stop offset="1" stop-color="#ffe5ae" stop-opacity="0"/></radialGradient>'+
+ '<radialGradient id="mv-moon-glow"><stop stop-color="#c8d4ff" stop-opacity=".32"/><stop offset="1" stop-color="#c8d4ff" stop-opacity="0"/></radialGradient>'+
+ '<linearGradient id="mv-cloud-fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".48" stop-color="white" stop-opacity=".75"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>'+
+ '<linearGradient id="mv-land" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--moment-live-card)"/><stop offset="1" stop-color="var(--moment-live-top)" stop-opacity=".1"/></linearGradient>'+
+ '<linearGradient id="mv-dust" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#d3caff" stop-opacity="0"/><stop offset=".48" stop-color="#e1d8ff" stop-opacity=".24"/><stop offset="1" stop-color="#a7c6f5" stop-opacity="0"/></linearGradient></defs>'+
+ '<g data-mv-dust><path d="M-80 75C120 185 205 290 475 655L475 790C200 425 125 315 -80 175Z" fill="url(#mv-dust)"/></g>'+
+ '<g data-mv-stars color="#e1eaff">'+stars(48,793,true)+constellation([[26,179],[47,195],[70,181],[89,204]])+constellation([[309,267],[327,249],[350,261],[372,239]])+'</g>'+
+ '<g data-mv-clouds fill="url(#mv-cloud-fade)"><path d="M-65 234Q22 203 72 226T198 224Q153 238 83 240T-65 244Z"/><path d="M190 302Q260 269 301 288T457 279Q367 311 190 310Z"/><path d="M-50 510Q18 481 69 503T194 498L194 510Q66 522-50 519Z"/></g>'+
+ '<g data-mv-sun><circle r="61" fill="url(#mv-sun-glow)"/><g class="mv-react-bass"><circle r="19" fill="#fff4cb"/></g></g>'+
+ '<g data-mv-moon><circle r="46" fill="url(#mv-moon-glow)"/><g class="mv-react-bass"><path d="M7-17A19 19 0 1 0 17 11A20 20 0 0 1 7-17Z" fill="#f4f0df"/></g></g>'+
+ '<g data-mv-birds fill="none" stroke="#24354b" stroke-width="1.25" stroke-linecap="round"><path d="M34 278q6-7 12 0q6-7 12-1M66 251q5-5 10 0q5-5 10-1M292 350q5-5 10 0q5-5 10-1"/></g>'+
+ '<g data-mv-horizon><path d="M-30 591Q55 545 130 587T258 574T430 559V840H-30Z" fill="url(#mv-land)" opacity=".27"/><path d="M-30 645Q84 594 162 631T311 618T430 608V840H-30Z" fill="url(#mv-land)" opacity=".34"/><path d="M-30 703Q67 652 155 693T303 680T430 665V840H-30Z" fill="url(#mv-land)" opacity=".48"/></g>'+
+ '</svg>'
 }
 export function paintMomentAtmosphere(scene,sheet,minute){
- const p=momentAtmosphere(minute);sheet.style.setProperty('--moment-live-top',p.top);sheet.style.setProperty('--moment-live-bottom',p.bottom);sheet.style.setProperty('--moment-live-accent',p.accent);
- const sun=scene.querySelector('[data-mv-sun]'),moon=scene.querySelector('[data-mv-moon]'),stars=scene.querySelector('[data-mv-stars]');
- if(sun){sun.setAttribute('transform','translate('+p.sun.x+' '+p.sun.y+')');sun.setAttribute('opacity',p.sunOpacity)}
- if(moon){moon.setAttribute('transform','translate('+p.moon.x+' '+p.moon.y+') rotate('+(p.angle-180)+')');moon.setAttribute('opacity',p.moonOpacity)}
- if(stars){stars.setAttribute('opacity',p.stars);stars.setAttribute('transform','rotate('+(p.angle*.12)+' 200 420)')}
+ const p=momentAtmosphere(minute);for(const [k,v] of Object.entries({top:p.top,bottom:p.bottom,accent:p.accent,haze:p.haze,card:p.card,chrome:p.chrome}))sheet.style.setProperty('--moment-live-'+k,v);
+ sheet.dataset.momentChrome=p.chrome;const styleLabel=sheet.querySelector('[data-moment-style]');if(styleLabel&&styleLabel.textContent!==p.name)styleLabel.textContent=p.name;
+ const el=key=>scene.querySelector('[data-mv-'+key+']'),opacity=(key,v)=>el(key)?.setAttribute('opacity',v.toFixed(3));
+ const sun=el('sun'),moon=el('moon'),starfield=el('stars'),clouds=el('clouds'),birds=el('birds');
+ if(sun)sun.setAttribute('transform','translate('+p.sun.x.toFixed(2)+' '+p.sun.y.toFixed(2)+')');
+ if(moon)moon.setAttribute('transform','translate('+p.moon.x.toFixed(2)+' '+p.moon.y.toFixed(2)+') rotate('+((p.angle-180)*.25).toFixed(2)+')');
+ if(starfield)starfield.setAttribute('transform','rotate('+((p.angle-180)*.08).toFixed(2)+' 200 420)');
+ if(clouds)clouds.setAttribute('transform','translate('+((p.minute/1440-.5)*36).toFixed(2)+' 0)');
+ if(birds)birds.setAttribute('transform','translate('+((p.minute/1440-.5)*100).toFixed(2)+' 0)');
+ opacity('sun',p.sunOpacity);opacity('moon',p.moonOpacity);opacity('stars',p.stars);opacity('dust',p.stars*.8);opacity('clouds',.08+p.day*.35+p.twilight*.16);opacity('birds',p.day*.42);opacity('horizon',.65+p.twilight*.35)
 }
