@@ -26,3 +26,12 @@ test('a prepared pair survives pause and seek but an active mix remains cancella
  assert.equal(p.preservePreparedMix(),true);
  p.fadePending.starting=true;assert.equal(p.preservePreparedMix(),false);
 });
+
+test('only Android custom mixes opt into the shared decoded scheduler',()=>{
+ const p=fixture();p.singleMedia=false;
+ const android={userAgent:'Mozilla/5.0 (Linux; Android 15) Chrome/131.0 Mobile'};
+ assert.equal(p.androidDecodedMix({},android),true);
+ assert.equal(p.androidDecodedMix(null,android),false);
+ assert.equal(p.androidDecodedMix({},{userAgent:'Mozilla/5.0 (Windows NT 10.0) Chrome/131.0'}),false);
+ p.singleMedia=true;assert.equal(p.androidDecodedMix({},android),false);
+});
