@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,createDJLocalGraph,selectDJCommand,AUTOPLAY_TUNING_DEFAULTS,playlistSuggestions,genreSpectrum,artistConnections,artistConnectionsTree,connectionTrack,connectionCandidates,autoplayConnectionsTree} from '../js/music-discovery.js';
+import {noiseSelection,graphFlowBatch,graphAutoplayBatch,autoplayQueueOverflow,createDJLocalGraph,selectDJCommand,AUTOPLAY_TUNING_DEFAULTS,playlistSuggestions,genreSpectrum,artistConnections,artistConnectionsTree,connectionTrack,connectionCandidates,autoplayConnectionsTree} from '../js/music-discovery.js';
 const t=(id,artist,genres,album='Record '+artist,artists=[artist])=>({id,title:id,artist,artists,genres,album});
 const tracks=[
  t('lm','Luis Miguel',['bolero','latin pop'],'Romance'),t('lm2','Luis Miguel',['balada romantica'],'Romance'),t('jj','José José',['balada romantica']),t('cam','Camilo Sesto',['balada latina']),t('rock','Luis Miguel',['rock'],'Other'),
@@ -189,4 +189,27 @@ test('radio with zero sliders still enforces a compatible next song, never unrel
  const a=t('a','A',['trap']),b=t('b','B',['trap']),c=t('c','C',['reggaeton']),d=t('d','D',['metal']),all=[a,b,c,d];
  const tuning={artistSimilarity:0,genreSimilarity:0,continuity:0,variety:100,discovery:100};
  assert.deepEqual(ids(graphAutoplayBatch(all,[],['c','d'],[],[],a,[],[],16,tuning,rng,all)),['b']);
+});
+
+test('actual Deezer tag and imprint combinations distinguish Dance Now from the Latin scene',()=>{
+ const row=(id,artist,title,album,genres,label)=>({...t(id,artist,genres,album),title,recordLabel:label});
+ const root=row('jid','JID','Dance Now','The Forever Story (Extended Version)',['Rap/Hip Hop'],'Dreamville/Interscope');
+ const similar=[row('surround','JID','Surround Sound','The Forever Story (Extended Version)',['Rap/Hip Hop'],'Dreamville/Interscope'),row('knife','Drake','Knife Talk','Certified Lover Boy',['Rap/Hip Hop'],'OVO'),row('topia','Travis Scott','TOPIA TWINS (feat. Rob49 & 21 Savage)','UTOPIA',['Rap/Hip Hop'],'Cactus Jack/Epic'),row('redrum','21 Savage','redrum','american dream',['Rap/Hip Hop'],'Slaughter Gang, LLC/Epic Records')];
+ const wrong=[row('feid','Feid','CHORRITO PA LAS ANIMAS','SIXDO',['Rap/Hip Hop','Latin Music'],'UMLE - Latino'),row('myke','Myke Towers','EXPERIMENTO','EXPERIMENTO',['Rap/Hip Hop','Latin Music'],'WEA Latina'),row('rauw','Rauw Alejandro','Revolú','Cosa Nuestra',['Rap/Hip Hop'],'Sony Music Latin/Duars Entertainment'),row('santa','La Santa Grifa','Tocame','Fuera de Órbita',['Rap/Hip Hop'],'La Santa Grifa'),row('keyblade','Keyblade','El Fin del Ciclo (God Of War Ragnarok Rap)','El Fin del Ciclo',['Rap/Hip Hop'],'Independent')];
+ const all=[root,...similar,...wrong],fav=ids(wrong),stats=fav.map(id=>({id,completed:999,seconds:99999,plays:999}));
+ const actual=graphAutoplayBatch(all,stats,fav,fav,[],root,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all);
+ assert.deepEqual(new Set(ids(actual)),new Set(ids(similar)));
+ const selection=noiseSelection(all,'JID',{stats,favorites:fav,limit:50,random:rng});
+ assert.deepEqual(new Set(ids(selection)),new Set(ids([root,...similar])));
+});
+test('Selection keeps discoveries in the requested style and never pads with unrelated favorites',()=>{
+ const a=t('a','A',['bolero']),b=t('b','A',['balada romantica']),c=t('c','B',['bolero']),d=t('d','C',['metal']),e=t('e','D',['reggaeton']),all=[a,b,c,d,e];
+ const result=noiseSelection(all,'A',{favorites:['d','e'],stats:[{id:'d',completed:999},{id:'e',completed:999}],random:rng});
+ assert.deepEqual(new Set(ids(result)),new Set(['a','b','c']));
+});
+test('Selection uses a bounded broad-genre discovery reserve when audio evidence is absent',()=>{
+ const a={...t('a','Artist',['Rap/Hip Hop'],'Dance Now'),title:'Dance Now'};
+ const others=Array.from({length:60},(_,n)=>({...t('id'+n,'Artist '+n,['Rap/Hip Hop'],'Dream Night'),title:'Dream Night '+n}));
+ const result=noiseSelection([a,...others],'Artist',{limit:50,random:rng});
+ assert.equal(result.length,17);
 });
