@@ -465,6 +465,20 @@ export async function personalCoverRef(value){
  personalUploads.set(key,task);try{const ref=await task;while(personalUploads.size>100)personalUploads.delete(personalUploads.keys().next().value);return ref}catch(e){personalUploads.delete(key);throw e}
 }
 export async function personalCoverBlob(ref){if(!personalRef.test(ref))throw Error('Referencia inválida');const r=await personalRequest('/personal-cover?hash='+ref.slice(4),'GET');const blob=await r.blob();if(blob.type!=='image/jpeg'||blob.size>24*1024||!blob.size)throw Error('Portada inválida');return blob}
+// The server identifies the account from the JWT; the client never supplies a user ID.
+export async function syncMoments(device,rows,signal){
+ const uid=account()?.id,scope=config.supabaseUrl;if(!uid||!navigator.onLine)throw Error('Sin sesión o conexión');
+ const deadline=AbortSignal.timeout(20000),abort=new AbortController(),stop=()=>abort.abort();
+ signal?.addEventListener('abort',stop,{once:true});deadline.addEventListener('abort',stop,{once:true});if(signal?.aborted)stop();
+ try{
+  const send=access=>{if(account()?.id!==uid||config.supabaseUrl!==scope||abort.signal.aborted)throw Error('La sesión cambió');return fetch(base()+'/rest/v1/rpc/noise_sync_moments',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({p_device:device,p_rows:rows}),cache:'no-store',signal:abort.signal})};
+  let access=await token(),r=await send(access);if(r.status===401){access=await token(access);r=await send(access)}
+  if(!r.ok)throw Error('Moments: HTTP '+r.status);
+  if(account()?.id!==uid||config.supabaseUrl!==scope||abort.signal.aborted)throw Error('La sesión cambió');
+  const result=await r.json();if(!Array.isArray(result))throw Error('Respuesta de Moments inválida');return result;
+ }finally{signal?.removeEventListener('abort',stop);deadline.removeEventListener('abort',stop)}
+}
+
 export async function libraryDelta(uid,version,stats,library){
  let v={library:typeof version==='string'?version:null,stats:null};
  if(typeof version==='string'&&version.startsWith('r2v1:')){try{v=JSON.parse(version.slice(5))}catch{v={library:null,stats:null}}}
