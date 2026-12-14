@@ -965,3 +965,59 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #now-playing[data-moment-period] .now-extras{padding-top:8px}
 #now-playing[data-moment-period] .moment-extras-heading{justify-content:flex-end}
 #now-playing[data-moment-period] .moment-extras-heading:not(:has([data-moment-moon]:not([hidden]))){display:none}
+
+/* Shared Connections-inspired glass card for the regular full player.
+   The original Flow/DJ canvases, waveform elements and palette are untouched. */
+#now-playing{
+ --transport-glass-alpha:82%;
+ --transport-glass-edge:var(--line);
+ --transport-glass-shadow:0 10px 30px #00000010;
+ --transport-glass-blur:24px;
+ --transport-glass-base:var(--panel);
+}
+:root[data-theme=dark] #now-playing{
+ --transport-glass-alpha:78%;
+ --transport-glass-shadow:0 12px 32px #0004;
+}
+@media(prefers-color-scheme:dark){
+ :root[data-theme=system] #now-playing{--transport-glass-alpha:78%;--transport-glass-shadow:0 12px 32px #0004}
+}
+:root[data-theme=oled] #now-playing{
+ --transport-glass-alpha:94%;
+ --transport-glass-shadow:none;
+ --transport-glass-base:#000;
+}
+#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-primary{
+ grid-template-rows:10px 40px minmax(0,1fr) auto;
+}
+#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls{
+ display:grid;grid-template-columns:minmax(0,1fr);
+ align-self:end;min-width:0;min-height:0;box-sizing:border-box;
+ gap:clamp(8px,1.35dvh,14px);padding:15px 16px 13px;margin:0;
+ position:relative;z-index:2;overflow:visible;
+ border:1px solid var(--transport-glass-edge);border-radius:26px;
+ background:var(--transport-glass-base);
+ background:linear-gradient(145deg,color-mix(in srgb,var(--transport-glass-base) var(--transport-glass-alpha),transparent),color-mix(in srgb,var(--transport-glass-base) 94%,transparent));
+ -webkit-backdrop-filter:blur(var(--transport-glass-blur));
+ backdrop-filter:blur(var(--transport-glass-blur));
+ box-shadow:var(--transport-glass-shadow),inset 0 1px 0 color-mix(in srgb,var(--text) 4%,transparent);
+ transition:transform .26s cubic-bezier(.22,.72,.19,1);
+}
+#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>.now-meta{min-width:0}
+#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>.now-meta .now-title-wrap{min-width:0}
+#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>.full-controls .play-btn{width:clamp(48px,8.3dvh,68px);height:clamp(48px,8.3dvh,68px)}
+#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>.now-tools{gap:8px}
+#now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>.now-tools>button{height:42px}
+#now-playing.now-compact:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls{transform:translateY(calc(-1 * var(--compact-lift)))}
+#now-playing.now-compact:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>:is(.full-timeline,.full-controls,.now-tools,.now-quality){transform:none}
+@media(max-height:680px){
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls{gap:7px;padding:10px 13px}
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls>.now-tools>button{height:36px}
+}
+@media(max-height:530px){
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .now-primary{grid-template-rows:7px 32px minmax(0,1fr) auto}
+ #now-playing:not(.car-active):not(.connections-active):not([data-moment-period]) .connections-controls{gap:5px;padding-block:7px}
+}
+@media(prefers-reduced-motion:reduce){
+ #now-playing .connections-controls{transition:none}
+}
