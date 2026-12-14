@@ -376,7 +376,7 @@ export class Player extends EventTarget{
       this.resetNativeMixRate(audio);previous=null;nextRetry=ctx.currentTime+.14;
       if(!await this.waitMixClock(nextRetry,active))return null;
      }else if(retries<4){
-      retries++;rateTrial=false;lead=iosReverseSeekLead(lead,sample.error);this.iosReverseLead=lead;
+      retries++;if(!rateTrial)lead=iosReverseSeekLead(appliedLead,sample.error);rateTrial=false;this.iosReverseLead=lead;
       if(!await seek())return null;
      }
     }
