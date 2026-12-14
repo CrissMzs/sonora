@@ -236,7 +236,11 @@ export class Player extends EventTarget{
  // On iOS only one HTMLMediaElement ever plays or loads media. The outgoing
  // tail is a short AudioBufferSourceNode, not a second Now Playing candidate.
  stopBufferTail(){
-  const tail=this.bufferTail;if(!tail)return;this.bufferTail=null;
+  const tail=this.bufferTail;if(!tail)return;
+  // A scheduled swap may already be audible while JS is still waiting for
+  // the cleanup callback. Never use the recovery seek after that boundary.
+  if(tail.nativeScheduled&&this.context?.currentTime>=tail.nativeAudibleAt&&tail.gen===this.generation&&tail.trackId===this.track?.id){tail.nativeCommitted=true;tail.completed=true;this.pendingPosition=null}
+  this.bufferTail=null;
   clearTimeout(tail.timer);clearInterval(tail.timer);if(tail.rateMix){if(!tail.completed&&!tail.nativeCommitted&&tail.gen===this.generation&&tail.trackId===this.track?.id){if(!tail.assigned){this.audio.pause();this.audio.src=tail.src;this.audio.preload='auto';tail.assigned=true;if(tail.oldURL)URL.revokeObjectURL(tail.oldURL);this.media(this.track)}this.pendingPosition=tail.position();this.applyPosition();if(this.wantPlay)queueMicrotask(()=>{if(this.generation===tail.gen&&!this.bufferTail&&this.wantPlay)void this.playSource(tail.gen)})}if(!tail.assigned&&tail.oldURL)URL.revokeObjectURL(tail.oldURL);for(const n of tail.nodes){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}}tail.node.onended=null;try{tail.node.stop()}catch{}for(const node of [tail.node,tail.gain,tail.bass])try{node?.disconnect()}catch{}
   const g=this.graphs.get(this.audio);if(g&&this.context){const at=this.context.currentTime;g.fade.gain.cancelScheduledValues(at);g.fade.gain.setValueAtTime(1,at);this.resetMixBass(g)}
  }
@@ -399,7 +403,7 @@ export class Player extends EventTarget{
    return {at:Math.max(end,ctx.currentTime+.025),ramp:.008,verified:false,error:last?.error};
   }finally{
    // Never touch playbackRate or currentTime after the native lane is armed.
-   if(this.audio===audio&&this.generation===tail.gen)this.pendingPosition=null;
+   if(active()&&this.audio===audio&&this.generation===tail.gen)this.pendingPosition=null;
   }
  }
  async startRateMixIOS(item){
@@ -473,7 +477,7 @@ export class Player extends EventTarget{
     if(!swap||audio.paused||audio.seeking||audio.readyState<2)throw Error('Native mix handoff unavailable');
     // Both sides are scheduled together, not sequentially by JS callbacks.
     const handoff=swap.at,ramp=swap.ramp,finished=handoff+(swap.verified?ramp:2*ramp);
-    this.pendingPosition=null;tail.nativeScheduled=true;
+    this.pendingPosition=null;tail.nativeScheduled=true;tail.nativeAudibleAt=handoff+(swap.verified?0:ramp);
     inc.gain.gain.cancelScheduledValues(handoff);inc.gain.gain.setValueAtTime(1,handoff);inc.gain.gain.linearRampToValueAtTime(0,handoff+ramp);
     g.fade.gain.cancelScheduledValues(handoff);g.fade.gain.setValueAtTime(0,handoff);if(!swap.verified)g.fade.gain.setValueAtTime(0,handoff+ramp);g.fade.gain.linearRampToValueAtTime(1,finished);
     if(await this.waitMixClock(finished,active)){
