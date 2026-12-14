@@ -271,20 +271,20 @@ export class Player extends EventTarget{
   const ctx=this.context,audio=this.audio,gen=tail.gen,reference=item.incoming;
   const bufferEnd=reference.start+reference.buffer.duration;
   const deadline=Math.min(end+5.5,ctx.currentTime+Math.max(0,bufferEnd-tail.position()-.16));
-  let previous=null,last=null,retries=0,nextRetry=Infinity;
+  let previous=null,retries=0,nextRetry=Infinity;
   const read=()=>{
    if(audio.paused||audio.seeking||audio.readyState<2||audio.playbackRate!==1)return null;
    const before=ctx.currentTime,media=audio.currentTime;
    g.meter.getFloatTimeDomainData(g.samples);const expected=tail.position();
    if(ctx.currentTime-before>.012)return null;
-   return iosIncomingAlignment(reference,media,g.samples,ctx.sampleRate,expected);
+   return iosIncomingAlignment(reference,media,g.samples,ctx.sampleRate,expected,this.iosIncomingLag);
   };
   const seek=async()=>{
    const requested=iosIncomingSeekTarget(tail.position(),this.iosIncomingStartup,this.iosIncomingLag,reference.duration),before=ctx.currentTime;
    await this.playMixPosition(gen,audio,requested);
    if(!active())return false;
    this.iosIncomingStartup=iosFadeEstimate(this.iosIncomingStartup,ctx.currentTime-before);
-   previous=null;last=null;nextRetry=ctx.currentTime+.40;return !audio.paused;
+   previous=null;nextRetry=ctx.currentTime+.40;return !audio.paused;
   };
   if(!await seek())return false;
   while(active()&&ctx.currentTime<deadline){
@@ -294,11 +294,11 @@ export class Player extends EventTarget{
    if(sample){
     this.iosIncomingLag=Number.isFinite(this.iosIncomingLag)?this.iosIncomingLag*.65+sample.lag*.35:sample.lag;
     if(ctx.currentTime>=end&&iosIncomingAligned(previous,sample))return true;
-    previous=sample;last=sample;
+    previous=sample;
    }else previous=null;
    // A large verified error can be corrected; never seek just because the
    // signal is silent or ambiguous. Bound retries and leave time to remeasure.
-   if(last&&sample&&Math.abs(sample.error)>.018&&ctx.currentTime>=nextRetry&&retries<2&&deadline-ctx.currentTime>1.25){
+   if(sample&&Math.abs(sample.error)>.018&&ctx.currentTime>=nextRetry&&retries<2&&deadline-ctx.currentTime>1.25){
     retries++;if(!await seek())return false;
    }
   }
