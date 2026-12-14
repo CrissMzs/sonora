@@ -1,4 +1,4 @@
-import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow} from './audio-preferences.js';
+import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment} from './audio-preferences.js';
 import {getAudio} from './database.js';
 import {audioURL} from './cloud.js';
 import {defaultEQ,normalizeEQ,createEQBus,applyEQ} from './equalizer.js';
@@ -235,9 +235,21 @@ export class Player extends EventTarget{
   const audio=this.audio,ctx=this.context,g=this.graphs.get(audio);if(!g||ctx?.state!=='running'||!item.tail)return;
   item.starting=true;let node,gain;
   try{
-   const lead=Math.min(this.crossfade*.35,iosFadeLead(this.iosHandoffEstimate,ctx.baseLatency));const offset=Math.max(0,audio.currentTime-item.tail.start),length=Math.min(this.crossfade+lead,item.tail.buffer.duration-offset,this.duration-audio.currentTime);
-   if(length<.12){this.cancelCrossfade();return}
-   const at=ctx.currentTime;node=ctx.createBufferSource();gain=ctx.createGain();node.buffer=item.tail.buffer;node.connect(gain);gain.connect(this.eqBus.input);const outgoingGain=g.level.gain.value*this.volume;gain.gain.setValueAtTime(outgoingGain,at);gain.gain.setValueAtTime(outgoingGain,Math.max(at,at+length-this.crossfade));gain.gain.linearRampToValueAtTime(0,at+length);node.start(at,offset,length);
+   const lead=Math.min(this.crossfade*.35,iosFadeLead(this.iosHandoffEstimate,ctx.baseLatency));
+   node=ctx.createBufferSource();gain=ctx.createGain();node.buffer=item.tail.buffer;node.connect(gain);gain.connect(this.eqBus.input);
+   // Read the existing pre-EQ analyser immediately before the handoff.
+   // No second media element, audio worklet, or change to Media Session.
+   let alignment=null,observedAt=ctx.currentTime;
+   if(audio.playbackRate===1&&audio.readyState>=2&&!audio.seeking){
+    try{const before=ctx.currentTime,mediaTime=audio.currentTime;g.meter.getFloatTimeDomainData(g.samples);observedAt=ctx.currentTime;
+     if(observedAt-before<=128/ctx.sampleRate+.001)alignment=iosTailAlignment(item.tail,mediaTime,g.samples,ctx.sampleRate);
+    }catch{}
+   }
+   const at=ctx.currentTime,elapsed=at-observedAt;
+   const offset=Math.max(0,Math.min(item.tail.buffer.duration,alignment?.matched&&elapsed>=0&&elapsed<.035?alignment.offset+elapsed:audio.currentTime-item.tail.start));
+   const length=Math.min(this.crossfade+lead,item.tail.buffer.duration-offset,this.duration-audio.currentTime+(alignment?.matched?Math.max(0,-alignment.correction):0));
+   if(length<.12){node.disconnect();gain.disconnect();this.cancelCrossfade();return}
+   const outgoingGain=g.level.gain.value*this.volume;gain.gain.setValueAtTime(outgoingGain,at);gain.gain.setValueAtTime(outgoingGain,Math.max(at,at+length-this.crossfade));gain.gain.linearRampToValueAtTime(0,at+length);node.start(at,offset,length);
    const tail={node,gain,timer:null};this.bufferTail=tail;node.onended=()=>{if(this.bufferTail===tail)this.stopBufferTail()};tail.timer=setTimeout(()=>{if(this.bufferTail===tail)this.stopBufferTail()},length*1000+150);
    const oldURL=this.url,next=this.queue.find(t=>t.queueId===item.track.queueId);if(!next)throw Error('Missing track');this.fadePending=null;item.abort.abort();
    this.emit('beforeaudiochange');this.coverDirection='forward';this.rememberShuffle(next.queueId);this.generation++;const gen=this.generation;
