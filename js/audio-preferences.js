@@ -28,13 +28,13 @@ export function iosFadeWindow(start,length,ready,requested){
 // Match the *rendered* outgoing waveform to its decoded copy. Media currentTime
 // can be ahead of the PCM delivered by WebKit's media-element source.
 // Bounded, one-shot correlation; never run in the regular playback update loop.
-export function iosTailAlignment(tail,mediaTime,samples,rate,mediaDuration){
+export function iosTailAlignment(tail,mediaTime,samples,rate,mediaDuration,searchSeconds=.18){
  const buffer=tail?.buffer,sr=buffer?.sampleRate;
  if(!buffer||!Number.isFinite(sr)||sr<=0||!Number.isFinite(mediaTime))return null;
  const nominal=mediaTime-tail.start;
  const fallback={offset:Math.max(0,Math.min(buffer.duration,nominal)),matched:false,correction:0};
  if(!samples||samples.length<512||rate!==sr||!Number.isFinite(rate)||rate<=0)return fallback;
- const n=Math.min(2048,samples.length),stride=4,step=4,frames=Math.round(.18*sr);
+ const n=Math.min(2048,samples.length),stride=4,step=4,frames=Math.round(Math.max(.03,Math.min(.65,Number(searchSeconds)||.18))*sr);
  const left=buffer.getChannelData(0),right=buffer.numberOfChannels>1?buffer.getChannelData(1):null;
  const center=Math.round(nominal*sr),lo=Math.max(n,center-frames),hi=Math.min(left.length,center+frames);
  if(lo>hi)return fallback;
@@ -51,4 +51,22 @@ export function iosTailAlignment(tail,mediaTime,samples,rate,mediaDuration){
  const rival=peaks.reduce((v,p)=>Math.abs(p[0]-end)>Math.round(.008*sr)?Math.max(v,p[1]):v,-1);
  if(best<.78||best-rival<.055)return fallback;
  const offset=end/sr;return {offset,matched:true,correction:offset-nominal,confidence:best};
+}
+
+// The incoming native element is muted while its rendered PCM is compared to
+// the already-audible decoded source. Both clocks are in the same AudioContext.
+export function iosIncomingAlignment(reference,mediaTime,samples,rate,expected){
+ if(!Number.isFinite(expected))return null;
+ const match=iosTailAlignment(reference,mediaTime,samples,rate,undefined,.45);
+ if(!match?.matched)return null;
+ const rendered=reference.start+match.offset;
+ return {rendered,error:rendered-expected,lag:mediaTime-rendered,confidence:match.confidence};
+}
+export function iosIncomingSeekTarget(position,startup,lag,duration){
+ const lead=Math.max(.02,Math.min(.8,Number.isFinite(startup)?startup:.15));
+ const correction=Math.max(-.45,Math.min(.45,Number.isFinite(lag)?lag:0));
+ return Math.max(0,Math.min(Math.max(0,duration-.05),position+lead+correction));
+}
+export function iosIncomingAligned(previous,next,tolerance=.012){
+ return !!(previous&&next&&Math.abs(previous.error)<=tolerance&&Math.abs(next.error)<=tolerance&&Math.abs(previous.error-next.error)<=.008);
 }
