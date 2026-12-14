@@ -28,7 +28,7 @@ export function createPlayerSheet(sheet){
  }
  function paintCompact(){
   scrollFrame=0;if(sheet.hidden||sheet.classList.contains('car-active')||sheet.classList.contains('connections-entering')||sheet.classList.contains('connections-active')||!threshold)return;
-  if(matchMedia('(min-width:761px) and (hover:hover) and (pointer:fine)').matches&&!sheet.dataset.momentPeriod){setCompact(false,false);return;}
+  if(matchMedia('(min-width:761px) and (min-height:651px), (min-width:761px) and (hover:hover) and (pointer:fine)').matches&&!sheet.dataset.momentPeriod){setCompact(false,false);return;}
   if(sheet.classList.contains('moment-preview')){setCompact(false,false);return}
   setCompact(compactPlayerMode(sheet.scrollTop,threshold,compact));
  }
