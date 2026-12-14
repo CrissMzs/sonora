@@ -13,7 +13,7 @@ export function normalizeMix(raw){
   if(bass){if(key==='outBass')points.set(0,0);points.set(1,0)}
   curves[key]=[...points].sort((a,b)=>a[0]-b[0]).map(([t,v])=>({t,v}));
  }
- return {duration,outRate:mixRate(raw?.outRate),inRate:mixRate(raw?.inRate),outOffset:Math.round(clamp(Number(raw?.outOffset)||0,-25,3600)*100)/100,inOffset:Math.round(clamp(Number(raw?.inOffset)||0,-25,3600)*100)/100,...curves}
+ return {duration,outRate:mixRate(raw?.outRate),inRate:mixRate(raw?.inRate),outOffset:Math.round(clamp(Number(raw?.outOffset)||0,-25,3600)*1000000)/1000000,inOffset:Math.round(clamp(Number(raw?.inOffset)||0,-25,3600)*1000000)/1000000,...curves}
 }
 export function mixCurveValue(points,t){if(t<=0)return points[0].v;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(t===b.t)return b.v;if(t<b.t)return a.v+(b.v-a.v)*(t-a.t)/(b.t-a.t)}return points.at(-1).v}
 export function scheduleMixCurve(param,points,at,length,scale=1){param.cancelScheduledValues(at);param.setValueAtTime(points[0].v*scale,at);for(const p of points.slice(1))param.linearRampToValueAtTime(p.v*scale,at+p.t*length)}
@@ -77,10 +77,9 @@ export function resizeMix(raw,value,outDuration,inDuration){
  if(duration===mix.duration)return {mix};
  if(!Number.isFinite(outDuration)||outDuration<=0||!Number.isFinite(inDuration)||inDuration<=0)return {error:'Espera a conocer la duración de ambos audios.'};
  const before=mixWindow(mix,outDuration,inDuration);
- if(Math.abs(before.duration-mix.duration)>.011)return {error:'La duración actual supera el fragmento disponible.'};
  for(const key of MIX_CURVES)if(mix[key].some(p=>p.t>0&&p.t<1&&p.t*mix.duration>=duration-.00001))return {error:'Hay puntos fuera de la nueva duración. Muévelos o elimínalos primero.'};
  const next=normalizeMix({...mix,duration,outOffset:outDuration-before.outStart-duration*mix.outRate,inOffset:before.inOffset,...Object.fromEntries(MIX_CURVES.map(key=>[key,mix[key].map(p=>({t:resizeMixPointTime(p.t,mix.duration,duration),v:p.v}))]))});
  const after=mixWindow(next,outDuration,inDuration);
- if(Math.abs(after.duration-duration)>.011||Math.abs(after.outStart-before.outStart)>.011||Math.abs(after.inStart-before.inStart)>.011||Math.abs(after.inDelay-before.inDelay)>.011)return {error:'Esa duración movería el inicio de un audio o excedería sus límites.'};
+ if(Math.abs(after.duration-duration) >.00001||Math.abs(after.outStart-before.outStart) >.00001||Math.abs(after.inStart-before.inStart) >.00001||Math.abs(after.inDelay-before.inDelay) >.00001)return {error:'Esa duración movería el inicio de un audio o excedería sus límites.'};
  return {mix:next};
 }
