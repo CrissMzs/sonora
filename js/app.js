@@ -1,7 +1,7 @@
 import {createKaraokeRelay} from './noise-k-relay.js';
 import {bindVoiceSlider} from './noise-k-voice-slider.js';
 import './release.js';
-import {createMomentVisuals} from './moment-visuals.js';
+import {createMomentVisuals,MOMENT_STYLES} from './moment-visuals.js';
 import {createLiquidGlassOptics} from './liquid-glass-optics.js';
 import {snapshotDJ,restoreDJ,trimDJHistory} from './dj-session.js';
 import {createDeezerGenreJob,deezerGenreJob,groupGenreAlbums,matchDeezerGenreAlbum,sameGenres,deezerRetryAt,genreResumeDue} from './genre-sync.js';
@@ -2417,28 +2417,27 @@ function syncConnections(){if(!connectionsEligible()){if(connectionsPhase!=='idl
  connectionsSheet.addEventListener('noise:player-close',()=>{cancel();exitConnections(true)});
  new MutationObserver(()=>{if(!connectionsEligible()){cancel();if(connectionsPhase!=='idle')exitConnections(true)}}).observe(connectionsSheet,{attributes:true,attributeFilter:['hidden','class']});
 }
-let momentPreview=null,momentClosing=false,momentPreviewHour=new Date().getHours(),momentDesignTimer=0;
+let momentPreview=null,momentClosing=false,momentPreviewMinute=new Date().getHours()*60+new Date().getMinutes(),momentDesignTimer=0;
 const momentVisuals=createMomentVisuals($('#now-playing'),player);
-const momentHourText=h=>String(h).padStart(2,'0')+':00';
-function momentTestMarkup(){return '<div class="settings-card admin-music-lab moment-test"><h2>Nøise Moments '+betaBadge+'</h2><p class="sub">Explora un día completo en un único reproductor, de 00:00 a 23:59.</p><button type="button" class="primary moment-test-launch" data-action="moment-test-launch">'+icon('play')+' Lanzar player</button></div>'}
-function setMomentTestHour(hour){if(!momentPeriod(hour))return;momentPreviewHour=Number(hour)}
 const momentMinuteText=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+function momentTestMarkup(){const active=[...MOMENT_STYLES].reverse().find(p=>p.minute<=momentPreviewMinute)||MOMENT_STYLES[0];return '<div class="settings-card admin-music-lab moment-test"><h2>Nøise Moments '+betaBadge+'</h2><p class="sub">Selecciona un ambiente y explora el día en el mismo reproductor.</p><div class="moment-test-styles">'+MOMENT_STYLES.map(p=>'<button type="button" class="moment-test-style" data-action="moment-test-hour" data-id="'+p.minute+'" aria-pressed="'+(p.minute===active.minute)+'" style="--moment-swatch-top:'+p.top+';--moment-swatch-bottom:'+p.bottom+'"><i aria-hidden="true"></i><span><strong>'+esc(p.name)+'</strong><small>'+momentMinuteText(p.minute)+'</small></span></button>').join('')+'</div><button type="button" class="primary moment-test-launch" data-action="moment-test-launch">'+icon('play')+' Lanzar player</button></div>'}
+function setMomentTestHour(minute){if(!Number.isInteger(minute)||minute<0||minute>1439)return;momentPreviewMinute=minute;for(const b of $$('.moment-test-style'))b.setAttribute('aria-pressed',String(Number(b.dataset.id)===minute))}
 function syncMomentDesign(){
  const sheet=$('#now-playing'),visible=!sheet.hidden&&!sheet.classList.contains('car-active'),now=new Date(),minute=momentPreview?.minute??(now.getHours()*60+now.getMinutes()),period=visible&&(momentPreview||playbackOrigin?.kind==='moments')?momentPeriod(Math.floor(minute/60)):null;
  if(momentClosing&&!sheet.hidden&&!sheet.classList.contains('car-active')){momentVisuals.stop();return}
  const id=period?.id||'',hadMoment=!!sheet.dataset.momentPeriod;if((sheet.dataset.momentPeriod||'')!==id){if(id){sheet.dataset.momentPeriod=id;sheet.querySelector('.moment-player-period').textContent=period.greeting}else{delete sheet.dataset.momentPeriod;sheet.querySelector('.moment-player-period').textContent=''}}
- momentVisuals.sync(id,minute);const themeMeta=$('meta[name="theme-color"]');if(id&&sheet.dataset.momentChrome){if(themeMeta?.content!==sheet.dataset.momentChrome)themeMeta?.setAttribute('content',sheet.dataset.momentChrome)}else if(hadMoment)appearance.apply();const hourBar=sheet.querySelector('.moment-hour-bar'),slider=$('#moment-hour-slider');if(hourBar)hourBar.hidden=!(momentPreview&&period);if(momentPreview&&slider){if(Number(slider.value)!==minute)slider.value=String(minute);$('#moment-hour-value').textContent=momentMinuteText(minute)}
+ momentVisuals.sync(id,minute,now);const themeMeta=$('meta[name="theme-color"]');if(id&&sheet.dataset.momentChrome){if(themeMeta?.content!==sheet.dataset.momentChrome)themeMeta?.setAttribute('content',sheet.dataset.momentChrome)}else if(hadMoment)appearance.apply();const hourBar=sheet.querySelector('.moment-hour-bar'),slider=$('#moment-hour-slider');if(hourBar)hourBar.hidden=!(momentPreview&&period);if(momentPreview&&slider){if(Number(slider.value)!==minute)slider.value=String(minute);$('#moment-hour-value').textContent=momentMinuteText(minute)}
  const preview=!!momentPreview&&!!period;if(sheet.classList.contains('moment-preview')!==preview)sheet.classList.toggle('moment-preview',preview);
  if(!period||momentPreview){clearTimeout(momentDesignTimer);momentDesignTimer=0}else if(!momentDesignTimer){const now=new Date();momentDesignTimer=setTimeout(()=>{momentDesignTimer=0;syncMomentDesign()},Math.max(1000,60000-now.getSeconds()*1000-now.getMilliseconds()+50))}
 }
-function launchMomentTest(){if(route!=='tests'||!isOwner())return;const p=momentPeriod(momentPreviewHour);if(!p)return;exitConnections(true);player.prepareVisualAudio?.();playerSheet.open(true);momentPreview={minute:momentPreviewHour*60+new Date().getMinutes()};momentClosing=false;syncMomentDesign();updatePlayer()}
+function launchMomentTest(){if(route!=='tests'||!isOwner())return;const p=momentPeriod(Math.floor(momentPreviewMinute/60));if(!p)return;exitConnections(true);player.prepareVisualAudio?.();playerSheet.open(true);momentPreview={minute:momentPreviewMinute};momentClosing=false;syncMomentDesign();updatePlayer()}
 {
  const sheet=$('#now-playing');
  sheet.addEventListener('noise:player-open',()=>{momentPreview=null;momentClosing=false;queueMicrotask(syncMomentDesign)});
  sheet.addEventListener('noise:player-close',()=>{momentClosing=true;momentVisuals.stop();clearTimeout(momentDesignTimer);momentDesignTimer=0});
  new MutationObserver(()=>{if(sheet.hidden){momentPreview=null;momentClosing=false}if(sheet.classList.contains('car-active'))momentPreview=null;syncMomentDesign()}).observe(sheet,{attributes:true,attributeFilter:['hidden','class']});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)momentVisuals.stop();else syncMomentDesign()});
- $('#moment-hour-slider').addEventListener('input',e=>{if(!momentPreview||!isOwner())return;momentPreview.minute=Number(e.target.value);momentPreviewHour=Math.floor(momentPreview.minute/60);syncMomentDesign()});
+ $('#moment-hour-slider').addEventListener('input',e=>{if(!momentPreview||!isOwner())return;momentPreview.minute=Number(e.target.value);momentPreviewMinute=momentPreview.minute;syncMomentDesign()});
 }
 function adminMusicLabMarkup(){if(!isOwner())return '';return '<div class="settings-card admin-music-lab" id="admin-spectrum">'+adminSpectrumMarkup()+'</div>'+momentTestMarkup()}
 function settingsPage(){
