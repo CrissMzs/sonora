@@ -1,0 +1,22 @@
+// Playlist transition data, normalized before use by the editor or audio engine.
+export const MIX_CURVES=['outVolume','inVolume','outBass','inBass'];
+export const mixPair=(a,b)=>JSON.stringify([a,b]);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const defaults={outVolume:[{t:0,v:1},{t:1,v:0}],inVolume:[{t:0,v:0},{t:1,v:1}],outBass:[{t:0,v:0},{t:1,v:0}],inBass:[{t:0,v:0},{t:1,v:0}]};
+export function normalizeMix(raw){
+ const duration=clamp(Number(raw?.duration)||6,1,12),curves={};
+ for(const key of MIX_CURVES){const bass=key.endsWith('Bass'),base=defaults[key],points=new Map(base.map(p=>[p.t,p.v]));
+  if(Array.isArray(raw?.[key]))for(const p of raw[key].slice(0,24)){if(!Number.isFinite(p?.t)||!Number.isFinite(p?.v))continue;points.set(Math.round(clamp(p.t,0,1)*1000)/1000,clamp(p.v,bass?-18:0,bass?6:1))}
+  // Gain endpoints ensure the handoff never ends in a level jump.
+  if(!bass){points.set(0,base[0].v);points.set(1,base[1].v)}else{points.set(1,0)}
+  curves[key]=[...points].sort((a,b)=>a[0]-b[0]).map(([t,v])=>({t,v}));
+ }
+ return {duration,...curves}
+}
+export function mixCurveValue(points,t){if(t<=0)return points[0].v;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(t<=b.t)return a.v+(b.v-a.v)*(t-a.t)/(b.t-a.t)}return points.at(-1).v}
+export function scheduleMixCurve(param,points,at,length,scale=1){param.cancelScheduledValues(at);param.setValueAtTime(points[0].v*scale,at);for(const p of points.slice(1))param.linearRampToValueAtTime(p.v*scale,at+p.t*length)}
+export function mixWaveform(buffer,start,length,count=110){
+ const sr=buffer.sampleRate,a=buffer.getChannelData(0),b=buffer.numberOfChannels>1?buffer.getChannelData(1):null,rows=[];
+ for(let i=0;i<count;i++){const from=Math.max(0,Math.floor((start+i*length/count)*sr)),to=Math.min(a.length,Math.ceil((start+(i+1)*length/count)*sr));let peak=0,rms=0,low=0,n=0,prev=0;const stride=Math.max(1,Math.floor((to-from)/180));for(let j=from;j<to;j+=stride){const v=b?(a[j]+b[j])*.5:a[j];peak=Math.max(peak,Math.abs(v));rms+=v*v;prev+=(v-prev)*.08;low+=prev*prev;n++}rows.push({peak,rms:n?Math.sqrt(rms/n):0,low:n?Math.sqrt(low/n):0})}
+ return rows
+}
