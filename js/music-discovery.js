@@ -574,3 +574,20 @@ export function createADN(source,stats=[],favorites=[],now=new Date()){
  const rank=map=>[...map].map(([key,score])=>({key,score})).sort((a,b)=>b.score-a.score);
  return {counts,tracks,artists:rank(artists),genres:rank(genres),explain,score:t=>explain(t).total}
 }
+
+// A search selection is generated from existing catalog evidence only.
+export function noiseSelection(source,artist,{stats=[],favorites=[],limit=50,random=Math.random}={}){
+ const key=djCompact(artist),pool=[...new Map(source.filter(t=>t?.id).map(t=>[t.id,t])).values()];if(!key||!pool.length)return [];
+ const own=pool.filter(t=>djNames(t).includes(key));if(!own.length)return [];
+ const adn=createADN(pool,stats,favorites),links=artistConnections(pool,artist,30),related=new Map(links.nodes.map(n=>[n.key,n.score]));
+ const order=(rows,score)=>rows.map(t=>({t,score:score(t)+random()*.22})).sort((a,b)=>b.score-a.score).map(x=>x.t);
+ const primary=order(own,t=>adn.score(t)+(djNames(t)[0]===key?.65:0));
+ const others=pool.filter(t=>!djNames(t).includes(key)),neighbors=others.filter(t=>djNames(t).some(a=>related.has(a)));
+ const affinity=t=>Math.max(0,...djNames(t).map(a=>related.get(a)||0));
+ const similar=order(neighbors,t=>affinity(t)+adn.score(t));
+ const discover=order(others.filter(t=>!neighbors.includes(t)&&adn.score(t)>0),t=>adn.score(t));
+ const cap=Math.max(1,Math.min(50,Math.floor(limit)||50)),a=primary.slice(0,Math.ceil(cap*.7)),b=similar.slice(0,Math.floor(cap*.2)),c=discover.slice(0,Math.floor(cap*.1));
+ const used=new Set([...a,...b,...c].map(t=>t.id));for(const t of [...primary,...similar,...discover]){if(used.size>=cap)break;if(used.has(t.id))continue;used.add(t.id);(djNames(t).includes(key)?a:b).push(t)}
+ const result=[];while(a.length||b.length||c.length){for(let n=0;n<3&&a.length;n++)result.push(a.shift());if(b.length)result.push(b.shift());else if(c.length)result.push(c.shift());if(result.length%10===9&&c.length)result.push(c.shift())}
+ return result.slice(0,cap)
+}
