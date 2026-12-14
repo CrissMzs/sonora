@@ -385,7 +385,7 @@ if(u.pathname==='/admin-adn'&&req.method==='GET'){
  const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
  const uid=u.searchParams.get('user')||'';if(!validId(uid))return reply('Invalid user',400);
  if(!env.PERSONAL||!adminKey(env))return reply('ADN unavailable',503);
- const user=await authAdmin(env,'/'+uid);if(!managedUser(user,env))return reply('Not found',404);
+ let result;try{result=await authAdmin(env,'/'+uid)}catch(e){return reply(e.message,e.status||502)}const user=result.user||result;if(user.id!==uid||!managedUser(user,env))return reply('Not found',404);
  const stored=await env.PERSONAL.get(dataKey(uid));if(stored&&stored.size>16*1024*1024)return reply('Stats too large',413);
  const key=adminKey(env),headers={apikey:key,...(!key.startsWith('sb_secret_')?{Authorization:'Bearer '+key}:{})};
  const response=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/rest/v1/sonora_library?select=data&user_id=eq.'+encodeURIComponent(uid),{headers,signal:AbortSignal.timeout(10000)});
