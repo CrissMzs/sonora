@@ -65,7 +65,7 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
  let current=null,flight=null;
  function finish(){
   if(!flight)return;const f=flight;flight=null;
-  clearTimeout(f.timer);for(const effect of f.effects)effect.cancel();
+  clearTimeout(f.timer);if(f.frame)cancelAnimationFrame(f.frame);for(const effect of f.effects)effect.cancel();
   // Move the actual decoded incoming artwork, rather than swapping a clone
   // for another image at the last frame.
   const nodes=[...f.fresh.content.childNodes];f.overlay.remove();f.host.append(...nodes);
@@ -155,6 +155,25 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
    f.timer=setTimeout(()=>start(f,ms,direction),250);
    Promise.resolve().then(()=>img.decode()).catch(()=>{}).then(()=>start(f,ms,direction))
   }else start(f,ms,direction)
+ };
+ // Custom mix artwork follows the same AudioContext clock as the two sources.
+ spin.mix=(host,id,patch,{start,duration,clock}={})=>{
+  finish();const previous=current;current=id;
+  if(!previous||!id||host.ownerDocument.documentElement.dataset.disableCoverMotion==='true'||reduced()||!host.animate||!host.clientWidth||!clock||!(duration>0)){patch();return}
+  const old=face(host,'cover-spin-old',[...host.childNodes]);patch();
+  const fresh=face(host,'cover-spin-new',[...host.childNodes]);
+  const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay cover-mix-overlay';overlay.setAttribute('aria-hidden','true');overlay.append(old.el,fresh.el);host.append(overlay);host.classList.add('cover-spinning');
+  const f={host,overlay,old,fresh,effects:[],timer:null,frame:0};flight=f;
+  host.ownerDocument.dispatchEvent(new Event('noise:cover-spin'));
+  const ms=duration*1000,edge=Math.min(.24,.65/duration),ease='cubic-bezier(.25,.7,.3,1)';
+  const frame=(offset,x,scale,opacity,easing='linear')=>({offset,transform:'translateX('+x+'%) scale('+scale+')',opacity,easing});
+  try{
+   const options={duration:ms,fill:'both',easing:'linear'};
+   f.effects.push(old.el.animate([frame(0,0,1,1,ease),frame(edge,-26,.46,1),frame(1-edge,-26,.46,1,ease),frame(1,-80,.46,0)],options));
+   f.effects.push(fresh.el.animate([frame(0,80,.46,0,ease),frame(edge,26,.46,1),frame(1-edge,26,.46,1,ease),frame(1,0,1,1)],options));
+   for(const effect of f.effects)effect.pause();
+   const tick=()=>{if(flight!==f)return;const elapsed=Math.max(0,(clock.currentTime-start)*1000);if(elapsed>=ms){finish();return}for(const effect of f.effects)effect.currentTime=elapsed;f.frame=requestAnimationFrame(tick)};tick();
+  }catch{finish()}
  };
  spin.cancel=finish;return spin;
 }
