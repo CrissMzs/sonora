@@ -52,3 +52,19 @@ test('iOS internal mix seek waits for metadata without leaving a pending timesta
  assert.equal(writes,1);assert.equal(plays,1);assert.equal(p.pendingPosition,null);
  tail.nativeScheduled=true;assert.equal(await p.seekMutedMixIOS(tail,audio,28,()=>true),false);assert.equal(writes,1);
 });
+
+test('consecutive iOS deliveries recalibrate different startup and seek delays independently',async()=>{
+ const p=fixture();const rate=48000;
+ for(const [startup,seekDelay] of [[.08,.045],[.27,.11],[.18,.06],[.31,.14],[.04,.02]]){
+  const ctx={currentTime:4,sampleRate:rate},audio={paused:true,seeking:false,readyState:4,playbackRate:1,currentTime:0};let actual=0;
+  const ref={start:0,duration:180,buffer:{duration:30}};
+  const tail={gen:1,recovery:0,position:()=>ctx.currentTime,positionAt:t=>t};
+  const targets=[];
+  Object.assign(p,{context:ctx,audio,generation:1,iosReverseLead:.9,iosIncomingStartup:.8,iosIncomingLag:.7,
+   seekMutedMixIOS:async(t,_audio,target)=>{const pos=target(),first=audio.paused;targets.push(pos);t.seekAttempt={target:pos,clock:ctx.currentTime};ctx.currentTime+=first?startup:seekDelay;actual=pos-.035;audio.paused=false;return true},
+   waitMixClock:async(t)=>{const dt=Math.max(0,t-ctx.currentTime);actual+=dt;ctx.currentTime+=dt;return true},
+   readReverseIOS:()=>({clock:ctx.currentTime,rendered:actual,decoded:ctx.currentTime,error:actual-ctx.currentTime,lag:.035,confidence:1})});
+  const plan=await p.alignReverseIOS({incoming:ref},tail,{},7.2,()=>true);
+  assert.ok(plan?.verified);assert.ok(Math.abs(plan.error)<.003);assert.ok(Math.abs(targets[0]-4.15)<1e-9);
+ }
+});
