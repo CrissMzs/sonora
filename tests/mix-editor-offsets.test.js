@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {normalizeMix,mixWindow,mixCurveValue,mixRemaining,normalizePlaylistMix,mixPair,mixSourceElapsed,scheduleMixRate,copyVolumeToBass} from '../js/playlist-mix.js';
+import {normalizeMix,mixWindow,mixCurveValue,mixRemaining,normalizePlaylistMix,mixPair,mixSourceElapsed,scheduleMixRate,copyVolumeToBass,resizeMix} from '../js/playlist-mix.js';
 test('mix windows use independent saved outgoing and incoming offsets',()=>{
  const m=normalizeMix({duration:6,outOffset:3.25,inOffset:1.15});
  const full=mixWindow(m,180,200),preview=mixWindow(m,24,24);
@@ -48,4 +48,36 @@ test('copying layout preserves marker times and maps volume to bass attenuation'
  assert.ok(Math.abs(mixCurveValue(result.outBass,.25)+3.6)<1e-9);
  assert.deepEqual(result.inBass,m.inBass);
  assert.equal(result.outBass.at(-1).v,0);
+});
+
+test('resizing a mix preserves every interior marker in absolute seconds and both source starts',()=>{
+ const initial=normalizeMix({duration:6,outOffset:10,inOffset:4,outVolume:[{t:.5,v:.6}],inVolume:[{t:.25,v:.3}],outBass:[{t:.5,v:-6}],inBass:[{t:.75,v:3}]});
+ assert.equal(mixWindow(initial,250,180).outStart,234);
+ const changed=resizeMix(initial,12,250,180);assert.ok(changed.mix);
+ const m=changed.mix,w=mixWindow(m,250,180);
+ assert.equal(w.outStart,234);assert.equal(w.inStart,4);assert.equal(m.duration,12);
+ for(const key of ['outVolume','inVolume','outBass','inBass']){
+  assert.ok(Math.abs(m[key][1].t*12-initial[key][1].t*6)<.00002);
+  assert.equal(m[key][1].v,initial[key][1].v);assert.equal(m[key].at(-1).t,1);
+ }
+ const restored=normalizeMix(JSON.parse(JSON.stringify(m)));
+ assert.deepEqual(restored,m);assert.equal(mixWindow(restored,250,180).outStart,234);
+ const shorter=resizeMix(m,5,250,180);assert.ok(shorter.mix);assert.equal(mixWindow(shorter.mix,250,180).outStart,234);
+ assert.ok(resizeMix(m,3,250,180).error);
+});
+test('duration wheel does not drift on repeated changes at fractional playback rates',()=>{
+ let m=normalizeMix({duration:6,outRate:1.01,outOffset:10,inOffset:-2,outVolume:[{t:.5,v:.6}]});
+ const original=mixWindow(m,250,180);
+ for(let n=0;n<30;n++)for(const duration of [6.5,12,6]){
+  const result=resizeMix(m,duration,250,180);assert.ok(result.mix);m=result.mix;
+  const w=mixWindow(m,250,180);
+  assert.ok(Math.abs(w.outStart-original.outStart)<.00001);assert.equal(w.inDelay,2);
+  assert.ok(Math.abs(m.outVolume[1].t*duration-3)<.001);
+ }
+});
+test('invalid duration is rejected rather than silently moving a point or source',()=>{
+ const m=normalizeMix({duration:6,inOffset:-5,outVolume:[{t:.25,v:.8}]});
+ assert.ok(resizeMix(m,4,250,180).error);
+ assert.ok(resizeMix(m,12,0,180).error);
+ assert.equal(m.duration,6);assert.equal(m.inOffset,-5);
 });
