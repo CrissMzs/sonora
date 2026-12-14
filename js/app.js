@@ -231,7 +231,11 @@ function artistImageMarkup(row,fallback=''){const src=offlineSearch()?[row?.url,
 function artistCreditMarkup(row){if(row?.url&&row.source==='user-upload')return esc(row.credit||'Fotografía personalizada');return row?.source&&row?.url?'<a href="'+esc(row.source)+'" target="_blank" rel="noopener noreferrer">'+esc(row.credit||'Fuente de la fotografía')+'</a>':''}
 function artistArt(name,t){const key=nameKey(name),fallback=coverOf(t);return '<span class="artist-portrait" data-artist-photo="'+esc(key)+'" data-fallback-cover="'+esc(fallback)+'">'+artistImageMarkup(artistPhotos.info(name),fallback)+'</span>'}
 function artistCredit(name){return '<span class="artist-photo-credit" data-artist-photo-credit="'+esc(nameKey(name))+'">'+artistCreditMarkup(artistPhotos.info(name))+'</span>'}
-function discoverArtists(){artistPhotos.discover(catalog,cloud.account()?.id)}
+let artistPhotoScan=0;
+function scanSharedArtistPhotos(){if(artistPhotoScan)return;artistPhotoScan=setTimeout(()=>{artistPhotoScan=0;if(!photoIdle()||document.hidden)return;const keys=new Set();for(const el of $('[data-artist-photo]')){const r=el.getBoundingClientRect();if(r.width&&r.height&&r.bottom>=-80&&r.top<=innerHeight+80&&r.right>=-80&&r.left<=innerWidth+80)keys.add(el.dataset.artistPhoto)}artistPhotos.observeShared(keys);void artistPhotos.refreshShared()},180)}
+const artistPhotoObserver=new MutationObserver(records=>{if(records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches?.('[data-artist-photo]')||n.querySelector?.('[data-artist-photo]')))))scanSharedArtistPhotos()});
+artistPhotoObserver.observe(document.body,{childList:true,subtree:true});document.addEventListener('scroll',scanSharedArtistPhotos,{capture:true,passive:true});document.addEventListener('visibilitychange',scanSharedArtistPhotos);
+function discoverArtists(){artistPhotos.discover(catalog,cloud.account()?.id);scanSharedArtistPhotos()}
 const photoPriority=()=>artistPhotos.priority();
 function updateArtistPhotoStatus(s){
  const completed=s.phase==='finished'&&previousPhotoPhase==='running';previousPhotoPhase=s.phase;
@@ -337,15 +341,16 @@ function clearArtistPicker(){
  for(const item of artistPicker.choices)if(item.blob)URL.revokeObjectURL(item.url);
  artistPicker=null;
 }
+function paintArtworkProgress(root,active,percent,message){if(!root)return;root.hidden=!active;root.querySelector('progress').value=percent||0;root.querySelector('[data-artwork-percent]').textContent=(percent||0)+'%';root.querySelector('[data-artwork-phase]').textContent=message||'Preparando…'}
 function paintArtistPicker(){
  const p=artistPicker;if(!p)return;
  const grid=$('#artist-picker-grid');grid.innerHTML=p.choices.map((item,i)=>'<button type="button" class="artist-picker-card'+(p.selected===i?' selected':'')+'" data-action="artist-picker-select" data-id="'+i+'" aria-pressed="'+(p.selected===i)+'" '+(p.saving?'disabled':'')+'><span class="artist-picker-image"><img src="'+esc(item.url)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">'+(p.selected===i?'<span class="artist-picker-check">'+icon('check')+'</span>':'')+'</span><strong>'+esc(item.current?'Foto actual':item.source==='user-upload'?'Foto personalizada':item.cloudCurrent?'Guardada en la nube':item.source.includes('deezer.com')?'Deezer':item.source.includes('theaudiodb.com')?'TheAudioDB':item.source.includes('fanart.tv')?'Fanart.tv':'Wikimedia')+'</strong><small>'+esc(item.credit||'Fotografía del artista')+'</small></button>').join('');
- $('#artist-picker-status').textContent=p.saving?'Guardando fotografía…':p.loading?(p.choices.length?'Buscando más fotografías…':'Buscando fotografías de '+p.name+'…'):p.error||(p.choices.length?p.choices.length+' fotografías · Selecciona la que prefieras.':'No encontramos fotografías.')+(p.unverified?' · Revisa que las imágenes correspondan al artista.':'')+(p.warning?' · '+p.warning:'')+(!p.loading&&!p.saving&&p.providers? ' · '+Object.entries(p.providers).map(([k,v])=>k+': '+v).join(' · '):'');
+ $('#artist-picker-status').textContent=p.saving?(p.phase||'Guardando fotografía…'):p.loading?(p.choices.length?'Buscando más fotografías…':'Buscando fotografías de '+p.name+'…'):p.error||(p.choices.length?p.choices.length+' fotografías · Selecciona la que prefieras.':'No encontramos fotografías.')+(p.unverified?' · Revisa que las imágenes correspondan al artista.':'')+(p.warning?' · '+p.warning:'')+(!p.loading&&!p.saving&&p.providers? ' · '+Object.entries(p.providers).map(([k,v])=>k+': '+v).join(' · '):'');
  $('#artist-picker-save').disabled=p.selected<0||p.saving||p.choices[p.selected]?.current===true;
  $('#artist-picker-more').hidden=p.nextPage===null||p.loading||p.saving||!!p.error;
  $('#artist-picker-retry').hidden=p.loading||p.saving||!p.error;
  $('#artist-picker-close').disabled=p.saving;
- $('#artist-picker-upload').disabled=p.saving;
+ $('#artist-picker-upload').disabled=p.saving||p.loading;$('#artist-picker-file').disabled=p.saving||p.loading;$('#artist-picker-save').disabled=$('#artist-picker-save').disabled||p.loading;$('#artist-picker-spotify').inert=p.saving||p.loading;$('#artist-picker-close').disabled=p.saving||p.loading;for(const b of grid.querySelectorAll('button'))b.disabled=p.saving||p.loading;paintArtworkProgress($('#artist-picker-progress'),p.saving||p.loading,p.saving?p.progress||0:0,p.saving?p.phase:'Buscando fotografías…');
  $('#artist-picker-spotify').href='https://open.spotify.com/search/'+encodeURIComponent(p.name);
 }
 async function loadArtistPickerPage(p,page){
@@ -390,16 +395,16 @@ async function saveArtistPicker(){
  const p=artistPicker,item=p?.choices[p.selected];if(!p||!item||item.current||p.saving)return;
  if(artistPhotos.status().running)return notify('Termina o cancela la sincronización general antes de guardar.');
  if(cloud.account()?.id!==p.uid)return notify('La sesión cambió.');
- p.controller?.abort();p.loading=false;p.saving=true;p.error='';paintArtistPicker();
+ p.controller?.abort();p.loading=false;p.saving=true;p.error='';p.progress=10;p.phase='Obteniendo fotografía…';paintArtistPicker();
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);p.controller=controller;
  try{
   const choice=item.blob?item:await cloud.artistPhotoFile(p.name,item.file,controller.signal,item.artwork);
   if(controller.signal.aborted)throw Error('Operación cancelada.');
-  await artistPhotos.replace(p.name,choice,controller.signal);p.saving=false;$('#artist-picker').close();clearArtistPicker();notify('Fotografía de '+p.name+' actualizada');
+  await artistPhotos.replace(p.name,choice,controller.signal,(progress,phase)=>{p.progress=progress;p.phase=phase;if(artistPicker===p)paintArtistPicker()});p.saving=false;$('#artist-picker').close();clearArtistPicker();notify('Fotografía de '+p.name+' actualizada');
  }catch(e){if(artistPicker===p){p.saving=false;p.error=e.message||'No se pudo guardar la fotografía.';paintArtistPicker()}}
  finally{clearTimeout(timer)}
 }
-$('#artist-picker').addEventListener('cancel',e=>{if(artistPicker?.saving)e.preventDefault();else clearArtistPicker()});
+$('#artist-picker').addEventListener('cancel',e=>{if(artistPicker?.saving||artistPicker?.loading)e.preventDefault();else clearArtistPicker()});
 $('#artist-picker').addEventListener('close',()=>{if(!$('#artist-picker').open)clearArtistPicker()});
 const autoDownloads=createAutoDownloads({downloads,getTracks:()=>catalog,getQuality:()=>state.settings.download,enabled:()=>state.settings.autoDownloadAll===true,canRun:()=>startupNetworkReady&&initialized&&playbackReady&&!catalogLoading&&!maintenance&&!deleting&&!uploadBusy&&!downloads.clearing&&!importer.busy()&&!telegramStoreDispose?.busy?.(),onChange:()=>{const el=$('#music-auto-status');if(el&&state.settings.autoDownloadAll)el.textContent=autoDownloadStatus()}});
 
@@ -2255,7 +2260,7 @@ function mountAdminMap(universeHost=null){
    }else if(!universeEntering.has(item.id)&&n.s>0&&n.s!==universeSize(item))place(n,item.x-universeOriginX,item.y-universeOriginY,universeSize(item),1)
   }
   root=universeNodes.get(universePlayArtist||universeGraphData.root)||null;
-  applyUniverseSelection();universeLocalEdges();
+  if(fresh)scanSharedArtistPhotos();applyUniverseSelection();universeLocalEdges();
   if(fresh&&!universeEntranceFrame){void world.offsetWidth;universeEntranceFrame=requestAnimationFrame(drainUniverseEntrances)}
   if(universePinned&&!armed){const n=universeNodes.get(universePinned);if(n&&n.s>0)selectUniverseArtist(n)}
  }
@@ -2705,7 +2710,7 @@ function openPlaybackOrigin(){
 }
 function toggleLike(id){if(!track(id))return;state.favorites=isLiked(id)?state.favorites.filter(x=>x!==id):[id,...state.favorites];save();render();notify(isLiked(id)?'Agregada a favoritas':'Quitada de favoritas')}
 function dialog(title,body){if(albumEditor?.saving)return;$('#dialog').classList.remove('song-options-dialog');$('#dialog-content').innerHTML=`<div class="dialog-header"><h2>${esc(title)}</h2>${btn('close','close-dialog','Cerrar')}</div><div class="dialog-body">${body}</div>`;if(!$('#dialog').open)$('#dialog').showModal()}
-const close=()=>{if(albumEditor?.saving)return;$('#dialog').close();disposeAlbumEditor()};const menu=(i,a,label,id='')=>`<button class="menu-row" data-action="${a}" data-id="${esc(id)}">${icon(i)}${esc(label)}</button>`;
+const close=()=>{if(albumEditor?.saving||albumEditor?.loading)return;$('#dialog').close();disposeAlbumEditor()};const menu=(i,a,label,id='')=>`<button class="menu-row" data-action="${a}" data-id="${esc(id)}">${icon(i)}${esc(label)}</button>`;
 let spotifyDraft=null,spotifyBusy=false,spotifyAuthorizing=false,spotifyRedirectRetry=false;
 function openSpotifyImport(){
  if(spotifyBusy||spotifyAuthorizing)return;spotifyDraft=null;
@@ -2825,14 +2830,14 @@ async function importPlaylistCode(form,code){
  finally{button.disabled=false}
 }
 let albumEditor=null;
-$('#dialog').addEventListener('cancel',e=>{if(albumEditor?.saving)e.preventDefault()});$('#dialog').addEventListener('close',()=>{if(!$('#dialog').open){$('#dialog').classList.remove('song-options-dialog');if(!albumEditor?.saving)disposeAlbumEditor()}});
+$('#dialog').addEventListener('cancel',e=>{if(albumEditor?.saving||albumEditor?.loading)e.preventDefault()});$('#dialog').addEventListener('close',()=>{if(!$('#dialog').open){$('#dialog').classList.remove('song-options-dialog');if(!albumEditor?.saving)disposeAlbumEditor()}});
 function albumEditorRows(key){return catalog.filter(t=>albumId(t)===key)}
 function albumEditorPaint(){
  const p=albumEditor;if(!p)return;
  const grid=$('#album-cover-grid'),status=$('#album-editor-status'),saveButton=$('#album-editor-save');
  if(!grid)return;
  grid.innerHTML=p.choices.map((item,i)=>'<button type="button" class="artist-picker-card '+(p.selected===i?'selected':'')+'" data-action="album-editor-select" data-id="'+i+'" aria-pressed="'+(p.selected===i)+'" '+(p.saving?'disabled':'')+'><span class="artist-picker-image">'+(item.url?'<img src="'+esc(item.url)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':icon('disc'))+(p.selected===i?'<span class="artist-picker-check">'+icon('check')+'</span>':'')+'</span><strong>'+esc(item.title)+'</strong><small>'+esc(item.source)+'</small></button>').join('');
- status.textContent=p.status||'';saveButton.disabled=p.saving||p.loading;$('#album-editor-search').disabled=p.loading||p.saving;$('#album-editor-upload').disabled=p.saving;$('#album-editor-name').disabled=p.saving;$('#album-editor-query').disabled=p.saving;
+ status.textContent=p.status||'';saveButton.disabled=p.saving||p.loading;$('#album-editor-search').disabled=p.loading||p.saving;$('#album-editor-upload').disabled=p.saving||p.loading;$('#album-editor-name').disabled=p.saving||p.loading;$('#album-editor-query').disabled=p.saving||p.loading;$('#album-editor-file').disabled=p.saving||p.loading;for(const b of $('#dialog [data-action="close-dialog"]'))b.disabled=p.saving||p.loading;for(const b of grid.querySelectorAll('button'))b.disabled=p.saving||p.loading;paintArtworkProgress($('#album-editor-progress'),p.saving||p.loading,p.saving?p.progress||0:0,p.status);
 }
 function disposeAlbumEditor(){const p=albumEditor;if(!p)return;for(const x of p.choices)if(x.blob)URL.revokeObjectURL(x.url);albumEditor=null}
 function openAlbumEditor(id){
@@ -2841,7 +2846,7 @@ function openAlbumEditor(id){
  const rows=albumEditorRows(key);if(!rows.length||rows.some(t=>!isCloudTrack(t)))return notify('Solo se pueden editar álbumes completos de R2.');
  disposeAlbumEditor();const first=rows[0],name=albumName(first),artist=albumArtist(first);
  const p={key,uid:cloud.account()?.id,name,artist,choices:[{title:'Portada actual',source:'Álbum',url:coverOf(first),current:true}],selected:0,status:'',loading:false,saving:false};albumEditor=p;
- dialog('Editar álbum','<form id="album-editor-form"><label>Nombre del álbum<input id="album-editor-name" class="field" name="name" maxlength="120" required value="'+esc(name)+'"></label><p class="sub">'+esc(artist)+' · '+rows.length+' canciones</p><label>Buscar portada<input id="album-editor-query" class="field" maxlength="120" value="'+esc(name)+'"></label><div class="artist-picker-tools"><button type="button" id="album-editor-search" class="secondary" data-action="album-editor-search">'+icon('search')+' Buscar</button><button type="button" id="album-editor-upload" class="secondary" data-action="album-editor-upload">'+icon('photo')+' Subir imagen</button><input id="album-editor-file" type="file" accept="image/*" hidden></div><p class="sub" id="album-editor-status" role="status"></p><div class="artist-picker-grid" id="album-cover-grid"></div><p class="sub">Los cambios se aplicarán a todas las canciones de este álbum.</p><div class="dialog-actions"><button type="button" class="secondary" data-action="close-dialog">Cancelar</button><button type="submit" id="album-editor-save" class="primary">Guardar cambios</button></div></form>');
+ dialog('Editar álbum','<form id="album-editor-form"><label>Nombre del álbum<input id="album-editor-name" class="field" name="name" maxlength="120" required value="'+esc(name)+'"></label><p class="sub">'+esc(artist)+' · '+rows.length+' canciones</p><label>Buscar portada<input id="album-editor-query" class="field" maxlength="120" value="'+esc(name)+'"></label><div class="artist-picker-tools"><button type="button" id="album-editor-search" class="secondary" data-action="album-editor-search">'+icon('search')+' Buscar</button><button type="button" id="album-editor-upload" class="secondary" data-action="album-editor-upload">'+icon('photo')+' Subir imagen</button><input id="album-editor-file" type="file" accept="image/*" hidden></div><p class="sub" id="album-editor-status" role="status"></p><div id="album-editor-progress" class="artwork-progress" hidden><div><strong data-artwork-phase>Preparando…</strong><span data-artwork-percent>0%</span></div><progress max="100" value="0"></progress><small>Publicación compartida en R2</small></div><div class="artist-picker-grid" id="album-cover-grid"></div><p class="sub">Los cambios se aplicarán a todas las canciones de este álbum.</p><div class="dialog-actions"><button type="button" class="secondary" data-action="close-dialog">Cancelar</button><button type="submit" id="album-editor-save" class="primary">Guardar cambios</button></div></form>');
  $('#album-editor-file').addEventListener('change',e=>{const file=e.target.files?.[0];if(albumEditor!==p||p.saving||!file)return;if(!file.type.startsWith('image/')||file.size>12*1024*1024)return notify('Selecciona una imagen de hasta 12 MB.');p.choices.push({title:'Portada personalizada',source:'Archivo local',blob:file,url:URL.createObjectURL(file)});p.selected=p.choices.length-1;albumEditorPaint()});
  albumEditorPaint();void searchAlbumCovers();
 }
@@ -2865,23 +2870,24 @@ async function saveAlbumEditor(form,name){
  if(!rename&&!replace){close();return}
  const newKey=albumId({album:name,albumArtist:p.artist});
  if(newKey!==p.key&&catalog.some(t=>albumId(t)===newKey))return notify('Ya existe otro álbum con ese nombre y artista. No se fusionarán automáticamente.');
- p.saving=true;maintenance=true;photoPriority();let done=0,errors=[],localErrors=0;
+ p.saving=true;p.progress=5;p.status='Verificando catálogo…';albumEditorPaint();maintenance=true;photoPriority();let done=0,errors=[],localErrors=0;
  try{
   await cloud.checkAlbumEditWorker();if(!await loadCatalog())throw Error('No se pudo actualizar el catálogo.');
   if(cloud.account()?.id!==p.uid)throw Error('La sesión cambió');
   const rows=albumEditorRows(p.key);if(!rows.length||rows.some(t=>!isCloudTrack(t)))throw Error('El álbum cambió. Vuelve a abrirlo.');
   if(newKey!==p.key&&catalog.some(t=>albumId(t)===newKey))throw Error('Ya existe otro álbum con ese nombre y artista.');
   let blob=null,coverKey=null;
-  if(replace){p.status='Preparando portada…';albumEditorPaint();const file=selected.blob||await cloud.albumArtwork(selected.url,AbortSignal.timeout(20000));blob=await thumbnail({data:new Uint8Array(await file.arrayBuffer()),format:file.type});if(!blob)throw Error('No se pudo procesar la imagen');coverKey=await cloud.ensureCover(blob)}
+  if(replace){p.progress=15;p.status='Preparando portada…';albumEditorPaint();const file=selected.blob||await cloud.albumArtwork(selected.url,AbortSignal.timeout(20000));blob=await thumbnail({data:new Uint8Array(await file.arrayBuffer()),format:file.type});if(!blob)throw Error('No se pudo procesar la imagen');p.progress=30;p.status='Subiendo portada a R2…';albumEditorPaint();coverKey=await cloud.ensureCover(blob)}
   for(const t of rows){
    if(cloud.account()?.id!==p.uid)throw Error('La sesión cambió');
-   p.status='Actualizando '+(done+errors.length+1)+' de '+rows.length+' canciones…';albumEditorPaint();
+   p.progress=45+Math.floor(50*(done+errors.length)/rows.length);p.status='Actualizando '+(done+errors.length+1)+' de '+rows.length+' canciones en R2…';albumEditorPaint();
    try{
     const updated=await cloud.updateTrackMetadata(t.id,{albumEdit:{fromAlbum:albumName(t),fromArtist:albumArtist(t),...(rename?{name}:{}),...(replace?{coverKey}:{})}});
     updateCatalogMetadata(updated);done++;
     try{await downloads.updateMetadata(updated,blob)}catch{localErrors++}
    }catch(e){errors.push(t.title+': '+e.message)}
   }
+  p.progress=97;p.status='Verificando cambios publicados…';albumEditorPaint();if(done){const verified=await loadCatalog({join:true});if(!verified)errors.push('No se pudo verificar el catálogo publicado.');else if(replace){const matches=rows.filter(t=>catalog.find(x=>x.id===t.id)?.coverKey!==coverKey);if(matches.length)errors.push(matches.length+' portadas aún no confirmadas en el catálogo.')}}p.progress=100;albumEditorPaint();
   if(done&&rename&&route==='album:'+encodeURIComponent(p.key))go('album:'+encodeURIComponent(newKey));else render();
   p.saving=false;close();
   if(errors.length||localErrors)dialog('Actualización parcial','<p>'+done+' canciones actualizadas. '+errors.length+' pendientes en R2. '+localErrors+' copias locales pendientes.</p><div class="migration-errors">'+errors.map(x=>'<p>'+esc(x)+'</p>').join('')+'</div><p class="sub">Si el nombre cambió parcialmente, las canciones pendientes permanecerán en el álbum original.</p><div class="dialog-actions">'+secondary('check','close-dialog','Cerrar')+'</div>');
@@ -3417,7 +3423,7 @@ async function loadCatalogFresh(){
  // The UI can use fresh catalog metadata immediately; local artwork repairs
  // are not part of the startup path and are skipped when the request is stale.
  if(remoteFresh){
-  librarySync.annotate(remote);
+  scanSharedArtistPhotos();librarySync.annotate(remote);
   void (async()=>{for(const t of remote){if(!current()||offlineSearch()||controller.signal.aborted)return;if((t.metadataVersion||t.read===1||t.musicMetadata)&&downloads.has(t.id))try{await downloads.updateMetadata(t,null,{signal:controller.signal,current:()=>current()&&!offlineSearch()})}catch(e){if(current()&&!offlineSearch())console.warn('Local metadata',e)}}})();
  }
  return ok&&!controller.signal.aborted;
