@@ -28,6 +28,7 @@ export function createPlayerSheet(sheet){
  }
  function paintCompact(){
   scrollFrame=0;if(sheet.hidden||sheet.classList.contains('car-active')||sheet.classList.contains('connections-entering')||sheet.classList.contains('connections-active')||!threshold)return;
+  if(sheet.classList.contains('moment-preview')){setCompact(false,false);return}
   setCompact(compactPlayerMode(sheet.scrollTop,threshold,compact));
  }
  function scheduleCompact(){if(!scrollFrame)scrollFrame=requestAnimationFrame(paintCompact)}
