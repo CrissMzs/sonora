@@ -413,18 +413,17 @@ function radioSceneEvidence(i){
   const scene=radioScene(p.raw);vote(artists,p.main,scene);vote(albums,p.albumKey,scene);
  }
  const dominant=(map,key)=>{const v=map.get(key);if(!v)return null;const ranked=[...v].sort((a,b)=>b[1]-a[1]),total=ranked.reduce((n,x)=>n+x[1],0);return ranked[0][1]>=2&&ranked[0][1]/total>=.67?ranked[0][0]:null};
- cache={artist:key=>dominant(artists,key),album:key=>dominant(albums,key)};radioSceneIndexes.set(i,cache);return cache
+ cache={artist:key=>dominant(artists,key),album:key=>dominant(albums,key),tracks:new Map()};radioSceneIndexes.set(i,cache);return cache
 }
 function radioTrackScene(i,p,evidence){
+ if(evidence.tracks.has(p.id))return evidence.tracks.get(p.id);
  const direct=radioScene(p.raw),album=evidence.album(p.albumKey),artist=evidence.artist(p.main),language=radioLanguage(p.t);
  // A generic hip-hop tag on a predominantly Latin-urban artist is not a
  // reliable English-trap match. Prefer the primary artist/album evidence
  // unless the recording explicitly identifies a non-Latin scene.
  const explicitNonLatin=p.raw.some(g=>/\b(?:atlanta|southern|east coast|west coast|memphis|detroit|chicago|uk|british|american|us) (?:trap|hip hop|rap|drill)\b/.test(g));
- if(direct==='latin-urban')return direct;
- if(direct==='hip-hop'&&language==='en'&&explicitNonLatin)return direct;
- if(album==='latin-urban'||artist==='latin-urban')return 'latin-urban';
- return direct||album||artist||radioScene(radioStyles(i,p).tags);
+ const scene=direct==='latin-urban'||direct==='hip-hop'&&language==='en'&&explicitNonLatin?direct:album==='latin-urban'||artist==='latin-urban'?'latin-urban':direct||album||artist||radioScene(radioStyles(i,p).tags);
+ if(i.rows.has(p.id))evidence.tracks.set(p.id,scene);return scene;
 }
 function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random,diversitySeeds,queueSeeds,trace=null){
  const root=i.info(anchor),a=tuning.artistSimilarity/100,g=tuning.genreSimilarity/100,c=tuning.continuity/100,v=tuning.variety/100,d=tuning.discovery/100;
@@ -451,7 +450,7 @@ function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random,div
  if(trace){const counts=new Map();for(const r of rows)counts.set(r.p.main,(counts.get(r.p.main)||0)+1);for(const r of rows)if(r.radio)r.radio.eligibleArtistTracks=counts.get(r.p.main)||0;}
  // Diversify only inside the anchor-compatible pool; unknown metadata and
  // popular unrelated recordings never get injected simply to fill sixteen.
- const previous=queueSeeds.length?i.info(queueSeeds.at(-1)):root;
+ const last=queueSeeds.length?i.info(queueSeeds.at(-1)):null,previous=last&&(radioStyle(i,root,last,memo)?.score??0)>=floor&&(!rootScene||radioTrackScene(i,last,evidence)===rootScene)?last:root;
  const eligible=rows;
  return sequence(i,eligible,{limit,previous,continuity:c,variety:v,discovery:d,model,trace,radioBalance:(diversitySeeds??[]).filter(t=>t?.id).map(t=>i.info(t).main),radioQueue:queueSeeds,strict:true,linkBetween:(index,x,y)=>{const sx=radioTrackScene(index,x,evidence),sy=radioTrackScene(index,y,evidence),lx=radioLanguage(x.t),ly=radioLanguage(y.t);if(sx&&sy&&sx!==sy||lx&&ly&&lx!==ly)return 0;const style=radioStyle(index,x,y,memo),audio=radioAudio(x,y);return style===null?(sameArtist(x,y)?.65:null):Math.min(1,style.score*.85+(audio.score??style.score)*.15)}});
 }
