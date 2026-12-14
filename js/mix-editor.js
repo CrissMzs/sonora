@@ -1,5 +1,5 @@
 import {normalizeMix,MIX_CURVES,mixCurveValue,mixWaveform,scheduleMixCurve,mixWindow,mixRemaining,mixRate,copyVolumeToBass,scheduleMixRate,MIX_RATE_RETURN,mixSourceElapsed,setMixPoint,finishMixGain,MIX_EDGE_RAMP,resizeMix,resizeMixPointTime} from './playlist-mix.js';
-import {fitsTailDecodeBudget} from './audio-preferences.js';
+import {decodeMixAudio} from './audio-preferences.js';
 const labels={outVolume:'Volumen · Audio 1',inVolume:'Volumen · Audio 2',outBass:'Bajos · Audio 1',inBass:'Bajos · Audio 2'};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,9 +11,8 @@ export function createMixEditor({loadAudio,pause,onSave,valid=()=>true}){
  function close(){++session;controller?.abort();controller=null;stop();buffers=[];waveCache=[];sourceInfo=[];draft=null;dialog?.close();dialog?.remove();dialog=null;if(ctx){void ctx.close().catch(()=>{});ctx=null}}
  function ensure(){const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error('Web Audio no disponible');if(!ctx)ctx=new C({latencyHint:'interactive'});return ctx}
  async function segment(t,tail,signal){
-  if(Number(t.duration)>480||Number(t.duration)>0&&!fitsTailDecodeBudget(Number(t.duration),ctx.sampleRate))throw Error('Audio demasiado largo para el editor');
-  const blob=await loadAudio(t,signal);if(signal.aborted)throw Error('Cancelado');if(!blob||blob.size>16*1024*1024)throw Error('Audio no disponible o demasiado grande');
-  const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());if(signal.aborted)throw Error('Cancelado');if(decoded.duration>480)throw Error('Audio demasiado largo');
+  const blob=await loadAudio(t,signal);if(signal.aborted)throw Error('Cancelado');
+  const decoded=await decodeMixAudio(ctx,blob,Number(t.duration),signal);
   const n=Math.min(decoded.length,Math.ceil((decoded.duration*.45+36)*decoded.sampleRate)),out=ctx.createBuffer(Math.min(2,decoded.numberOfChannels),n,decoded.sampleRate);
   for(let i=0;i<out.numberOfChannels;i++)out.copyToChannel(decoded.getChannelData(i).subarray(tail?decoded.length-n:0,tail?decoded.length:n),i);
   return {buffer:out,duration:decoded.duration,start:tail?(decoded.length-n)/decoded.sampleRate:0}
@@ -86,7 +85,7 @@ export function createMixEditor({loadAudio,pause,onSave,valid=()=>true}){
   const finish=e=>{if(!drag||drag.id!==e.pointerId)return;if(!drag.moved&&chosen&&e.type==='pointerup'){const rect=chart.getBoundingClientRect();selected=Math.round(clamp(((e.clientX-rect.left)/rect.width*600-18)/564,0,1)*1000000)/1000000;editPoint=null;pending=null;q('[data-point-status]').textContent='';paint()}drag=null};chart.addEventListener('pointerup',finish);chart.addEventListener('pointercancel',finish);
 
   paint();
-  try{ensure();for(const [i,t] of [from,to].entries()){const b=await segment(t,i===0,signal);if(serial!==session)return;buffers[i]=b.buffer;sourceInfo[i]=b;const w=windowFor();if(sourceInfo[0]?.duration)draft.outOffset=w.outOffset;if(sourceInfo[1]?.duration)draft.inOffset=w.inOffset;paint()}q('[data-wave-loading]').hidden=true;q('[data-wave-status]').textContent='';q('[data-wave-status]').hidden=true;q('[data-preview]').disabled=false}catch(e){if(serial===session&&q('[data-wave-status]')){q('[data-wave-loading]').hidden=true;q('[data-wave-status]').textContent='Ondas no disponibles: '+e.message+'. Puedes editar las curvas igualmente.'}}
+  try{ensure();for(const [i,t] of [from,to].entries()){const b=await segment(t,i===0,signal);if(serial!==session)return;buffers[i]=b.buffer;sourceInfo[i]=b;const w=windowFor();if(sourceInfo[0]?.duration)draft.outOffset=w.outOffset;if(sourceInfo[1]?.duration)draft.inOffset=w.inOffset;paint()}q('[data-wave-loading]').hidden=true;q('[data-wave-status]').textContent='';q('[data-wave-status]').hidden=true;q('[data-preview]').disabled=false}catch(e){if(serial===session&&q('[data-wave-status]')){q('[data-wave-loading]').hidden=true;q('[data-wave-status]').textContent='No se pudo preparar el audio. Puedes editar y guardar las curvas.'}}
  }
  return {open,close,opened:()=>!!dialog?.open};
 }

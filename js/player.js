@@ -1,4 +1,4 @@
-import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan} from './audio-preferences.js';
+import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio} from './audio-preferences.js';
 import {normalizeMix,scheduleMixCurve,mixWindow,mixRemaining,mixSourceElapsed,scheduleMixRate,MIX_RATE_RETURN,finishMixGain,MIX_EDGE_RAMP} from './playlist-mix.js';
 import {getAudio} from './database.js';
 import {audioURL} from './cloud.js';
@@ -24,7 +24,7 @@ export class Player extends EventTarget{
  get timelineDuration(){return this.mixPlaybackWindow()?.outStart??this.duration}
  seekTimeline(seconds){const end=this.mixPlaybackWindow()?.outStart;this.seek(seconds,{mixBoundary:Number.isFinite(end)&&seconds>=end-.001})}
  emitMixCover(item,start,duration){this.emit('mixcover',{from:this.track,to:item.track,start,duration,clock:this.context})}
- async preloadMixBlob(item,src){const response=await fetch(src,{signal:AbortSignal.any([item.abort.signal,AbortSignal.timeout(20000)])});if(!response.ok||!response.body?.getReader||Number(response.headers.get('content-length'))>16*1024*1024)throw Error('Mix preload unavailable');const reader=response.body.getReader(),chunks=[];let size=0;try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16*1024*1024){await reader.cancel();throw Error('Mix preload too large')}chunks.push(value)}}finally{reader.releaseLock()}if(!size)throw Error('Empty mix source');return new Blob(chunks,{type:response.headers.get('content-type')||'audio/mpeg'})}
+ async preloadMixBlob(item,src){const response=await fetch(src,{signal:item.abort.signal});if(!response.ok)throw Error('Mix preload unavailable');const blob=await response.blob();if(!blob.size)throw Error('Empty mix source');return blob}
  async cacheMixIncoming(item,src,valid){if(!item.mix||item.blob)return src;try{const blob=await this.preloadMixBlob(item,src);if(!valid())return src;item.blob=blob;item.url=URL.createObjectURL(blob);return item.url}catch{return src}}
  // A seek or pause before the transition does not discard a prepared pair.
  preservePreparedMix(){const p=this.fadePending;return !!(p?.mix&&!p.starting&&!this.fadeTail&&!this.bufferTail&&p.generation===this.generation&&p.from===this.audio&&this.mixActive()&&this.queue[this.nextIndex(true)]?.queueId===p.track.queueId)}
@@ -195,7 +195,7 @@ export class Player extends EventTarget{
   if(this.fadePending&&this.fadePending.key!==key)this.cancelCrossfade();
   if(!this.fadePending){if(this.fadeFailed!==key&&!this.fadePrime&&!this.tailDecodeInFlight)void ((this.singleMedia||this.androidDecodedMix(mix))?this.prepareSingleCrossfade(track,key,mix):this.prepareCrossfade(track,key,mix));return}
   const item=this.fadePending,preciseIOS=(this.singleMedia||item.decodedAndroid)&&item.mix&&item.incoming?.buffer,lead=this.singleMedia?Math.min(seconds*.35,iosFadeLead(this.iosHandoffEstimate,this.context.baseLatency)):0;
-  const mark=preciseIOS?mixWindow(item.mix,item.tail.start+item.tail.buffer.duration,item.incoming.duration).outStart:null;
+  const mark=preciseIOS?mixWindow(item.mix,(item.tail.duration??item.tail.start+item.tail.buffer.duration),item.incoming.duration).outStart:null;
   const toMark=preciseIOS?mark-this.audio.currentTime:Infinity;
   const due=preciseIOS?toMark<=.85:until<=sourceSeconds+lead&&until>.12;
   // A one-shot wake supplements Safari's irregular timeupdate cadence.
@@ -245,12 +245,13 @@ export class Player extends EventTarget{
   const valid=()=>this.fadePending===item&&this.generation===item.generation&&this.audio===item.from;
   try{
    const current=this.track,ctx=this.context,source=this.audio.getAttribute('src');
-   if(!ctx||!source||!current||this.duration>480||((item.decodedAndroid||mix&&(mix.inRate!==1||mix.outRate!==1))&&!fitsTailDecodeBudget(this.duration,ctx.sampleRate)))throw Error('Tail unavailable');
+   if(!ctx||!source||!current||(!mix&&this.duration>480))throw Error('Tail unavailable');
    const local=await getAudio(track.id);if(!valid())return;
    if(local){item.blob=local.blob;item.url=URL.createObjectURL(local.blob);item.src=item.url;item.quality=(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado';item.metadata=local.track||track}
    else{if(this.offline||!navigator.onLine)throw Error('No local audio');const variants=track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('No source');item.src=await audioURL(variants[q]);if(!valid())return;item.quality=(q==='original'?'Original':q+' kbps')+' · Streaming';item.metadata=track}
    item.src=await this.cacheMixIncoming(item,item.src,valid);if(!valid())return;
    let blob=this.sourceBlob;
+   if(!blob&&mix){if(this.offline||!navigator.onLine)throw Error('Offline source unavailable');blob=await this.preloadMixBlob(item,source)}
    if(!blob){
     if(this.offline||!navigator.onLine)throw Error('Offline source unavailable');
     const timeout=setTimeout(()=>item.abort.abort(),12000);
@@ -260,7 +261,12 @@ export class Player extends EventTarget{
    }
    if(!valid())return;
    if(mix)this.sourceBlob=blob;
-   this.tailDecodeInFlight=true;let tail;try{const w=mix?mixWindow(mix,this.duration,Number(track.duration)||Infinity):null;tail=await decodeTail(ctx,blob,w?this.duration-w.outStart+1.5:this.crossfade+.75);if(w){if(!valid())return;try{item.incoming=await this.prepareRateMixBuffer(item,w,ctx)}catch(error){if(!valid())return;if(item.decodedAndroid||mix.inRate!==1||mix.outRate!==1)throw error;/* keep the existing native fallback if the decoded pair exceeds device limits */}}}finally{this.tailDecodeInFlight=false}if(!valid())return;item.tail=tail;if(!item.tail)throw Error('Tail unavailable');item.ready=true;this.tickEffects();
+   this.tailDecodeInFlight=true;let tail;try{const w=mix?mixWindow(mix,this.duration,Number(track.duration)||Infinity):null;if(w&&(this.duration>480||blob.size>16*1024*1024||!fitsTailDecodeBudget(this.duration,ctx.sampleRate))){
+     const decoded=await decodeMixAudio(ctx,blob,this.duration,item.abort.signal);if(!valid())return;
+     const actual=mixWindow(mix,decoded.duration,Number(track.duration)||Infinity);
+     tail=await sliceMixAudio(ctx,decoded,actual.outStart-3,actual.outStart+actual.duration*mix.outRate+36,item.abort.signal);
+    }else tail=await decodeTail(ctx,blob,w?this.duration-w.outStart+1.5:this.crossfade+.75);
+    if(w){if(!valid())return;item.tail=tail;try{item.incoming=await this.prepareRateMixBuffer(item,w,ctx)}catch(error){if(!valid())return;if(item.decodedAndroid||mix.inRate!==1||mix.outRate!==1)throw error;/* keep the existing native fallback if the decoded pair exceeds device limits */}}}finally{this.tailDecodeInFlight=false}if(!valid())return;item.tail=tail;if(!item.tail)throw Error('Tail unavailable');item.ready=true;this.tickEffects();
    }catch{if(valid()){
    this.fadePending=null;
    // If decoding is unavailable, retain the existing Android native pair
@@ -270,15 +276,13 @@ export class Player extends EventTarget{
   }}
  }
  async prepareRateMixBuffer(item,w,ctx){
-  if(!fitsTailDecodeBudget(Number(item.track.duration),ctx.sampleRate))throw Error('Mix decode budget');
   let blob=item.blob;
-  if(!blob){const response=await fetch(item.src,{signal:AbortSignal.any([item.abort.signal,AbortSignal.timeout(20000)])});if(!response.ok||!response.body||Number(response.headers.get('content-length'))>16*1024*1024)throw Error('Mix source unavailable');const reader=response.body.getReader(),chunks=[];let size=0;try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16*1024*1024){await reader.cancel();throw Error('Mix source too large')}chunks.push(value)}}finally{reader.releaseLock()}blob=new Blob(chunks)}
+  if(!blob)blob=await this.preloadMixBlob(item,item.src);
   if(item.abort.signal.aborted)throw Error('Mix cancelled');
   if(!item.blob){item.blob=blob;item.url=URL.createObjectURL(blob);item.src=item.url}
-  const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());if(item.abort.signal.aborted||decoded.duration>480)throw Error('Mix unavailable');
-  const actual=mixWindow(item.mix,this.duration,decoded.duration),start=Math.max(0,Math.floor((actual.inStart-.25)*decoded.sampleRate)),end=Math.min(decoded.length,Math.ceil((actual.inStart+actual.duration*item.mix.inRate+MIX_RATE_RETURN+10)*decoded.sampleRate)),buffer=ctx.createBuffer(Math.min(2,decoded.numberOfChannels),end-start,decoded.sampleRate);
-  for(let i=0;i<buffer.numberOfChannels;i++)buffer.copyToChannel(decoded.getChannelData(i).subarray(start,end),i);
-  return {buffer,start:start/decoded.sampleRate,duration:decoded.duration}
+  const decoded=await decodeMixAudio(ctx,blob,Number(item.track.duration),item.abort.signal);
+  const actual=mixWindow(item.mix,item.tail?.duration??this.duration,decoded.duration);
+  return sliceMixAudio(ctx,decoded,actual.inStart-.25,actual.inStart+actual.duration*item.mix.inRate+MIX_RATE_RETURN+10,item.abort.signal);
  }
  // Keep the decoded incoming source audible while the sole native element
  // starts muted. A media event alone is not evidence of correct rendered PCM.
@@ -323,7 +327,7 @@ export class Player extends EventTarget{
  }
  async startRateMixIOS(item){
   const audio=this.audio,ctx=this.context,g=this.graphs.get(audio),mix=item.mix,next=this.queue.find(t=>t.queueId===item.track.queueId);if(!g||!next||!item.incoming)return;
-  clearTimeout(item.armWake);item.armWake=0;item.starting=true;const w=mixWindow(mix,item.tail.start+item.tail.buffer.duration,item.incoming.duration),nodes=[],master=ctx.createGain();master.gain.value=this.volume;master.connect(this.eqBus.input);item.armMaster=master;let tail=null;
+  clearTimeout(item.armWake);item.armWake=0;item.starting=true;const w=mixWindow(mix,(item.tail.duration??item.tail.start+item.tail.buffer.duration),item.incoming.duration),nodes=[],master=ctx.createGain();master.gain.value=this.volume;master.connect(this.eqBus.input);item.armMaster=master;let tail=null;
   try{
    // Prepare both complete graphs before choosing the common scheduling time.
    // The first sample of each lane is anchored to the editor's saved marks.
