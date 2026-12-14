@@ -15,7 +15,7 @@ export function normalizeMix(raw){
  }
  return {duration,outRate:mixRate(raw?.outRate),inRate:mixRate(raw?.inRate),outOffset:Math.round(clamp(Number(raw?.outOffset)||0,-25,3600)*100)/100,inOffset:Math.round(clamp(Number(raw?.inOffset)||0,-25,3600)*100)/100,...curves}
 }
-export function mixCurveValue(points,t){if(t<=0)return points[0].v;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(t<=b.t)return a.v+(b.v-a.v)*(t-a.t)/(b.t-a.t)}return points.at(-1).v}
+export function mixCurveValue(points,t){if(t<=0)return points[0].v;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(t===b.t)return b.v;if(t<b.t)return a.v+(b.v-a.v)*(t-a.t)/(b.t-a.t)}return points.at(-1).v}
 export function scheduleMixCurve(param,points,at,length,scale=1){param.cancelScheduledValues(at);param.setValueAtTime(points[0].v*scale,at);for(const p of points.slice(1))param.linearRampToValueAtTime(p.v*scale,at+p.t*length)}
 export function mixWaveform(buffer,start,length,count=110){
  const sr=buffer.sampleRate,a=buffer.getChannelData(0),b=buffer.numberOfChannels>1?buffer.getChannelData(1):null,rows=[];
