@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.61',changes:Object.freeze(['Nøise Moments sincroniza el aprendizaje por horario entre dispositivos al abrir la app, sin bloquear el inicio sin conexión.','Se conserva el historial local previo y solo se envían cambios pendientes.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.62',changes:Object.freeze(['Álbumes, artistas y favoritas tienen un botón animado de descarga automática que incluye las canciones futuras.','Al desactivarlo se conservan las canciones descargadas y las otras colecciones activas.'])});
