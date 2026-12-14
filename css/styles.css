@@ -1434,3 +1434,31 @@ dialog.noise-mix-editor{position:fixed;inset:0;margin:0;width:100%;height:100dvh
 @media(min-width:761px){.mix-editor-body{padding-inline:36px}.mix-editor-header{padding-inline:32px}}
 
 .mix-track-list.virtual-track-list .virtual-rows>.mix-track-wrap{height:116px;overflow:hidden;box-sizing:border-box}.mix-track-list.virtual-track-list .mix-track-wrap>.track{height:64px;min-height:64px;max-height:64px;box-sizing:border-box;margin:0;padding-block:6px}.mix-track-list.virtual-track-list .mix-connector{height:52px;padding:5px 0 6px 12px;box-sizing:border-box}.mix-track-list.virtual-track-list .mix-connector button{padding-block:6px}
+
+/* Mix editor v2 — timeline, wheel and selection-dependent frosted card. */
+.noise-mix-editor .mix-graph{overflow:visible;margin:14px 0 27px;padding:10px 0 19px;border-radius:18px;background:linear-gradient(160deg,color-mix(in srgb,var(--panel) 90%,var(--accent)),var(--panel));isolation:isolate}
+.noise-mix-editor .mix-graph svg{display:block;width:100%;height:auto;min-height:180px;touch-action:pan-y;cursor:grab}
+.noise-mix-editor .mix-graph svg:active{cursor:grabbing}
+.noise-mix-editor [hidden]{display:none!important}
+.mix-wave-loading{position:absolute;inset:0 0 25px;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:color-mix(in srgb,var(--panel) 88%,transparent);border-radius:17px;pointer-events:none}
+.mix-spinner{width:28px;height:28px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:mix-spin .85s linear infinite}
+@keyframes mix-spin{to{transform:rotate(360deg)}}
+.noise-mix-editor .mix-preview-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:3;margin:0;padding:8px 12px;background:color-mix(in srgb,var(--panel) 92%,var(--text));box-shadow:0 4px 14px #0002;border-radius:12px;font-size:11px}
+.noise-mix-editor .mix-wheel-trigger{position:absolute;bottom:0;left:50%;transform:translate(-50%,50%);z-index:4;margin:0;padding:9px 18px;border-radius:14px;background:var(--panel);box-shadow:0 3px 14px #0002;font-variant-numeric:tabular-nums}
+.mix-offset-labels{display:flex;justify-content:space-between;gap:10px;padding:0 12px;color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
+.mix-wheel-pop{position:absolute;z-index:8;left:50%;bottom:22px;transform:translateX(-50%);width:156px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:7px;box-shadow:0 12px 40px #0005}
+.mix-wheel{height:200px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none;box-sizing:border-box;padding-block:80px;position:relative;mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent)}
+.mix-wheel::-webkit-scrollbar{display:none}
+.noise-mix-editor .mix-wheel button{height:40px;min-height:40px;width:100%;box-sizing:border-box;margin:0;padding:0;border:0;background:none;scroll-snap-align:center;color:var(--muted);font-size:18px;font-weight:500;font-variant-numeric:tabular-nums}
+.noise-mix-editor .mix-wheel button[aria-selected=true]{color:var(--text);font-size:21px;font-weight:700}
+.mix-wheel-selection{position:absolute;top:87px;left:8px;right:8px;height:40px;background:var(--soft);border-radius:9px;pointer-events:none}
+.mix-glass-card{padding:17px;border-radius:22px;border:1px solid color-mix(in srgb,var(--accent) 16%,var(--line));background:radial-gradient(ellipse at 10% 0%,color-mix(in srgb,var(--accent) 24%,transparent),transparent 76%),linear-gradient(150deg,color-mix(in srgb,var(--panel) 94%,transparent),var(--panel));-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 8px 24px #0001,inset 0 1px 0 #fff1;margin-top:16px}
+.mix-glass-card [data-mix-hint]{text-align:center;color:var(--muted);font-size:13px;padding:18px 0;margin:0}
+.mix-glass-card [data-lane-label]{display:block;text-align:center;color:var(--muted);font-size:12px}
+.mix-glass-card .mix-curve-controls{margin:12px 0 0}
+.mix-glass-card .mix-point-controls{border:0;padding:0;margin-top:12px;border-top:1px solid var(--line);border-radius:0}
+.mix-fine{grid-column:1/-1;display:flex;align-items:center;gap:9px;min-width:0}
+.mix-fine input{flex:1;width:0;min-width:0}
+.mix-glass-card .mix-fine button{flex:0 0 34px;width:34px;height:34px;padding:0;font-size:18px;border-radius:11px}
+.mix-graph path{stroke-linecap:round;stroke-linejoin:round}
+@media(prefers-reduced-motion:reduce){.mix-spinner{animation-duration:2s}}
