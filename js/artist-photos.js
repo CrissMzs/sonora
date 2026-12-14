@@ -20,7 +20,7 @@ async function resized(blob){
 }
 // Discover only reads IndexedDB. Network operations are explicitly user-initiated.
 export function createArtistPhotos({canRun,onChange,onStatus}){
- const rows=new Map(),hydrating=new Map();let names=new Map(),accountId='',epoch=0,job=null,replacing=false;
+ const rows=new Map(),hydrating=new Map();let names=new Map(),accountId='',epoch=0,job=null,replacing=false,shared=new Map(),sharedAt=0,sharedFlight=null,sharedController=null;const pending=new Map(),activeReads=new Map(),visibleKeys=new Set(),failed=new Map();
  const idle=()=>({running:false,phase:'idle',total:0,done:0,downloaded:0,cached:0,missing:0,failed:0,current:'',lastError:''});
  let status=idle();
  function publish(next){status={...next};try{onStatus?.({...status})}catch{}}
@@ -38,7 +38,7 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
   uid=uid||'local';if(uid===accountId)return;
   if(job){job.cancelled=true;job.controller?.abort();job=null}
   epoch++;for(const r of rows.values())if(r.url)URL.revokeObjectURL(r.url);
-  rows.clear();hydrating.clear();names.clear();accountId=uid;publish(idle());
+  rows.clear();hydrating.clear();names.clear();shared.clear();pending.clear();visibleKeys.clear();failed.clear();sharedAt=0;sharedController?.abort();sharedController=null;sharedFlight=null;for(const controller of activeReads.values())controller.abort();activeReads.clear();accountId=uid;publish(idle());
  }
  function discover(tracks,uid){
   reset(uid);const next=new Map();
@@ -55,6 +55,32 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
    }).finally(()=>{if(g===epoch)hydrating.delete(key)});
    hydrating.set(key,load);
   }
+ }
+ function needsShared(key){const entry=shared.get(key),row=rows.get(key);return !!entry&&(!row?.blob||row.cloudVersion!==entry.version)&&Date.now()-(failed.get(key)||0)>300000}
+ function pumpShared(){
+  if(job||replacing||!canRun())return;
+  while(activeReads.size<3&&pending.size){
+   const [key,entry]=pending.entries().next().value;pending.delete(key);
+   if(activeReads.has(key)||!visibleKeys.has(key)||!needsShared(key))continue;
+   const uid=accountId,g=epoch,controller=new AbortController();activeReads.set(key,controller);const timer=setTimeout(()=>controller.abort(),18000);
+   void (async()=>{try{
+    await hydrating.get(key);if(!needsShared(key)||!canRun())return;
+    const result=await cloud.artistPhoto(entry.name,controller.signal,true);
+    if(!result?.cached||g!==epoch||controller.signal.aborted||shared.get(key)?.version!==entry.version||replacing){if(g===epoch)failed.set(key,Date.now());return}
+    const row={id:uid+'|'+key,name:entry.name,blob:result.blob,source:result.source,credit:result.credit,cloudSaved:true,cloudVersion:entry.version,fetchedAt:Date.now()};
+    await putEnrichment('artists',row);if(g===epoch&&!replacing&&shared.get(key)?.version===entry.version)install(key,row)
+   }catch{if(g===epoch)failed.set(key,Date.now())}finally{clearTimeout(timer);if(activeReads.get(key)===controller)activeReads.delete(key);pumpShared()}})()
+  }
+ }
+ function observeShared(keys){visibleKeys.clear();for(const key of keys){visibleKeys.add(key);if(needsShared(key)&&!activeReads.has(key))pending.set(key,shared.get(key))}for(const key of pending.keys())if(!visibleKeys.has(key))pending.delete(key);pumpShared()}
+ async function refreshShared(force=false){
+  if(!canRun()||!cloud.account()?.id||accountId!==cloud.account()?.id)return false;
+  if(sharedFlight)return sharedFlight;if(!force&&Date.now()-sharedAt<2*60*60*1000)return true;
+  const g=epoch,uid=accountId,controller=new AbortController();sharedController=controller;sharedAt=Date.now()-2*60*60*1000+300000;const timer=setTimeout(()=>controller.abort(),25000);
+  const task=(async()=>{try{const list=await cloud.sharedArtistPhotoIndex(controller.signal);if(g!==epoch||uid!==accountId)return false;
+   shared=new Map(list.map(row=>[nameKey(row.name),row]));sharedAt=Date.now();observeShared([...visibleKeys]);return true
+  }catch{return false}finally{clearTimeout(timer);if(sharedController===controller)sharedController=null}})();
+  sharedFlight=task;try{return await task}finally{if(sharedFlight===task)sharedFlight=null}
  }
  function rowCached(key){return !!rows.get(key)?.blob&&!!rows.get(key)?.cloudSaved}
  function active(j){return job===j&&j.epoch===epoch&&!j.cancelled&&cloud.account()?.id===j.uid}
@@ -115,22 +141,22 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
  // Priority can stop a manually started job, but never start or resume one.
  function priority(){if(job&&(!canRun()||cloud.account()?.id!==job.uid))cancel()}
  async function forgetAccount(uid){reset('local');try{for(const row of await allEnrichment('artists'))if(row.id.startsWith(uid+'|'))await removeEnrichment('artists',row.id)}catch{}}
- async function replace(name,choice,signal){
+ async function replace(name,choice,signal,onProgress=()=>{}){
   if(job||replacing)throw Error('Espera a que termine la sincronización general.');
   const uid=cloud.account()?.id,key=nameKey(name),g=epoch;
   if(!uid||uid!==accountId||!key||!canRun())throw Error('Conéctate e inicia sesión para cambiar la fotografía.');
-  replacing=true;
+  replacing=true;activeReads.get(key)?.abort();pending.delete(key);sharedController?.abort();
   try{
-   await hydrating.get(key);
+   await hydrating.get(key);onProgress(35,'Preparando fotografía…');
    const blob=await resized(choice.blob);
    if(signal?.aborted||g!==epoch||cloud.account()?.id!==uid)throw Error('Operación cancelada.');
-   await cloud.saveArtistPhoto(name,blob,choice.source,choice.credit,signal,true);
+   onProgress(65,'Subiendo fotografía a R2…');await cloud.saveArtistPhoto(name,blob,choice.source,choice.credit,signal,true);onProgress(90,'Actualizando caché local…');
    if(g!==epoch||cloud.account()?.id!==uid)throw Error('La sesión cambió.');
    const row={id:uid+'|'+key,name,blob,source:choice.source,credit:choice.credit,cloudSaved:true,fetchedAt:Date.now()};
    await putEnrichment('artists',row);
-   if(g===epoch&&cloud.account()?.id===uid)install(key,row);
-  }finally{replacing=false}
+   if(g===epoch&&cloud.account()?.id===uid){install(key,row);sharedAt=0;shared.delete(key);failed.delete(key)}onProgress(100,'Fotografía publicada');
+  }finally{replacing=false;pumpShared()}
  }
  function dispose(){reset('local')}
- return {discover,info,start,cancel,priority,dispose,forgetAccount,replace,status:()=>({...status})};
+ return {discover,info,start,cancel,priority,dispose,forgetAccount,replace,refreshShared,observeShared,status:()=>({...status})};
 }
