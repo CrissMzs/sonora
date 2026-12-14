@@ -73,3 +73,10 @@ export function iosIncomingSeekTarget(position,startup,lag,duration){
 export function iosIncomingAligned(previous,next,tolerance=.012){
  return !!(previous&&next&&Math.abs(previous.error)<=tolerance&&Math.abs(next.error)<=tolerance&&Math.abs(previous.error-next.error)<=.008);
 }
+
+// Infer the actual native startup delay from the observed PCM position,
+// rather than treating resolution of audio.play() as the end of latency.
+export function iosIncomingStartupSample(requestLead,measurement){
+ const delay=requestLead-measurement?.lag-measurement?.error;
+ return Number.isFinite(delay)&&delay>=0&&delay<=1.5?delay:null;
+}
