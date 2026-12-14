@@ -99,7 +99,7 @@ export function iosMixStartPlan({now,observedAt,rendered,mark,duration,inDelay=0
 // No fixed duration or compressed-file size restriction for custom mixes.
 // Ordinary tracks use the original context. For long sources, decode at a
 // supported lower sample rate so the PCM allocation scales with the device budget.
-export function mixDecodeRates(duration,rate,budget=64*1024*1024){
+export function mixDecodeRates(duration,rate,budget=80*1024*1024){
  const native=Number.isFinite(rate)&&rate>0?rate:48000;
  const seconds=Number.isFinite(duration)&&duration>0?duration:0;
  const target=seconds?Math.min(native,Math.max(8000,budget/(seconds*8))):native;
@@ -122,4 +122,20 @@ export async function decodeMixAudio(ctx,blob,duration,signal){
   }catch(e){if(signal?.aborted)throw e;error=e;if(!(globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext))break}
  }
  throw error||Error('No se pudo preparar el audio');
+}
+
+// Keep only the transition window at the playback context rate. The native
+// transport and correlation analyser still share their original sample rate.
+export async function sliceMixAudio(ctx,decoded,from,to,signal){
+ const sr=decoded.sampleRate,start=Math.max(0,Math.min(decoded.length-1,Math.floor(from*sr))),end=Math.max(start+1,Math.min(decoded.length,Math.ceil(to*sr)));
+ const channels=Math.min(2,decoded.numberOfChannels),slice=ctx.createBuffer(channels,end-start,sr);
+ for(let i=0;i<channels;i++)slice.copyToChannel(decoded.getChannelData(i).subarray(start,end),i);
+ if(signal?.aborted)throw Error('Cancelado');
+ if(sr===ctx.sampleRate)return {buffer:slice,start:start/sr,duration:decoded.duration};
+ const Offline=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;
+ if(!Offline)throw Error('No se pudo adaptar la frecuencia de audio');
+ const renderer=new Offline(channels,Math.ceil(slice.duration*ctx.sampleRate),ctx.sampleRate),source=renderer.createBufferSource();
+ source.buffer=slice;source.connect(renderer.destination);source.start(0);
+ const buffer=await renderer.startRendering();if(signal?.aborted)throw Error('Cancelado');
+ return {buffer,start:start/sr,duration:decoded.duration};
 }
