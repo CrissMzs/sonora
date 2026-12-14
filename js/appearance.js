@@ -83,7 +83,7 @@ export function createAppearance(root,meta,getSettings){
   root.dataset.theme=mode;root.dataset.palette=id;
   for(const key of keys){if(vars&&vars[key])root.style.setProperty(key,vars[key]);else root.style.removeProperty(key)}
   const background=vars?.['--bg']||(dark?'#171520':'#faf9fd');
-  meta?.setAttribute('content',background);
+  const moments=document.querySelector('#now-playing:not([hidden])[data-moment-period]');meta?.setAttribute('content',moments?.dataset.momentChrome||background);
   const splashBg=mode==='oled'?'#000000':dark?background:'#ffffff';
   root.style.setProperty('--splash-bg',splashBg);
   try{localStorage.setItem('sonora.splash.theme',JSON.stringify({mode,dark,background:splashBg}))}catch{}
