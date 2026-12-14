@@ -1,4 +1,4 @@
-import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio} from './audio-preferences.js';
+import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio,iosReverseWaveAlignment,iosReverseSeekLead,iosReverseHandoffPlan} from './audio-preferences.js';
 import {normalizeMix,scheduleMixCurve,mixWindow,mixRemaining,mixSourceElapsed,scheduleMixRate,MIX_RATE_RETURN,finishMixGain,MIX_EDGE_RAMP} from './playlist-mix.js';
 import {getAudio} from './database.js';
 import {audioURL} from './cloud.js';
@@ -282,7 +282,7 @@ export class Player extends EventTarget{
   if(!item.blob){item.blob=blob;item.url=URL.createObjectURL(blob);item.src=item.url}
   const decoded=await decodeMixAudio(ctx,blob,Number(item.track.duration),item.abort.signal);
   const actual=mixWindow(item.mix,item.tail?.duration??this.duration,decoded.duration);
-  return sliceMixAudio(ctx,decoded,actual.inStart-.25,actual.inStart+actual.duration*item.mix.inRate+MIX_RATE_RETURN+10,item.abort.signal);
+  return sliceMixAudio(ctx,decoded,actual.inStart-.25,actual.inStart+actual.duration*item.mix.inRate+MIX_RATE_RETURN+(this.singleMedia?15:10),item.abort.signal);
  }
  // Keep the decoded incoming source audible while the sole native element
  // starts muted. A media event alone is not evidence of correct rendered PCM.
@@ -325,6 +325,70 @@ export class Player extends EventTarget{
   }
   return false;
  }
+ // On iOS, reverse the outgoing handoff: keep the decoded lane audible,
+ // warm up the native lane muted, measure both rendered waveforms, and
+ // schedule the swap before its deadline on the same audio clock.
+ async alignReverseIOS(item,tail,g,end,active){
+  const ctx=this.context,audio=this.audio,reference=item.incoming;
+  const deadline=Math.min(end+7,ctx.currentTime+Math.max(0,reference.start+reference.buffer.duration-tail.position()-.18));
+  let lead=Number.isFinite(this.iosReverseLead)?this.iosReverseLead:(this.iosIncomingStartup??.15)+(this.iosIncomingLag??0);
+  let previous=null,last=null,retries=0,nextRetry=0,learned=false,appliedLead=lead,rateTrial=false;
+  const projected=()=>ctx.currentTime<end&&tail.recovery?tail.positionAt(end)-(end-ctx.currentTime):tail.position();
+  const seek=async()=>{
+   if(!active())return false;
+   const position=projected(),target=Math.max(0,Math.min(reference.duration-.05,position+lead));
+   appliedLead=target-position;learned=false;previous=null;last=null;
+   await this.playMixPosition(tail.gen,audio,target);
+   nextRetry=ctx.currentTime+.22;return active()&&!audio.paused;
+  };
+  const read=()=>{
+   if(audio.paused||audio.seeking||audio.readyState<2||audio.playbackRate!==1||!tail.reverseMeter)return null;
+   const dc=ctx.currentTime;tail.reverseMeter.getFloatTimeDomainData(tail.reverseSamples);
+   const expected=tail.positionAt(dc),nc=ctx.currentTime,media=audio.currentTime;
+   g.meter.getFloatTimeDomainData(g.samples);
+   if(ctx.currentTime-dc>.012)return null;
+   return iosReverseWaveAlignment(reference,tail.reverseSamples,g.samples,media,expected,ctx.sampleRate,this.iosIncomingLag,dc,nc);
+  };
+  try{
+   if(!await seek())return null;
+   // The native lane may start before speed recovery is finished, but only
+   // compare PCM at 1x, once both lanes have the same sample progression.
+   if(tail.recovery&&ctx.currentTime<end&&!await this.waitMixClock(end,active))return null;
+   while(active()&&ctx.currentTime<deadline){
+    if(!await this.waitMixClock(Math.min(deadline,ctx.currentTime+.045),active))return null;
+    let sample=null;try{sample=read()}catch{}
+    if(!active())return null;
+    if(!sample){previous=null;continue}
+    last=sample;
+    this.iosIncomingLag=sample.lag;
+    if(!learned){lead=iosReverseSeekLead(appliedLead,sample.error);this.iosReverseLead=lead;learned=true}
+    const plan=iosReverseHandoffPlan(previous,sample,ctx.currentTime,end,ctx.sampleRate);
+    if(plan)return plan;
+    previous=sample;
+    if(Math.abs(sample.error)>.004&&ctx.currentTime>=nextRetry&&deadline-ctx.currentTime>1.1){
+     // For a small residual error, steer only the inaudible native lane;
+     // avoid re-seeking WebKit and then measure again at normal speed.
+     if(!rateTrial&&Math.abs(sample.error)<=.045){
+      rateTrial=true;const correction=sample.error>0?-.08:.08;
+      this.applyNativeMixRate(audio,1+correction);
+      const until=ctx.currentTime+Math.abs(sample.error/correction);
+      if(!await this.waitMixClock(until,active))return null;
+      this.resetNativeMixRate(audio);previous=null;nextRetry=ctx.currentTime+.14;
+      if(!await this.waitMixClock(nextRetry,active))return null;
+     }else if(retries<4){
+      retries++;rateTrial=false;lead=iosReverseSeekLead(lead,sample.error);this.iosReverseLead=lead;
+      if(!await seek())return null;
+     }
+    }
+   }
+   // Emergency path only: if the signal is silent/ambiguous or the browser
+   // cannot be aligned before the decoded reserve expires, avoid an echo.
+   if(!active()||audio.paused||audio.seeking||audio.readyState<2)return null;
+   return {at:Math.max(end,ctx.currentTime+.025),ramp:.008,verified:false,error:last?.error};
+  }finally{
+   if(this.audio===audio&&this.generation===tail.gen)this.resetNativeMixRate(audio);
+  }
+ }
  async startRateMixIOS(item){
   const audio=this.audio,ctx=this.context,g=this.graphs.get(audio),mix=item.mix,next=this.queue.find(t=>t.queueId===item.track.queueId);if(!g||!next||!item.incoming)return;
   clearTimeout(item.armWake);item.armWake=0;item.starting=true;const w=mixWindow(mix,(item.tail.duration??item.tail.start+item.tail.buffer.duration),item.incoming.duration),nodes=[],master=ctx.createGain();master.gain.value=this.volume;master.connect(this.eqBus.input);item.armMaster=master;let tail=null;
@@ -333,6 +397,8 @@ export class Player extends EventTarget{
    // The first sample of each lane is anchored to the editor's saved marks.
    const make=buffer=>{const node=ctx.createBufferSource(),gain=ctx.createGain(),filter=ctx.createBiquadFilter();node.buffer=buffer;gain.gain.value=0;filter.type='lowshelf';filter.frequency.value=160;node.connect(gain);gain.connect(filter);filter.connect(master);nodes.push(node,gain,filter);return {node,gain,filter}};
    const out=make(item.tail.buffer),inc=make(item.incoming.buffer),length=w.duration,recovery=mix.inRate===1?0:MIX_RATE_RETURN;
+   // Read the decoded incoming waveform before its gain/EQ, matching the native analyser tap.
+   let reverseMeter=null,reverseSamples=null;if(this.singleMedia){reverseMeter=ctx.createAnalyser();reverseMeter.fftSize=2048;reverseSamples=new Float32Array(reverseMeter.fftSize);inc.node.disconnect(inc.gain);inc.node.connect(reverseMeter);reverseMeter.connect(inc.gain);nodes.push(reverseMeter)}
    let rendered=audio.currentTime,observed=ctx.currentTime;
    try{const media=audio.currentTime;g.meter.getFloatTimeDomainData(g.samples);observed=ctx.currentTime;
     let match=iosTailAlignment(item.tail,media,g.samples,ctx.sampleRate);
@@ -379,7 +445,7 @@ export class Player extends EventTarget{
    item.armCancel=null;item.armMaster=null;
    // Native handoff below deliberately retains the already verified ending.
    const oldURL=this.url;this.fadePending=null;item.abort.abort();this.emit('beforeaudiochange');this.coverDirection='forward';this.rememberShuffle(next.queueId);const gen=++this.generation;
-   tail={rateMix:true,decodedAndroid:item.decodedAndroid===true,node:out.node,gain:out.gain,bass:out.filter,nodes:[...nodes,master],master,incoming:inc,gen,trackId:next.id,startIn,hold,recovery,rate:mix.inRate,inStart:w.inStart,position:()=>Math.min(item.incoming.duration,w.inStart+mixSourceElapsed(mix.inRate,hold,recovery,ctx.currentTime-startIn)),timer:null,src:item.src,oldURL,assigned:false,duration:item.incoming.duration};
+   tail={rateMix:true,decodedAndroid:item.decodedAndroid===true,node:out.node,gain:out.gain,bass:out.filter,nodes:[...nodes,master],master,incoming:inc,gen,trackId:next.id,startIn,hold,recovery,rate:mix.inRate,inStart:w.inStart,reverseMeter,reverseSamples,positionAt:clock=>Math.min(item.incoming.duration,w.inStart+mixSourceElapsed(mix.inRate,hold,recovery,clock-startIn)),position:()=>Math.min(item.incoming.duration,w.inStart+mixSourceElapsed(mix.inRate,hold,recovery,ctx.currentTime-startIn)),timer:null,src:item.src,oldURL,assigned:false,duration:item.incoming.duration};
    this.bufferTail=tail;this.resetNoiseK();this.track=next;this.index=this.queue.findIndex(t=>t.queueId===next.queueId);this.currentEntryId=next.queueId;this.pendingPosition=null;this.loading=false;this.mediaPositionKey='';this.url=item.url;this.sourceBlob=item.blob;this.sourceQuality=item.quality;this.fadeFailed='';if(this.shufflePlan)this.shufflePlan=this.shufflePlan.filter(id=>id!==this.currentEntryId);
    audio.playbackRate=1;
    const active=()=>this.bufferTail===tail&&gen===this.generation&&this.wantPlay;
@@ -387,6 +453,18 @@ export class Player extends EventTarget{
    tail.timer=setInterval(()=>{if(active()){this.syncMediaPosition();this.emit('update')}},200);
    // At 1x, start the native source slightly before the mix finishes, muted.
    // With a custom rate, wait until the exact recovery curve has reached 1x.
+   if(this.singleMedia){
+    const warmAt=Math.max(startIn+.08,end-(recovery?1.25:1.8));
+    if(!await this.waitMixClock(warmAt,active)){if(active())throw Error('Audio clock suspended');return}
+    const swap=await this.alignReverseIOS(item,tail,g,end,active);if(!active())return;
+    if(!swap||audio.paused||audio.seeking||audio.readyState<2)throw Error('Native mix handoff unavailable');
+    // Both sides are scheduled together, not sequentially by JS callbacks.
+    const handoff=swap.at,ramp=swap.ramp,finished=handoff+(swap.verified?ramp:2*ramp);
+    inc.gain.gain.cancelScheduledValues(handoff);inc.gain.gain.setValueAtTime(1,handoff);inc.gain.gain.linearRampToValueAtTime(0,handoff+ramp);
+    g.fade.gain.cancelScheduledValues(handoff);g.fade.gain.setValueAtTime(0,handoff);if(!swap.verified)g.fade.gain.setValueAtTime(0,handoff+ramp);g.fade.gain.linearRampToValueAtTime(1,finished);
+    if(await this.waitMixClock(finished+.003,active)){tail.completed=true;this.stopBufferTail();this.syncMediaState();this.emit('update')}else if(active())throw Error('Audio clock suspended');
+    return;
+   }
    const warmAt=recovery?end:Math.max(startIn+.08,end-.65);
    if(!await this.waitMixClock(warmAt,active)){if(active())throw Error('Audio clock suspended');return}
    const aligned=await this.alignIncomingIOS(item,tail,g,end,active);if(!active())return;
