@@ -24,3 +24,31 @@ export function iosFadeWindow(start,length,ready,requested){
  const end=start+length,at=Math.max(start,Math.min(end,ready));
  return {at,end:Math.min(end,at+Math.max(0,requested)),remaining:Math.max(0,end-at)}
 }
+
+// Match the *rendered* outgoing waveform to its decoded copy. Media currentTime
+// can be ahead of the PCM delivered by WebKit's media-element source.
+// Bounded, one-shot correlation; never run in the regular playback update loop.
+export function iosTailAlignment(tail,mediaTime,samples,rate,mediaDuration){
+ const buffer=tail?.buffer,sr=buffer?.sampleRate;
+ if(!buffer||!Number.isFinite(sr)||sr<=0||!Number.isFinite(mediaTime))return null;
+ const nominal=mediaTime-tail.start;
+ const fallback={offset:Math.max(0,Math.min(buffer.duration,nominal)),matched:false,correction:0};
+ if(!samples||samples.length<512||rate!==sr||!Number.isFinite(rate)||rate<=0)return fallback;
+ const n=Math.min(2048,samples.length),stride=4,step=4,frames=Math.round(.18*sr);
+ const left=buffer.getChannelData(0),right=buffer.numberOfChannels>1?buffer.getChannelData(1):null;
+ const center=Math.round(nominal*sr),lo=Math.max(n,center-frames),hi=Math.min(left.length,center+frames);
+ if(lo>hi)return fallback;
+ let sum=0,ss=0,count=0;
+ for(let j=0;j<n;j+=stride){const x=samples[samples.length-n+j];sum+=x;ss+=x*x;count++}
+ const variance=ss-sum*sum/count;
+ if(variance/count<1e-6)return fallback;
+ const score=end=>{let sy=0,yy=0,xy=0;for(let j=0;j<n;j+=stride){const i=end-n+j,x=samples[samples.length-n+j],y=right?(left[i]+right[i])*.5:left[i];sy+=y;yy+=y*y;xy+=x*y}
+  const vy=yy-sy*sy/count;return vy>1e-9?(xy-sum*sy/count)/Math.sqrt(variance*vy):-1};
+ let best=-1,end=center;const peaks=[];
+ for(let k=lo;k<=hi;k+=step){const q=score(k);if(q>best){best=q;end=k}if(q>.68)peaks.push([k,q])}
+ const coarse=end;for(let k=Math.max(lo,coarse-step);k<=Math.min(hi,coarse+step);k++){const q=score(k);if(q>best){best=q;end=k}}
+ // Periodic tones and silence cannot identify a unique position safely.
+ const rival=peaks.reduce((v,p)=>Math.abs(p[0]-end)>Math.round(.008*sr)?Math.max(v,p[1]):v,-1);
+ if(best<.78||best-rival<.055)return fallback;
+ const offset=end/sr;return {offset,matched:true,correction:offset-nominal,confidence:best};
+}
