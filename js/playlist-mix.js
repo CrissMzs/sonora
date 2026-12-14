@@ -8,7 +8,7 @@ export const mixRate=v=>Math.round(clamp(Number(v)||1,.75,1.25)*100)/100;
 export function normalizeMix(raw){
  const duration=clamp(Number(raw?.duration)||6,1,25),curves={};
  for(const key of MIX_CURVES){const bass=key.endsWith('Bass'),base=defaults[key],points=new Map(base.map(p=>[p.t,p.v]));
-  if(Array.isArray(raw?.[key]))for(const p of raw[key].slice(0,256)){if(!Number.isFinite(p?.t)||!Number.isFinite(p?.v))continue;const t=Math.round(clamp(p.t,0,1)*10000)/10000;if(points.size>=24&&!points.has(t))continue;points.set(t,clamp(p.v,bass?-18:0,bass?6:1))}
+  if(Array.isArray(raw?.[key]))for(const p of raw[key].slice(0,256)){if(!Number.isFinite(p?.t)||!Number.isFinite(p?.v))continue;const t=Math.round(clamp(p.t,0,1)*1000000)/1000000;if(points.size>=24&&!points.has(t))continue;points.set(t,clamp(p.v,bass?-18:0,bass?6:1))}
   // Endpoints are always present but volume values are user-editable.
   if(bass){if(key==='outBass')points.set(0,0);points.set(1,0)}
   curves[key]=[...points].sort((a,b)=>a[0]-b[0]).map(([t,v])=>({t,v}));
@@ -56,7 +56,7 @@ export function normalizePlaylistMix(raw,tracks){
 // Commit one marker without discarding existing points or silently exceeding the limit.
 export function setMixPoint(mix,key,point){
  if(!MIX_CURVES.includes(key)||!Number.isFinite(point?.t)||!Number.isFinite(point?.v))return null;
- const t=Math.round(clamp(point.t,0,1)*10000)/10000,old=point.old;
+ const t=Math.round(clamp(point.t,0,1)*1000000)/1000000,old=point.old;
  const rows=mix[key].filter(p=>p.t!==t&&!(old>0&&old<1&&p.t===old));
  if(rows.length>=24)return null;
  return normalizeMix({...mix,[key]:[...rows,{t,v:point.v}]});
@@ -67,4 +67,20 @@ export const MIX_EDGE_RAMP=.018;
 export function finishMixGain(param,points,at,length,target,scale=1){
  const end=at+length;param.setValueAtTime(points.at(-1).v*scale,end);
  if(points.at(-1).v!==target)param.linearRampToValueAtTime(target*scale,end+MIX_EDGE_RAMP);
+}
+
+// Resize the timeline without stretching automation or moving either source.
+// Boundary controls remain attached to the beginning and end of the mix.
+export function resizeMixPointTime(t,before,after){return t===0||t===1?t:Math.round(t*before/after*1000000)/1000000}
+export function resizeMix(raw,value,outDuration,inDuration){
+ const mix=normalizeMix(raw),duration=clamp(Number(value)||mix.duration,1,25);
+ if(duration===mix.duration)return {mix};
+ if(!Number.isFinite(outDuration)||outDuration<=0||!Number.isFinite(inDuration)||inDuration<=0)return {error:'Espera a conocer la duración de ambos audios.'};
+ const before=mixWindow(mix,outDuration,inDuration);
+ if(Math.abs(before.duration-mix.duration)>.011)return {error:'La duración actual supera el fragmento disponible.'};
+ for(const key of MIX_CURVES)if(mix[key].some(p=>p.t>0&&p.t<1&&p.t*mix.duration>=duration-.00001))return {error:'Hay puntos fuera de la nueva duración. Muévelos o elimínalos primero.'};
+ const next=normalizeMix({...mix,duration,outOffset:outDuration-before.outStart-duration*mix.outRate,inOffset:before.inOffset,...Object.fromEntries(MIX_CURVES.map(key=>[key,mix[key].map(p=>({t:resizeMixPointTime(p.t,mix.duration,duration),v:p.v}))]))});
+ const after=mixWindow(next,outDuration,inDuration);
+ if(Math.abs(after.duration-duration)>.011||Math.abs(after.outStart-before.outStart)>.011||Math.abs(after.inStart-before.inStart)>.011||Math.abs(after.inDelay-before.inDelay)>.011)return {error:'Esa duración movería el inicio de un audio o excedería sus límites.'};
+ return {mix:next};
 }
