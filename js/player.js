@@ -1,4 +1,4 @@
-import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio,iosReverseWaveAlignment,iosReverseSeekLead,iosReverseHandoffPlan,iosStablePCM,iosVerifiedHandoffPlan,iosTrackSeekLead,iosPrecisePCM,iosPreciseReversePCM} from './audio-preferences.js';
+import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio,iosReverseSeekLead,iosStablePCM,iosVerifiedHandoffPlan,iosTrackSeekLead,iosPrecisePCM,iosPreciseReversePCM} from './audio-preferences.js';
 import {normalizeMix,scheduleMixCurve,mixWindow,mixRemaining,mixSourceElapsed,scheduleMixRate,MIX_RATE_RETURN,finishMixGain,MIX_EDGE_RAMP} from './playlist-mix.js';
 import {getAudio} from './database.js';
 import {audioURL} from './cloud.js';
@@ -413,6 +413,7 @@ export class Player extends EventTarget{
    try{g.meter.getFloatTimeDomainData(g.samples);
     match=iosPrecisePCM(item.tail,media,g.samples,ctx.sampleRate,.18);
     if(!match?.matched)match=iosPrecisePCM(item.tail,media,g.samples,ctx.sampleRate,.65);
+    if(!match?.matched)match=iosTailAlignment(item.tail,media,g.samples,ctx.sampleRate,undefined,.65);
    }catch{}
    if(match?.matched){
     history.push({clock,rendered:item.tail.start+match.offset});if(history.length>3)history.shift();
@@ -502,7 +503,7 @@ export class Player extends EventTarget{
      const referenceEnd=item.incoming.start+item.incoming.buffer.duration;
      if(referenceEnd>=item.incoming.duration-.025){
       const until=ctx.currentTime+Math.max(0,item.incoming.duration-tail.position());
-      if(await this.waitMixClock(until,active)){tail.completed=true;this.pendingPosition=null;this.stopBufferTail();if(this.wantPlay)void this.next(true)}
+      if(await this.waitMixClock(until,active)){tail.completed=true;this.pendingPosition=null;audio.pause();this.stopBufferTail();if(this.wantPlay)void this.next(true)}
       return;
      }
      // Bounded recovery when the device cannot produce matchable PCM.
