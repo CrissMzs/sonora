@@ -8,9 +8,9 @@ export const mixRate=v=>Math.round(clamp(Number(v)||1,.75,1.25)*100)/100;
 export function normalizeMix(raw){
  const duration=clamp(Number(raw?.duration)||6,1,25),curves={};
  for(const key of MIX_CURVES){const bass=key.endsWith('Bass'),base=defaults[key],points=new Map(base.map(p=>[p.t,p.v]));
-  if(Array.isArray(raw?.[key]))for(const p of raw[key].slice(0,24)){if(!Number.isFinite(p?.t)||!Number.isFinite(p?.v))continue;points.set(Math.round(clamp(p.t,0,1)*10000)/10000,clamp(p.v,bass?-18:0,bass?6:1))}
-  // Gain endpoints ensure the handoff never ends in a level jump.
-  if(!bass){points.set(0,base[0].v);points.set(1,base[1].v)}else{if(key==='outBass')points.set(0,0);points.set(1,0)}
+  if(Array.isArray(raw?.[key]))for(const p of raw[key].slice(0,256)){if(!Number.isFinite(p?.t)||!Number.isFinite(p?.v))continue;const t=Math.round(clamp(p.t,0,1)*10000)/10000;if(points.size>=24&&!points.has(t))continue;points.set(t,clamp(p.v,bass?-18:0,bass?6:1))}
+  // Endpoints are always present but volume values are user-editable.
+  if(bass){if(key==='outBass')points.set(0,0);points.set(1,0)}
   curves[key]=[...points].sort((a,b)=>a[0]-b[0]).map(([t,v])=>({t,v}));
  }
  return {duration,outRate:mixRate(raw?.outRate),inRate:mixRate(raw?.inRate),outOffset:Math.round(clamp(Number(raw?.outOffset)||0,-25,3600)*100)/100,inOffset:Math.round(clamp(Number(raw?.inOffset)||0,-25,3600)*100)/100,...curves}
@@ -51,4 +51,20 @@ export function normalizePlaylistMix(raw,tracks){
  const ids=new Set(Array.isArray(tracks)?tracks:[]),pairs=Object.create(null);
  for(const [k,v] of Object.entries(raw.pairs||{}).slice(0,1000)){try{const a=JSON.parse(k);if(Array.isArray(a)&&a.length===2&&a.every(x=>typeof x==='string'&&ids.has(x)))pairs[mixPair(...a)]=normalizeMix(v)}catch{}}
  return {enabled:raw.enabled===true,pairs};
+}
+
+// Commit one marker without discarding existing points or silently exceeding the limit.
+export function setMixPoint(mix,key,point){
+ if(!MIX_CURVES.includes(key)||!Number.isFinite(point?.t)||!Number.isFinite(point?.v))return null;
+ const t=Math.round(clamp(point.t,0,1)*10000)/10000,old=point.old;
+ const rows=mix[key].filter(p=>p.t!==t&&!(old>0&&old<1&&p.t===old));
+ if(rows.length>=24)return null;
+ return normalizeMix({...mix,[key]:[...rows,{t,v:point.v}]});
+}
+export const MIX_EDGE_RAMP=.018;
+// Retain the chosen endpoint at the end of the mix, then return to normal
+// playback (incoming) or silence (outgoing) over a short de-click ramp.
+export function finishMixGain(param,points,at,length,target,scale=1){
+ const end=at+length;param.setValueAtTime(points.at(-1).v*scale,end);
+ if(points.at(-1).v!==target)param.linearRampToValueAtTime(target*scale,end+MIX_EDGE_RAMP);
 }
