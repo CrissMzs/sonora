@@ -824,7 +824,7 @@ function homeChoices(ts){
  return homePicks={catalog,key,size:ts.length,feature,recommend,forgotten,day:todayKey()};
 }
 function heroCard(label,t,kind){
- const now=kind==='now',playing=now&&t&&(!player.audio.paused||(player.loading&&player.wantPlay));
+ const now=kind==='now',playing=now&&t&&(!player.audio.paused||((player.loading||player.bufferTail?.rateMix)&&player.wantPlay));
  return '<article class="featured" data-hero="'+kind+'"><div class="featured-art">'+art(t)+'</div><div class="featured-shade"></div><div class="featured-copy"><div class="eyebrow">'+esc(label)+'</div><h2>'+songTitleMarkup(t,now?'Nada sonando':'Aún no hay suficientes escuchas')+'</h2><p>'+esc(t?displayArtists(t):now?'Elige una canción de tu biblioteca.':'Escucha música para descubrir tus favoritas.')+'</p></div>'+(t?'<button class="featured-play" data-action="'+(now?'toggle':'play-track')+'" data-id="'+esc(t.id)+'" data-context="all" aria-label="'+(playing?'Pausar':'Reproducir')+'">'+icon(playing?'pause':'play')+'</button>':'')+'</article>';
 }
 function currentHeroTrack(){return player.track||null}
