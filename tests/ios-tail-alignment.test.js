@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {iosTailAlignment,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,mixDecodeRates,decodeMixAudio,sliceMixAudio} from '../js/audio-preferences.js';
+import {iosTailAlignment,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,mixDecodeRates,decodeMixAudio,sliceMixAudio,iosReverseWaveAlignment,iosReverseSeekLead,iosReverseHandoffPlan} from '../js/audio-preferences.js';
 test('aligns the outgoing decoded copy with the rendered original in both directions',()=>{
  const sr=48000,pcm=new Float32Array(sr*3);let seed=19,v=0;
  for(let i=0;i<pcm.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;v=.88*v+.12*(seed/2147483648-1);pcm[i]=v*.65+Math.sin(i*.031)*.12}
@@ -73,4 +73,31 @@ test('trimmed mix window retains its absolute time and full track duration',asyn
  const out=await sliceMixAudio(ctx,decoded,1.25,3);
  assert.equal(out.start,1.25);assert.equal(out.duration,4);assert.equal(out.buffer.duration,1.75);
  assert.equal(out.buffer.getChannelData(0)[6000],.75);
+});
+
+test('reverse handoff compares actual decoded PCM with native PCM, not the assumed buffer clock',()=>{
+ const sr=48000,pcm=new Float32Array(sr*4);let seed=51,v=0;
+ for(let i=0;i<pcm.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;v=.8*v+.2*(seed/2147483648-1);pcm[i]=v*.7+Math.sin(i*.029)*.1}
+ const ref={start:10,buffer:{sampleRate:sr,duration:4,numberOfChannels:1,getChannelData:()=>pcm}};
+ const sliceAt=t=>{const n=Math.round((t-10)*sr);return pcm.slice(n-2048,n)};
+ for(const offset of [-.12,-.02,0,.003,.075,.26]){
+  const actual=12.018,native=actual+offset;
+  const sample=iosReverseWaveAlignment(ref,sliceAt(actual),sliceAt(native),native+.06,12,sr,.06,10,10);
+  assert.ok(sample);assert.ok(Math.abs(sample.error-offset)<.0001);assert.ok(Math.abs(sample.decoded-actual)<.0001);
+ }
+ assert.equal(iosReverseWaveAlignment(ref,new Float32Array(2048),sliceAt(12),12,12,sr,0,10,10),null);
+});
+test('reverse seek lead corrects both directions without doubling latency',()=>{
+ assert.ok(Math.abs(iosReverseSeekLead(.15,-.08)-.23)<1e-9);
+ assert.ok(Math.abs(iosReverseSeekLead(.15,.04)-.11)<1e-9);
+ assert.equal(iosReverseSeekLead(1.4,-.9),1.5);
+});
+test('reverse swap requires fresh, stable measurements and schedules simultaneous ramps ahead',()=>{
+ const a={error:.001,clock:10},b={error:.0015,clock:10.05};
+ const plan=iosReverseHandoffPlan(a,b,10.052,10.06);
+ assert.ok(plan?.verified);assert.ok(plan.at>=10.077-1e-9);assert.equal(plan.ramp,.008);
+ assert.equal(iosReverseHandoffPlan(a,{...b,error:.015},10.052,10.06),null);
+ assert.equal(iosReverseHandoffPlan(a,b,10.2,10.21),null);
+ assert.equal(iosReverseHandoffPlan(a,b,10.052,10.5),null);
+ assert.equal(iosReverseHandoffPlan(a,{...b,error:.0038},10.052,10.06),null);
 });
