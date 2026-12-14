@@ -101,7 +101,7 @@ export function universeEase(progress){const t=Math.max(0,Math.min(1,progress));
 export function universeBuildState(graph){
  const adjacency=new Map(),loaded=new Set(),edges=new Map();
  for(const e of graph.edges)for(const id of [e.a,e.b]){if(!adjacency.has(id))adjacency.set(id,[]);adjacency.get(id).push(e)}
- return {graph,adjacency,loaded,edges,cursor:0,level:0,complete:graph.nodes.length===0}
+ return {graph,adjacency,loaded,edges,detail:universeDetailEdges(graph),cursor:0,level:0,complete:graph.nodes.length===0}
 }
 export function universeBuildStep(state,budget=24){
  if(state.complete)return 0;
@@ -128,8 +128,8 @@ export function universeCurveParts(curve,rect){
   const p=at(t),q=at(u),mid={x:p.x+(u-t)*((1-t)*(c.x-a.x)+t*(b.x-c.x)),y:p.y+(u-t)*((1-t)*(c.y-a.y)+t*(b.y-c.y))};parts.push({a:p,c:mid,b:q})
  }return parts
 }
-export function universeSceneEdges(state,rect){
- const out=new Map();for(const [key,r] of state.edges){if(r.right<rect.left||r.left>rect.right||r.bottom<rect.top||r.top>rect.bottom)continue;
+export function universeSceneEdges(state,rect,zoom=2,focus=null){
+ const detail=state.detail[universeDetailLimit(zoom)-1],out=new Map();for(const [key,r] of state.edges){if(!detail.has(key)&&!focus?.has(key))continue;if(r.right<rect.left||r.left>rect.right||r.bottom<rect.top||r.top>rect.bottom)continue;
   const parts=universeCurveParts(r.curve,rect);if(parts.length)out.set(key,{...r,parts})
  }return out
 }
@@ -143,3 +143,9 @@ export function universeSelection(edge,id){return !edge||edge.a===id||edge.b===i
   if(artist){const nodes=new Set([artist.id,...artist.links]),edges=new Set();for(const id of artist.links){const key=JSON.stringify([artist.id,id].sort());if(graph.edgeByKey.has(key))edges.add(key)}return {nodes,edges}}
   return null
  }
+
+export function universeDetailLimit(zoom){return Math.max(1,Math.min(7,1+Math.floor(Math.max(0,zoom-.4)/.2+1e-8)))}
+export function universeDetailEdges(graph){
+ const ranked=[...graph.edges].sort((a,b)=>b.collaborations-a.collaborations||b.genres.size-a.genres.size||a.key.localeCompare(b.key)),levels=[],used=new Set(),degrees=new Map();
+ for(let limit=1;limit<=7;limit++){for(const e of ranked){if(used.has(e.key)||(degrees.get(e.a)||0)>=limit||(degrees.get(e.b)||0)>=limit)continue;used.add(e.key);degrees.set(e.a,(degrees.get(e.a)||0)+1);degrees.set(e.b,(degrees.get(e.b)||0)+1)}levels.push(new Set(used))}return levels
+}
