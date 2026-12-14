@@ -70,11 +70,11 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
   status='pending';applyLibrary(copy(j.view));persist();schedule(0);
  }
  function capture(){
-  if(!j||!uid)return;
-  const view=normalized(getLibrary()),ops=changes(j.view,view);if(!ops.length)return;
+  if(!j||!uid)return true;
+  const view=normalized(getLibrary()),ops=changes(j.view,view);if(!ops.length)return lastError==='No hay espacio para guardar los cambios pendientes'?persist():true;
   const pending=new Map(j.pending.map(op=>[op.kind+':'+op.id,op]));
   for(const op of ops)pending.set(op.kind+':'+op.id,{...op,rev:crypto.randomUUID()});
-  j.pending=[...pending.values()];j.view=copy(view);status='pending';persist();schedule(900);
+  j.pending=[...pending.values()];j.view=copy(view);status='pending';const stored=persist();schedule(900);return stored;
  }
  function record(track,seconds,local,plays,day=dayKey(),loopMax=0,signal=null){
   if(!j||!uid||!track||!safeId(track.id))return;
