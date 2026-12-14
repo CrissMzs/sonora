@@ -22,7 +22,7 @@ export function momentScene(period){
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 840" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">'+defs+art+'</svg>'
 }
 export function createMomentVisuals(sheet,player){
- const scene=sheet.querySelector('.moment-player-scenery'),owner={},root=document.documentElement;let period='',frame=0,node=null,bins=null,last=0;
+ const scene=sheet.querySelector('.moment-player-scenery'),owner={},root=document.documentElement;let period='',frame=0,node=null,bins=null,last=0,paintedMinute=-1;
  const envelopes=[0,0,0],baseline=[0,0,0],peaks=[0,0,0],keys=['bass','mid','high'];
  const canRun=()=>!!period&&!sheet.hidden&&!sheet.classList.contains('sheet-closing')&&!sheet.classList.contains('car-active')&&!document.hidden&&!player.audio.paused&&!player.audio.ended&&root.dataset.disableWaves!=='true'&&root.dataset.disableGeneralMotion!=='true'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
  function release(){if(node)player.releaseVisualAnalyser?.(node,owner);node=null;bins=null}
@@ -31,6 +31,30 @@ export function createMomentVisuals(sheet,player){
   let raw=[0,0,0];if(node&&bins){node.getByteFrequencyData(bins);raw=momentBands(bins,node.context?.sampleRate||48000,node.fftSize)}
   for(let j=0;j<3;j++){const b=raw[j];baseline[j]+=(b-baseline[j])*.055;peaks[j]=Math.max(b,peaks[j]*.98);const target=clamp((Math.max(0,b-baseline[j])*3.2+b*.18)/Math.max(.3,peaks[j]*.8));envelopes[j]+=(target-envelopes[j])*(target>envelopes[j]?.5:.12);const key='--mv-'+keys[j],value=momentScale(period,envelopes[j]).toFixed(4);if(sheet.style.getPropertyValue(key)!==value)sheet.style.setProperty(key,value)}
  }frame=requestAnimationFrame(tick)}
- function sync(id){if(id!==period){stop();period=id||'';scene.innerHTML=period?momentScene(period):'';}if(canRun()){if(!frame)frame=requestAnimationFrame(tick)}else if(frame||node)stop()}
+ function sync(id,minute){const was=!!period;period=id||'';if(!period){if(was){stop();scene.replaceChildren();paintedMinute=-1}}else{if(!was){scene.innerHTML=continuousMomentScene();paintedMinute=-1}if(minute!==paintedMinute){paintedMinute=minute;paintMomentAtmosphere(scene,sheet,minute)}}if(canRun()){if(!frame)frame=requestAnimationFrame(tick)}else if(frame||node)stop()}
  return {sync,stop}
+}
+
+const skyStops=[
+ [0,[10,17,32],[28,42,65],[158,191,218]],[270,[22,23,43],[65,54,81],[180,165,214]],
+ [360,[94,75,101],[226,151,117],[255,211,166]],[480,[153,191,215],[238,222,192],[255,237,191]],
+ [720,[95,161,207],[208,229,233],[255,245,206]],[1020,[104,132,166],[231,170,118],[255,217,155]],
+ [1140,[63,48,87],[172,93,87],[255,175,131]],[1260,[17,25,45],[52,56,87],[180,181,228]],
+ [1440,[10,17,32],[28,42,65],[158,191,218]]
+];
+export function momentAtmosphere(minute){
+ const t=((Number(minute)||0)%1440+1440)%1440;let i=1;while(i<skyStops.length-1&&t>skyStops[i][0])i++;
+ const a=skyStops[i-1],b=skyStops[i],f=(t-a[0])/(b[0]-a[0]),mix=(x,y)=>x.map((v,j)=>Math.round(v+(y[j]-v)*f)),rgb=v=>'rgb('+v.join(',')+')';
+ const angle=(t-360)/1440*Math.PI*2,elevation=Math.sin(angle),pos=angle=>({x:200-190*Math.cos(angle),y:320-245*Math.sin(angle)});
+ return {top:rgb(mix(a[1],b[1])),bottom:rgb(mix(a[2],b[2])),accent:rgb(mix(a[3],b[3])),sun:pos(angle),moon:pos(angle+Math.PI),sunOpacity:clamp((elevation+.12)/.25),moonOpacity:clamp((-elevation+.08)/.22),stars:clamp((-elevation+.05)/.4),angle:t/4}
+}
+function continuousMomentScene(){
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 840" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><radialGradient id="mv-sun-glow"><stop stop-color="#fff4bf" stop-opacity=".7"/><stop offset="1" stop-color="#ffe5ae" stop-opacity="0"/></radialGradient><radialGradient id="mv-moon-glow"><stop stop-color="#c8d4ff" stop-opacity=".28"/><stop offset="1" stop-color="#c8d4ff" stop-opacity="0"/></radialGradient></defs><g data-mv-stars color="#dbe7ff">'+stars(68,793,true)+'</g><g data-mv-sun><circle r="66" fill="url(#mv-sun-glow)"/><g class="mv-react-bass"><circle r="24" fill="#fff0b9"/><circle r="29" fill="none" stroke="#fff0b9" opacity=".32"/></g></g><g data-mv-moon><circle r="60" fill="url(#mv-moon-glow)"/><g class="mv-react-bass" color="#dce5ff">'+crescent+'</g></g><g fill="none" stroke="#fff" opacity=".13"><path d="M-40 690Q100 635 230 687T440 660"/><path d="M-40 705Q100 650 230 702T440 675"/></g></svg>'
+}
+export function paintMomentAtmosphere(scene,sheet,minute){
+ const p=momentAtmosphere(minute);sheet.style.setProperty('--moment-live-top',p.top);sheet.style.setProperty('--moment-live-bottom',p.bottom);sheet.style.setProperty('--moment-live-accent',p.accent);
+ const sun=scene.querySelector('[data-mv-sun]'),moon=scene.querySelector('[data-mv-moon]'),stars=scene.querySelector('[data-mv-stars]');
+ if(sun){sun.setAttribute('transform','translate('+p.sun.x+' '+p.sun.y+')');sun.setAttribute('opacity',p.sunOpacity)}
+ if(moon){moon.setAttribute('transform','translate('+p.moon.x+' '+p.moon.y+') rotate('+(p.angle-180)+')');moon.setAttribute('opacity',p.moonOpacity)}
+ if(stars){stars.setAttribute('opacity',p.stars);stars.setAttribute('transform','rotate('+(p.angle*.12)+' 200 420)')}
 }
