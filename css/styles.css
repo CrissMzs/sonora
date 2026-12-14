@@ -1462,3 +1462,20 @@ dialog.noise-mix-editor{position:fixed;inset:0;margin:0;width:100%;height:100dvh
 .mix-glass-card .mix-fine button{flex:0 0 34px;width:34px;height:34px;padding:0;font-size:18px;border-radius:11px}
 .mix-graph path{stroke-linecap:round;stroke-linejoin:round}
 @media(prefers-reduced-motion:reduce){.mix-spinner{animation-duration:2s}}
+
+/* Mezclas: tinted audio cards, coral/indigo timeline and compact icon controls. */
+.noise-mix-editor .mix-editor-body{background:radial-gradient(ellipse at 10% 25%,#a75d4920,transparent 36%),radial-gradient(ellipse at 92% 63%,#6868b71b,transparent 48%)}
+.noise-mix-editor .mix-editor-song{padding:14px;grid-template-columns:62px minmax(0,1fr) auto;border:1px solid var(--line);border-radius:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--panel) 87%,#bd7763),color-mix(in srgb,var(--panel) 95%,var(--accent)));box-shadow:inset 0 1px 0 #fff1}
+.noise-mix-editor .mix-editor-song .mix-song-art{width:62px;height:62px;border-radius:9px}
+.noise-mix-editor .mix-editor-song>span:nth-child(2){gap:4px}.mix-lane-tag{justify-self:start;font-style:normal;font-size:10px;padding:4px 7px;border-radius:5px;background:var(--soft);color:var(--muted)}
+.noise-mix-editor .mix-graph{background:radial-gradient(ellipse at 0% 8%,#c264542c,transparent 58%),radial-gradient(ellipse at 95% 90%,#7468d629,transparent 60%),var(--panel);border:1px solid var(--line);box-shadow:0 8px 25px #0002,inset 0 1px 0 #fff1}
+.noise-mix-editor .mix-preview-center,.noise-mix-editor .mix-wheel-trigger{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:22px;background:color-mix(in srgb,var(--panel) 88%,var(--text));border:1px solid var(--line);white-space:nowrap}
+.noise-mix-editor button svg{width:17px;height:17px;flex:none}.noise-mix-editor .mix-preview-center svg{color:#51dca0}
+.noise-mix-editor .mix-editor-header [data-save]{background:#20a977;color:white;box-shadow:0 3px 17px #20a97739}
+.noise-mix-editor .mix-presets{display:flex;overflow-x:auto;gap:6px;padding:6px;border:1px solid var(--line);border-radius:17px;background:var(--panel);scrollbar-width:none}
+.noise-mix-editor .mix-presets button,.noise-mix-editor .mix-curve-controls button{display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;flex:1 0 auto}
+.noise-mix-editor .mix-presets button{background:transparent;border-color:transparent}
+.noise-mix-editor .mix-reset{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;margin-top:11px;color:var(--text)}
+dialog.mix-reset-dialog{position:fixed;inset:0;margin:auto;width:min(90vw,360px);height:auto;max-height:80dvh;padding:22px;border:1px solid var(--line);border-radius:22px;background:var(--panel);color:var(--text);box-shadow:0 12px 60px #0005}
+.mix-reset-dialog::backdrop{background:#0009;backdrop-filter:blur(5px)}.mix-reset-dialog h2{font-size:20px;margin:0 0 10px}.mix-reset-dialog p{color:var(--muted);font-size:14px;line-height:1.5}
+.mix-readonly span{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;padding:5px 10px}.mix-readonly svg{width:15px;height:15px}
