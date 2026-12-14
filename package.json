@@ -1,6 +1,6 @@
 {
   "name": "noise",
-  "version": "3.26.60",
+  "version": "3.26.61",
   "private": true,
   "type": "module",
   "scripts": {
@@ -22,6 +22,7 @@
     "test:update": "node --test tests/update-notice.test.js",
     "test:noise-k": "node --test tests/noise-k.test.js",
     "test:noise-k-voice": "node --test tests/noise-k-voice-slider.test.js",
+    "test:moments-sync": "node --test tests/moment-sync.test.js",
     "test:recommendations": "node --test tests/recommendation-engine.test.js"
   },
   "devDependencies": {
