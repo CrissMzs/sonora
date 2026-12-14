@@ -16,7 +16,7 @@ export class Player extends EventTarget{
  mixActive(){return this.mixEnabled?.()===true}
  // Android custom mixes use the same sample-clock scheduling as iOS;
  // ordinary crossfade and all other desktop platforms retain their paths.
- androidDecodedMix(mix){return !!mix&&!this.singleMedia&&/Android/i.test(navigator.userAgent||'')}
+ androidDecodedMix(mix,nav=navigator){return !!mix&&!this.singleMedia&&/Android/i.test(nav.userAgent||'')}
  transitionFor(track){const mix=this.mixActive()&&track?this.mixTransition?.(this.track,track):null;return mix?normalizeMix(mix):null}
  fadeEnabled(){return this.crossfade>0||this.mixActive()}
  // UI-only duration: never change the source clock or Media Session duration.
@@ -375,7 +375,7 @@ export class Player extends EventTarget{
    item.armCancel=null;item.armMaster=null;
    // Native handoff below deliberately retains the already verified ending.
    const oldURL=this.url;this.fadePending=null;item.abort.abort();this.emit('beforeaudiochange');this.coverDirection='forward';this.rememberShuffle(next.queueId);const gen=++this.generation;
-   tail={rateMix:true,node:out.node,gain:out.gain,bass:out.filter,nodes:[...nodes,master],master,incoming:inc,gen,trackId:next.id,startIn,hold,recovery,rate:mix.inRate,inStart:w.inStart,position:()=>Math.min(item.incoming.duration,w.inStart+mixSourceElapsed(mix.inRate,hold,recovery,ctx.currentTime-startIn)),timer:null,src:item.src,oldURL,assigned:false,duration:item.incoming.duration};
+   tail={rateMix:true,decodedAndroid:item.decodedAndroid===true,node:out.node,gain:out.gain,bass:out.filter,nodes:[...nodes,master],master,incoming:inc,gen,trackId:next.id,startIn,hold,recovery,rate:mix.inRate,inStart:w.inStart,position:()=>Math.min(item.incoming.duration,w.inStart+mixSourceElapsed(mix.inRate,hold,recovery,ctx.currentTime-startIn)),timer:null,src:item.src,oldURL,assigned:false,duration:item.incoming.duration};
    this.bufferTail=tail;this.resetNoiseK();this.track=next;this.index=this.queue.findIndex(t=>t.queueId===next.queueId);this.currentEntryId=next.queueId;this.pendingPosition=null;this.loading=false;this.mediaPositionKey='';this.url=item.url;this.sourceBlob=item.blob;this.sourceQuality=item.quality;this.fadeFailed='';if(this.shufflePlan)this.shufflePlan=this.shufflePlan.filter(id=>id!==this.currentEntryId);
    audio.playbackRate=1;
    const active=()=>this.bufferTail===tail&&gen===this.generation&&this.wantPlay;
