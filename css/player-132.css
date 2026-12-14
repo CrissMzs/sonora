@@ -1027,3 +1027,71 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 .adn-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.adn-metrics>div{display:grid;gap:7px;padding:13px;border:1px solid var(--line);border-radius:15px;background:var(--soft)}.adn-metrics strong{font-size:23px;color:var(--accent);font-variant-numeric:tabular-nums}.adn-metrics small,.adn-rules small,.adn-decision small{color:var(--muted);font-size:12px}
 .adn-rank{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.adn-rank:last-child{border:0}.adn-rank strong,.adn-decision summary>strong{font-variant-numeric:tabular-nums;color:var(--accent)}
 .adn-rules{display:grid;gap:8px}.adn-rules article,.adn-decision{padding:12px;border-radius:13px;border:1px solid var(--line);background:var(--soft)}.adn-rules article{display:grid;grid-template-columns:1fr auto;gap:5px}.adn-rules article p{grid-column:1/-1;margin:0;font-size:13px;color:var(--muted);line-height:1.4}.adn-decision{margin-top:8px}.adn-decision summary{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}.adn-decision summary span{display:grid;gap:4px;min-width:0}.adn-decision p{font-size:13px;line-height:1.4}
+
+
+/* Nøise: one cover-tinted frosted material for the full transport and lyrics.
+   Broad gradients simulate a blurred palette without another animated layer.
+   Keep geometry, hit targets, Flow/DJ waves and all mode animations intact. */
+#now-playing{
+ --noise-card-a:var(--flow-color-a,var(--accent));
+ --noise-card-b:var(--flow-color-b,var(--noise-card-a));
+ --noise-card-base:var(--panel);
+ --noise-card-tint:23%;
+ --noise-card-secondary:18%;
+ --noise-card-edge:color-mix(in srgb,var(--noise-card-a) 18%,var(--line));
+ --noise-card-shadow:0 10px 28px #00000012;
+}
+:root[data-theme=dark] #now-playing{
+ --noise-card-tint:38%;--noise-card-secondary:30%;--noise-card-shadow:0 12px 30px #0004;
+}
+@media(prefers-color-scheme:dark){
+ :root[data-theme=system] #now-playing{--noise-card-tint:38%;--noise-card-secondary:30%;--noise-card-shadow:0 12px 30px #0004}
+}
+:root[data-theme=oled] #now-playing{
+ --noise-card-base:#050505;--noise-card-tint:24%;--noise-card-secondary:19%;--noise-card-shadow:none;
+}
+:root #now-playing:is(.connections-active,[data-moment-period]){
+ --noise-card-base:#16131c;--noise-card-tint:38%;--noise-card-secondary:30%;
+ --noise-card-edge:color-mix(in srgb,var(--noise-card-a) 22%,#ffffff18);
+ --noise-card-shadow:0 12px 30px #0004;
+}
+:root[data-theme=oled] #now-playing:is(.connections-active,[data-moment-period]){
+ --noise-card-base:#050505;--noise-card-tint:24%;--noise-card-secondary:19%;--noise-card-shadow:none;
+}
+#now-playing[data-moment-period]{
+ --noise-card-a:var(--flow-color-a,var(--moment-live-accent,var(--accent)));
+ --noise-card-b:var(--flow-color-b,var(--moment-live-haze,var(--noise-card-a)));
+}
+#now-playing:not(.car-active) .connections-controls,
+#now-playing:not(.car-active) .now-extras .lyrics-panel,
+#lyrics-full{
+ --noise-card-material:
+   radial-gradient(ellipse at 4% 0%,color-mix(in srgb,var(--noise-card-a) var(--noise-card-tint),transparent),transparent 74%),
+   radial-gradient(ellipse at 100% 58%,color-mix(in srgb,var(--noise-card-b) var(--noise-card-secondary),transparent),transparent 78%),
+   linear-gradient(155deg,color-mix(in srgb,var(--noise-card-base) 96%,transparent),var(--noise-card-base));
+ background:var(--noise-card-base);
+ background:var(--noise-card-material)!important;
+}
+#now-playing:not(.car-active) .connections-controls,
+#now-playing:not(.car-active) .now-extras .lyrics-panel{
+ border-color:var(--noise-card-edge);
+ box-shadow:var(--noise-card-shadow),inset 0 1px 0 color-mix(in srgb,var(--noise-card-a) 15%,transparent);
+ -webkit-backdrop-filter:blur(20px);
+ backdrop-filter:blur(20px);
+}
+#now-playing:not(.car-active) .now-extras .lyrics-panel,
+#lyrics-full{
+ --noise-card-a:var(--lyrics-a,var(--flow-color-a,var(--accent,#9b85bd)));
+ --noise-card-b:var(--lyrics-b,var(--flow-color-b,var(--noise-card-a)));
+ --noise-card-base:#191620;
+ --noise-card-tint:44%;
+ --noise-card-secondary:35%;
+ --noise-card-edge:color-mix(in srgb,var(--noise-card-a) 22%,#ffffff18);
+ --noise-card-shadow:0 8px 24px #0002;
+}
+:root[data-theme=oled] :is(#now-playing .now-extras .lyrics-panel,#lyrics-full){
+ --noise-card-base:#050505;--noise-card-tint:31%;--noise-card-secondary:25%;--noise-card-shadow:none;
+}
+#now-playing:not(.car-active) .now-extras .lyrics-panel{border:1px solid var(--noise-card-edge)}
+/* Preserve the lyrics' own waveform and text; remove decorative speckles in Moments. */
+#now-playing[data-moment-period] .now-extras .lyrics-panel::before{opacity:0}
