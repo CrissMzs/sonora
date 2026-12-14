@@ -1,4 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';
+import test from 'node:test';
+import {restorePlaybackOrigin} from '../js/playback-origin.js';import assert from 'node:assert/strict';
 import {normalizeMix,mixWindow,mixCurveValue,mixRemaining,normalizePlaylistMix,mixPair,mixSourceElapsed,scheduleMixRate,copyVolumeToBass,resizeMix} from '../js/playlist-mix.js';
 test('mix windows use independent saved outgoing and incoming offsets',()=>{
  const m=normalizeMix({duration:6,outOffset:3.25,inOffset:1.15});
@@ -80,4 +81,14 @@ test('invalid duration is rejected rather than silently moving a point or source
  assert.ok(resizeMix(m,4,250,180).error);
  assert.ok(resizeMix(m,12,0,180).error);
  assert.equal(m.duration,6);assert.equal(m.inOffset,-5);
+});
+
+test('saved shared mix origin restores the enabled transition and source positions',()=>{
+ const mix=resizeMix(normalizeMix({duration:6,outOffset:10,inOffset:4,outVolume:[{t:.5,v:.6}]}),12,250,180).mix;
+ const origin={kind:'shared-mix',route:'shared-playlist:test',label:'Mix',tracks:['a','b'],mix:{enabled:true,pairs:{[mixPair('a','b')]:mix}}};
+ const restored=restorePlaybackOrigin(JSON.parse(JSON.stringify(origin)));
+ assert.equal(restored.mix.enabled,true);
+ assert.equal(mixWindow(restored.mix.pairs[mixPair('a','b')],250,180).outStart,234);
+ assert.equal(restored.mix.pairs[mixPair('a','b')].outVolume[1].t*12,3);
+ assert.equal(restorePlaybackOrigin({...origin,mix:{...origin.mix,enabled:false}}),null);
 });
