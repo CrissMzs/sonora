@@ -194,3 +194,46 @@ export function iosTrackSeekLead(attempt,sample){
  if(!attempt||!sample||![attempt.target,attempt.clock,sample.clock,sample.rendered].every(Number.isFinite)||sample.clock<attempt.clock)return null;
  return Math.max(-.45,Math.min(1.5,attempt.target+(sample.clock-attempt.clock)-sample.rendered));
 }
+
+// A band-limited correlation pass for iOS PCM that has been independently
+// decoded/resampled. Averaging adjacent samples prevents the four-frame
+// coarse grid from missing a valid peak on high-frequency transients.
+// Refine the strongest peaks at individual frame resolution.
+export function iosPrecisePCM(reference,mediaTime,samples,rate,radius=.18){
+ const buffer=reference?.buffer,sr=buffer?.sampleRate;
+ if(!buffer||sr!==rate||!Number.isFinite(mediaTime)||!samples||samples.length<512)return null;
+ const n=Math.min(2048,samples.length),block=8,stride=8,center=Math.round((mediaTime-reference.start)*sr);
+ const frames=Math.round(Math.max(.025,Math.min(.65,radius))*sr);
+ const left=buffer.getChannelData(0),right=buffer.numberOfChannels>1?buffer.getChannelData(1):null;
+ const lo=Math.max(n,center-frames),hi=Math.min(left.length,center+frames);
+ if(lo>hi)return null;
+ const filtered=new Float32Array(hi-lo+n+1);let sum=0;
+ for(let i=lo-n;i<hi;i++){
+  const x=right?(left[i]+right[i])*.5:left[i];
+  sum+=x;if(i>=lo-n+block){const j=i-block;sum-=right?(left[j]+right[j])*.5:left[j]}
+  filtered[i-(lo-n)]=sum/block;
+ }
+ const input=new Float32Array(Math.floor(n/stride)),base=samples.length-n;let sx=0,xx=0,count=0;
+ for(let j=block-1;j<n;j+=stride){let x=0;for(let k=0;k<block;k++)x+=samples[base+j-k];x/=block;input[count++]=x;sx+=x;xx+=x*x}
+ const vx=xx-sx*sx/count;if(vx/count<1e-7)return null;
+ const score=end=>{let sy=0,yy=0,xy=0;const start=end-lo+block-1;for(let j=0;j<count;j++){const y=filtered[start+j*stride],x=input[j];sy+=y;yy+=y*y;xy+=x*y}
+  const vy=yy-sy*sy/count;return vy>1e-10?(xy-sx*sy/count)/Math.sqrt(vx*vy):-1};
+ const peaks=[];let best=-1,end=center;
+ for(let k=lo;k<=hi;k+=4){const q=score(k);if(q>best){best=q;end=k}if(q>.60)peaks.push([k,q])}
+ const candidates=peaks.sort((a,b)=>b[1]-a[1]).slice(0,12);
+ for(const [k] of [[end],...candidates])for(let j=Math.max(lo,k-3);j<=Math.min(hi,k+3);j++){const q=score(j);if(q>best){best=q;end=j}}
+ const rival=peaks.reduce((v,p)=>Math.abs(p[0]-end)>Math.round(.008*sr)?Math.max(v,p[1]):v,-1);
+ if(best<.80||best-rival<.045)return null;
+ return {offset:end/sr,matched:true,correction:end/sr-(mediaTime-reference.start),confidence:best};
+}
+export function iosPreciseReversePCM(reference,decodedSamples,nativeSamples,mediaTime,expected,rate,lag,decodedClock,nativeClock){
+ if(!Number.isFinite(expected)||Math.abs(nativeClock-decodedClock)>.012)return null;
+ const decoded=iosPrecisePCM(reference,expected,decodedSamples,rate,.055);
+ if(!decoded)return null;
+ const actual=reference.start+decoded.offset+nativeClock-decodedClock;
+ const center=Number.isFinite(lag)?mediaTime-lag:mediaTime;
+ const native=iosPrecisePCM(reference,center,nativeSamples,rate,Number.isFinite(lag)?.055:.18)||iosPrecisePCM(reference,mediaTime,nativeSamples,rate,.65);
+ if(!native)return null;
+ const rendered=reference.start+native.offset;
+ return {rendered,decoded:actual,error:rendered-actual,lag:mediaTime-rendered,clock:nativeClock,confidence:Math.min(decoded.confidence,native.confidence)};
+}
