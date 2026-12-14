@@ -304,18 +304,28 @@ export async function publicLyrics(params,signal){
  if(!r.ok)throw await workerFailure(r);return r.json();
 }
 const header=(r,k)=>{try{return decodeURIComponent(r.headers.get(k)||'')}catch{return ''}};
-export async function artistPhoto(name,signal){
- const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);
+export async function artistPhoto(name,signal,cachedOnly=false){
+ const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);if(cachedOnly)u.searchParams.set('cachedOnly','1');
  const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
  if(r.status===404){const reason=await r.text();if(reason==='artist-photo:not-found')return null;throw Error('Worker de fotos desactualizado: despliega cloud/worker.js');}
  if(!r.ok)throw await workerFailure(r);
  const blob=await r.blob();if(!blob.type.startsWith('image/')||blob.size>2*1024*1024||!blob.size)throw Error('Foto no válida');
  return {blob,source:header(r,'X-Sonora-Photo-Source'),credit:header(r,'X-Sonora-Photo-Credit'),cached:r.headers.get('X-Sonora-Photo-Cached')==='1'};
 }
+export async function sharedArtistPhotoIndex(signal=AbortSignal.timeout(25000)){
+ const uid=account()?.id,scope=config.workerUrl,access=await token(),photos=[],seen=new Set();let cursor=null;
+ do{const u=workerEndpoint('/artist-photo');u.searchParams.set('index','1');if(cursor)u.searchParams.set('cursor',cursor);
+  const r=await fetch(u,{headers:{Authorization:'Bearer '+access},cache:'no-store',signal});if(!r.ok)throw await workerFailure(r);
+  const page=await r.json();if(!Array.isArray(page.photos))throw Error('Índice de fotografías no disponible');
+  if(account()?.id!==uid||config.workerUrl!==scope)throw Error('La sesión cambió');
+  for(const row of page.photos)if(typeof row.name==='string'&&typeof row.version==='string')photos.push(row);
+  cursor=page.cursor;if(cursor){if(seen.has(cursor))throw Error('Índice inválido');seen.add(cursor)}
+ }while(cursor);return photos
+}
 export async function saveArtistPhoto(name,blob,source,credit,signal,replace=false){
  const u=workerEndpoint('/artist-photo');for(const [k,v] of Object.entries({name,source,credit}))u.searchParams.set(k,v);if(replace)u.searchParams.set('replace','1');
  const r=await fetch(u,{method:'PUT',headers:{Authorization:'Bearer '+await token(),'Content-Type':'image/jpeg'},body:blob,signal});
- if(!r.ok)throw await workerFailure(r);return r.json();
+ if(!r.ok)throw await workerFailure(r);const result=await r.json();if(result.saved!==true)throw Error('La subida de la fotografía no fue confirmada.');return result;
 }
 
 export async function artistPhotoChoices(name,signal,page=0){
