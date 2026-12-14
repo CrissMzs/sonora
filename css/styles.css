@@ -1392,3 +1392,43 @@ body.dj-playback #share-invite-button{display:none!important}
 :root[data-disable-general-motion=true] .collection-auto-symbol>span{transition:none!important}
 
 .noise-selection-featured{margin-top:8px}.noise-selection-cover{display:block;position:relative;width:100%;height:100%;aspect-ratio:1;overflow:hidden;background:linear-gradient(150deg,#7560a8,#20182e);color:white;border-radius:inherit}.noise-selection-cover .artist-portrait{position:absolute;inset:0;width:100%;height:100%;border-radius:0}.noise-selection-cover img{width:100%;height:100%;object-fit:cover}.noise-selection-cover:after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 35%,#000a)}.noise-selection-brand,.noise-selection-cover-label{position:absolute;z-index:1;left:7%;font-weight:750;text-shadow:0 1px 6px #0009}.noise-selection-brand{top:7%;display:flex;align-items:center;gap:4px;font-size:clamp(9px,2.4vw,16px)}.noise-selection-brand .logo{width:18px;height:18px;color:white}.noise-selection-cover-label{bottom:8%;font-size:clamp(11px,3vw,26px)}.noise-selection-featured .search-featured-art{border-radius:13px}.noise-selection-head .detail-art{overflow:hidden}
+
+/* Playlist mixes, optional experimental editor. */
+.playlist-mix-toggle{transition:color .2s,background .2s,transform .2s}
+.playlist-mix-toggle.active{color:var(--accent);background:var(--accent-soft)}
+.playlist-mix-toggle:active{transform:scale(.9)}
+.mix-active-label{display:flex;align-items:center;gap:7px;color:var(--accent);font-size:12px;font-weight:650;margin:0 0 12px}
+.mix-active-label svg{width:17px;height:17px}
+.mix-track-wrap{min-width:0}
+.mix-connector{position:relative;margin-left:23px;padding:6px 0 12px 12px;border-left:2px solid var(--line)}
+.mix-connector button{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:8px 12px;font-size:12px;font-weight:600}
+.mix-connector button svg{width:17px;height:17px;color:var(--accent)}
+.mix-connector small{color:var(--muted);font-size:11px}
+dialog.noise-mix-editor{position:fixed;inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;padding:0;border:0;border-radius:0;background:var(--bg);color:var(--text);overflow:hidden}
+.noise-mix-editor::backdrop{background:#000b}
+.mix-editor-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(env(safe-area-inset-top,0px) + 13px) 18px 13px;border-bottom:1px solid var(--line);background:var(--bg)}
+.mix-editor-header>button{display:grid;place-items:center;min-width:44px;height:44px;padding:0 16px;background:var(--soft);border-radius:24px;color:var(--text);font-weight:650}
+.mix-editor-header>button[data-save]{color:var(--accent)}
+.mix-editor-header>button:first-child{padding:0;width:44px}
+.mix-editor-body{height:calc(100dvh - 72px - env(safe-area-inset-top,0px));overflow-y:auto;overscroll-behavior:contain;padding:22px 18px calc(env(safe-area-inset-bottom,0px) + 30px);max-width:900px;margin:auto}
+.mix-editor-song{display:grid;grid-template-columns:54px 1fr auto;gap:12px;align-items:center;margin:14px 0}
+.mix-editor-song>span:nth-child(2){display:grid;gap:3px;min-width:0}
+.mix-editor-song strong,.mix-editor-song small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mix-editor-song small{color:var(--muted)}
+.mix-song-art{width:54px;height:54px;border-radius:8px;overflow:hidden;background:var(--soft);display:grid;place-items:center}
+.mix-song-art img{width:100%;height:100%;object-fit:cover}
+.mix-graph{background:color-mix(in srgb,var(--panel) 85%,var(--bg));border:1px solid var(--line);border-radius:16px;overflow:hidden;padding:12px 3px;position:relative}
+.mix-graph svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.mix-graph button{display:block;margin:4px auto;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 15px;font-weight:600}
+.mix-duration,.mix-point-controls label{display:grid;grid-template-columns:1fr auto;gap:10px;margin:16px 0;color:var(--text);font-size:13px;font-weight:600}
+.mix-duration input,.mix-point-controls input{grid-column:1/-1;width:100%;accent-color:var(--accent)}
+.mix-duration output,.mix-point-controls output{color:var(--accent);font-variant-numeric:tabular-nums}
+.mix-presets,.mix-curve-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.mix-curve-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mix-presets button,.mix-curve-controls button,.mix-point-controls button{background:var(--soft);border:1px solid var(--line);padding:12px 7px;border-radius:12px;font-size:12px;font-weight:600}
+.mix-curve-controls button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.mix-point-controls{border:1px solid var(--line);border-radius:15px;padding:4px 12px 12px}
+.mix-point-controls>div{display:flex;gap:8px}
+.mix-point-controls>div>button{flex:1}
+.mix-beta{font-size:10px;background:var(--accent-soft);color:var(--accent);padding:3px 6px;border-radius:5px;font-weight:700}
+@media(min-width:761px){.mix-editor-body{padding-inline:36px}.mix-editor-header{padding-inline:32px}}
