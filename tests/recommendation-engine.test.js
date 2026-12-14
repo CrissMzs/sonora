@@ -12,7 +12,7 @@ const rng=()=>.5,ids=xs=>xs.map(x=>x.id),find=id=>tracks.find(t=>t.id===id);
 const auto=(anchor,tuning=AUTOPLAY_TUNING_DEFAULTS,blocked=[],pool=tracks)=>ids(graphAutoplayBatch(pool,stats,['kenia'],[],[{tracks:['lm','kenia','generic']}],find(anchor),[],blocked,16,tuning,rng,tracks));
 const dj=(prompt,nodeFreedom,intent,ref=null,blocked=[])=>ids(createDJLocalGraph(tracks,prompt,{intent,referenceTrack:ref,strictIntent:true,random:rng}).select(tracks.filter(t=>!blocked.includes(t.id)).map(t=>t.id),{target:13,min:1,max:13,tuning:{nodeFreedom}}));
 test('radio ignores unrelated favorites and generic playlist associations',()=>{const x=auto('lm');assert(x.includes('jj'));assert(x.includes('lm2'));assert(!x.some(id=>['kenia','generic','rock','hidden'].includes(id)))});
-test('strict and flexible radio have different eligibility',()=>{assert.deepEqual(new Set(auto('lm',{artistSimilarity:100,genreSimilarity:100})),new Set(['lm2','jj','cam']));const x=auto('lm',{artistSimilarity:0,genreSimilarity:0,continuity:0,variety:100,discovery:50});assert.equal(x.length,16);assert(x.includes('unknown'));assert(x.includes('kenia'))});
+test('even minimum similarity sliders retain the original musical style',()=>{assert.deepEqual(new Set(auto('lm',{artistSimilarity:100,genreSimilarity:100})),new Set(['lm2','jj','cam']));const x=auto('lm',{artistSimilarity:0,genreSimilarity:0,continuity:0,variety:100,discovery:100});assert.deepEqual(new Set(x),new Set(['lm2','jj','cam']))});
 test('radio respects exclusions, availability and no unrelated padding',()=>{assert.deepEqual(auto('lm',undefined,['lm2','jj','cam']),[]);assert.deepEqual(auto('lm',undefined,[],[find('jj'),find('kenia')]),['jj'])});
 test('Flow follows user taste and genre transitions on refill',()=>{const a=ids(graphFlowBatch(tracks,stats,[],[],[],[],[],16,rng,tracks));assert.equal(a[0],'banda');assert(a.every(id=>['banda','ms','corridos'].includes(id)));const b=ids(graphFlowBatch(tracks,stats,[],[],[],[find('lm')],['lm'],16,rng,tracks));assert(b.includes('jj'));assert(b.every(id=>['lm2','jj','cam'].includes(id)))});
 test('DJ explores collaborators and scene without generic genre leakage',()=>{const intent={Artist:['Cachirula'],Genre:['reggaeton mexicano'],Album:[]};const a=dj('parecido a Cachirula',65,intent);assert(a.includes('looj'));assert(a.includes('mexa'));assert(!a.some(id=>['kenia','generic','lm','banda'].includes(id)));const b=dj('parecido a Cachirula',100,intent,null,['cach','collab']);assert(b.includes('second'));assert(b.includes('looj'))});
@@ -164,4 +164,29 @@ test('autoplay ranks better song-level similarity ahead of ADN and artist balanc
  const all=[a,similar,less],history=[{id:'less',day:'2026-12-14',completed:999,seconds:99999,plays:999}];
  const actual=graphAutoplayBatch(all,history,['less'],['less'],[],a,[],[],2,AUTOPLAY_TUNING_DEFAULTS,rng,all,[similar,similar,similar,similar],[]);
  assert.equal(actual[0]?.id,'similar');
+});
+
+test('Dance Now radio does not fill its final slots with Latin artists mislabeled as generic hip hop',()=>{
+ const root=t('Dance Now','JID',['hip hop','trap'],'The Forever Story',['JID','Kenny Mason']);
+ const near=[t('TOPIA TWINS','Travis Scott',['trap','hip hop'],'Utopia',['Travis Scott','Rob49','21 Savage']),t('Surround Sound','JID',['hip hop','trap'],'The Forever Story',['JID','21 Savage','Baby Tate']),t('Glock In My Lap','21 Savage',['trap','hip hop'],'Savage Mode II',['21 Savage','Metro Boomin']),t('Knife Talk','Drake',['hip hop','trap'],'Certified Lover Boy',['Drake','21 Savage','Project Pat'])];
+ // Deliberately incomplete/mislabeled synthetic metadata reproduces the leak.
+ const wrong=[t('CHORRITO PA LAS ANIMAS','Feid',['hip hop','trap']),t('CARITA FELIZ','Myke Towers',['hip hop','trap']),t('Revolú','Rauw Alejandro',['trap','hip hop'],'Other',['Rauw Alejandro','Feid'])];
+ const evidence=wrong.flatMap(x=>Array.from({length:3},(_,n)=>t(x.id+'-e'+n,x.artist,['reggaeton','latin trap'],'Other '+n)));
+ const all=[root,...near,...wrong,...evidence],favorites=wrong.map(x=>x.id),stats=favorites.map(id=>({id,completed:999,seconds:99999,plays:999}));
+ for(const tuning of [AUTOPLAY_TUNING_DEFAULTS,{artistSimilarity:0,genreSimilarity:0,continuity:0,variety:100,discovery:100}]){
+  const run=(blocked=[],pending=[])=>ids(graphAutoplayBatch(all,stats,favorites,favorites,[{tracks:all.map(x=>x.id)}],root,[],blocked,16,tuning,rng,all,pending,pending));
+  assert.deepEqual(new Set(run()),new Set(near.map(x=>x.id)));
+  assert.deepEqual(run(near.map(x=>x.id)),[]);
+  assert.deepEqual(new Set(run([], [wrong[0]])),new Set(near.map(x=>x.id)));
+ }
+});
+test('a guest credit cannot turn an unrelated primary artist into a similar artist',()=>{
+ const root=t('a','A',['trap','hip hop']),wrong=t('b','B',['hip hop','trap'],'B album',['B','A']),other=t('c','C',['trap','hip hop']);
+ const evidence=[t('b1','B',['reggaeton']),t('b2','B',['latin trap']),t('b3','B',['reggaeton'])],all=[root,wrong,other,...evidence];
+ assert.deepEqual(ids(graphAutoplayBatch(all,[],['b'],[],[],root,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all)),['c']);
+});
+test('radio with zero sliders still enforces a compatible next song, never unrelated padding',()=>{
+ const a=t('a','A',['trap']),b=t('b','B',['trap']),c=t('c','C',['reggaeton']),d=t('d','D',['metal']),all=[a,b,c,d];
+ const tuning={artistSimilarity:0,genreSimilarity:0,continuity:0,variety:100,discovery:100};
+ assert.deepEqual(ids(graphAutoplayBatch(all,[],['c','d'],[],[],a,[],[],16,tuning,rng,all)),['b']);
 });
