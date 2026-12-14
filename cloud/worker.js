@@ -313,7 +313,9 @@ const dataKey=uid=>'stats/v1/'+uid+'.json';
 const personalKey=hash=>'art/v1/'+hash+'.jpg';
 function statRows(rows,max=250){if(!Array.isArray(rows)||rows.length>max||rows.some(r=>!r||typeof r.device!=='string'||r.device.length<1||r.device.length>150||typeof r.id!=='string'||r.id.length<1||r.id.length>150||!/^\d{4}-\d{2}-\d{2}$/.test(r.day||'')||!Number.isFinite(r.seconds)||r.seconds<0||r.seconds>86400||!Number.isFinite(r.local)||r.local<0||r.local>r.seconds||!Number.isFinite(r.plays)||r.plays<0||r.plays>86400))throw Error('Invalid stats');return rows}
 function storedStatGenres(r){const values=Array.isArray(r?.genres)?r.genres:[];return [...new Map(values.filter(g=>typeof g==='string'&&g.trim()&&g.length<=100).map(g=>[g.trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),g.trim()])).values()].slice(0,8)}
-function combineStats(a,b){const m=new Map();for(const r of [...a,...b]){const key=JSON.stringify([r.device,r.day,r.id]),old=m.get(key),genres=storedStatGenres(r);m.set(key,{device:r.device,day:r.day,id:r.id,title:String(r.title||'').slice(0,120),artist:String(r.artist||'').slice(0,120),...(Array.isArray(r.artists)?{artists:r.artists.slice(0,20).map(x=>String(x).slice(0,120))}:old?.artists?{artists:old.artists}:{}),...(genres.length?{genres}:old?.genres?.length?{genres:old.genres}:{}),seconds:Math.max(old?.seconds||0,r.seconds),local:Math.max(old?.local||0,r.local),plays:Math.max(old?.plays||0,r.plays),loopMax:Math.min(86400,Math.max(Number(old?.loopMax)||0,Number(r.loopMax)||0))})}return [...m.values()].sort((a,b)=>a.day.localeCompare(b.day)||a.device.localeCompare(b.device)||a.id.localeCompare(b.id))}
+const adnCount=v=>Math.max(0,Math.min(86400,Math.floor(Number(v)||0)));
+const adnMerge=(a,b)=>Object.fromEntries(['completed','skipped','partial','removedLikes'].filter(k=>a?.[k]!=null||b?.[k]!=null).map(k=>[k,Math.max(adnCount(a?.[k]),adnCount(b?.[k]))]));
+function combineStats(a,b){const m=new Map();for(const r of [...a,...b]){const key=JSON.stringify([r.device,r.day,r.id]),old=m.get(key),genres=storedStatGenres(r);m.set(key,{device:r.device,day:r.day,id:r.id,title:String(r.title||'').slice(0,120),artist:String(r.artist||'').slice(0,120),...(Array.isArray(r.artists)?{artists:r.artists.slice(0,20).map(x=>String(x).slice(0,120))}:old?.artists?{artists:old.artists}:{}),...(genres.length?{genres}:old?.genres?.length?{genres:old.genres}:{}),...adnMerge(old,r),seconds:Math.max(old?.seconds||0,r.seconds),local:Math.max(old?.local||0,r.local),plays:Math.max(old?.plays||0,r.plays),loopMax:Math.min(86400,Math.max(Number(old?.loopMax)||0,Number(r.loopMax)||0))})}return [...m.values()].sort((a,b)=>a.day.localeCompare(b.day)||a.device.localeCompare(b.device)||a.id.localeCompare(b.id))}
 async function personalData(req,env,u,json,reply){
  if(!env.PERSONAL)return reply('Personal storage unavailable',503);
  const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
@@ -379,6 +381,19 @@ if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
 if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:8,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
+if(u.pathname==='/admin-adn'&&req.method==='GET'){
+ const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+ const uid=u.searchParams.get('user')||'';if(!validId(uid))return reply('Invalid user',400);
+ if(!env.PERSONAL||!adminKey(env))return reply('ADN unavailable',503);
+ const user=await authAdmin(env,'/'+uid);if(!managedUser(user,env))return reply('Not found',404);
+ const stored=await env.PERSONAL.get(dataKey(uid));if(stored&&stored.size>16*1024*1024)return reply('Stats too large',413);
+ const key=adminKey(env),headers={apikey:key,...(!key.startsWith('sb_secret_')?{Authorization:'Bearer '+key}:{})};
+ const response=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/rest/v1/sonora_library?select=data&user_id=eq.'+encodeURIComponent(uid),{headers,signal:AbortSignal.timeout(10000)});
+ if(!response.ok)return reply('Library unavailable',502);
+ const library=(await response.json())[0]?.data||{},rows=stored?await stored.json():[];
+ const grouped=new Map();for(const r of Array.isArray(rows)?rows:[]){if(!r?.id||!r.day)continue;const k=JSON.stringify([r.day,r.id]),v=grouped.get(k)||{id:r.id,day:r.day,title:r.title,artist:r.artist,artists:r.artists,genres:r.genres,completed:0,partial:0,skipped:0,removedLikes:0};for(const field of ['completed','partial','skipped','removedLikes'])v[field]+=adnCount(r[field]);grouped.set(k,v)}
+ return json({rows:[...grouped.values()].filter(r=>r.completed||r.partial||r.skipped||r.removedLikes),favorites:Array.isArray(library.favorites)?library.favorites.filter(x=>typeof x==='string'):[],updatedAt:stored?.uploaded?.toISOString()||null})
+}
 if(u.pathname==='/personal-usage'&&req.method==='GET'){
  const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
  const kind=u.searchParams.get('kind'),b=kind==='personal'?env.PERSONAL:kind==='chat'?env.CHAT:null;if(!b)return reply('Invalid storage',400);
