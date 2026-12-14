@@ -4,14 +4,14 @@ export const mixPair=(a,b)=>JSON.stringify([a,b]);
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const defaults={outVolume:[{t:0,v:1},{t:1,v:0}],inVolume:[{t:0,v:0},{t:1,v:1}],outBass:[{t:0,v:0},{t:1,v:0}],inBass:[{t:0,v:0},{t:1,v:0}]};
 export function normalizeMix(raw){
- const duration=clamp(Number(raw?.duration)||6,1,12),curves={};
+ const duration=clamp(Number(raw?.duration)||6,1,25),curves={};
  for(const key of MIX_CURVES){const bass=key.endsWith('Bass'),base=defaults[key],points=new Map(base.map(p=>[p.t,p.v]));
   if(Array.isArray(raw?.[key]))for(const p of raw[key].slice(0,24)){if(!Number.isFinite(p?.t)||!Number.isFinite(p?.v))continue;points.set(Math.round(clamp(p.t,0,1)*10000)/10000,clamp(p.v,bass?-18:0,bass?6:1))}
   // Gain endpoints ensure the handoff never ends in a level jump.
   if(!bass){points.set(0,base[0].v);points.set(1,base[1].v)}else{if(key==='outBass')points.set(0,0);points.set(1,0)}
   curves[key]=[...points].sort((a,b)=>a[0]-b[0]).map(([t,v])=>({t,v}));
  }
- return {duration,outOffset:Math.round(clamp(Number(raw?.outOffset)||0,0,12)*100)/100,inOffset:Math.round(clamp(Number(raw?.inOffset)||0,0,12)*100)/100,...curves}
+ return {duration,outOffset:Math.round(clamp(Number(raw?.outOffset)||0,-25,25)*100)/100,inOffset:Math.round(clamp(Number(raw?.inOffset)||0,-25,25)*100)/100,...curves}
 }
 export function mixCurveValue(points,t){if(t<=0)return points[0].v;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(t<=b.t)return a.v+(b.v-a.v)*(t-a.t)/(b.t-a.t)}return points.at(-1).v}
 export function scheduleMixCurve(param,points,at,length,scale=1){param.cancelScheduledValues(at);param.setValueAtTime(points[0].v*scale,at);for(const p of points.slice(1))param.linearRampToValueAtTime(p.v*scale,at+p.t*length)}
@@ -21,5 +21,18 @@ export function mixWaveform(buffer,start,length,count=110){
  return rows
 }
 
-// Offsets are seconds before the default outgoing window, and after the incoming start.
-export function mixWindow(mix,outDuration,inDuration=Infinity){const duration=Math.min(mix.duration,Math.max(0,outDuration/2),Number.isFinite(inDuration)?Math.max(0,inDuration/2):Infinity);const outOffset=Math.min(mix.outOffset,Math.max(0,outDuration-duration)),inOffset=Math.min(mix.inOffset,Math.max(0,inDuration-duration));return {duration,outOffset,inOffset,outStart:Math.max(0,outDuration-duration-outOffset)}}
+// Negative incoming offset delays the first sample instead of seeking it.
+export function mixWindow(mix,outDuration,inDuration=Infinity){
+ const duration=Math.min(mix.duration,Math.max(0,outDuration/2),Number.isFinite(inDuration)?Math.max(0,inDuration/2):Infinity);
+ const outOffset=clamp(mix.outOffset,-Math.max(0,duration-.25),Math.max(0,outDuration-duration));
+ const inOffset=clamp(mix.inOffset,-Math.max(0,duration-.25),Math.max(0,inDuration-duration));
+ const outStart=Math.max(0,outDuration-duration-outOffset),outLength=Math.min(duration,outDuration-outStart),inDelay=Math.max(0,-inOffset);
+ return {duration,outOffset,inOffset,outStart,outLength,inDelay,inStart:Math.max(0,inOffset)};
+}
+export function mixRemaining(points,progress){const p=clamp(progress,0,.99999);return [{t:0,v:mixCurveValue(points,p)},...points.filter(x=>x.t>p).map(x=>({t:(x.t-p)/(1-p),v:x.v}))]}
+export function normalizePlaylistMix(raw,tracks){
+ if(!raw||typeof raw!=='object')return null;
+ const ids=new Set(Array.isArray(tracks)?tracks:[]),pairs=Object.create(null);
+ for(const [k,v] of Object.entries(raw.pairs||{}).slice(0,1000)){try{const a=JSON.parse(k);if(Array.isArray(a)&&a.length===2&&a.every(x=>typeof x==='string'&&ids.has(x)))pairs[mixPair(...a)]=normalizeMix(v)}catch{}}
+ return {enabled:raw.enabled===true,pairs};
+}
