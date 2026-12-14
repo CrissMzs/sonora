@@ -1,4 +1,4 @@
-import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned} from './audio-preferences.js';
+import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample} from './audio-preferences.js';
 import {normalizeMix,scheduleMixCurve,mixWindow,mixRemaining,mixSourceElapsed,scheduleMixRate,MIX_RATE_RETURN,finishMixGain,MIX_EDGE_RAMP} from './playlist-mix.js';
 import {getAudio} from './database.js';
 import {audioURL} from './cloud.js';
@@ -271,7 +271,7 @@ export class Player extends EventTarget{
   const ctx=this.context,audio=this.audio,gen=tail.gen,reference=item.incoming;
   const bufferEnd=reference.start+reference.buffer.duration;
   const deadline=Math.min(end+5.5,ctx.currentTime+Math.max(0,bufferEnd-tail.position()-.16));
-  let previous=null,retries=0,nextRetry=Infinity;
+  let previous=null,retries=0,nextRetry=Infinity,seekPlan=null,startup=this.iosIncomingStartup;
   const read=()=>{
    if(audio.paused||audio.seeking||audio.readyState<2||audio.playbackRate!==1)return null;
    const before=ctx.currentTime,media=audio.currentTime;
@@ -280,10 +280,11 @@ export class Player extends EventTarget{
    return iosIncomingAlignment(reference,media,g.samples,ctx.sampleRate,expected,this.iosIncomingLag);
   };
   const seek=async()=>{
-   const requested=iosIncomingSeekTarget(tail.position(),this.iosIncomingStartup,this.iosIncomingLag,reference.duration),before=ctx.currentTime;
+   const position=tail.position(),requested=iosIncomingSeekTarget(position,startup,this.iosIncomingLag,reference.duration),before=ctx.currentTime;
+   seekPlan={lead:requested-position,learned:false,clamped:requested>=reference.duration-.051||requested<=0};
    await this.playMixPosition(gen,audio,requested);
    if(!active())return false;
-   this.iosIncomingStartup=iosFadeEstimate(this.iosIncomingStartup,ctx.currentTime-before);
+   if(!Number.isFinite(startup))startup=iosFadeEstimate(undefined,ctx.currentTime-before);
    previous=null;nextRetry=ctx.currentTime+.40;return !audio.paused;
   };
   if(!await seek())return false;
@@ -293,6 +294,7 @@ export class Player extends EventTarget{
    let sample=null;try{sample=read()}catch{}
    if(sample){
     this.iosIncomingLag=Number.isFinite(this.iosIncomingLag)?this.iosIncomingLag*.65+sample.lag*.35:sample.lag;
+    if(seekPlan&&!seekPlan.learned&&!seekPlan.clamped){const measured=iosIncomingStartupSample(seekPlan.lead,sample);if(measured!==null){startup=measured;this.iosIncomingStartup=iosFadeEstimate(this.iosIncomingStartup,measured);seekPlan.learned=true;}}
     if(ctx.currentTime>=end&&iosIncomingAligned(previous,sample))return true;
     previous=sample;
    }else previous=null;
@@ -331,7 +333,7 @@ export class Player extends EventTarget{
    if(!await this.waitMixClock(warmAt,active)){if(active())throw Error('Audio clock suspended');return}
    const aligned=await this.alignIncomingIOS(item,tail,g,end,active);if(!active())return;
    if(audio.paused||audio.seeking||audio.readyState<2)throw Error('Native mix handoff unavailable');
-   if(!await this.waitMixClock(end,active))return;
+   if(!await this.waitMixClock(end,active)){if(active())throw Error('Audio clock suspended');return}
    const handoff=ctx.currentTime,ramp=.018;
    // Only overlap two copies of the same incoming song if their actual
    // waveforms match. Otherwise use two short non-overlapping de-click ramps.
