@@ -409,17 +409,17 @@ $('#artist-picker').addEventListener('close',()=>{if(!$('#artist-picker').open)c
 const autoDownloads=createAutoDownloads({downloads,getTracks:()=>catalog,getQuality:()=>state.settings.download,enabled:()=>state.settings.autoDownloadAll===true,canRun:()=>startupNetworkReady&&initialized&&playbackReady&&!catalogLoading&&!maintenance&&!deleting&&!uploadBusy&&!downloads.clearing&&!importer.busy()&&!telegramStoreDispose?.busy?.(),onChange:()=>{const el=$('#music-auto-status');if(el&&state.settings.autoDownloadAll)el.textContent=autoDownloadStatus()}});
 
 let wrappedPeriod='week',lastPeriodicSync=0,lastApprovalRefresh=0;
+let adnRevision=0;
 const librarySync=createSync({
  canSync:()=>startupNetworkReady&&!offlineSearch(),
  getLibrary:()=>({playlists:state.playlists,favorites:state.favorites}),
  applyLibrary:v=>{const changed=JSON.stringify([state.playlists,state.favorites])!==JSON.stringify([v.playlists,v.favorites]);state.playlists=v.playlists;state.favorites=v.favorites;if(changed){save(false);if(initialized&&!$('#dialog').open){if(route==='search')refreshSearch();else render()}}},
- onChange:()=>{if(initialized&&['wrapped','settings','account'].includes(route)&&!$('#dialog').open)render()}
+ onChange:()=>{adnRevision++;if(initialized&&['wrapped','settings','account'].includes(route)&&!$('#dialog').open)render()}
 });
 let recapAudio=null;
 const recapStarts=new Map();
 const todayKey=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const momentHistory=createMomentHistory(()=>JSON.stringify([config.supabaseUrl,config.workerUrl,cloud.account()?.id||'local']));
-let adnRevision=0;
 const tracker=listenTracker(player,(t,...args)=>{if(!recapAudio){const genres=trackGenres(track(t.id));librarySync.record(genres.length?{...t,genres}:t,...args.slice(0,5));momentHistory.record(t.id,args[3],args[5],args[0])}},{scope:()=>JSON.stringify([config.workerUrl,cloud.account()?.id||'',!!recapAudio]),onDecision:(t,kind,day)=>{if(!recapAudio&&cloud.account()&&!deviceControl.remote()&&!noiseShare.guest()){librarySync.record({...t,genres:trackGenres(track(t.id)||t)},0,false,0,day,0,kind);adnRevision++}}});
 function recapStats(){
  const rows=librarySync.stats(),labels=canonicalNames([...catalog,...rows]);
