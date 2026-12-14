@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {iosTailAlignment,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,mixDecodeRates,decodeMixAudio,sliceMixAudio,iosReverseWaveAlignment,iosReverseSeekLead,iosReverseHandoffPlan} from '../js/audio-preferences.js';
+import {iosTailAlignment,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,mixDecodeRates,decodeMixAudio,sliceMixAudio,iosReverseWaveAlignment,iosReverseSeekLead,iosReverseHandoffPlan,iosStablePCM,iosVerifiedHandoffPlan,iosTrackSeekLead,iosPrecisePCM,iosPreciseReversePCM} from '../js/audio-preferences.js';
 test('aligns the outgoing decoded copy with the rendered original in both directions',()=>{
  const sr=48000,pcm=new Float32Array(sr*3);let seed=19,v=0;
  for(let i=0;i<pcm.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;v=.88*v+.12*(seed/2147483648-1);pcm[i]=v*.65+Math.sin(i*.031)*.12}
@@ -100,4 +100,33 @@ test('reverse swap requires fresh, stable measurements and schedules simultaneou
  assert.equal(iosReverseHandoffPlan(a,b,10.2,10.21),null);
  assert.equal(iosReverseHandoffPlan(a,b,10.052,10.5),null);
  assert.equal(iosReverseHandoffPlan(a,{...b,error:.0038},10.052,10.06),null);
+});
+
+test('strict handoff rejects cached PCM, unstable and lagging streams',()=>{
+ const fresh=[{clock:10,rendered:25,decoded:25,error:0},{clock:10.05,rendered:25.05,decoded:25.05,error:0},{clock:10.1,rendered:25.1,decoded:25.1,error:0}];
+ assert.ok(iosStablePCM(fresh));assert.ok(iosVerifiedHandoffPlan(fresh,10.102,10.13));
+ assert.equal(iosVerifiedHandoffPlan(fresh.slice(1),10.102,10.13),null);
+ assert.equal(iosVerifiedHandoffPlan(fresh.map(x=>({...x,rendered:25})),10.102,10.13),null);
+ assert.equal(iosVerifiedHandoffPlan(fresh.map(x=>({...x,rendered:x.rendered-.02,error:-.02})),10.102,10.13),null);
+});
+test('each seek measures latency at the real write time, independent of previous tracks',()=>{
+ for(const delay of [.035,.27,.09,.31,.045]){
+  const attempt={target:42,clock:10};
+  const sample={rendered:42+.8-delay,clock:10.8};
+  assert.ok(Math.abs(iosTrackSeekLead(attempt,sample)-delay)<1e-9);
+ }
+});
+test('frame-resolution PCM correlation handles arbitrary offsets and wide native latency',()=>{
+ const sr=48000,pcm=new Float32Array(sr*4);let seed=543;
+ for(let i=0;i<pcm.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;pcm[i]=(seed/2147483648-1)*.7+Math.sin(i*.03)*.15}
+ const ref={start:8,buffer:{sampleRate:sr,duration:4,numberOfChannels:1,getChannelData:()=>pcm}};
+ const sampleAt=n=>pcm.slice(n-2048,n);
+ for(const frame of [96001,96002,96003,96007,96011]){
+  const m=iosPrecisePCM(ref,10.23,sampleAt(frame),sr,.45);
+  assert.ok(m);assert.ok(Math.abs(m.offset-frame/sr)<1/sr);
+ }
+ const decoded=96003,native=decoded-12001;
+ const m=iosPreciseReversePCM(ref,sampleAt(decoded),sampleAt(native),8+native/sr+.4,8+decoded/sr,sr,undefined,10,10);
+ assert.ok(m);assert.ok(Math.abs(m.error+12001/sr)<1/sr);
+ assert.equal(iosPrecisePCM(ref,10,new Float32Array(2048),sr),null);
 });
