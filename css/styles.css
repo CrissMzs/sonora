@@ -1372,3 +1372,21 @@ body.dj-playback #share-invite-button{display:none!important}
 .lab-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;font-size:10px;color:var(--muted);margin-bottom:12px}.lab-legend span{display:inline-flex;align-items:center;gap:5px}.lab-legend i{width:20px;border-top:2px solid var(--accent)}.lab-legend span+span i{border-top:2px dashed var(--muted)}
 .lab-connection-list{display:grid;gap:5px}.lab-connection-list button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:10px;padding:9px 10px;background:var(--panel);border-radius:12px}.lab-connection-list button span{min-width:0}.lab-connection-list small{display:block;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
 @media(max-width:360px){.lab-spectrum{grid-template-columns:1fr}.lab-spectrum svg{max-width:170px;margin:auto}}
+
+/* Collection download switch: selected means ongoing automatic download,
+   not a completed individual file. Keep the same footprint during transitions. */
+.detail-actions>.collection-auto-download{
+ display:inline-flex;align-items:center;justify-content:center;flex:0 0 49px;width:49px;min-width:49px;height:52px;margin:0;padding:0;border-radius:16px;background:var(--soft);border:1px solid transparent;color:var(--accent);
+ transition:background-color .22s ease,color .22s ease,border-color .22s ease;
+}
+.detail-actions>.collection-auto-download.active{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent)}
+.collection-auto-symbol{display:grid;place-items:center;width:24px;height:24px}
+.collection-auto-symbol>span{grid-area:1/1;display:grid;place-items:center;transition:opacity .2s ease,transform .32s cubic-bezier(.2,.8,.25,1.2)}
+.collection-auto-symbol svg{width:22px;height:22px}
+.collection-auto-check-icon{opacity:0;transform:scale(.52) rotate(-22deg)}
+.collection-auto-download-icon{opacity:1;transform:scale(1) translateY(0)}
+.collection-auto-download[aria-pressed=true] .collection-auto-download-icon{opacity:0;transform:scale(.65) translateY(5px)}
+.collection-auto-download[aria-pressed=true] .collection-auto-check-icon{opacity:1;transform:scale(1) rotate(0)}
+@media(max-width:340px){.detail-actions>.collection-auto-download{flex-basis:44px;width:44px;min-width:44px}}
+@media(prefers-reduced-motion:reduce){.collection-auto-download,.collection-auto-symbol>span{transition:none!important}}
+:root[data-disable-general-motion=true] .collection-auto-symbol>span{transition:none!important}
