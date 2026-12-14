@@ -848,3 +848,15 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 /* A focus selection is locked until an explicit extra map tap. */
 #noise-universe-map .universe-focus-active :is(.lab-bubble-clickable,.universe-edge-hit){cursor:default}
 #noise-universe-map .universe-focus-active .universe-edge-selected{opacity:1!important;stroke:#fff;stroke-width:2.3}
+
+/* Moments uses the existing Connections controls card, not a second audio player. */
+#now-playing[data-moment-period]{color-scheme:dark;--moment-bg:var(--moment-live-top,#14131e);--moment-text:#f8f5ff;--moment-muted:#e0dbe6;--moment-accent:var(--moment-live-accent,#cab4df);--moment-panel:#201d29;--moment-soft:#ffffff18;--moment-active:#ffffff30;--moment-line:#ffffff28;--moment-sky:linear-gradient(165deg,var(--moment-live-top,#14131e),var(--moment-live-bottom,#343045))}
+#now-playing[data-moment-period] .connections-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(10px,1.7dvh,18px);position:relative;z-index:4;margin:0 -27px;padding:13px 27px calc(env(safe-area-inset-bottom,0px) + 14px);border:1px solid #ffffff18;border-bottom:0;border-radius:25px 25px 0 0;background:radial-gradient(ellipse at 72% 10%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 52%),linear-gradient(145deg,#17151bcf,#100f13f5 75%);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+#now-playing .moment-hour-bar{display:none}
+#now-playing.moment-preview .moment-hour-bar:not([hidden]){display:grid;position:absolute;z-index:5;top:calc(env(safe-area-inset-top,0px) + 68px);left:20px;right:20px;gap:5px;padding:10px 13px;border:1px solid #ffffff24;border-radius:16px;background:#16131caa;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:white;touch-action:pan-x}
+#now-playing .moment-hour-bar label,#now-playing .moment-hour-bar>div{display:flex;justify-content:space-between;align-items:center;font-size:11px}
+#now-playing .moment-hour-bar output{font-weight:700;font-variant-numeric:tabular-nums}
+#now-playing .moment-hour-bar input{width:100%;margin:0;accent-color:var(--moment-accent);touch-action:none}
+#now-playing.moment-preview .now-art-space{padding-top:78px}
+@media(max-width:370px){#now-playing[data-moment-period] .connections-controls{margin-inline:-18px;padding-inline:18px}}
+@media(max-height:530px){#now-playing[data-moment-period] .connections-controls{gap:5px;padding-top:7px;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 6px)}#now-playing.moment-preview .moment-hour-bar:not([hidden]){top:48px}}
