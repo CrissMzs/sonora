@@ -1,6 +1,6 @@
 {
   "name": "noise",
-  "version": "3.26.63",
+  "version": "3.26.64",
   "private": true,
   "type": "module",
   "scripts": {
@@ -23,6 +23,7 @@
     "test:noise-k": "node --test tests/noise-k.test.js",
     "test:noise-k-voice": "node --test tests/noise-k-voice-slider.test.js",
     "test:collection-auto-downloads": "node --test tests/collection-auto-downloads.test.js",
+    "test:ios-tail-alignment": "node --test tests/ios-tail-alignment.test.js",
     "test:selection-ios-fade": "node --test tests/selection-ios-fade.test.js",
     "test:moments-sync": "node --test tests/moment-sync.test.js",
     "test:recommendations": "node --test tests/recommendation-engine.test.js"
