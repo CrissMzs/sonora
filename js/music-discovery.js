@@ -405,44 +405,94 @@ function radioLanguage(t){
 // Infer a scene only from primary-credit catalogue evidence. A guest verse
 // does not transfer a guest's entire discography to the primary artist.
 const radioSceneIndexes=new WeakMap();
+// Title text is only a scene cue, never a claimed lyrics language. Strip
+// credit/version suffixes and use distinctive words rather than names.
+const radioTextWords={
+ en:new Set('the and with without from for your you yours my mine our their this that these those now dance dancing dream dreams night nights love loved heart life live living world time times again always never ever know want need feel feeling feelings talk walk run running ride riding down up away back home good bad great little big money cash king queen girl girls boy boys man men woman women baby song songs sound sounds road street streets fire smoke heart heartbreak broken break pain hate tears crying cry laugh laughing lost find found only still right wrong left dark light black white blue red cold hot summer winter fall spring forever together alone friend friends family ties before after around over under into out off when where what why how just like look looking gone going come coming keep stay better best worst real fake slow fast free freedom way days day morning year years tonight yesterday tomorrow kill killer dead death blood savage twins god heaven hell sleep sleeping wake woke million dollar rich poor chance changes change party trap rock roll beat beats sick high low hard soft crazy sorry happy sad trust truth lie lies believe hope fear hurt goodbye hello silence noise star stars moon sun sky rain ocean water bag sandwich surround crack knife glock lap dreamville american'.split(' ')),
+ es:new Set('del los las una unas unos para por fin ciclo pero porque aunque cuando donde quien quienes mientras siempre nunca nada nadie algo mucho mucha muchos pocas poco quiero quieres querer amor amores corazon corazones vida vidas noche noches dia dias mundo tiempo veces vez otra otro contigo conmigo sin desde hasta sobre dentro fuera ahora luego ayer manana hoy aqui alla cerca lejos bien mal mejor peor solo sola solas somos estamos estoy esta estas esto esos esas aquel aquella sentir siento sientes sueno suenos dormir despierto despertar baile bailar bailando cielo tierra fuego agua mar lluvia luna sol triste tristeza feliz felicidad miedo dolor llorar lloro lagrimas ojos boca labios beso besos abrazos piel alma almas animas camino caminos calle calles barrio barrios dinero plata rico rica pobre muerte muerto muertos sangre loco loca locura perdon perdona olvido olvidar recuerdos recuerdo olvidar verdad mentira mentiras tocame besame dejame dime dame mirame llevame quedate arrancarmelo perder perderte perderme encontrar llegar salir volver regreso quedo tengo tienes tenia tenemos hago haces hecho hecha hecho hacemos hacen decir dice dicen digan sabe sabes conozco conocerte vamos vienen viene vengo vienes voy va quiero quisiera puedo puedes puede podras puedo fuimos fueron seremos eres soy sera seran sido era eras eras canta cantar cancion canciones prueba experimento revolu chorrito medianoche borde pecados despues morocha rincon nino nina humo pantano fresco culpa purpura terraza orbita grifa santo santa milagre'.split(' ')),
+ pt:new Set('voce voces nao muito minha minhas meu meus nosso nossa nossos nossas saudade coracao coisa coisas jeito estou esta estamos agora amanha ontem aqui la mesmo mesma fazer feito feita ficar ficou tenho tem teve quero queria quem onde quando porque beleza amor noite sonho sonhos vida viver falar fala diz dizer disse menino menina mulher homem garota garoto tambem ainda tudo nada nunca sempre dinheiro rua ruas festa baile piscina novinha favela brisa'.split(' '))
+};
+function radioTextCue(value){
+ const clean=String(value||'').replace(/\s*[([]\s*(?:feat\.?|ft\.?|with|remix|version|deluxe|extended|explicit|radio edit|remaster).*$/i,'').replace(/\b(?:feat|ft)\.?\s+.*$/i,'').replace(/\s*\([^)]*\)\s*$/,'').replace(/\s*\|\s*.*$/,'');
+ const words=djWords(clean),scores={en:0,es:0,pt:0};
+ for(const w of new Set(words)){const hits=Object.keys(scores).filter(k=>radioTextWords[k].has(w));if(hits.length===1)scores[hits[0]]+=1}
+ if(/[ñ¿¡]/i.test(clean))scores.es+=2;if(/[ãõç]/i.test(clean))scores.pt+=2;
+ const ranked=Object.entries(scores).sort((a,b)=>b[1]-a[1]);return ranked[0][1]>=1&&ranked[0][1]>ranked[1][1]?{lang:ranked[0][0],weight:ranked[0][1]}:null;
+}
+function radioLabel(p){return norm(p.t.recordLabel??p.t.musicMetadata?.label??p.t.label)}
+function radioLatinTag(p){return p.raw.some(g=>/^(?:latin|latino|latin american music|latin pop|pop latino|pop latin[oa]|musica latina)$/.test(g))}
+function radioLatinImprint(p){return /\b(?:latin|latina|latino|latam|chile|argentina|colombia|mexico|puerto rico|brasil|brazil)\b/.test(radioLabel(p))}
+function radioDirectCue(p){
+ const lang=radioLanguage(p.t);if(lang)return {lang,weight:5};
+ if(radioLatinTag(p)||radioLatinImprint(p)||radioScene(p.raw)==='latin-urban')return {lang:'latin',weight:4};
+ const x=radioTextCue(p.t.title),y=radioTextCue(p.t.album);
+ if(x&&y&&x.lang!==y.lang)return x.weight>y.weight+1?x:y.weight>x.weight+1?y:null;
+ return x&&y?{lang:x.lang,weight:Math.min(4,x.weight+y.weight)}:x||y;
+}
+// Deezer's Rap/Hip Hop category spans multiple languages and scenes.
+// Latin Music is useful here only alongside an urban/rap tag. Imprint
+// evidence is likewise contextual; never infer a person's language from it.
+function radioRecordingScene(p){
+ const direct=radioScene(p.raw),language=radioLanguage(p.t);
+ const latinTag=radioLatinTag(p),latinImprint=radioLatinImprint(p);
+ const explicitNonLatin=p.raw.some(g=>/\b(?:atlanta|southern|east coast|west coast|memphis|detroit|chicago|uk|british|american|us) (?:trap|hip hop|rap|drill)\b/.test(g));
+ if(direct==='latin-urban')return direct;
+ if(direct==='hip-hop'){
+  if(language==='en'&&explicitNonLatin)return direct;
+  if(latinTag||latinImprint||language==='es')return 'latin-urban';
+ }
+ return direct;
+}
 function radioSceneEvidence(i){
  let cache=radioSceneIndexes.get(i);if(cache)return cache;
- const artists=new Map(),albums=new Map();
+ const artists=new Map(),albums=new Map(),artistCues=new Map(),labelCues=new Map();
  const vote=(map,key,scene)=>{if(!key||!scene)return;let v=map.get(key);if(!v)map.set(key,v=new Map());add(v,scene)};
  for(const p of i.rows.values()){
-  const scene=radioScene(p.raw);vote(artists,p.main,scene);vote(albums,p.albumKey,scene);
+  const scene=radioRecordingScene(p);vote(artists,p.main,scene);vote(albums,p.albumKey,scene);
+  const cue=radioDirectCue(p);if(cue){const lang=['es','pt','latin'].includes(cue.lang)?'latin':cue.lang;let v=artistCues.get(p.main);if(!v)artistCues.set(p.main,v=new Map());add(v,lang,cue.weight);
+   const label=radioLabel(p);if(label){let v=labelCues.get(label);if(!v)labelCues.set(label,v=new Map());add(v,lang,cue.weight)}}
+
  }
  const dominant=(map,key)=>{const v=map.get(key);if(!v)return null;const ranked=[...v].sort((a,b)=>b[1]-a[1]),total=ranked.reduce((n,x)=>n+x[1],0);return ranked[0][1]>=2&&ranked[0][1]/total>=.67?ranked[0][0]:null};
- cache={artist:key=>dominant(artists,key),album:key=>dominant(albums,key),tracks:new Map()};radioSceneIndexes.set(i,cache);return cache
+ cache={artist:key=>dominant(artists,key),album:key=>dominant(albums,key),artistCue:key=>dominant(artistCues,key),labelCue:key=>dominant(labelCues,key),tracks:new Map(),cues:new Map()};radioSceneIndexes.set(i,cache);return cache
+}
+function radioTrackCue(p,evidence){
+ if(evidence.cues.has(p.id))return evidence.cues.get(p.id);
+ const direct=radioDirectCue(p),own=evidence.artistCue(p.main),label=evidence.labelCue(radioLabel(p));
+ const lang=direct&&(['es','pt','latin'].includes(direct.lang)?'latin':direct.lang);
+ // Explicit metadata wins; otherwise require agreement or strong evidence.
+ const result=radioLanguage(p.t)?lang:lang==='latin'&&(direct.weight>=2||own==='latin'||label==='latin')?'latin':own==='latin'||label==='latin'?'latin':lang==='en'||own==='en'||label==='en'?'en':lang||own||label||null;
+ evidence.cues.set(p.id,result);return result;
 }
 function radioTrackScene(i,p,evidence){
  if(evidence.tracks.has(p.id))return evidence.tracks.get(p.id);
- const direct=radioScene(p.raw),album=evidence.album(p.albumKey),artist=evidence.artist(p.main),language=radioLanguage(p.t);
+ const direct=radioRecordingScene(p),album=evidence.album(p.albumKey),artist=evidence.artist(p.main),language=radioLanguage(p.t);
  // A generic hip-hop tag on a predominantly Latin-urban artist is not a
  // reliable English-trap match. Prefer the primary artist/album evidence
  // unless the recording explicitly identifies a non-Latin scene.
  const explicitNonLatin=p.raw.some(g=>/\b(?:atlanta|southern|east coast|west coast|memphis|detroit|chicago|uk|british|american|us) (?:trap|hip hop|rap|drill)\b/.test(g));
- const scene=direct==='latin-urban'||direct==='hip-hop'&&language==='en'&&explicitNonLatin?direct:album==='latin-urban'||artist==='latin-urban'?'latin-urban':direct||album||artist||radioScene(radioStyles(i,p).tags);
+ const cue=radioTrackCue(p,evidence);
+ const scene=direct==='latin-urban'||direct==='hip-hop'&&language==='en'&&explicitNonLatin?direct:album==='latin-urban'||artist==='latin-urban'||direct==='hip-hop'&&cue==='latin'?'latin-urban':direct||album||artist||radioScene(radioStyles(i,p).tags);
  if(i.rows.has(p.id))evidence.tracks.set(p.id,scene);return scene;
 }
 function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random,diversitySeeds,queueSeeds,trace=null){
  const root=i.info(anchor),a=tuning.artistSimilarity/100,g=tuning.genreSimilarity/100,c=tuning.continuity/100,v=tuning.variety/100,d=tuning.discovery/100;
  const memo=new Map(),roots=new Set(root.names),relations=i.relations(roots,1),co=coPlaylist(playlists,new Set([root.id])),manual=seeds.filter(t=>t?.id!==root.id&&!t.autoFlow).slice(-12).map(t=>i.info(t)).filter(p=>(radioStyle(i,root,p,memo)?.score??0)>=.58);
- const evidence=radioSceneEvidence(i),rows=[],floor=g>=.9?.85:g>=.75?.70:g>=.35?.62:.55,rootScene=radioTrackScene(i,root,evidence),rootLanguage=radioLanguage(root.t);
+ const evidence=radioSceneEvidence(i),rows=[],floor=g>=.9?.85:g>=.75?.70:g>=.35?.62:.55,rootScene=radioTrackScene(i,root,evidence),rootLanguage=radioLanguage(root.t),rootCue=radioTrackCue(root,evidence);
  for(const p of pool){
   const same=sameArtist(root,p),album=same&&root.albumKey===p.albumKey,rel=max(p.names.map(n=>relations.scores.get(n)||0)),style=radioStyle(i,root,p,memo),audio=radioAudio(root,p),sharedBroad=root.raw.some(x=>p.raw.includes(x)),coSignal=co.get(p.id)||0;
   const scene=radioTrackScene(i,p,evidence),language=radioLanguage(p.t),sceneConflict=!!(rootScene&&scene&&rootScene!==scene),languageConflict=!!(rootLanguage&&language&&rootLanguage!==language),sceneUnknown=!!(rootScene&&!scene);
   const contradiction=style!==null&&style.confidence>=.78&&style.best===0;
   const close=style!==null&&style.score>=floor,artistEvidence=same||rel>=.76;
   const supportedUnknown=!contradiction&&(album||same&&(style===null||style.best>=.60)||rel>=.76&&style!==null&&style.score>=floor-.06&&style.raw>=.50);
-  const sceneUnproven=sceneUnknown&&!album&&!same;
-  const reason=sceneConflict?'scene':languageConflict?'language':sceneUnproven?'sceneUnknown':(!close&&!supportedUnknown||contradiction)?'genre':g>=.9&&!close?'strictGenre':a>=.9&&!same&&!(close&&(style.raw>=.85||rel>=.76))?'strictArtist':audio.strong>=2&&audio.score<.28&&!album?'audio':null;
+  const cue=radioTrackCue(p,evidence),cueConflict=!!(rootScene&&rootCue&&cue&&rootCue!==cue),sceneUnproven=(sceneUnknown||rootScene==='hip-hop'&&rootCue==='en'&&!cue&&rel<.76)&&!album&&!same;
+  const reason=sceneConflict?'scene':languageConflict||cueConflict?'language':sceneUnproven?'sceneUnknown':(!close&&!supportedUnknown||contradiction)?'genre':g>=.9&&!close?'strictGenre':a>=.9&&!same&&!(close&&(style.raw>=.85||rel>=.76))?'strictArtist':audio.strong>=2&&audio.score<.28&&!album?'audio':null;
   if(reason&&!trace?.inspectOnly)continue;
   const affinity=style?.score??0,artist=same?1:Math.max(rel,affinity*.65),context=manual.length?manual.reduce((n,p2)=>n+(radioStyle(i,p2,p,memo)?.score??0),0)/manual.length:0;
   const musical=close||supportedUnknown,personal=musical?Math.min(1,affinity+.25):0;
   const components={genre:affinity*(5+4*g),artist:artist*(.65+2.4*a),album:album?.35:0,audio:(audio.score??0)*(.8+2.6*c),year:(audio.year??0)*.12,context:context*.20,playlist:musical?coSignal*.12:0,taste:model.score(p)*.09*personal,adn:model.adn(p)*ADN_FACTORS.autoplay*personal,popularity:popularityScore(i,p)*.20,recent:-(model.rank.has(p.id)?.12:0),random:random()*.015};
   const score=components.genre+components.artist+components.album+components.audio+components.year+components.context+components.playlist+components.taste+components.adn+components.popularity+components.recent+components.random;
-  const radio=trace?{anchorId:root.id,anchorTitle:root.t.title,anchorArtist:i.labels.get(root.main)||root.t.artist,tuning:{...tuning},artistWeight:artist,artistContribution:components.artist,relation:rel,primaryRelation:relations.scores.get(p.main)||0,creditRelations:p.names.map(key=>({label:i.labels.get(key)||key,relation:relations.scores.get(key)||0})),sameArtist:same,genreAffinity:style?.score??null,genreFloor:floor,audioAffinity:audio.score,yearAffinity:audio.year,comparedFeatures:Object.keys(radioFeature(root.t)).filter(k=>radioFeature(root.t)[k]!=null&&radioFeature(p.t)[k]!=null).map(k=>({key:k,from:radioFeature(root.t)[k],to:radioFeature(p.t)[k]})),genres:p.raw,anchorGenres:root.raw,components,eligible:!reason,reason}:null;
+  const radio=trace?{anchorId:root.id,anchorTitle:root.t.title,anchorArtist:i.labels.get(root.main)||root.t.artist,tuning:{...tuning},artistWeight:artist,artistContribution:components.artist,relation:rel,primaryRelation:relations.scores.get(p.main)||0,creditRelations:p.names.map(key=>({label:i.labels.get(key)||key,relation:relations.scores.get(key)||0})),sameArtist:same,genreAffinity:style?.score??null,genreFloor:floor,audioAffinity:audio.score,yearAffinity:audio.year,comparedFeatures:Object.keys(radioFeature(root.t)).filter(k=>radioFeature(root.t)[k]!=null&&radioFeature(p.t)[k]!=null).map(k=>({key:k,from:radioFeature(root.t)[k],to:radioFeature(p.t)[k]})),genres:p.raw,anchorGenres:root.raw,scene,anchorScene:rootScene,sceneCue:cue,anchorSceneCue:rootCue,recordLabel:p.t.recordLabel??p.t.musicMetadata?.label??null,components,eligible:!reason,reason}:null;
   if(trace?.inspectOnly){trace.selected.push({id:p.id,title:p.t.title,score,finalScore:null,affinity:style?.score??null,radio,evaluatedNow:true});continue}
   rows.push({p,score,root:same,affinity,strong:style?.score>=.82||artistEvidence&&supportedUnknown,radioQuality:affinity*.75+(audio.score??.65)*.25,...(radio?{radio}:{})})
  }
@@ -616,17 +666,44 @@ export function createADN(source,stats=[],favorites=[],now=new Date()){
 
 // A search selection is generated from existing catalog evidence only.
 export function noiseSelection(source,artist,{stats=[],favorites=[],limit=50,random=Math.random}={}){
- const key=djCompact(artist),pool=[...new Map(source.filter(t=>t?.id).map(t=>[t.id,t])).values()];if(!key||!pool.length)return [];
- const own=pool.filter(t=>djNames(t).includes(key));if(!own.length)return [];
- const adn=createADN(pool,stats,favorites),links=artistConnections(pool,artist,30),related=new Map(links.nodes.map(n=>[n.key,n.score]));
- const order=(rows,score)=>rows.map(t=>({t,score:score(t)+random()*.22})).sort((a,b)=>b.score-a.score).map(x=>x.t);
- const primary=order(own,t=>adn.score(t)+(djNames(t)[0]===key?.65:0));
- const others=pool.filter(t=>!djNames(t).includes(key)),neighbors=others.filter(t=>djNames(t).some(a=>related.has(a)));
- const affinity=t=>Math.max(0,...djNames(t).map(a=>related.get(a)||0));
- const similar=order(neighbors,t=>affinity(t)+adn.score(t));
- const discover=order(others.filter(t=>!neighbors.includes(t)&&adn.score(t)>0),t=>adn.score(t));
- const cap=Math.max(1,Math.min(50,Math.floor(limit)||50)),a=primary.slice(0,Math.ceil(cap*.7)),b=similar.slice(0,Math.floor(cap*.2)),c=discover.slice(0,Math.floor(cap*.1));
- const used=new Set([...a,...b,...c].map(t=>t.id));for(const t of [...primary,...similar,...discover]){if(used.size>=cap)break;if(used.has(t.id))continue;used.add(t.id);(djNames(t).includes(key)?a:b).push(t)}
- const result=[];while(a.length||b.length||c.length){for(let n=0;n<3&&a.length;n++)result.push(a.shift());if(b.length)result.push(b.shift());else if(c.length)result.push(c.shift());if(result.length%10===9&&c.length)result.push(c.shift())}
+ const key=djCompact(artist),pool=[...new Map(source.filter(t=>t?.id&&t.visible!==false).map(t=>[t.id,t])).values()];if(!key||!pool.length)return [];
+ const i=indexFor(source),own=pool.filter(t=>djNames(t).includes(key)).map(t=>i.info(t));if(!own.length)return [];
+ const main=own.filter(p=>p.main===key),references=main.length?main:own,evidence=radioSceneEvidence(i),memo=new Map(),model=taste(i,stats,favorites,[]);
+ // Find a representative recording of the requested artist, rather than
+ // letting one favorite, feature, or unusual album define the selection.
+ const counts=new Map();for(const p of references){const scene=radioTrackScene(i,p,evidence);if(scene)add(counts,scene)}
+ const dominant=[...counts].sort((a,b)=>b[1]-a[1])[0]?.[0]||null;
+ const relevant=references.filter(p=>!dominant||radioTrackScene(i,p,evidence)===dominant);
+ const profiles=new Map();for(const p of relevant){const k=radioStyles(i,p).key;let row=profiles.get(k);if(!row)profiles.set(k,row={p,count:0});row.count++;if(popularityScore(i,p)>popularityScore(i,row.p))row.p=p}
+ const samples=[...profiles.values()].sort((a,b)=>b.count-a.count).slice(0,16);
+ const reference=samples.map(({p,count})=>({p,score:samples.reduce((n,x)=>n+x.count*(radioStyle(i,p,x.p,memo)?.score??(p.id===x.p.id?1:0)),0)+count*.1})).sort((a,b)=>b.score-a.score)[0]?.p||references[0];
+ const scene=radioTrackScene(i,reference,evidence),language=radioLanguage(reference.t),referenceCue=radioTrackCue(reference,evidence);
+ const compatible=p=>{const other=radioTrackScene(i,p,evidence),lang=radioLanguage(p.t),style=radioStyle(i,reference,p,memo),audio=radioAudio(reference,p);
+  const cue=radioTrackCue(p,evidence);if(scene&&other&&scene!==other||scene&&referenceCue&&cue&&referenceCue!==cue||language&&lang&&language!==lang||style?.best===0&&style.confidence>=.78||audio.strong>=2&&audio.score<.28)return false;
+  if(p.names.includes(key))return style===null||style.score>=.48||p.id===reference.id;
+  return (!scene||other===scene)&&style!==null&&style.score>=.62;
+ };
+ const primary=own.filter(compatible).sort((a,b)=>(radioStyle(i,reference,b,memo)?.score??.55)*2+(b.main===key?.65:0)+model.adn(b)*.18+popularityScore(i,b)-(radioStyle(i,reference,a,memo)?.score??.55)*2-(a.main===key?.65:0)-model.adn(a)*.18-popularityScore(i,a)).map(p=>p.t);
+ const others=pool.filter(t=>!djNames(t).includes(key)&&compatible(i.info(t)));
+ const cap=Math.max(1,Math.min(50,Math.floor(limit)||50));
+ // Reuse the exact radio ranking and sequencing policy for discoveries.
+ // No fallback to unrelated favorites, even if the selection is short.
+ const discoveryTrace={},ranked=graphAutoplayBatch(others,stats,favorites,[],[],reference.t,[],[],cap,AUTOPLAY_TUNING_DEFAULTS,random,source,[reference.t],[],discoveryTrace);
+ const detail=new Map(discoveryTrace.selected.map(x=>[x.id,x.radio]));
+ const genericRap=scene==='hip-hop'&&radioStyles(i,reference).tags.every(g=>g==='hip hop');
+ // If the provider only knows the album's broad rap category, do not
+ // extrapolate fifty recommendations from it. Keep strongly evidenced
+ // discoveries, plus a bounded set of compatible scene matches.
+ let broadCount=0;
+ const secondary=ranked.filter(t=>{
+  if(!genericRap)return true;
+  const d=detail.get(t.id),p=i.info(t),sharedLabel=radioLabel(reference)&&radioLabel(reference)===radioLabel(p);
+  const strong=d?.primaryRelation>=.76||d?.relation>=.76||sharedLabel||d?.audioAffinity>=.78&&d.comparedFeatures.filter(x=>!['year','gain'].includes(x.key)).length>=2||radioStyles(i,p).tags.some(g=>g!=='hip hop')&&d?.genreAffinity>=.85;
+  return strong||broadCount++<16;
+ });
+ const a=primary.slice(0,Math.ceil(cap*.7)),b=secondary.slice(0,cap-a.length);
+ const used=new Set([...a,...b].map(t=>t.id));
+ for(const t of [...primary,...secondary]){if(used.size>=cap)break;if(used.has(t.id))continue;used.add(t.id);(djNames(t).includes(key)?a:b).push(t)}
+ const result=[];while(a.length||b.length){for(let n=0;n<3&&a.length;n++)result.push(a.shift());if(b.length)result.push(b.shift())}
  return result.slice(0,cap)
 }
