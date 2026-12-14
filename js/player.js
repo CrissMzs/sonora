@@ -1,4 +1,4 @@
-import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample} from './audio-preferences.js';
+import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan} from './audio-preferences.js';
 import {normalizeMix,scheduleMixCurve,mixWindow,mixRemaining,mixSourceElapsed,scheduleMixRate,MIX_RATE_RETURN,finishMixGain,MIX_EDGE_RAMP} from './playlist-mix.js';
 import {getAudio} from './database.js';
 import {audioURL} from './cloud.js';
@@ -66,7 +66,7 @@ export class Player extends EventTarget{
   if(this.boundAudio.has(audio))return;this.boundAudio.add(audio);
   audio.addEventListener('ended',()=>{if(audio===this.audio&&this.wantPlay&&!this.loading&&!this.fadePending?.mixStarting)this.next(true)});
   audio.addEventListener('loadedmetadata',()=>{if(audio===this.audio){this.applyPosition();this.bindMediaActions(true);this.syncMediaState()}});
-  audio.addEventListener('seeked',()=>{if(audio===this.audio){if(Date.now()>=this.nativeSeekUntil)this.syncMediaPosition(true);this.tickEffects()}});
+  audio.addEventListener('seeked',()=>{if(audio===this.audio){if(this.singleMedia&&this.fadePending?.mix&&this.fadePending?.incoming){this.seekHoldUntil=0;clearTimeout(this.fadePending.armWake);this.fadePending.armWake=0;}if(Date.now()>=this.nativeSeekUntil)this.syncMediaPosition(true);this.tickEffects()}});
   audio.addEventListener('canplay',()=>{if(audio===this.audio){this.applyPosition();this.bindMediaActions(true);this.syncMediaPosition(true);this.tickEffects()}});
   for(const event of ['play','playing','pause','timeupdate','loadedmetadata','durationchange','waiting','canplay','seeking','seeked','ratechange','ended']){
    audio.addEventListener(event,()=>{if(audio!==this.audio)return;if(['pause','seeking','waiting','ratechange','ended'].includes(event))this.neural.invalidate();if(event==='playing'){this.audioSession();this.bindMediaActions(true);this.resumeEQ();this.tickEffects()}if(['play','playing','pause','ended'].includes(event))this.syncMediaState();else if(event!=='seeking'&&event!=='waiting')this.syncMediaPosition(event!=='timeupdate');this.emit('update')});
@@ -82,7 +82,7 @@ export class Player extends EventTarget{
  repeatMode(){return this.repeat}
  noiseKActive(){return this.noiseK.enabled&&this.noiseK.mode!=='off'&&(this.neuralAllowed?.()??true)}
  setAudioEffects({normalization=false,crossfade=0}={},unlock=false){const next=Math.max(0,Math.min(12,Number(crossfade)||0));if(next!==this.crossfade)this.cancelCrossfade();this.crossfade=next;this.normalization=normalization===true;const g=this.graphs.get(this.audio);if(!this.normalization&&g?.level){g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setTargetAtTime(1,this.context.currentTime,.04);g.energy=0}if(unlock&&(this.normalization||this.crossfade)){this.unlockProcessing();if(this.audio.paused)this.primeCrossfade();this.tickEffects()}}
- setVolume(v){this.volume=Math.max(0,Math.min(1,Number(v)||0));if(this.bufferTail?.rateMix)this.bufferTail.master.gain.value=this.volume;else if(this.bufferTail)this.stopBufferTail();for(const a of [this.audio,this.fadePending?.audio,this.fadeTail?.audio])if(a)try{a.volume=this.pauseFade?.native&&a===this.pauseFade.audio?this.volume*this.pauseFade.factor:this.volume}catch{}this.neural.volumeChanged()}
+ setVolume(v){this.volume=Math.max(0,Math.min(1,Number(v)||0));if(this.fadePending?.armMaster)this.fadePending.armMaster.gain.value=this.volume;if(this.bufferTail?.rateMix)this.bufferTail.master.gain.value=this.volume;else if(this.bufferTail)this.stopBufferTail();for(const a of [this.audio,this.fadePending?.audio,this.fadeTail?.audio])if(a)try{a.volume=this.pauseFade?.native&&a===this.pauseFade.audio?this.volume*this.pauseFade.factor:this.volume}catch{}this.neural.volumeChanged()}
  setEqualizer(value,unlock=false){this.eq=normalizeEQ(value);if(this.eqBus&&this.context)applyEQ(this.eqBus,this.eq,this.context);if(unlock)this.unlockProcessing()}
  resumeEQ(){try{if(this.context&&this.context.state!=='running'&&this.context.state!=='closed')void this.context.resume().catch(()=>{})}catch{}}
  unlockProcessing(){
@@ -151,7 +151,7 @@ export class Player extends EventTarget{
   const item={audio:a,cleanup:null};const cleanup=()=>{if(this.fadePrime!==item)return;this.fadePrime=null;if(a.getAttribute('src')===src){a.pause();a.removeAttribute('src');a.load()}};item.cleanup=cleanup;this.fadePrime=item;
   try{Promise.resolve(a.play()).then(()=>{a.noiseUnlocked=true;cleanup();this.tickEffects()},()=>cleanup())}catch{cleanup()}
  }
- clearFadeAudio(item){if(!item)return;item.abort?.abort();const a=item.audio;if(item.timer)clearTimeout(item.timer);if(a){this.resetNativeMixRate(a);for(const [event,fn] of item.listeners||[])a.removeEventListener(event,fn);try{a.pause();a.removeAttribute('src');a.load()}catch{}const g=this.graphs.get(a);if(g&&this.context){const at=this.context.currentTime;g.fade.gain.cancelScheduledValues(at);g.fade.gain.setValueAtTime(0,at);g.level.gain.cancelScheduledValues(at);g.level.gain.setValueAtTime(1,at);g.energy=0;this.resetMixBass(g)}if(a!==this.audio)this.fadeStandby=a}if(item.url)URL.revokeObjectURL(item.url);item.url=null;item.blob=null;item.tail=null;item.listeners=null}
+ clearFadeAudio(item){if(!item)return;clearTimeout(item.armWake);item.armWake=0;item.armCancel?.();item.armCancel=null;item.armMaster=null;item.abort?.abort();const a=item.audio;if(item.timer)clearTimeout(item.timer);if(a){this.resetNativeMixRate(a);for(const [event,fn] of item.listeners||[])a.removeEventListener(event,fn);try{a.pause();a.removeAttribute('src');a.load()}catch{}const g=this.graphs.get(a);if(g&&this.context){const at=this.context.currentTime;g.fade.gain.cancelScheduledValues(at);g.fade.gain.setValueAtTime(0,at);g.level.gain.cancelScheduledValues(at);g.level.gain.setValueAtTime(1,at);g.energy=0;this.resetMixBass(g)}if(a!==this.audio)this.fadeStandby=a}if(item.url)URL.revokeObjectURL(item.url);item.url=null;item.blob=null;item.tail=null;item.listeners=null}
  cancelCrossfade(){
   this.emit('mixcovercancel');this.stopBufferTail();this.resetNativeMixRate(this.audio);
   const pending=this.fadePending,tail=this.fadeTail;this.fadePending=null;this.fadeTail=null;
@@ -191,7 +191,13 @@ export class Player extends EventTarget{
   if(!track||index===this.index||!this.isPlayable(track)){if(this.fadePending)this.cancelCrossfade();return}
   if(this.fadePending&&this.fadePending.key!==key)this.cancelCrossfade();
   if(!this.fadePending){if(this.fadeFailed!==key&&!this.fadePrime&&!this.tailDecodeInFlight)void (this.singleMedia?this.prepareSingleCrossfade(track,key,mix):this.prepareCrossfade(track,key,mix));return}
-  const item=this.fadePending,lead=this.singleMedia?(item.incoming?.buffer?.sampleRate?0:Math.min(seconds*.35,iosFadeLead(this.iosHandoffEstimate,this.context.baseLatency))):0;if(item.ready&&!item.starting&&until<=sourceSeconds+lead&&until>.12){if(this.singleMedia)void this.startSingleCrossfade(item);else if(item.audio?.readyState>=2&&!item.audio.seeking&&(!(item.mix?.inOffset>0)||item.positioned))void this.startCrossfade(item)}
+  const item=this.fadePending,preciseIOS=this.singleMedia&&item.mix&&item.incoming?.buffer,lead=this.singleMedia?Math.min(seconds*.35,iosFadeLead(this.iosHandoffEstimate,this.context.baseLatency)):0;
+  const mark=preciseIOS?mixWindow(item.mix,item.tail.start+item.tail.buffer.duration,item.incoming.duration).outStart:null;
+  const toMark=preciseIOS?mark-this.audio.currentTime:Infinity;
+  const due=preciseIOS?toMark<=.85:until<=sourceSeconds+lead&&until>.12;
+  // A one-shot wake supplements Safari's irregular timeupdate cadence.
+  if(preciseIOS&&item.ready&&!item.starting&&!due&&!item.armWake){item.armWake=setTimeout(()=>{item.armWake=0;if(this.fadePending===item)this.tickEffects()},Math.max(20,(toMark-.85)*1000))}
+  if(item.ready&&!item.starting&&due){if(this.singleMedia)void this.startSingleCrossfade(item);else if(item.audio?.readyState>=2&&!item.audio.seeking&&(!(item.mix?.inOffset>0)||item.positioned))void this.startCrossfade(item)}
  }
  async waitMixClock(at,valid){while(valid()&&this.context?.state==='running'&&this.context.currentTime<at){await new Promise(resolve=>setTimeout(resolve,Math.min(60,Math.max(4,(at-this.context.currentTime)*1000))))}return valid()&&this.context?.state==='running'}
  resetNativeMixRate(audio){if(!audio)return;if(this.nativeMixRate?.audio===audio){clearInterval(this.nativeMixRate.timer);this.nativeMixRate=null}if(audio.noiseMixRate){try{audio.playbackRate=1;audio.preservesPitch=audio.noiseMixPitch??true}catch{}audio.noiseMixRate=false}}
@@ -308,23 +314,62 @@ export class Player extends EventTarget{
  }
  async startRateMixIOS(item){
   const audio=this.audio,ctx=this.context,g=this.graphs.get(audio),mix=item.mix,next=this.queue.find(t=>t.queueId===item.track.queueId);if(!g||!next||!item.incoming)return;
-  item.starting=true;const w=mixWindow(mix,this.duration,item.incoming.duration),nodes=[],master=ctx.createGain();master.gain.value=this.volume;master.connect(this.eqBus.input);let tail=null;
+  clearTimeout(item.armWake);item.armWake=0;item.starting=true;const w=mixWindow(mix,item.tail.start+item.tail.buffer.duration,item.incoming.duration),nodes=[],master=ctx.createGain();master.gain.value=this.volume;master.connect(this.eqBus.input);item.armMaster=master;let tail=null;
   try{
-   // Align the outgoing copy to the waveform delivered by the existing native element.
-   let match=null,observed=ctx.currentTime;try{const media=audio.currentTime;g.meter.getFloatTimeDomainData(g.samples);observed=ctx.currentTime;match=iosTailAlignment(item.tail,media,g.samples,ctx.sampleRate)}catch{}
-   const at=ctx.currentTime+.012,offset=Math.max(0,Math.min(item.tail.buffer.duration,match?.matched&&at-observed<.05?match.offset+at-observed:audio.currentTime-item.tail.start+.012)),length=w.duration,startIn=at+w.inDelay,hold=length-w.inDelay,recovery=mix.inRate===1?0:MIX_RATE_RETURN,end=at+length+Math.max(recovery,MIX_EDGE_RAMP);
-   const make=(buffer,rate,vol,bass,start,duration,position,scale,curveStart=0,restore=0)=>{const node=ctx.createBufferSource(),gain=ctx.createGain(),filter=ctx.createBiquadFilter();node.buffer=buffer;filter.type='lowshelf';filter.frequency.value=160;node.connect(gain);gain.connect(filter);filter.connect(master);nodes.push(node,gain,filter);scheduleMixCurve(gain.gain,curveStart?mixRemaining(vol,curveStart):vol,start,duration,scale);scheduleMixCurve(filter.gain,curveStart?mixRemaining(bass,curveStart):bass,start,duration);if(restore)scheduleMixRate(node.playbackRate,rate,start,duration,restore);else node.playbackRate.setValueAtTime(rate,start);node.start(start,Math.max(0,position));return {node,gain,filter}};
-   this.emitMixCover(item,at,length);
-   const out=make(item.tail.buffer,mix.outRate,mix.outVolume,mix.outBass,at,length,offset,g.level.gain.value);out.gain.gain.setValueAtTime(0,at);out.gain.gain.linearRampToValueAtTime(g.level.gain.value*mix.outVolume[0].v,at+.003);finishMixGain(out.gain.gain,mix.outVolume,at,length,0,g.level.gain.value);out.node.stop(at+Math.min(length+MIX_EDGE_RAMP,(item.tail.buffer.duration-offset)/mix.outRate));
-   const inc=make(item.incoming.buffer,mix.inRate,mix.inVolume,mix.inBass,startIn,hold,w.inStart-item.incoming.start,1,w.inDelay/length,recovery);finishMixGain(inc.gain.gain,mix.inVolume,startIn,hold,1);
-   // The native track stays muted and paused until the buffer reaches 1x.
+   // Prepare both complete graphs before choosing the common scheduling time.
+   // The first sample of each lane is anchored to the editor's saved marks.
+   const make=buffer=>{const node=ctx.createBufferSource(),gain=ctx.createGain(),filter=ctx.createBiquadFilter();node.buffer=buffer;gain.gain.value=0;filter.type='lowshelf';filter.frequency.value=160;node.connect(gain);gain.connect(filter);filter.connect(master);nodes.push(node,gain,filter);return {node,gain,filter}};
+   const out=make(item.tail.buffer),inc=make(item.incoming.buffer),length=w.duration,recovery=mix.inRate===1?0:MIX_RATE_RETURN;
+   let rendered=audio.currentTime,observed=ctx.currentTime;
+   try{const media=audio.currentTime;g.meter.getFloatTimeDomainData(g.samples);observed=ctx.currentTime;
+    let match=iosTailAlignment(item.tail,media,g.samples,ctx.sampleRate);
+    if(!match?.matched)match=iosTailAlignment(item.tail,media,g.samples,ctx.sampleRate,undefined,.45);
+    if(match?.matched){rendered=item.tail.start+match.offset;this.iosMixOutgoingLag=media-rendered}
+    else rendered=media-(Number.isFinite(this.iosMixOutgoingLag)?this.iosMixOutgoingLag:0);
+   }catch{}
+   const plan=()=>iosMixStartPlan({now:ctx.currentTime,observedAt:observed,rendered,mark:w.outStart,duration:length,inDelay:w.inDelay,inStart:w.inStart,outRate:mix.outRate,inRate:mix.inRate,sampleRate:ctx.sampleRate,baseLatency:ctx.baseLatency});
+   let p=plan();if(!p)throw Error('Mix window has passed');
+   const configure=p=>{
+    const outScale=g.level.gain.value;
+    scheduleMixCurve(out.gain.gain,mixRemaining(mix.outVolume,p.phase/length),p.at,p.remaining,outScale);
+    scheduleMixCurve(out.filter.gain,mixRemaining(mix.outBass,p.phase/length),p.at,p.remaining);
+    out.gain.gain.setValueAtTime(0,p.at);out.gain.gain.linearRampToValueAtTime(outScale*mixRemaining(mix.outVolume,p.phase/length)[0].v,p.at+.003);
+    finishMixGain(out.gain.gain,mix.outVolume,p.at,p.remaining,0,outScale);out.node.playbackRate.setValueAtTime(mix.outRate,p.at);
+    const inPhase=Math.max(p.phase,w.inDelay)/length;
+    scheduleMixCurve(inc.gain.gain,mixRemaining(mix.inVolume,inPhase),p.entryAt,p.inRemaining);
+    scheduleMixCurve(inc.filter.gain,mixRemaining(mix.inBass,inPhase),p.entryAt,p.inRemaining);
+    finishMixGain(inc.gain.gain,mix.inVolume,p.entryAt,p.inRemaining,1);
+    if(recovery)scheduleMixRate(inc.node.playbackRate,mix.inRate,p.entryAt,p.inRemaining,recovery);else inc.node.playbackRate.setValueAtTime(mix.inRate,p.entryAt);
+   };
+   configure(p);
+   // A long main-thread task must not turn the incoming start into a late
+   // immediate start. Recompute the common phase before either node starts.
+   if(p.at-ctx.currentTime<.025){for(const n of [out,inc])for(const param of [n.gain.gain,n.filter.gain,n.node.playbackRate])param.cancelScheduledValues(ctx.currentTime);p=plan();if(!p)throw Error('Mix window has passed');configure(p)}
+   if(p.at-ctx.currentTime<.012)throw Error('Mix scheduling deadline missed');
+   const at=p.at,startIn=p.entry,hold=length-w.inDelay,end=p.origin+length+Math.max(recovery,MIX_EDGE_RAMP);
+   const offset=Math.max(0,Math.min(item.tail.buffer.duration,p.source-item.tail.start));
+   const incomingOffset=Math.max(0,p.entrySource-item.incoming.start);
+   if(offset>=item.tail.buffer.duration||incomingOffset>=item.incoming.buffer.duration)throw Error('Mix samples unavailable');
+   out.node.start(at,offset);out.node.stop(at+Math.min(p.remaining+MIX_EDGE_RAMP,(item.tail.buffer.duration-offset)/mix.outRate));
+   inc.node.start(p.entryAt,incomingOffset);
+   // Keep the native outgoing track intact until the scheduled sample.
+   // Pause/seek/queue changes can still cancel this armed pair safely.
+   const armed=()=>this.fadePending===item&&this.audio===audio&&this.generation===item.generation&&this.wantPlay&&this.repeat!==2&&this.mixActive()&&!this.noiseKActive()&&!this.shareBarrier&&(ctx.currentTime>=at+.004||!audio.paused&&!audio.seeking&&audio.readyState>=2)&&this.queue[this.nextIndex(true)]?.queueId===item.track.queueId;
+   item.armCancel=()=>{for(const n of [...nodes,master]){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}if(this.audio===audio&&this.generation===item.generation){g.fade.gain.cancelScheduledValues(ctx.currentTime);g.fade.gain.setValueAtTime(1,ctx.currentTime)}};
+   item.mixStarting=true;
+   g.fade.gain.cancelScheduledValues(ctx.currentTime);g.fade.gain.setValueAtTime(1,ctx.currentTime);g.fade.gain.setValueAtTime(1,at);g.fade.gain.linearRampToValueAtTime(0,at+.003);
+   this.emitMixCover(item,p.origin,length);
+   if(!await this.waitMixClock(at+.004,armed)){
+    if(this.fadePending===item){item.armCancel?.();item.armCancel=null;item.armMaster=null;item.starting=false;item.mixStarting=false;g.fade.gain.cancelScheduledValues(ctx.currentTime);g.fade.gain.setValueAtTime(1,ctx.currentTime);this.emit('mixcovercancel');if(audio.ended&&this.wantPlay)void this.next(true)}
+    return;
+   }
+   item.armCancel=null;item.armMaster=null;
+   // Native handoff below deliberately retains the already verified ending.
    const oldURL=this.url;this.fadePending=null;item.abort.abort();this.emit('beforeaudiochange');this.coverDirection='forward';this.rememberShuffle(next.queueId);const gen=++this.generation;
    tail={rateMix:true,node:out.node,gain:out.gain,bass:out.filter,nodes:[...nodes,master],master,incoming:inc,gen,trackId:next.id,startIn,hold,recovery,rate:mix.inRate,inStart:w.inStart,position:()=>Math.min(item.incoming.duration,w.inStart+mixSourceElapsed(mix.inRate,hold,recovery,ctx.currentTime-startIn)),timer:null,src:item.src,oldURL,assigned:false,duration:item.incoming.duration};
    this.bufferTail=tail;this.resetNoiseK();this.track=next;this.index=this.queue.findIndex(t=>t.queueId===next.queueId);this.currentEntryId=next.queueId;this.pendingPosition=null;this.loading=false;this.mediaPositionKey='';this.url=item.url;this.sourceBlob=item.blob;this.sourceQuality=item.quality;this.fadeFailed='';if(this.shufflePlan)this.shufflePlan=this.shufflePlan.filter(id=>id!==this.currentEntryId);
-   g.fade.gain.cancelScheduledValues(ctx.currentTime);g.fade.gain.setValueAtTime(1,ctx.currentTime);g.fade.gain.linearRampToValueAtTime(0,at+.003);audio.playbackRate=1;
+   audio.playbackRate=1;
    const active=()=>this.bufferTail===tail&&gen===this.generation&&this.wantPlay;
-   // Wait for the outgoing handoff envelope before replacing the sole media element.
-   if(!await this.waitMixClock(at+.004,active)){if(active())throw Error('Audio clock suspended');return}
    audio.pause();audio.src=item.src;audio.preload='auto';tail.assigned=true;if(oldURL)URL.revokeObjectURL(oldURL);g.level.gain.cancelScheduledValues(ctx.currentTime);g.level.gain.setValueAtTime(1,ctx.currentTime);g.energy=0;this.media(item.metadata);this.bindMediaActions(true);this.syncMediaState();this.emit('track',next);this.emit('update');
    tail.timer=setInterval(()=>{if(active()){this.syncMediaPosition();this.emit('update')}},200);
    // At 1x, start the native source slightly before the mix finishes, muted.
@@ -341,7 +386,7 @@ export class Player extends EventTarget{
    g.fade.gain.cancelScheduledValues(handoff);g.fade.gain.setValueAtTime(0,handoff);if(!aligned)g.fade.gain.setValueAtTime(0,handoff+ramp);
    const finished=handoff+(aligned?ramp:2*ramp);g.fade.gain.linearRampToValueAtTime(1,finished);
    if(await this.waitMixClock(finished+.003,active)){tail.completed=true;this.stopBufferTail();this.syncMediaState();this.emit('update')}else if(active())throw Error('Audio clock suspended');
-  }catch{this.emit('mixcovercancel');if(this.bufferTail===tail&&tail){this.stopBufferTail();this.syncMediaState();this.emit('update')}else{for(const n of [...nodes,master]){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}if(this.fadePending===item){this.fadePending=null;this.fadeFailed=item.key;this.clearFadeAudio(item)}}}
+  }catch{if(this.bufferTail===tail&&tail){this.emit('mixcovercancel');this.stopBufferTail();this.syncMediaState();this.emit('update')}else{for(const n of [...nodes,master]){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}if(this.fadePending===item){this.emit('mixcovercancel');this.fadePending=null;this.fadeFailed=item.key;this.clearFadeAudio(item);if(this.audio===audio){g.fade.gain.cancelScheduledValues(ctx.currentTime);g.fade.gain.setValueAtTime(1,ctx.currentTime);if(audio.ended&&this.wantPlay)void this.next(true)}}}}
  }
  async startSingleCrossfade(item){
   if(this.fadePending!==item||this.audio!==item.from||!this.wantPlay||this.repeat===2||this.audio.seeking||Date.now()<this.seekHoldUntil)return;
