@@ -1,6 +1,6 @@
 {
   "name": "noise",
-  "version": "3.26.70",
+  "version": "3.26.71",
   "private": true,
   "type": "module",
   "scripts": {
@@ -24,7 +24,7 @@
     "test:noise-k-voice": "node --test tests/noise-k-voice-slider.test.js",
     "test:collection-auto-downloads": "node --test tests/collection-auto-downloads.test.js",
     "test:mix-editor-offsets": "node --test tests/mix-editor-offsets.test.js",
-    "test:playlist-mix": "node --test tests/playlist-mix.test.js",
+    "test:playlist-mix": "node --test tests/playlist-mix.test.js tests/mix-playback-timeline.test.js",
     "test:ios-tail-alignment": "node --test tests/ios-tail-alignment.test.js",
     "test:selection-ios-fade": "node --test tests/selection-ios-fade.test.js",
     "test:moments-sync": "node --test tests/moment-sync.test.js",
