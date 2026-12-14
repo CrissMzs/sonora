@@ -975,7 +975,7 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 
 
 /* Desktop is an independent layout; mobile retains the original unboxed transport. */
-.desktop-expand,.desktop-library-links{display:none}
+.shell>.player .desktop-expand,.desktop-library-links{display:none}
 @media(min-width:761px) and (hover:hover) and (pointer:fine){
  .shell{grid-template-columns:clamp(205px,19vw,260px) minmax(0,1fr);grid-template-rows:68px minmax(0,1fr)}
  .shell>.sidebar{grid-column:1;grid-row:1/-1;padding:20px 12px 12px;gap:5px}
