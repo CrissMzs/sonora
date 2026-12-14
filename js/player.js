@@ -14,7 +14,7 @@ export class Player extends EventTarget{
   window.addEventListener('pageshow',()=>{this.audioSession();this.bindMediaActions(true);this.syncMediaState();if(this.track)this.media(this.track)});
  }
  mixActive(){return this.mixEnabled?.()===true}
- transitionFor(track){return this.mixActive()&&track?normalizeMix(this.mixTransition?.(this.track,track)):null}
+ transitionFor(track){const mix=this.mixActive()&&track?this.mixTransition?.(this.track,track):null;return mix?normalizeMix(mix):null}
  fadeEnabled(){return this.crossfade>0||this.mixActive()}
  mixBass(g){if(!g||!this.context||!this.eqBus)return null;if(g.mixBass)return g.mixBass;const node=this.context.createBiquadFilter();node.type='lowshelf';node.frequency.value=160;node.gain.value=0;g.fade.disconnect(this.eqBus.input);g.fade.connect(node);node.connect(this.eqBus.input);return g.mixBass=node}
  resetMixBass(g){if(!g?.mixBass)return;const node=g.mixBass;try{g.fade.disconnect(node);node.disconnect();g.fade.connect(this.eqBus.input)}catch{}g.mixBass=null}
@@ -173,8 +173,9 @@ export class Player extends EventTarget{
   // A temporary pause, seek or suspended context must not throw away a prepared song.
   if(this.audio.paused||this.audio.seeking||this.context?.state!=='running')return;
   if(this.fadeTail||this.bufferTail||Date.now()<this.seekHoldUntil||Date.now()<this.nativeSeekUntil)return;
-  const index=this.nextIndex(true),track=this.queue[index],mix=this.transitionFor(track),requested=mix?.duration??this.crossfade;
-  const duration=this.duration,remaining=duration-this.audio.currentTime,seconds=Math.min(requested,duration/2);
+  const duration=this.duration,remaining=duration-this.audio.currentTime;
+  if(!Number.isFinite(remaining)||remaining<=0||remaining>Math.min(this.mixActive()?12:this.crossfade,duration/2)+30){if(this.fadePending)this.cancelCrossfade();return}
+  const index=this.nextIndex(true),track=this.queue[index],mix=this.transitionFor(track),requested=mix?.duration??this.crossfade,seconds=Math.min(requested,duration/2);
   if(!Number.isFinite(remaining)||seconds<=0||remaining>seconds+30||remaining<=0){if(this.fadePending)this.cancelCrossfade();return}
   const key=this.generation+'|'+track?.queueId+'|'+(mix?JSON.stringify(mix):'global');
   if(!track||index===this.index||!this.isPlayable(track)){if(this.fadePending)this.cancelCrossfade();return}
