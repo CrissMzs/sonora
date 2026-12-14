@@ -1,4 +1,4 @@
-import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget} from './audio-preferences.js';
+import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample} from './audio-preferences.js';
 import {normalizeMix,scheduleMixCurve,mixWindow,mixRemaining,mixSourceElapsed,scheduleMixRate,MIX_RATE_RETURN,finishMixGain,MIX_EDGE_RAMP} from './playlist-mix.js';
 import {getAudio} from './database.js';
 import {audioURL} from './cloud.js';
@@ -251,17 +251,60 @@ export class Player extends EventTarget{
    }
    if(!valid())return;
    if(mix)this.sourceBlob=blob;
-   this.tailDecodeInFlight=true;let tail;try{const w=mix?mixWindow(mix,this.duration,Number(track.duration)||Infinity):null;tail=await decodeTail(ctx,blob,w?this.duration-w.outStart+1.5:this.crossfade+.75);if(w&&(mix.inRate!==1||mix.outRate!==1)){if(!valid())return;item.incoming=await this.prepareRateMixBuffer(item,w,ctx)}}finally{this.tailDecodeInFlight=false}if(!valid())return;item.tail=tail;if(!item.tail)throw Error('Tail unavailable');item.ready=true;this.tickEffects();
+   this.tailDecodeInFlight=true;let tail;try{const w=mix?mixWindow(mix,this.duration,Number(track.duration)||Infinity):null;tail=await decodeTail(ctx,blob,w?this.duration-w.outStart+1.5:this.crossfade+.75);if(w){if(!valid())return;try{item.incoming=await this.prepareRateMixBuffer(item,w,ctx)}catch(error){if(!valid())return;if(mix.inRate!==1||mix.outRate!==1)throw error;/* keep the existing native fallback if the decoded pair exceeds device limits */}}}finally{this.tailDecodeInFlight=false}if(!valid())return;item.tail=tail;if(!item.tail)throw Error('Tail unavailable');item.ready=true;this.tickEffects();
   }catch{if(valid()){this.fadeFailed=key;this.fadePending=null;this.clearFadeAudio(item)}}
  }
  async prepareRateMixBuffer(item,w,ctx){
+  if(!fitsTailDecodeBudget(Number(item.track.duration),ctx.sampleRate))throw Error('Mix decode budget');
   let blob=item.blob;
   if(!blob){const response=await fetch(item.src,{signal:AbortSignal.any([item.abort.signal,AbortSignal.timeout(20000)])});if(!response.ok||!response.body||Number(response.headers.get('content-length'))>16*1024*1024)throw Error('Mix source unavailable');const reader=response.body.getReader(),chunks=[];let size=0;try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16*1024*1024){await reader.cancel();throw Error('Mix source too large')}chunks.push(value)}}finally{reader.releaseLock()}blob=new Blob(chunks)}
-  if(!fitsTailDecodeBudget(Number(item.track.duration),ctx.sampleRate))throw Error('Mix decode budget');
+  if(item.abort.signal.aborted)throw Error('Mix cancelled');
+  if(!item.blob){item.blob=blob;item.url=URL.createObjectURL(blob);item.src=item.url}
   const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());if(item.abort.signal.aborted||decoded.duration>480)throw Error('Mix unavailable');
   const actual=mixWindow(item.mix,this.duration,decoded.duration),start=Math.max(0,Math.floor((actual.inStart-.25)*decoded.sampleRate)),end=Math.min(decoded.length,Math.ceil((actual.inStart+actual.duration*item.mix.inRate+MIX_RATE_RETURN+10)*decoded.sampleRate)),buffer=ctx.createBuffer(Math.min(2,decoded.numberOfChannels),end-start,decoded.sampleRate);
   for(let i=0;i<buffer.numberOfChannels;i++)buffer.copyToChannel(decoded.getChannelData(i).subarray(start,end),i);
   return {buffer,start:start/decoded.sampleRate,duration:decoded.duration}
+ }
+ // Keep the decoded incoming source audible while the sole native element
+ // starts muted. A media event alone is not evidence of correct rendered PCM.
+ async alignIncomingIOS(item,tail,g,end,active){
+  const ctx=this.context,audio=this.audio,gen=tail.gen,reference=item.incoming;
+  const bufferEnd=reference.start+reference.buffer.duration;
+  const deadline=Math.min(end+5.5,ctx.currentTime+Math.max(0,bufferEnd-tail.position()-.16));
+  let previous=null,retries=0,nextRetry=Infinity,seekPlan=null,startup=this.iosIncomingStartup;
+  const read=()=>{
+   if(audio.paused||audio.seeking||audio.readyState<2||audio.playbackRate!==1)return null;
+   const before=ctx.currentTime,media=audio.currentTime;
+   g.meter.getFloatTimeDomainData(g.samples);const expected=tail.position();
+   if(ctx.currentTime-before>.012)return null;
+   return iosIncomingAlignment(reference,media,g.samples,ctx.sampleRate,expected,this.iosIncomingLag);
+  };
+  const seek=async()=>{
+   const position=tail.position(),requested=iosIncomingSeekTarget(position,startup,this.iosIncomingLag,reference.duration),before=ctx.currentTime;
+   seekPlan={lead:requested-position,learned:false,clamped:requested>=reference.duration-.051||requested<=0};
+   await this.playMixPosition(gen,audio,requested);
+   if(!active())return false;
+   if(!Number.isFinite(startup))startup=iosFadeEstimate(undefined,ctx.currentTime-before);
+   previous=null;nextRetry=ctx.currentTime+.40;return !audio.paused;
+  };
+  if(!await seek())return false;
+  while(active()&&ctx.currentTime<deadline){
+   if(!await this.waitMixClock(Math.min(deadline,ctx.currentTime+.075),active))return false;
+   if(!active())return false;
+   let sample=null;try{sample=read()}catch{}
+   if(sample){
+    this.iosIncomingLag=Number.isFinite(this.iosIncomingLag)?this.iosIncomingLag*.65+sample.lag*.35:sample.lag;
+    if(seekPlan&&!seekPlan.learned&&!seekPlan.clamped){const measured=iosIncomingStartupSample(seekPlan.lead,sample);if(measured!==null){startup=measured;this.iosIncomingStartup=iosFadeEstimate(this.iosIncomingStartup,measured);seekPlan.learned=true;}}
+    if(ctx.currentTime>=end&&iosIncomingAligned(previous,sample))return true;
+    previous=sample;
+   }else previous=null;
+   // A large verified error can be corrected; never seek just because the
+   // signal is silent or ambiguous. Bound retries and leave time to remeasure.
+   if(sample&&Math.abs(sample.error)>.018&&ctx.currentTime>=nextRetry&&retries<2&&deadline-ctx.currentTime>1.25){
+    retries++;if(!await seek())return false;
+   }
+  }
+  return false;
  }
  async startRateMixIOS(item){
   const audio=this.audio,ctx=this.context,g=this.graphs.get(audio),mix=item.mix,next=this.queue.find(t=>t.queueId===item.track.queueId);if(!g||!next||!item.incoming)return;
@@ -284,18 +327,20 @@ export class Player extends EventTarget{
    if(!await this.waitMixClock(at+.004,active)){if(active())throw Error('Audio clock suspended');return}
    audio.pause();audio.src=item.src;audio.preload='auto';tail.assigned=true;if(oldURL)URL.revokeObjectURL(oldURL);g.level.gain.cancelScheduledValues(ctx.currentTime);g.level.gain.setValueAtTime(1,ctx.currentTime);g.energy=0;this.media(item.metadata);this.bindMediaActions(true);this.syncMediaState();this.emit('track',next);this.emit('update');
    tail.timer=setInterval(()=>{if(active()){this.syncMediaPosition();this.emit('update')}},200);
+   // At 1x, start the native source slightly before the mix finishes, muted.
+   // With a custom rate, wait until the exact recovery curve has reached 1x.
+   const warmAt=recovery?end:Math.max(startIn+.08,end-.65);
+   if(!await this.waitMixClock(warmAt,active)){if(active())throw Error('Audio clock suspended');return}
+   const aligned=await this.alignIncomingIOS(item,tail,g,end,active);if(!active())return;
+   if(audio.paused||audio.seeking||audio.readyState<2)throw Error('Native mix handoff unavailable');
    if(!await this.waitMixClock(end,active)){if(active())throw Error('Audio clock suspended');return}
-   // Integrate the actual rate curve; estimate native startup delay, then compare
-   // the newly rendered native signal to the decoded copy before unmuting.
-   const lead=Math.min(.5,Math.max(.02,this.iosHandoffEstimate??.12)),requested=Math.min(item.incoming.duration-.05,tail.position()+lead),before=ctx.currentTime;
-   await this.playMixPosition(gen,audio,requested);if(!active())return;
-   this.iosHandoffEstimate=iosFadeEstimate(this.iosHandoffEstimate,ctx.currentTime-before);
-   if(audio.paused||!this.wantPlay)throw Error('Native mix handoff unavailable');
-   if(!await this.waitMixClock(ctx.currentTime+.06,active)){if(active())throw Error('Audio clock suspended');return}
-   let difference=audio.currentTime-tail.position();try{const measuredAt=ctx.currentTime;g.meter.getFloatTimeDomainData(g.samples);const found=iosTailAlignment(item.incoming,audio.currentTime,g.samples,ctx.sampleRate);if(found?.matched)difference=found.offset+item.incoming.start+(ctx.currentTime-measuredAt)-tail.position()}catch{}
-   if(Math.abs(difference)>.018&&Math.abs(difference)<1.5){await this.playMixPosition(gen,audio,Math.max(0,Math.min(item.incoming.duration-.05,tail.position()+Math.max(0,this.iosHandoffEstimate||0)*.5)));if(!active())return}
-   const handoff=ctx.currentTime;inc.gain.gain.cancelScheduledValues(handoff);inc.gain.gain.setValueAtTime(1,handoff);inc.gain.gain.linearRampToValueAtTime(0,handoff+.018);g.fade.gain.cancelScheduledValues(handoff);g.fade.gain.setValueAtTime(0,handoff);g.fade.gain.linearRampToValueAtTime(1,handoff+.018);
-   if(await this.waitMixClock(handoff+.02,active)){tail.completed=true;this.stopBufferTail();this.syncMediaState();this.emit('update')}else if(active())throw Error('Audio clock suspended');
+   const handoff=ctx.currentTime,ramp=.018;
+   // Only overlap two copies of the same incoming song if their actual
+   // waveforms match. Otherwise use two short non-overlapping de-click ramps.
+   inc.gain.gain.cancelScheduledValues(handoff);inc.gain.gain.setValueAtTime(1,handoff);inc.gain.gain.linearRampToValueAtTime(0,handoff+ramp);
+   g.fade.gain.cancelScheduledValues(handoff);g.fade.gain.setValueAtTime(0,handoff);if(!aligned)g.fade.gain.setValueAtTime(0,handoff+ramp);
+   const finished=handoff+(aligned?ramp:2*ramp);g.fade.gain.linearRampToValueAtTime(1,finished);
+   if(await this.waitMixClock(finished+.003,active)){tail.completed=true;this.stopBufferTail();this.syncMediaState();this.emit('update')}else if(active())throw Error('Audio clock suspended');
   }catch{this.emit('mixcovercancel');if(this.bufferTail===tail&&tail){this.stopBufferTail();this.syncMediaState();this.emit('update')}else{for(const n of [...nodes,master]){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}if(this.fadePending===item){this.fadePending=null;this.fadeFailed=item.key;this.clearFadeAudio(item)}}}
  }
  async startSingleCrossfade(item){
