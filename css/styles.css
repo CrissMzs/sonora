@@ -1418,7 +1418,7 @@ dialog.noise-mix-editor{position:fixed;inset:0;margin:0;width:100%;height:100dvh
 .mix-song-art{width:54px;height:54px;border-radius:8px;overflow:hidden;background:var(--soft);display:grid;place-items:center}
 .mix-song-art img{width:100%;height:100%;object-fit:cover}
 .mix-graph{background:color-mix(in srgb,var(--panel) 85%,var(--bg));border:1px solid var(--line);border-radius:16px;overflow:hidden;padding:12px 3px;position:relative}
-.mix-graph svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.mix-graph > svg[data-mix-chart]{width:100%;height:auto;display:block;touch-action:pan-y}
 .mix-graph button{display:block;margin:4px auto;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:10px 15px;font-weight:600}
 .mix-duration,.mix-point-controls label{display:grid;grid-template-columns:1fr auto;gap:10px;margin:16px 0;color:var(--text);font-size:13px;font-weight:600}
 .mix-duration input,.mix-point-controls input{grid-column:1/-1;width:100%;accent-color:var(--accent)}
@@ -1437,8 +1437,8 @@ dialog.noise-mix-editor{position:fixed;inset:0;margin:0;width:100%;height:100dvh
 
 /* Mix editor v2 — timeline, wheel and selection-dependent frosted card. */
 .noise-mix-editor .mix-graph{overflow:visible;margin:14px 0 27px;padding:10px 0 19px;border-radius:18px;background:linear-gradient(160deg,color-mix(in srgb,var(--panel) 90%,var(--accent)),var(--panel));isolation:isolate}
-.noise-mix-editor .mix-graph svg{display:block;width:100%;height:auto;min-height:180px;touch-action:pan-y;cursor:grab}
-.noise-mix-editor .mix-graph svg:active{cursor:grabbing}
+.noise-mix-editor .mix-graph > svg[data-mix-chart]{display:block;width:100%;height:auto;min-height:180px;touch-action:pan-y;cursor:grab}
+.noise-mix-editor .mix-graph > svg[data-mix-chart]:active{cursor:grabbing}
 .noise-mix-editor [hidden]{display:none!important}
 .mix-wave-loading{position:absolute;inset:0 0 25px;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:color-mix(in srgb,var(--panel) 88%,transparent);border-radius:17px;pointer-events:none}
 .mix-spinner{width:28px;height:28px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:mix-spin .85s linear infinite}
@@ -1481,3 +1481,8 @@ dialog.mix-reset-dialog{position:fixed;inset:0;margin:auto;width:min(90vw,360px)
 .mix-readonly span{display:inline-flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;padding:5px 10px}.mix-readonly svg{width:15px;height:15px}
 
 .noise-mix-editor .mix-header-actions{display:flex;align-items:center;gap:7px}.noise-mix-editor .mix-header-actions button{display:grid;place-items:center;min-width:40px;height:42px;padding:0 12px;background:var(--soft);border-radius:23px;font-weight:650}.noise-mix-editor .mix-header-actions button[data-reset]{padding:0;width:40px;color:var(--muted)}.noise-mix-editor .mix-header-actions button[data-save]{background:#20a977;color:white}.noise-mix-editor .mix-editor-header>div{white-space:nowrap}@media(max-width:360px){.noise-mix-editor .mix-editor-header{padding-inline:10px;gap:5px}.noise-mix-editor .mix-header-actions{gap:4px}.noise-mix-editor .mix-header-actions button{padding-inline:9px}}
+
+/* Only the waveform is a full-size SVG; the controls have compact icons. */
+.noise-mix-editor .mix-graph>.mix-preview-center,.noise-mix-editor .mix-graph>.mix-wheel-trigger{width:max-content;min-width:0;max-width:calc(100% - 24px);height:40px;min-height:40px;max-height:40px;box-sizing:border-box;padding:0 13px;line-height:1;font-size:13px;gap:6px}
+.noise-mix-editor .mix-graph button>svg{display:block;flex:0 0 16px;width:16px;height:16px;min-width:0;min-height:0;max-width:16px;max-height:16px;cursor:inherit;touch-action:auto}
+.noise-mix-editor [data-speed-controls] .sub{display:block;font-size:11px;margin:0 0 5px}
