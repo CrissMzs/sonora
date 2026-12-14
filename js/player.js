@@ -354,13 +354,13 @@ export class Player extends EventTarget{
    inc.node.start(p.entryAt,incomingOffset);
    // Keep the native outgoing track intact until the scheduled sample.
    // Pause/seek/queue changes can still cancel this armed pair safely.
-   const armed=()=>this.fadePending===item&&this.audio===audio&&this.generation===item.generation&&this.wantPlay&&this.repeat!==2&&this.mixActive()&&!this.noiseKActive()&&!this.shareBarrier&&!audio.paused&&!audio.seeking&&audio.readyState>=2&&this.queue[this.nextIndex(true)]?.queueId===item.track.queueId;
-   item.armCancel=()=>{for(const n of [...nodes,master]){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}};
+   const armed=()=>this.fadePending===item&&this.audio===audio&&this.generation===item.generation&&this.wantPlay&&this.repeat!==2&&this.mixActive()&&!this.noiseKActive()&&!this.shareBarrier&&(ctx.currentTime>=at+.004||!audio.paused&&!audio.seeking&&audio.readyState>=2)&&this.queue[this.nextIndex(true)]?.queueId===item.track.queueId;
+   item.armCancel=()=>{for(const n of [...nodes,master]){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}if(this.audio===audio&&this.generation===item.generation){g.fade.gain.cancelScheduledValues(ctx.currentTime);g.fade.gain.setValueAtTime(1,ctx.currentTime)}};
    item.mixStarting=true;
    g.fade.gain.cancelScheduledValues(ctx.currentTime);g.fade.gain.setValueAtTime(1,ctx.currentTime);g.fade.gain.setValueAtTime(1,at);g.fade.gain.linearRampToValueAtTime(0,at+.003);
    this.emitMixCover(item,p.origin,length);
    if(!await this.waitMixClock(at+.004,armed)){
-    if(this.fadePending===item){item.armCancel?.();item.armCancel=null;item.armMaster=null;item.starting=false;item.mixStarting=false;g.fade.gain.cancelScheduledValues(ctx.currentTime);g.fade.gain.setValueAtTime(1,ctx.currentTime);this.emit('mixcovercancel')}
+    if(this.fadePending===item){item.armCancel?.();item.armCancel=null;item.armMaster=null;item.starting=false;item.mixStarting=false;g.fade.gain.cancelScheduledValues(ctx.currentTime);g.fade.gain.setValueAtTime(1,ctx.currentTime);this.emit('mixcovercancel');if(audio.ended&&this.wantPlay)void this.next(true)}
     return;
    }
    item.armCancel=null;item.armMaster=null;
