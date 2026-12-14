@@ -55,9 +55,12 @@ export function iosTailAlignment(tail,mediaTime,samples,rate,mediaDuration,searc
 
 // The incoming native element is muted while its rendered PCM is compared to
 // the already-audible decoded source. Both clocks are in the same AudioContext.
-export function iosIncomingAlignment(reference,mediaTime,samples,rate,expected){
+export function iosIncomingAlignment(reference,mediaTime,samples,rate,expected,previousLag){
  if(!Number.isFinite(expected))return null;
- const match=iosTailAlignment(reference,mediaTime,samples,rate,undefined,.45);
+ // Search near the last measured position first; widen only if necessary.
+ const nominal=Number.isFinite(previousLag)?mediaTime-previousLag:mediaTime;
+ let match=iosTailAlignment(reference,nominal,samples,rate,undefined,Number.isFinite(previousLag)?.055:.18);
+ if(!match?.matched)match=iosTailAlignment(reference,mediaTime,samples,rate,undefined,.45);
  if(!match?.matched)return null;
  const rendered=reference.start+match.offset;
  return {rendered,error:rendered-expected,lag:mediaTime-rendered,confidence:match.confidence};
