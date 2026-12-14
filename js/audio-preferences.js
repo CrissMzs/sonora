@@ -85,7 +85,8 @@ export function iosIncomingStartupSample(requestLead,measurement){
 // Schedule far enough ahead for all nodes and automation to reach the render
 // thread. A late callback advances both lanes by the same saved mix phase.
 export function iosMixStartPlan({now,observedAt,rendered,mark,duration,inDelay=0,inStart=0,outRate=1,inRate=1,sampleRate=48000,baseLatency=0}){
- const guard=Math.max(.075,Math.min(.20,(Number(baseLatency)||0)+.055),8*128/sampleRate);
+ const guard=Math.max(.075,Math.min(.20,(Number(baseLatency)||0)+.055),8*128/(Number.isFinite(sampleRate)&&sampleRate>0?sampleRate:48000));
+ if(![now,observedAt,rendered,mark,duration,inDelay,inStart,outRate,inRate].every(Number.isFinite)||outRate<=0||inRate<=0||duration<=0)return null;
  const projected=rendered+Math.max(0,now-observedAt);
  const at=now+Math.max(guard,mark-projected);
  const source=projected+at-now;
