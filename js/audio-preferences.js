@@ -139,3 +139,31 @@ export async function sliceMixAudio(ctx,decoded,from,to,signal){
  const buffer=await renderer.startRendering();if(signal?.aborted)throw Error('Cancelado');
  return {buffer,start:start/sr,duration:decoded.duration};
 }
+
+// Reverse handoff: compare the rendered decoded lane and native lane against
+// the same PCM reference. A shared context cancels device output latency.
+export function iosReverseWaveAlignment(reference,decodedSamples,nativeSamples,mediaTime,expected,rate,lag,decodedClock=0,nativeClock=decodedClock){
+ const decoded=iosTailAlignment(reference,expected,decodedSamples,rate,undefined,.055);
+ if(!decoded?.matched||Math.abs(nativeClock-decodedClock)>.012)return null;
+ const actual=reference.start+decoded.offset+(nativeClock-decodedClock);
+ const native=iosIncomingAlignment(reference,mediaTime,nativeSamples,rate,actual,lag);
+ if(!native)return null;
+ return {...native,decoded:actual,clock:nativeClock,confidence:Math.min(native.confidence,decoded.confidence)};
+}
+// Learn the complete seek displacement directly from the signed PCM error.
+// This includes metadata/seek/startup latency, without counting it twice.
+export function iosReverseSeekLead(lead,error){
+ if(!Number.isFinite(lead)||!Number.isFinite(error))return .15;
+ return Math.max(-.45,Math.min(1.5,lead-error));
+}
+export function iosReverseHandoffPlan(previous,next,now,earliest,rate=48000){
+ if(!previous||!next||![previous.error,next.error,previous.clock,next.clock,now,earliest].every(Number.isFinite))return null;
+ const dt=next.clock-previous.clock;
+ if(dt<.025||dt>.25||now-next.clock>.05||now<next.clock)return null;
+ const drift=(next.error-previous.error)/dt;
+ const at=Math.max(earliest,now+Math.max(.025,6*128/(rate||48000)));
+ // Require fresh measurements close to the scheduled boundary, not a
+ // successful match from earlier in the overlap.
+ if(at-next.clock>.12||Math.abs(drift)>.025||Math.abs(next.error)>.004||Math.abs(next.error+drift*(at-next.clock))>.004)return null;
+ return {at,ramp:.008,verified:true,error:next.error};
+}
