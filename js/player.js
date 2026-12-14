@@ -1,4 +1,4 @@
-import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio,iosReverseWaveAlignment,iosReverseSeekLead,iosReverseHandoffPlan,iosStablePCM,iosVerifiedHandoffPlan,iosTrackSeekLead} from './audio-preferences.js';
+import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio,iosReverseWaveAlignment,iosReverseSeekLead,iosReverseHandoffPlan,iosStablePCM,iosVerifiedHandoffPlan,iosTrackSeekLead,iosPrecisePCM,iosPreciseReversePCM} from './audio-preferences.js';
 import {normalizeMix,scheduleMixCurve,mixWindow,mixRemaining,mixSourceElapsed,scheduleMixRate,MIX_RATE_RETURN,finishMixGain,MIX_EDGE_RAMP} from './playlist-mix.js';
 import {getAudio} from './database.js';
 import {audioURL} from './cloud.js';
@@ -270,7 +270,7 @@ export class Player extends EventTarget{
      const actual=mixWindow(mix,decoded.duration,Number(track.duration)||Infinity);
      tail=await sliceMixAudio(ctx,decoded,actual.outStart-3,actual.outStart+actual.duration*mix.outRate+36,item.abort.signal);
     }else tail=await decodeTail(ctx,blob,w?this.duration-w.outStart+1.5:this.crossfade+.75);
-    if(w){if(!valid())return;item.tail=tail;try{item.incoming=await this.prepareRateMixBuffer(item,w,ctx)}catch(error){if(!valid())return;if(item.decodedAndroid||mix.inRate!==1||mix.outRate!==1)throw error;/* keep the existing native fallback if the decoded pair exceeds device limits */}}}finally{this.tailDecodeInFlight=false}if(!valid())return;item.tail=tail;if(!item.tail)throw Error('Tail unavailable');item.ready=true;this.tickEffects();
+    if(w){if(!valid())return;item.tail=tail;try{item.incoming=await this.prepareRateMixBuffer(item,w,ctx)}catch(error){if(!valid())return;if(this.singleMedia||item.decodedAndroid||mix.inRate!==1||mix.outRate!==1)throw error;/* keep the existing native fallback if the decoded pair exceeds device limits */}}}finally{this.tailDecodeInFlight=false}if(!valid())return;item.tail=tail;if(!item.tail)throw Error('Tail unavailable');item.ready=true;this.tickEffects();
    }catch{if(valid()){
    this.fadePending=null;
    // If decoding is unavailable, retain the existing Android native pair
@@ -362,7 +362,7 @@ export class Player extends EventTarget{
   const expected=tail.positionAt(dc),nc=ctx.currentTime,media=audio.currentTime;
   g.meter.getFloatTimeDomainData(g.samples);
   if(ctx.currentTime-dc>.012)return null;
-  return iosReverseWaveAlignment(reference,tail.reverseSamples,g.samples,media,expected,ctx.sampleRate,tail.measuredLag,dc,nc);
+  return iosPreciseReversePCM(reference,tail.reverseSamples,g.samples,media,expected,ctx.sampleRate,tail.measuredLag,dc,nc);
  }
  async alignReverseIOS(item,tail,g,end,active){
   const ctx=this.context,audio=this.audio,reference=item.incoming;
@@ -392,7 +392,7 @@ export class Player extends EventTarget{
      // The seek target comes from measured transport latency on this
      // attempt, not a cumulative correction from another transition.
      retries++;const measured=iosTrackSeekLead(tail.seekAttempt,sample);
-     lead=measured??iosReverseSeekLead(lead,sample.error);
+     lead=measured===null?iosReverseSeekLead(lead,sample.error):Math.max(-.45,Math.min(1.5,measured+sample.decoded-tail.positionAt(sample.clock)));
      if(!await seek())return null;
     }
    }
@@ -413,8 +413,8 @@ export class Player extends EventTarget{
   while(active()&&ctx.currentTime<deadline){
    const clock=ctx.currentTime,media=audio.currentTime;let match=null;
    try{g.meter.getFloatTimeDomainData(g.samples);
-    match=iosTailAlignment(item.tail,media,g.samples,ctx.sampleRate);
-    if(!match?.matched)match=iosTailAlignment(item.tail,media,g.samples,ctx.sampleRate,undefined,.65);
+    match=iosPrecisePCM(item.tail,media,g.samples,ctx.sampleRate,.18);
+    if(!match?.matched)match=iosPrecisePCM(item.tail,media,g.samples,ctx.sampleRate,.65);
    }catch{}
    if(match?.matched){
     history.push({clock,rendered:item.tail.start+match.offset});if(history.length>3)history.shift();
@@ -495,7 +495,7 @@ export class Player extends EventTarget{
    // At 1x, start the native source slightly before the mix finishes, muted.
    // With a custom rate, wait until the exact recovery curve has reached 1x.
    if(this.singleMedia){
-    const warmAt=Math.max(startIn+.08,end-(recovery?1.25:1.8));
+    const warmAt=Math.max(startIn+.08,end-(recovery?2.2:3.2));
     if(!await this.waitMixClock(warmAt,active)){if(active())throw Error('Audio clock suspended');return}
     const swap=await this.alignReverseIOS(item,tail,g,end,active);if(!active())return;
     if(!swap||audio.paused||audio.seeking||audio.readyState<2)throw Error('Native mix handoff unavailable');
