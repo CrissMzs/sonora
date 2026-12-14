@@ -1,4 +1,5 @@
 // Portable playlist snapshot. Personal JPEG art is included; Spotify temporary URLs are not.
+import {normalizePlaylistMix} from './playlist-mix.js';
 import {validPlaylistCover} from './playlist-cover.js';
 const PREFIX='sonora-pl1:';
 const MAX_TRACKS=50000,MAX_CODE=12000000;
@@ -11,7 +12,7 @@ export function validatePlaylistSnapshot(value){
     value.tracks.some(id=>typeof id!=='string'||!id.length||id.length>150||/[\u0000-\u001f\u007f]/.test(id)))throw invalid();
  if(value.cover!==undefined&&!validPlaylistCover(value.cover))throw invalid();
  if(value.spotifyCover!==undefined&&!/^[A-Za-z0-9]{22}$/.test(value.spotifyCover?.id||''))throw invalid();
- return {name:value.name,description:value.description,tracks:[...value.tracks],...(value.cover?{cover:value.cover}:{}),...(value.spotifyCover?{spotifyCover:{id:value.spotifyCover.id}}:{})};
+ return {name:value.name,description:value.description,tracks:[...value.tracks],...(value.mix?{mix:normalizePlaylistMix(value.mix,value.tracks)}:{}),...(value.cover?{cover:value.cover}:{}),...(value.spotifyCover?{spotifyCover:{id:value.spotifyCover.id}}:{})};
 }
 function encode(bytes){
  let out='';
@@ -83,7 +84,7 @@ export function createPlaylistFromCode(code,id){
 }
 
 export function playlistSnapshot(playlist){
- return validatePlaylistSnapshot({name:playlist?.name,description:playlist?.description??'',tracks:playlist?.tracks,...(validPlaylistCover(playlist?.cover)?{cover:playlist.cover}:{}),...(/^[A-Za-z0-9]{22}$/.test(playlist?.spotifyCover?.id||'')?{spotifyCover:{id:playlist.spotifyCover.id}}:{})});
+ return validatePlaylistSnapshot({name:playlist?.name,description:playlist?.description??'',tracks:playlist?.tracks,...(playlist?.mix?{mix:playlist.mix}:{}),...(validPlaylistCover(playlist?.cover)?{cover:playlist.cover}:{}),...(/^[A-Za-z0-9]{22}$/.test(playlist?.spotifyCover?.id||'')?{spotifyCover:{id:playlist.spotifyCover.id}}:{})});
 }
 export function createPlaylistFromSnapshot(snapshot,id){
  if(typeof id!=='string'||!id)throw Error('No se pudo crear la playlist.');
