@@ -245,9 +245,9 @@ export class Player extends EventTarget{
      if(observedAt-before<=128/ctx.sampleRate+.001)alignment=iosTailAlignment(item.tail,mediaTime,g.samples,ctx.sampleRate);
     }catch{}
    }
-   const at=ctx.currentTime,elapsed=at-observedAt;
-   const offset=Math.max(0,Math.min(item.tail.buffer.duration,alignment?.matched&&elapsed>=0&&elapsed<.035?alignment.offset+elapsed:audio.currentTime-item.tail.start));
-   const length=Math.min(this.crossfade+lead,item.tail.buffer.duration-offset,this.duration-audio.currentTime+(alignment?.matched?Math.max(0,-alignment.correction):0));
+   const at=ctx.currentTime,elapsed=at-observedAt,matched=alignment?.matched&&elapsed>=0&&elapsed<.035;
+   const offset=Math.max(0,Math.min(item.tail.buffer.duration,matched?alignment.offset+elapsed:audio.currentTime-item.tail.start));
+   const length=Math.min(this.crossfade+lead,item.tail.buffer.duration-offset,this.duration-audio.currentTime+(matched?Math.max(0,-alignment.correction):0));
    if(length<.12){node.disconnect();gain.disconnect();this.cancelCrossfade();return}
    const outgoingGain=g.level.gain.value*this.volume;gain.gain.setValueAtTime(outgoingGain,at);gain.gain.setValueAtTime(outgoingGain,Math.max(at,at+length-this.crossfade));gain.gain.linearRampToValueAtTime(0,at+length);node.start(at,offset,length);
    const tail={node,gain,timer:null};this.bufferTail=tail;node.onended=()=>{if(this.bufferTail===tail)this.stopBufferTail()};tail.timer=setTimeout(()=>{if(this.bufferTail===tail)this.stopBufferTail()},length*1000+150);
