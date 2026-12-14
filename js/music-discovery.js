@@ -632,17 +632,32 @@ export function createADN(source,stats=[],favorites=[],now=new Date()){
 
 // A search selection is generated from existing catalog evidence only.
 export function noiseSelection(source,artist,{stats=[],favorites=[],limit=50,random=Math.random}={}){
- const key=djCompact(artist),pool=[...new Map(source.filter(t=>t?.id).map(t=>[t.id,t])).values()];if(!key||!pool.length)return [];
- const own=pool.filter(t=>djNames(t).includes(key));if(!own.length)return [];
- const adn=createADN(pool,stats,favorites),links=artistConnections(pool,artist,30),related=new Map(links.nodes.map(n=>[n.key,n.score]));
- const order=(rows,score)=>rows.map(t=>({t,score:score(t)+random()*.22})).sort((a,b)=>b.score-a.score).map(x=>x.t);
- const primary=order(own,t=>adn.score(t)+(djNames(t)[0]===key?.65:0));
- const others=pool.filter(t=>!djNames(t).includes(key)),neighbors=others.filter(t=>djNames(t).some(a=>related.has(a)));
- const affinity=t=>Math.max(0,...djNames(t).map(a=>related.get(a)||0));
- const similar=order(neighbors,t=>affinity(t)+adn.score(t));
- const discover=order(others.filter(t=>!neighbors.includes(t)&&adn.score(t)>0),t=>adn.score(t));
- const cap=Math.max(1,Math.min(50,Math.floor(limit)||50)),a=primary.slice(0,Math.ceil(cap*.7)),b=similar.slice(0,Math.floor(cap*.2)),c=discover.slice(0,Math.floor(cap*.1));
- const used=new Set([...a,...b,...c].map(t=>t.id));for(const t of [...primary,...similar,...discover]){if(used.size>=cap)break;if(used.has(t.id))continue;used.add(t.id);(djNames(t).includes(key)?a:b).push(t)}
- const result=[];while(a.length||b.length||c.length){for(let n=0;n<3&&a.length;n++)result.push(a.shift());if(b.length)result.push(b.shift());else if(c.length)result.push(c.shift());if(result.length%10===9&&c.length)result.push(c.shift())}
+ const key=djCompact(artist),pool=[...new Map(source.filter(t=>t?.id&&t.visible!==false).map(t=>[t.id,t])).values()];if(!key||!pool.length)return [];
+ const i=indexFor(source),own=pool.filter(t=>djNames(t).includes(key)).map(t=>i.info(t));if(!own.length)return [];
+ const main=own.filter(p=>p.main===key),references=main.length?main:own,evidence=radioSceneEvidence(i),memo=new Map(),model=taste(i,stats,favorites,[]);
+ // Find a representative recording of the requested artist, rather than
+ // letting one favorite, feature, or unusual album define the selection.
+ const counts=new Map();for(const p of references){const scene=radioTrackScene(i,p,evidence);if(scene)add(counts,scene)}
+ const dominant=[...counts].sort((a,b)=>b[1]-a[1])[0]?.[0]||null;
+ const relevant=references.filter(p=>!dominant||radioTrackScene(i,p,evidence)===dominant);
+ const profiles=new Map();for(const p of relevant){const k=radioStyles(i,p).key;let row=profiles.get(k);if(!row)profiles.set(k,row={p,count:0});row.count++;if(popularityScore(i,p)>popularityScore(i,row.p))row.p=p}
+ const samples=[...profiles.values()].sort((a,b)=>b.count-a.count).slice(0,16);
+ const reference=samples.map(({p,count})=>({p,score:samples.reduce((n,x)=>n+x.count*(radioStyle(i,p,x.p,memo)?.score??(p.id===x.p.id?1:0)),0)+count*.1})).sort((a,b)=>b.score-a.score)[0]?.p||references[0];
+ const scene=radioTrackScene(i,reference,evidence),language=radioLanguage(reference.t);
+ const compatible=p=>{const other=radioTrackScene(i,p,evidence),lang=radioLanguage(p.t),style=radioStyle(i,reference,p,memo),audio=radioAudio(reference,p);
+  if(scene&&other&&scene!==other||language&&lang&&language!==lang||style?.best===0&&style.confidence>=.78||audio.strong>=2&&audio.score<.28)return false;
+  if(p.names.includes(key))return style===null||style.score>=.48||p.id===reference.id;
+  return (!scene||other===scene)&&style!==null&&style.score>=.62;
+ };
+ const primary=own.filter(compatible).sort((a,b)=>(radioStyle(i,reference,b,memo)?.score??.55)*2+(b.main===key?.65:0)+model.adn(b)*.18+popularityScore(i,b)-(radioStyle(i,reference,a,memo)?.score??.55)*2-(a.main===key?.65:0)-model.adn(a)*.18-popularityScore(i,a)).map(p=>p.t);
+ const others=pool.filter(t=>!djNames(t).includes(key)&&compatible(i.info(t)));
+ const cap=Math.max(1,Math.min(50,Math.floor(limit)||50));
+ // Reuse the exact radio ranking and sequencing policy for discoveries.
+ // No fallback to unrelated favorites, even if the selection is short.
+ const secondary=graphAutoplayBatch(others,stats,favorites,[],[],reference.t,[],[],cap,AUTOPLAY_TUNING_DEFAULTS,random,source,[reference.t],[]);
+ const a=primary.slice(0,Math.ceil(cap*.7)),b=secondary.slice(0,cap-a.length);
+ const used=new Set([...a,...b].map(t=>t.id));
+ for(const t of [...primary,...secondary]){if(used.size>=cap)break;if(used.has(t.id))continue;used.add(t.id);(djNames(t).includes(key)?a:b).push(t)}
+ const result=[];while(a.length||b.length){for(let n=0;n<3&&a.length;n++)result.push(a.shift());if(b.length)result.push(b.shift())}
  return result.slice(0,cap)
 }
