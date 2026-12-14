@@ -67,7 +67,7 @@ export class Player extends EventTarget{
  }
  bindAudio(audio){
   if(this.boundAudio.has(audio))return;this.boundAudio.add(audio);
-  audio.addEventListener('ended',()=>{if(audio===this.audio&&this.wantPlay&&!this.loading&&!this.fadePending?.mixStarting)this.next(true)});
+  audio.addEventListener('ended',()=>{if(audio===this.audio&&this.wantPlay&&!this.loading&&!this.fadePending?.mixStarting&&!(this.singleMedia&&this.bufferTail?.rateMix&&!this.bufferTail.nativeCommitted))this.next(true)});
   audio.addEventListener('loadedmetadata',()=>{if(audio===this.audio){this.applyPosition();this.bindMediaActions(true);this.syncMediaState()}});
   audio.addEventListener('seeked',()=>{if(audio===this.audio){if((this.singleMedia||this.fadePending?.decodedAndroid)&&this.fadePending?.mix&&this.fadePending?.incoming){this.seekHoldUntil=0;clearTimeout(this.fadePending.armWake);this.fadePending.armWake=0;}if(Date.now()>=this.nativeSeekUntil)this.syncMediaPosition(true);this.tickEffects()}});
   audio.addEventListener('canplay',()=>{if(audio===this.audio){this.applyPosition();this.bindMediaActions(true);this.syncMediaPosition(true);this.tickEffects()}});
@@ -400,10 +400,8 @@ export class Player extends EventTarget{
    // non-overlapping exit. A lagging/unknown native clock must not be
    // unmuted as if it were an exact delivery.
    if(!active()||audio.paused||audio.seeking||audio.readyState<2)return null;
-   if(last&&ctx.currentTime-last.clock<.12&&last.error>=0&&last.error<=.035&&iosStablePCM(history)){
-    return {at:Math.max(end,ctx.currentTime+.025),ramp:.008,verified:false,error:last.error};
-   }
-   return null;
+   // Do not label any approximate exit as a successful handoff.
+   tail.lastUnverifiedPCM=last;return null;
   }finally{if(active()&&this.audio===audio&&this.generation===tail.gen)this.pendingPosition=null}
  }
  // Confirm the outgoing native stream for the current generation using
@@ -498,7 +496,38 @@ export class Player extends EventTarget{
     const warmAt=Math.max(startIn+.08,end-(recovery?2.2:3.2));
     if(!await this.waitMixClock(warmAt,active)){if(active())throw Error('Audio clock suspended');return}
     const swap=await this.alignReverseIOS(item,tail,g,end,active);if(!active())return;
-    if(!swap||audio.paused||audio.seeking||audio.readyState<2)throw Error('Native mix handoff unavailable');
+    if(!swap||audio.paused||audio.seeking||audio.readyState<2){
+     // No blind overlap. If the decoded window reaches the actual end,
+     // finish that track without ever exposing an unverified native copy.
+     const referenceEnd=item.incoming.start+item.incoming.buffer.duration;
+     if(referenceEnd>=item.incoming.duration-.025){
+      const until=ctx.currentTime+Math.max(0,item.incoming.duration-tail.position());
+      if(await this.waitMixClock(until,active)){tail.completed=true;this.pendingPosition=null;this.stopBufferTail();if(this.wantPlay)void this.next(true)}
+      return;
+     }
+     // Bounded recovery when the device cannot produce matchable PCM.
+     // Remain on the decoded lane until a fresh attempt has been made;
+     // report it as degraded, never as a verified transition.
+     this.iosLastMixVerification={generation:gen,trackId:next.id,verified:false,error:tail.lastUnverifiedPCM?.error??null,recovery:true};
+     const last=tail.lastUnverifiedPCM;
+     const measured=last?iosTrackSeekLead(tail.seekAttempt,last):null;
+     const reserve=referenceEnd-tail.position();
+     if(reserve>.85&&await this.seekMutedMixIOS(tail,audio,()=>tail.position()+(measured??.15)+.06,active)){
+      if(!await this.waitMixClock(ctx.currentTime+.25,active))return;
+      let sample=null;try{sample=this.readReverseIOS(item,tail,g)}catch{}
+      if(sample&&sample.error>=0&&sample.error<=.12){
+       // Last-resort forward-only transfer, with no repeat or overlap.
+       const at=ctx.currentTime+.035,finish=at+.016;
+       tail.nativeScheduled=true;tail.nativeAudibleAt=at+.008;this.pendingPosition=null;
+       inc.gain.gain.cancelScheduledValues(at);inc.gain.gain.setValueAtTime(1,at);inc.gain.gain.linearRampToValueAtTime(0,at+.008);
+       g.fade.gain.cancelScheduledValues(at);g.fade.gain.setValueAtTime(0,at+.008);g.fade.gain.linearRampToValueAtTime(1,finish);
+       if(await this.waitMixClock(finish,active)){tail.nativeCommitted=true;tail.completed=true;this.stopBufferTail();this.syncMediaState();this.emit('update')}
+       return;
+      }
+     }
+     if(!active())return;
+     throw Error('Native mix handoff unavailable');
+    }
     // Both sides are scheduled together, not sequentially by JS callbacks.
     const handoff=swap.at,ramp=swap.ramp,finished=handoff+(swap.verified?ramp:2*ramp);
     this.pendingPosition=null;tail.nativeScheduled=true;tail.nativeAudibleAt=handoff+(swap.verified?0:ramp);
