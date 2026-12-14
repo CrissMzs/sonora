@@ -76,10 +76,9 @@ export function momentAtmosphere(minute,date=new Date()){
  // Keep the sun and moon away from the title, with a wide arc across the sky.
  const pos=angle=>({x:200-165*Math.cos(angle),y:372-195*Math.sin(angle)});
  const top=mix(a[2],b[2]),bottom=mix(a[3],b[3]),accent=mix(a[4],b[4]),haze=mix(a[5],b[5]),phase=momentMoonPhase(date);
- // Art-directed sky, not a positional ephemeris: near conjunction reserve
- // enough angular space for both discs and their halos, even when they pulse.
- const elongation=phase.phase*Math.PI*2,signed=elongation>Math.PI?elongation-Math.PI*2:elongation;
- const separation=(signed<0?-1:1)*Math.max(.95,Math.abs(signed)),lunarAngle=angle-separation,lunarAltitude=Math.sin(lunarAngle);
+ // Art-directed sky: the moon always follows the opposite point of the
+ // same orbit. Calendar phase controls illumination, not screen position.
+ const lunarAngle=angle+Math.PI,lunarAltitude=Math.sin(lunarAngle);
  const chrome=top.map(v=>Math.round(v*.50)),ink=top.map(v=>Math.round(v*.20+13));
  return {name:a[1],top:rgb(top),bottom:rgb(bottom),accent:rgb(accent),haze:rgb(haze),chrome:rgb(chrome),card:rgb(ink),sun:pos(angle),moon:pos(lunarAngle),phase,sunOpacity:clamp((elevation+.12)/.25),moonOpacity:clamp((lunarAltitude+.12)/.28)*Math.min(1,phase.light*6+.03),stars:clamp((-elevation+.04)/.35),day,twilight,angle:t/4,minute:t}
 }
