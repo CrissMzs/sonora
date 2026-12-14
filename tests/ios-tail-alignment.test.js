@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {iosTailAlignment,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan} from '../js/audio-preferences.js';
+import {iosTailAlignment,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,mixDecodeRates,decodeMixAudio,sliceMixAudio} from '../js/audio-preferences.js';
 test('aligns the outgoing decoded copy with the rendered original in both directions',()=>{
  const sr=48000,pcm=new Float32Array(sr*3);let seed=19,v=0;
  for(let i=0;i<pcm.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;v=.88*v+.12*(seed/2147483648-1);pcm[i]=v*.65+Math.sin(i*.031)*.12}
@@ -50,4 +50,27 @@ test('intentional incoming delay and adjusted outgoing rates retain the saved ti
  const late=iosMixStartPlan({now:10,observedAt:10,rendered:100.725,mark:100,duration:5,inDelay:.8,inStart:0,outRate:.8,inRate:1.25});
  assert.ok(Math.abs(late.phase-1)<1e-9);assert.ok(Math.abs(late.entrySource-.25)<1e-9);assert.equal(late.entryAt,late.at);
  assert.equal(iosMixStartPlan({now:10,observedAt:10,rendered:106,mark:100,duration:5}),null);
+});
+
+test('long mix sources choose a lower PCM rate instead of being rejected',()=>{
+ assert.equal(mixDecodeRates(120,48000)[0],48000);
+ assert.equal(mixDecodeRates(600,48000)[0],16000);
+ assert.equal(mixDecodeRates(3600,48000)[0],8000);
+ assert.equal(mixDecodeRates(7200,48000)[0],8000);
+ assert.ok(mixDecodeRates(600,48000).every(r=>r>=8000&&r<=48000));
+});
+test('mix decoding accepts audio past eight minutes and large compressed blobs',async()=>{
+ const blob={size:32*1024*1024,arrayBuffer:async()=>new ArrayBuffer(8)};
+ const decoded={length:48000*600,duration:600,sampleRate:48000};
+ const ctx={sampleRate:48000,decodeAudioData:async()=>decoded};
+ assert.equal(await decodeMixAudio(ctx,blob,0),decoded);
+ await assert.rejects(decodeMixAudio(ctx,blob,600,{aborted:true}),/Cancelado/);
+});
+test('trimmed mix window retains its absolute time and full track duration',async()=>{
+ const sr=8000,pcm=new Float32Array(sr*4);pcm[sr*2]=.75;
+ const decoded={sampleRate:sr,duration:4,length:pcm.length,numberOfChannels:1,getChannelData:()=>pcm};
+ const ctx={sampleRate:sr,createBuffer:(channels,n,rate)=>{const data=new Float32Array(n);return {sampleRate:rate,duration:n/rate,length:n,copyToChannel:a=>data.set(a),getChannelData:()=>data}}};
+ const out=await sliceMixAudio(ctx,decoded,1.25,3);
+ assert.equal(out.start,1.25);assert.equal(out.duration,4);assert.equal(out.buffer.duration,1.75);
+ assert.equal(out.buffer.getChannelData(0)[6000],.75);
 });
