@@ -3,6 +3,8 @@ export const MIX_CURVES=['outVolume','inVolume','outBass','inBass'];
 export const mixPair=(a,b)=>JSON.stringify([a,b]);
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const defaults={outVolume:[{t:0,v:1},{t:1,v:0}],inVolume:[{t:0,v:0},{t:1,v:1}],outBass:[{t:0,v:0},{t:1,v:0}],inBass:[{t:0,v:0},{t:1,v:0}]};
+export const MIX_RATE_RETURN=2;
+export const mixRate=v=>Math.round(clamp(Number(v)||1,.75,1.25)*100)/100;
 export function normalizeMix(raw){
  const duration=clamp(Number(raw?.duration)||6,1,25),curves={};
  for(const key of MIX_CURVES){const bass=key.endsWith('Bass'),base=defaults[key],points=new Map(base.map(p=>[p.t,p.v]));
@@ -11,7 +13,7 @@ export function normalizeMix(raw){
   if(!bass){points.set(0,base[0].v);points.set(1,base[1].v)}else{if(key==='outBass')points.set(0,0);points.set(1,0)}
   curves[key]=[...points].sort((a,b)=>a[0]-b[0]).map(([t,v])=>({t,v}));
  }
- return {duration,outOffset:Math.round(clamp(Number(raw?.outOffset)||0,-25,25)*100)/100,inOffset:Math.round(clamp(Number(raw?.inOffset)||0,-25,25)*100)/100,...curves}
+ return {duration,outRate:mixRate(raw?.outRate),inRate:mixRate(raw?.inRate),outOffset:Math.round(clamp(Number(raw?.outOffset)||0,-25,3600)*100)/100,inOffset:Math.round(clamp(Number(raw?.inOffset)||0,-25,3600)*100)/100,...curves}
 }
 export function mixCurveValue(points,t){if(t<=0)return points[0].v;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(t<=b.t)return a.v+(b.v-a.v)*(t-a.t)/(b.t-a.t)}return points.at(-1).v}
 export function scheduleMixCurve(param,points,at,length,scale=1){param.cancelScheduledValues(at);param.setValueAtTime(points[0].v*scale,at);for(const p of points.slice(1))param.linearRampToValueAtTime(p.v*scale,at+p.t*length)}
@@ -23,11 +25,25 @@ export function mixWaveform(buffer,start,length,count=110){
 
 // Negative incoming offset delays the first sample instead of seeking it.
 export function mixWindow(mix,outDuration,inDuration=Infinity){
+ const outRate=mixRate(mix.outRate),inRate=mixRate(mix.inRate);
  const duration=Math.min(mix.duration,Math.max(0,outDuration/2),Number.isFinite(inDuration)?Math.max(0,inDuration/2):Infinity);
- const outOffset=clamp(mix.outOffset,-Math.max(0,duration-.25),Math.max(0,outDuration-duration));
- const inOffset=clamp(mix.inOffset,-Math.max(0,duration-.25),Math.max(0,inDuration-duration));
- const outStart=Math.max(0,outDuration-duration-outOffset),outLength=Math.min(duration,outDuration-outStart),inDelay=Math.max(0,-inOffset);
+ const outSpan=duration*outRate, outMax=Math.max(0,outDuration*.45-outSpan),inMax=Math.max(0,Math.min(inDuration*.45,inDuration-duration*inRate));
+ const outOffset=clamp(mix.outOffset,-Math.max(0,duration-.25)*outRate,outMax);
+ const inOffset=clamp(mix.inOffset,-Math.max(0,duration-.25),inMax);
+ const outStart=Math.max(0,outDuration-outSpan-outOffset),outLength=Math.min(duration,(outDuration-outStart)/outRate),inDelay=Math.max(0,-inOffset);
  return {duration,outOffset,inOffset,outStart,outLength,inDelay,inStart:Math.max(0,inOffset)};
+}
+export function mixSourceElapsed(rate,hold,recovery,elapsed){
+ const t=Math.max(0,elapsed),h=Math.max(0,hold),r=Math.max(0,recovery),x=Math.min(r,Math.max(0,t-h));
+ return Math.min(t,h)*rate+(r?rate*x+(1-rate)*x*x/(2*r):0)+Math.max(0,t-h-r);
+}
+export function scheduleMixRate(param,rate,at,hold,recovery=MIX_RATE_RETURN){
+ param.setValueAtTime(rate,at);param.setValueAtTime(rate,at+hold);param.linearRampToValueAtTime(1,at+hold+recovery);
+}
+export function copyVolumeToBass(mix,lane){
+ const prefix=lane===0?'out':'in';
+ // Copy positions and relative attenuation, not a percentage as a dB value.
+ return normalizeMix({...mix,[prefix+'Bass']:mix[prefix+'Volume'].map(p=>({t:p.t,v:(p.v-1)*18}))});
 }
 export function mixRemaining(points,progress){const p=clamp(progress,0,.99999);return [{t:0,v:mixCurveValue(points,p)},...points.filter(x=>x.t>p).map(x=>({t:(x.t-p)/(1-p),v:x.v}))]}
 export function normalizePlaylistMix(raw,tracks){
