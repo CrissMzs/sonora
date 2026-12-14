@@ -6,7 +6,7 @@ const defaults={outVolume:[{t:0,v:1},{t:1,v:0}],inVolume:[{t:0,v:0},{t:1,v:1}],o
 export function normalizeMix(raw){
  const duration=clamp(Number(raw?.duration)||6,1,12),curves={};
  for(const key of MIX_CURVES){const bass=key.endsWith('Bass'),base=defaults[key],points=new Map(base.map(p=>[p.t,p.v]));
-  if(Array.isArray(raw?.[key]))for(const p of raw[key].slice(0,24)){if(!Number.isFinite(p?.t)||!Number.isFinite(p?.v))continue;points.set(Math.round(clamp(p.t,0,1)*1000)/1000,clamp(p.v,bass?-18:0,bass?6:1))}
+  if(Array.isArray(raw?.[key]))for(const p of raw[key].slice(0,24)){if(!Number.isFinite(p?.t)||!Number.isFinite(p?.v))continue;points.set(Math.round(clamp(p.t,0,1)*10000)/10000,clamp(p.v,bass?-18:0,bass?6:1))}
   // Gain endpoints ensure the handoff never ends in a level jump.
   if(!bass){points.set(0,base[0].v);points.set(1,base[1].v)}else{if(key==='outBass')points.set(0,0);points.set(1,0)}
   curves[key]=[...points].sort((a,b)=>a[0]-b[0]).map(([t,v])=>({t,v}));
