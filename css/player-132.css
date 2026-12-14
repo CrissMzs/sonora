@@ -860,3 +860,9 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #now-playing.moment-preview .now-art-space{padding-top:78px}
 @media(max-width:370px){#now-playing[data-moment-period] .connections-controls{margin-inline:-18px;padding-inline:18px}}
 @media(max-height:530px){#now-playing[data-moment-period] .connections-controls{gap:5px;padding-top:7px;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 6px)}#now-playing.moment-preview .moment-hour-bar:not([hidden]){top:48px}}
+
+.artwork-progress:not([hidden]){display:grid;gap:10px;padding:15px;margin:12px 0;border:1px solid var(--line);border-radius:18px;background:var(--panel);box-shadow:0 4px 16px #0001}
+.artwork-progress[hidden]{display:none}.artwork-progress>div{display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:13px}.artwork-progress [data-artwork-percent]{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:700}
+.artwork-progress progress{width:100%;height:6px;appearance:none;-webkit-appearance:none;border:0;border-radius:10px;background:var(--soft);overflow:hidden}
+.artwork-progress progress::-webkit-progress-bar{background:var(--soft);border-radius:10px}.artwork-progress progress::-webkit-progress-value{background:var(--accent);border-radius:10px;transition:width .25s ease}.artwork-progress progress::-moz-progress-bar{background:var(--accent)}
+.artwork-progress>small{font-size:11px;color:var(--muted)}#artist-picker button:disabled,#album-editor-form button:disabled{opacity:.48;cursor:wait}
