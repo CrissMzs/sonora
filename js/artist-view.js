@@ -45,3 +45,21 @@ export function localArtistReleaseKind(group){
  // A partial collection can contain only one track of a full album.
  return artistReleaseKind({name:group.title,total_tracks:rows.length>=7?rows.length:0});
 }
+
+const integratedIdentityKey=v=>nameKey(String(v||'').normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g,'').replace(/[‘’ʼ]/g,"'").replace(/[“”]/g,'"').replace(/[‐‑‒–—−]/g,'-').replace(/\s*([()\[\]])\s*/g,' $1 ').trim());
+const integratedTitleKey=v=>integratedIdentityKey(v).replace(/\s*(?:\(\s*(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?\s*\)|\[\s*(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?\s*\]|\s+-\s+(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?)$/i,'').trim();
+export function integratedAlbumIdentity(remote,album,local){
+ const title=integratedTitleKey(remote?.name),albumTitle=integratedIdentityKey(album?.name),artist=integratedIdentityKey(remote?.artists?.[0]?.name),owner=integratedIdentityKey(album?.artists?.[0]?.name);
+ if(!title||!albumTitle||!artist||title!==integratedTitleKey(local?.title)||albumTitle!==integratedIdentityKey(local?.album))return false;
+ const names=new Set([local.artist,...(local.artists||[])].map(integratedIdentityKey).filter(Boolean));
+ if(!names.has(artist)){const raw=String(local.artist||'');const primary=raw.split(/\s+(?:feat\.?|ft\.?|featuring)\s+|\s*[,;&]\s*|\s+\/\s+/iu)[0];if(integratedIdentityKey(primary)!==artist)return false}
+ const actualOwner=integratedIdentityKey(local.albumArtist);if(owner&&actualOwner&&actualOwner!==owner&&!names.has(owner))return false;
+ return true;
+}
+export function matchIntegratedAlbumRows(remoteTracks,album,localRows,visibleRows=[],pendingRows=[]){
+ const localIds=new Set(localRows.map(t=>t.id)),used=new Set(),usedPending=new Set(),all=[...new Map([...visibleRows,...localRows].filter(t=>t.visible!==false).map(t=>[t.id,t])).values()];
+ const gap=(remote,t)=>remote.duration_ms&&t.duration?Math.abs(remote.duration_ms/1000-t.duration):Infinity;
+ const choose=(remote,rows,seen)=>{const candidates=rows.filter(t=>!seen.has(t.id)&&integratedAlbumIdentity(remote,album,t));candidates.sort((x,y)=>Number(localIds.has(y.id))-Number(localIds.has(x.id))||Number(Number(y.trackNumber)===Number(remote.track_number||remote.track_position))-Number(Number(x.trackNumber)===Number(remote.track_number||remote.track_position))||gap(remote,x)-gap(remote,y)||String(x.id).localeCompare(String(y.id)));return candidates[0]||null};
+ return remoteTracks.map((remote,index)=>{const local=choose(remote,all,used);if(local)used.add(local.id);const pending=local?null:choose(remote,pendingRows,usedPending);if(pending)usedPending.add(pending.id);return {remote,local,pending:!!pending,position:Number(remote.track_number||remote.track_position)||index+1}});
+}
+export function unmatchedIntegratedAlbumRows(items,album,localRows){const used=new Set(items.map(x=>x.local?.id).filter(Boolean));return localRows.filter(t=>!used.has(t.id)&&!items.some(x=>x.local&&integratedAlbumIdentity(x.remote,album,t)))}

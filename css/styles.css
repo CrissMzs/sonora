@@ -1774,3 +1774,15 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 .integrated-choice-scroll>button>span{flex:1;min-width:0;overflow-wrap:anywhere}.integrated-choice-scroll>button>small{color:var(--muted);font-variant-numeric:tabular-nums}.integrated-choice-scroll>button>svg{width:15px;height:15px;flex:none;color:var(--accent)}
 .integrated-choice-scroll>button:active{background:var(--accent-soft)}.integrated-choice-wait{font-size:12px;color:var(--muted);padding:8px 12px}
 @media(prefers-reduced-motion:reduce){.integrated-ring-wait .integrated-ring-fill{animation:none}}
+
+/* Integrated imports: contain ring and icon in the actual mobile button box. */
+.track.integrated-remote-track{gap:6px;min-width:0;padding-inline:4px}
+.integrated-remote-copy{gap:8px;min-width:0}
+.integrated-remote-copy>.album-track-number{flex:0 0 20px;width:20px;text-align:center}
+.track .icon-btn.integrated-cloud,.album-admin-actions .icon-btn.integrated-cloud{box-sizing:border-box;flex:0 0 36px!important;width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;max-width:36px!important;max-height:36px!important;margin:0;padding:0!important;display:grid!important;place-items:center!important;grid-template:1fr/1fr;overflow:hidden!important;border-radius:50%;isolation:isolate}
+.integrated-cloud.integrated-busy{overflow:hidden!important}
+.integrated-cloud>.integrated-ring{width:30px!important;height:30px!important;min-width:30px!important;min-height:30px!important;max-width:30px!important;max-height:30px!important;flex:0 0 30px!important;overflow:hidden!important;justify-self:center;align-self:center}
+.integrated-cloud>.integrated-ring>.integrated-ring-svg{overflow:hidden!important}
+.integrated-cloud>.integrated-ring>.integrated-ring-icon>svg{width:16px!important;height:16px!important;max-width:16px!important;max-height:16px!important}
+.integrated-task-tip{min-width:0;box-sizing:border-box;overflow:hidden}
+.integrated-task-tip>.integrated-ring{flex:0 0 34px!important;width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;overflow:hidden!important}
