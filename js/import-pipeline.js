@@ -87,25 +87,61 @@ export function storeDeviceProfile(nav={},lowConsumption=true){
  const limit=()=>storeProcessLimit(lowConsumption);
  return {get downloadLimit(){return limit()},get encodeLimit(){return limit()},get uploadLimit(){return limit()},...(mobile?{rawBudget:24*MiB,compressedBudget:24*MiB,readyCapacity:10,pcmBudget:192*MiB,retryBudget:12*MiB,retryCapacity:6}:{rawBudget:STORE_RAW_BUDGET,compressedBudget:STORE_COMPRESSED_BUDGET,readyCapacity:STORE_READY_CAPACITY,pcmBudget:Infinity,retryBudget:48*MiB,retryCapacity:25})};
 }
+// Adaptive pressure control is a best-effort guard, not an OS crash predictor.
+export function storePressureLevel({lag=0,heapRatio=0,rawRatio=0,pcmRatio=0,outputRatio=0,memoryError=false}={}){
+ if(memoryError)return {level:2,reason:'Error de memoria'};
+ if(lag>=500)return {level:2,reason:'Respuesta del dispositivo lenta'};
+ if(heapRatio>=.90||pcmRatio>=.95)return {level:2,reason:'Presión de memoria alta'};
+ if(lag>=180)return {level:1,reason:'Respuesta del dispositivo lenta'};
+ if(heapRatio>=.80||pcmRatio>=.75||rawRatio>=.80&&outputRatio>=.75)return {level:1,reason:'Memoria en uso elevada'};
+ return {level:0,reason:''}
+}
+export function createStoreAdaptiveLimiter({recoveryMs=15000}={}){
+ let cap=null,stableSince=null,reason='';
+ return {update({base,enabled=true,now,pressure={level:0,reason:''}}){
+  base=Math.max(1,Math.min(3,Math.floor(Number(base)||2)));
+  if(!enabled){cap=null;stableSince=null;reason='';return {limit:base,limited:false,reason:''}}
+  if(cap===null)cap=base;
+  cap=Math.min(cap,base);
+  if(pressure.level>0){
+   cap=Math.min(cap,pressure.level>=2?1:Math.max(1,base-1));stableSince=null;reason=pressure.reason;
+  }else if(cap<base){
+   if(stableSince===null)stableSince=now;
+   if(now-stableSince>=recoveryMs){cap++;stableSince=now}
+  }else{stableSince=null;reason=''}
+  if(cap===base)reason='';
+  return {limit:cap,limited:cap<base,reason:cap<base?(reason||'Recuperación gradual'):''}
+ }}
+}
+const storeMemoryFailure=e=>/out of memory|memory limit|not enough memory|insufficient memory|allocation failed|failed to allocate|cannot allocate|could not allocate|array buffer allocation|memoria insuficiente|sin memoria/i.test(String(e?.message||e||''));
+const storeClock=()=>globalThis.performance?.now?.()??Date.now();
+const storeVisible=()=>globalThis.document?.hidden!==true;
+const storeHeapRatio=()=>{try{const m=globalThis.performance?.memory;return m?.jsHeapSizeLimit>0?m.usedJSHeapSize/m.jsHeapSizeLimit:0}catch{return 0}};
+const storeRatio=(bytes,budget)=>Number.isFinite(budget)&&budget>0?bytes/budget:0;
 export function estimateStorePcm(duration){
  const seconds=Number(duration);return seconds>0&&Number.isFinite(seconds)?Math.ceil(seconds*48000*2*4*1.25):192*MiB;
 }
 
 export function storeHeavyAudio(bytes,duration,profile=storeDeviceProfile()){return Number(bytes)>Math.min(25*MiB,profile.rawBudget)||Number(duration)>1200||estimateStorePcm(duration)>profile.pcmBudget}
-export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,estimatePcm=()=>0,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false,profile=storeDeviceProfile(),onQueue=()=>{},isHeavy=item=>storeHeavyAudio(sizeOf(item),item?.durationHint,profile)||(item&&typeof item==='object'&&'durationHint'in item&&!(Number(item.durationHint)>0))}){
+export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,estimatePcm=()=>0,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false,profile=storeDeviceProfile(),adaptiveMode=false,onQueue=()=>{},isHeavy=item=>storeHeavyAudio(sizeOf(item),item?.durationHint,profile)||(item&&typeof item==='object'&&'durationHint'in item&&!(Number(item.durationHint)>0))}){
  const work=new Set(),raw=[],ready=[],remaining=[],heavy=[];let serialCount=0;
  let cursor=0,down=0,encoding=0,up=0,rawBytes=0,outputBytes=0,outputSlots=0,pcmBytes=0,cachedCount=0,wake=null,fatal=null;
  const {rawBudget,compressedBudget,readyCapacity,pcmBudget}=profile;
+ const limiter=createStoreAdaptiveLimiter(),adaptiveEnabled=()=>typeof adaptiveMode==='function'?adaptiveMode()!==false:adaptiveMode===true;
+ let lag=0,memoryErrorUntil=0,adaptiveStatus={limit:profile.downloadLimit,limited:false,reason:''};
+ function pressure(){return storePressureLevel({lag,heapRatio:storeHeapRatio(),rawRatio:storeRatio(rawBytes,rawBudget),outputRatio:storeRatio(outputBytes,compressedBudget),pcmRatio:storeRatio(pcmBytes,Number.isFinite(pcmBudget)?pcmBudget:384*MiB),memoryError:storeClock()<memoryErrorUntil})}
+ function refreshAdaptive(){adaptiveStatus=limiter.update({base:Math.max(profile.downloadLimit,profile.encodeLimit,profile.uploadLimit),enabled:adaptiveEnabled(),now:storeClock(),pressure:adaptiveEnabled()?pressure():{level:0}});return adaptiveStatus.limit}
+ function markMemoryFailure(e){if(adaptiveEnabled()&&storeMemoryFailure(e))memoryErrorUntil=storeClock()+20000}
  function append(incoming){for(const item of incoming){if(isHeavy(item)){heavy.push(item);continue}const payload=preparedFor(item);if(payload){const output=Math.max(1,Number(payload.blob?.size)||1);ready.push({item,payload,output,cached:true});outputSlots++;outputBytes+=output;cachedCount++}else remaining.push(item)}}
  append(items);
  // A single wake-up subscription, not Promise.race over the same unresolved
  // tasks on every poll. Long transfers must not accumulate promise reactions.
  function signal(){wake?.()}
  function waitForChange(poll){
-  return new Promise(resolve=>{let timer;const resume=()=>{clearTimeout(timer);if(wake===resume)wake=null;resolve()};wake=resume;if(poll)timer=setTimeout(resume,500)})
+  return new Promise(resolve=>{let timer;const started=storeClock(),observe=poll&&adaptiveEnabled()&&work.size>0&&storeVisible();const resume=()=>{clearTimeout(timer);if(wake===resume)wake=null;lag=observe&&storeVisible()?Math.max(0,storeClock()-started-500):0;resolve()};wake=resume;if(poll)timer=setTimeout(resume,500)})
  }
  function launch(item,action,finish){
-  const task=Promise.resolve().then(action).catch(e=>{try{failed(item,e)}catch(err){fatal??=err}}).finally(()=>{finish();work.delete(task);signal()});
+  const task=Promise.resolve().then(action).catch(e=>{markMemoryFailure(e);try{failed(item,e)}catch(err){fatal??=err}}).finally(()=>{finish();work.delete(task);signal()});
   work.add(task);
  }
  function room(bytes,extra,limit){return bytes===0||bytes+extra<=limit}
@@ -114,13 +150,14 @@ export async function runStoreStreamingPipeline(items,{download,prepare,upload,f
    append(pull()||[]);
    // Read the live preference at each scheduling pass. Existing transfers finish
    // normally when the cap is lowered; no new slot is reserved above the cap.
-   const {downloadLimit,encodeLimit,uploadLimit}=profile;
+   const cap=refreshAdaptive();
+   const downloadLimit=Math.min(profile.downloadLimit,cap),encodeLimit=Math.min(profile.encodeLimit,cap),uploadLimit=Math.min(profile.uploadLimit,cap);
    // Uploads always get first claim on the available slots.
    while(up<uploadLimit&&ready.length){
     const entry=ready.shift();up++;
     launch(entry.item,()=>upload(entry.item,entry.payload),()=>{up--;outputSlots--;outputBytes-=entry.output;entry.payload=null});
    }
-   while(encoding<encodeLimit&&raw.length&&outputSlots<readyCapacity){
+   while(encoding<Math.min(encodeLimit,refreshAdaptive())&&raw.length&&outputSlots<readyCapacity){
     const entry=raw[0],estimate=Math.max(1,Number(estimateOutput(entry.item))||1),pcm=Math.max(0,Number(estimatePcm(entry.item))||0);
     if(!room(outputBytes,estimate,compressedBudget)||!room(pcmBytes,pcm,pcmBudget))break;
     raw.shift();encoding++;outputSlots++;outputBytes+=estimate;pcmBytes+=pcm;
@@ -131,7 +168,7 @@ export async function runStoreStreamingPipeline(items,{download,prepare,upload,f
      outputBytes+=output-estimate;ready.push({item:entry.item,payload,output});queued=true;
     },()=>{entry.file=null;encoding--;rawBytes-=entry.bytes;pcmBytes-=pcm;if(!queued){outputSlots--;outputBytes-=estimate}});
    }
-   while(cursor<remaining.length&&down<downloadLimit&&raw.length+down<downloadLimit+encodeLimit&&!ready.some(entry=>entry.cached)){
+   while(cursor<remaining.length&&down<Math.min(downloadLimit,refreshAdaptive())&&raw.length+down<downloadLimit+encodeLimit&&!ready.some(entry=>entry.cached)){
     const item=remaining[cursor],bytes=Math.max(1,Number(sizeOf(item))||1);
     if(!room(rawBytes,bytes,rawBudget))break;
     remaining[cursor++]=null;down++;rawBytes+=bytes;let queued=false;
@@ -139,13 +176,13 @@ export async function runStoreStreamingPipeline(items,{download,prepare,upload,f
    }
   }
   const queued=remaining.length-cursor,blocked=queued>0&&down===0?(rawBytes>0?'memory':'scheduler'):heavy.length&&!keepOpen()?'heavy':heavy.length?'deferred':'';
-  try{onQueue({queued:queued+heavy.length,down,encoding,up,raw:raw.length,ready:ready.length,rawBytes,outputBytes,blocked,deferred:heavy.length,serial:false})}catch{}
+  try{onQueue({queued:queued+heavy.length,down,encoding,up,raw:raw.length,ready:ready.length,rawBytes,outputBytes,blocked,deferred:heavy.length,serial:false,adaptiveLimit:adaptiveStatus.limit,adaptiveLimited:adaptiveStatus.limited,adaptiveReason:adaptiveStatus.reason})}catch{}
   if(!work.size){
    if(fatal||!canContinue())break;
    if(!keepOpen()&&cursor===remaining.length&&!raw.length&&!ready.length&&heavy.length){
     const item=heavy.shift();serialCount++;let file=null,payload=null;
-    const status=(stage)=>{try{onQueue({queued:heavy.length,down:stage==='download'?1:0,encoding:stage==='prepare'?1:0,up:stage==='upload'?1:0,raw:0,ready:0,rawBytes:file?.size||0,outputBytes:payload?.blob?.size||0,blocked:'heavy',deferred:heavy.length,serial:true})}catch{}};
-    try{payload=preparedFor(item);if(!payload){status('download');file=await download(item);if(file&&canContinue()){status('prepare');payload=await prepare(item,file);file=null}}if(payload&&canContinue()){status('upload');await upload(item,payload)}}catch(e){try{failed(item,e)}catch(err){fatal??=err}}finally{file=null;payload=null}continue;
+    const status=(stage)=>{try{onQueue({queued:heavy.length,down:stage==='download'?1:0,encoding:stage==='prepare'?1:0,up:stage==='upload'?1:0,raw:0,ready:0,rawBytes:file?.size||0,outputBytes:payload?.blob?.size||0,blocked:'heavy',deferred:heavy.length,serial:true,adaptiveLimit:1,adaptiveLimited:adaptiveStatus.limited,adaptiveReason:adaptiveStatus.reason})}catch{}};
+    try{payload=preparedFor(item);if(!payload){status('download');file=await download(item);if(file&&canContinue()){status('prepare');payload=await prepare(item,file);file=null}}if(payload&&canContinue()){status('upload');await upload(item,payload)}}catch(e){markMemoryFailure(e);try{failed(item,e)}catch(err){fatal??=err}}finally{file=null;payload=null}continue;
    }
    if(!keepOpen())break;await waitForChange(true);continue
   }
