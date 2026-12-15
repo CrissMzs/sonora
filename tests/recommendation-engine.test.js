@@ -275,3 +275,16 @@ test('English hip-hop broad tags never reopen a confirmed Latin conflict or an e
  const all=[a,b,c,d];assert.deepEqual(ids(graphAutoplayBatch(all,[],['c','d'],[],[],a,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all)),['b']);
  assert.deepEqual(graphAutoplayBatch(all,[],['c','d'],[],[],a,[],['b'],16,AUTOPLAY_TUNING_DEFAULTS,rng,all),[]);
 });
+
+test('automatic radio never cancels or reranks the live iOS handoff',()=>{
+ const src=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
+ const guard=src.slice(src.indexOf('function autoplayHandoffBusy'),src.indexOf('function refillFlow'));
+ const clear=src.slice(src.indexOf('function clearAutoFlow'),src.indexOf('// The map and queue'));
+ const run=new Function(guard+"\n"+clear+"\nlet autoFlowAttempt=null,cancelled=0;const player={singleMedia:true,bufferTail:{},fadePending:null,queue:[{queueId:'current'},{queueId:'old',autoFlow:true}],upcomingTracks(){return this.queue.slice(1)},cancelCrossfade(){cancelled++},reindex(){}};return {player,guard:autoplayHandoffBusy,clear:clearAutoFlow,count:()=>cancelled}")();
+ assert.equal(run.guard(run.player),true);assert.equal(run.clear(),true);assert.equal(run.count(),0);
+ run.player.bufferTail=null;run.player.fadePending={starting:true,track:{queueId:'new'}};assert.equal(run.guard(run.player),true);
+ run.player.fadePending.starting=false;assert.equal(run.guard(run.player),false);
+ run.player.queue.push({queueId:'new',autoFlow:true});run.clear();assert.equal(run.count(),1);
+ assert(src.includes('if(autoplayHandoffBusy(player)&&!(force&&player.audio.ended&&!player.bufferTail))return;'));
+ assert(!src.includes('if(stale.size){player.cancelCrossfade()'));
+});
