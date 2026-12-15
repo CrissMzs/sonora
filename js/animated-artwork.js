@@ -7,11 +7,12 @@ const MAX_MANIFEST=128*1024, MAX_DURATION=45, DAY=86400000;
 const fail=()=>{throw Error('Portada animada no compatible')};
 const abort=signal=>{if(signal.aborted)throw signal.reason||new DOMException('Abortado','AbortError')};
 const normalize=s=>String(s||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-export function motionAlbum(artist,album){
+export function motionAlbum(artist,album,scope='local'){
  artist=String(artist||'').trim().slice(0,200);album=String(album||'').trim().slice(0,200);
  const a=normalize(artist),b=normalize(album);
  if(!a||!b||['sencillos','singles','unknown','desconocido','sin album'].includes(b))return null;
- return {artist,album,key:JSON.stringify([a,b])};
+ // Scope is private and used solely as an IndexedDB key, never in the external request.
+ return {artist,album,key:JSON.stringify([String(scope||'local').slice(0,200),a,b])};
 }
 function appleURL(value,base){
  const u=new URL(value,base);
@@ -148,44 +149,57 @@ export async function writeMotionCache(key,blob){
 export function createMotionController({read=readMotionCache,write=writeMotionCache,load=fetchMotionArtwork,show,hide,delay=750,timeout=18000}){
  let active=null;
  function stop(){if(active){active.controller.abort();clearTimeout(active.timer);clearTimeout(active.deadline);active=null}hide()}
- function update(album,{visible,enabled,online,networkAllowed=true}){
-  if(!album||!visible||!enabled){if(active)stop();return}
+ function update(album,{visible,enabled,online,networkAllowed=true,transitioning=false}){
+  if(!album||!visible||!enabled||transitioning){if(active)stop();return}
   const network=online&&networkAllowed;
   if(active?.key===album.key&&(active.network===network||active.ready))return;
   stop();
   const controller=new AbortController(),task={key:album.key,network,controller,ready:false};active=task;
   const valid=()=>active===task&&!controller.signal.aborted;
+  // Read the local cache quickly after a transition; only a network miss
+  // waits out the full debounce, so changing songs never delays the static flip.
+  const started=Date.now();
   task.timer=setTimeout(async()=>{
    task.deadline=setTimeout(()=>controller.abort(),timeout);
    try{
     const cached=await read(task.key).catch(()=>null);if(!valid())return;
     if(cached){task.ready=true;if(cached.blob)show(cached.blob);return}
     if(!network)return;
+    const remaining=delay-(Date.now()-started);
+    if(remaining>0)await new Promise((resolve,reject)=>{
+     const signal=controller.signal;const cancel=()=>{clearTimeout(task.timer);reject(signal.reason)};
+     signal.addEventListener('abort',cancel,{once:true});
+     task.timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve()},remaining);
+    });
+    if(!valid())return;
     const blob=await load(album,{signal:controller.signal});if(!valid())return;
     task.ready=true;
     if(blob)show(blob);
     // Store asynchronously. A disabled/closed or changed player cannot start another download.
     if(valid())void write(task.key,blob).catch(()=>{});
    }catch{}finally{clearTimeout(task.deadline)}
-  },delay);
+  },Math.min(delay,100));
  }
  return {update,stop};
 }
-export function mountMotionArtwork(host){
+export function mountMotionArtwork(host,options={}){
  let video=null,objectURL='';
  function hide(){
-  if(video){video.pause();video.removeAttribute('src');video.load();video.remove();video=null}
+  // Reveal the decoded original first. Then release the video decoder and GPU
+  // surface so the existing cover flip only animates the static images.
+  host.classList.remove('motion-cover-playing');
+  if(video){const old=video;video=null;old.pause();old.removeAttribute('src');old.load();old.remove()}
   if(objectURL){URL.revokeObjectURL(objectURL);objectURL=''}
  }
  function show(blob){
-  hide();const el=document.createElement('video');video=el;objectURL=URL.createObjectURL(blob);
+  hide();const el=host.ownerDocument.createElement('video');video=el;objectURL=URL.createObjectURL(blob);
   el.className='noise-animated-cover';el.muted=true;el.defaultMuted=true;el.loop=true;el.playsInline=true;el.disablePictureInPicture=true;el.disableRemotePlayback=true;
   el.setAttribute('aria-hidden','true');el.setAttribute('playsinline','');el.setAttribute('muted','');el.preload='metadata';
   el.style.cssText='position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;pointer-events:none;opacity:0;z-index:1';
-  el.addEventListener('playing',()=>{if(video===el)el.style.opacity='1'},{once:true});
+  el.addEventListener('playing',()=>{if(video===el){el.style.opacity='1';host.classList.add('motion-cover-playing')}},{once:true});
   el.addEventListener('error',()=>{if(video===el)hide()},{once:true});
   el.src=objectURL;host.append(el);
   Promise.resolve(el.play()).catch(()=>{if(video===el)hide()});
  }
- return createMotionController({show,hide});
+ return createMotionController({...options,show,hide});
 }
