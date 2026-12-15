@@ -30,8 +30,28 @@ test('random recap playback starts strictly before the midpoint and never repeat
 
 test('production recap defaults to the last seven days only',()=>{assert.equal(WRAPPED_DEMO,false);assert.equal(showMonthlyWrapped(new Date(2026,11,8)),false);assert.equal(showMonthlyWrapped(new Date(2026,11,24)),false);assert.equal(showMonthlyWrapped(new Date(2026,11,25)),true);assert.equal(showMonthlyWrapped(new Date(2027,0,1)),false);assert.equal(showMonthlyWrapped(new Date(2027,1,22)),true)});
 
-import {listeningRecords,heatmapDays,streakTier,forgottenTrack} from '../js/listening-insights.js';
+import {listeningRecords,heatmapDays,heatmapCalendar,streakTier,forgottenTrack} from '../js/listening-insights.js';
 test('global streak crosses month boundaries; monthly streak and loop count are isolated',()=>{
  const rows=[{id:'a',day:'2026-11-30',artist:'A',title:'A',seconds:60,plays:1},{id:'a',day:'2026-12-01',artist:'A',title:'A',seconds:60,plays:2,loopMax:2},{id:'b',day:'2026-12-02',artist:'B',title:'B',seconds:600,plays:6,loopMax:4},{id:'a',day:'2026-12-02',artist:'A',title:'A',seconds:60,plays:1}];
  const global=listeningRecords(rows,'2026-12-03'),month=monthlySummary(rows,new Date(2026,11,3));assert.equal(global.current,3);assert.equal(month.records.longest,2);assert.equal(month.records.loop.count,4);assert.equal(month.obsession.id,'a');assert.equal(month.songs[0].id,'b');assert.equal(global.bestDay.seconds,660);assert.equal(heatmapDays(rows,'2026-12-03').length,84);assert.equal(listeningRecords(rows,'2026-12-04').current,0);assert.deepEqual([0,2,3,10,11,50,51].map(streakTier),['off','off','lit','lit','strong','strong','purple']);assert.equal(forgottenTrack([{id:'a'},{id:'c'}],rows,'2027-01-05',{random:()=>0}).id,'a');
+});
+
+test('monthly heatmap normalizes actual listening totals independently per month and user',()=>{
+ const rows=[{id:'a',day:'2026-11-29',seconds:3600},{id:'b',day:'2026-11-30',seconds:7200},{id:'a',day:'2026-12-01',seconds:7200},{id:'b',day:'2026-12-02',seconds:36000},{id:'c',day:'2026-12-02',seconds:36000},{id:'x',day:'2026-12-20',seconds:999999}];
+ const days=heatmapDays(rows,'2026-12-03',6),by=day=>days.find(x=>x.day===day);
+ assert.equal(by('2026-11-29').ratio,.5);assert.equal(by('2026-11-30').level,4);assert.equal(by('2026-12-01').ratio,.1);assert.equal(by('2026-12-02').peak,72000);assert.equal(by('2026-12-02').level,4);assert.equal(by('2026-12-03').level,0);
+ assert.equal(heatmapDays([{id:'a',day:'2026-12-03',seconds:60}],'2026-12-03',1)[0].level,4);
+ assert.equal(heatmapCalendar(rows,'2026-12-03').peak,72000);
+ assert.equal(heatmapCalendar([], '2026-12-03').peak,0);
+});
+test('heatmap keeps calendar padding and uses peaks outside the visible window',()=>{
+ const rows=[{id:'a',day:'2026-12-01',seconds:10000},{id:'b',day:'2026-12-14',seconds:1000}];
+ const calendar=heatmapCalendar(rows,'2026-12-14',2);
+ assert.equal(calendar.weeks,2);assert.equal(calendar.cells.length,14);assert.equal(calendar.cells.filter(Boolean).length,2);
+ assert.equal(calendar.cells.find(x=>x?.day==='2026-12-14').ratio,.1);
+});
+test('monthly recap distinguishes missing artist portraits from song artwork',()=>{
+ const s=monthlySummary([{id:'a',day:'2026-12-01',title:'A song',artist:'A',seconds:60,plays:1}],new Date(2026,11,8));
+ assert.ok(storyMarkup(s,0).includes('#i-user'));
+ assert.ok(storyMarkup(s,2).includes('#i-music'));
 });
