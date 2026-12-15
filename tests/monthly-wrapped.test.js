@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {WRAPPED_DEMO,monthWindow,showMonthlyWrapped,monthlySummary,storyGesture,storyMarkup,STORY_DURATIONS,recapStartPosition} from '../js/monthly-wrapped.js';
+import {capsuleName,WRAPPED_DEMO,monthWindow,showMonthlyWrapped,monthlySummary,storyGesture,storyMarkup,STORY_DURATIONS,recapStartPosition} from '../js/monthly-wrapped.js';
 test('calendar month and last seven days, including leap years',()=>{
  assert.equal(monthWindow(new Date(2024,1,23)).lastWeek,true);
  assert.equal(showMonthlyWrapped(new Date(2024,1,22),false),false);
@@ -16,10 +16,10 @@ test('actual month excludes past and future dates; artists by seconds and songs 
 test('edge taps navigate, hold freezes, downward swipe closes',()=>{
  assert.equal(storyGesture(0,0,100,30,400),'previous');assert.equal(storyGesture(0,0,100,370,400),'next');assert.equal(storyGesture(0,0,500,370,400),'hold');assert.equal(storyGesture(5,110,300,200,400),'close');assert.equal(storyGesture(100,5,100,350,400),'hold');
 });
-test('eleven distinct slides, escaped names and no fabricated ranks',()=>{
+test('twelve distinct slides, escaped names and no fabricated ranks',()=>{
  const s=monthlySummary([{id:'x',title:'<script>',artist:'A',day:'2026-12-01',seconds:60,plays:1}],new Date(2026,11,8));
- assert.equal(STORY_DURATIONS.length,11);const pages=STORY_DURATIONS.map((_,i)=>storyMarkup(s,i));
- assert.equal(new Set(pages).size,11);assert.ok(pages[2].includes('&lt;script&gt;'));assert.ok(!pages[2].includes('<script>'));assert.ok(!pages[3].includes('>02<'));
+ assert.equal(STORY_DURATIONS.length,12);const pages=STORY_DURATIONS.map((_,i)=>storyMarkup(s,i));
+ assert.equal(new Set(pages).size,12);assert.ok(pages[2].includes('&lt;script&gt;'));assert.ok(!pages[2].includes('<script>'));assert.ok(!pages[3].includes('>02<'));
 });
 
 test('all calendar months expose their own index',()=>{for(let i=0;i<12;i++)assert.equal(monthWindow(new Date(2026,i,1)).month,i+1)});
@@ -54,4 +54,18 @@ test('monthly recap distinguishes missing artist portraits from song artwork',()
  const s=monthlySummary([{id:'a',day:'2026-12-01',title:'A song',artist:'A',seconds:60,plays:1}],new Date(2026,11,8));
  assert.ok(storyMarkup(s,0).includes('#i-user'));
  assert.ok(storyMarkup(s,2).includes('#i-music'));
+});
+
+test('Time Capsule is the last story and contains at most 25 actual songs of the selected month',()=>{
+ const rows=Array.from({length:32},(_,i)=>({id:'t'+i,day:'2026-12-02',artist:'Artist',title:'Song '+i,seconds:(i+1)*60,plays:i+1}));
+ rows.push({id:'old',day:'2026-11-30',artist:'Other',title:'Old',seconds:99999,plays:999});
+ rows.push({id:'future',day:'2026-12-30',artist:'Other',title:'Future',seconds:99999,plays:999});
+ rows.push({...rows[31],seconds:100,plays:1});
+ const s=monthlySummary(rows,new Date(2026,11,14));
+ assert.equal(capsuleName(s),'Nøise Capsule Dic. 2026');
+ assert.equal(s.capsule.length,25);assert.equal(s.capsule[0].id,'t31');assert.equal(new Set(s.capsule.map(x=>x.id)).size,25);
+ assert.ok(!s.capsule.some(x=>['old','future'].includes(x.id)));
+ const html=storyMarkup(s,STORY_DURATIONS.length-1);
+ assert.ok(html.includes('Time Capsule')&&html.includes('data-recap-capsule')&&html.includes('25 canciones'));
+ assert.ok(!storyMarkup(monthlySummary([],new Date(2026,11,14)),STORY_DURATIONS.length-1).includes('data-recap-capsule'));
 });

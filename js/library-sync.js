@@ -147,7 +147,7 @@ export function listenTracker(player,record,{onDecision=()=>{},scope=()=>null}={
   onDecision(d.track,kind,d.day)
  }
  function cover(from,to){if(!decision||to<=from)return;const ranges=decision.intervals;let a=Math.max(0,from),b=Math.min(decision.duration,to);if(b<=a)return;let i=0;while(i<ranges.length&&ranges[i][1]<a)i++;let j=i;while(j<ranges.length&&ranges[j][0]<=b){a=Math.min(a,ranges[j][0]);b=Math.max(b,ranges[j][1]);j++}ranges.splice(i,j-i,[a,b])}
- function flush(){if(buffer){const b=buffer;buffer=null;record(b.track,b.seconds,b.local,b.plays,b.day,b.loopMax||0,b.slot)}}
+ function flush(){if(buffer){const b=buffer;buffer=null;record(b.track,b.seconds,b.local,b.plays,b.day,b.loopMax||0,b.slot,b.entryKey)}}
  function reset(){prev=null}
  function sample(){
   const t=player.track,now=performance.now(),position=audio.currentTime,key=t?player.generation+':'+t.id:'';
@@ -162,7 +162,7 @@ export function listenTracker(player,record,{onDecision=()=>{},scope=()=>null}={
     const seconds=Math.min(delta/rate,wall+.15);listened+=seconds;if(decision){decision.seconds+=seconds;cover(prev.position,position)}
     const play=!counted&&listened>=Math.min(30,Math.max(1,(Number(t.duration)||30)*.8))?1:0;if(play){counted=true;if(loopDay!==date||loopId!==t.id){loopDay=date;loopId=t.id;loopCount=0}loopCount++}
     if(buffer&&(buffer.track.id!==t.id||buffer.day!==date||buffer.slot!==slot||buffer.local!==local))flush();
-    if(!buffer)buffer={track:t,day:date,slot,local,seconds:0,plays:0};
+    if(!buffer)buffer={track:t,day:date,slot,local,seconds:0,plays:0,entryKey:key};
     buffer.seconds+=seconds;buffer.plays+=play;if(play)buffer.loopMax=Math.max(buffer.loopMax||0,loopCount);if(buffer.seconds>=5||play)flush();
    }
   }

@@ -7,6 +7,7 @@ export function createPlaybackOrigin(context,{title='',fromSearch=false}={}){
  if(context==='search'||fromSearch&&['recent','all','songs'].includes(context))return {kind:'search',label:fixed.search,route:null};
  const split=context.indexOf(':');
  if(split>=0){
+  if(/^(noise-capsule|noise-session):[^:]+$/.test(context)&&context.length<=2048)return {kind:context.startsWith('noise-capsule:')?'capsule':'session',label:String(title||(context.startsWith('noise-capsule:')?'Nøise Capsule':'Nøise Sessions')).trim().slice(0,250),route:context};
   if(context.startsWith('noise-selection:')&&context.length<=2048)return {kind:'selection',label:'Nøise Selection',route:context};
   const kind=context.slice(0,split),id=context.slice(split+1);
   if(!id||id.length>2048||!['playlist','album','artist','artist-tracks','genre'].includes(kind))return null;
@@ -19,6 +20,7 @@ export function restorePlaybackOrigin(value){
  if(!value||typeof value!=='object')return null;
  if(value.kind==='shared-mix'&&typeof value.route==='string'&&/^(shared-playlist|person-playlist):[^:]+(?::[^:]+)?$/.test(value.route)&&value.route.length<=2048&&typeof value.label==='string'&&Array.isArray(value.tracks)){const tracks=[...new Set(value.tracks.filter(x=>typeof x==='string'&&x.length>0&&x.length<=150))].slice(0,50000),mix=normalizePlaylistMix(value.mix,tracks);if(mix?.enabled&&tracks.length)return {kind:'shared-mix',label:value.label.slice(0,250),route:value.route,tracks,mix};return null;}
  if(['playlist','album','artist','genre'].includes(value.kind)&&typeof value.route==='string'&&value.route.startsWith(value.kind+':')&&typeof value.label==='string'&&value.label.trim())return createPlaybackOrigin(value.route,{title:value.label});
+ if(['capsule','session'].includes(value.kind)&&typeof value.route==='string'&&value.route.startsWith(value.kind==='capsule'?'noise-capsule:':'noise-session:')&&typeof value.label==='string')return createPlaybackOrigin(value.route,{title:value.label});
  if(value.kind==='selection'&&typeof value.route==='string'&&value.route.startsWith('noise-selection:'))return createPlaybackOrigin(value.route);
  if(Object.hasOwn(fixed,value.kind))return createPlaybackOrigin(value.kind);
  return null;
