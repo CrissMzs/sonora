@@ -142,7 +142,7 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
   })();inflight=task;try{return await task}finally{if(current()&&inflight===task)inflight=null}
  }
  function leave(){capture();persist();clearTimeout(timer);epoch++;uid=null;j=null;dirty.clear();statIndex.clear();inflight=null;status='local';onChange?.()}
- return {init,capture,record,annotate,flush,leave,stats:()=>j?.stats||[],info:()=>({status,lastError,lastSynced,pending:(j?.pending.length||0)+dirty.size}),device};
+ return {init,capture,record,annotate,flush,leave,pendingMembership:(kind,id)=>!!j?.pending.some(op=>op.kind===kind&&op.id===id),stats:()=>j?.stats||[],info:()=>({status,lastError,lastSynced,pending:(j?.pending.length||0)+dirty.size}),device};
 }
 // Measure media advancement, not time spent on the page or jumps on the seek bar.
 export function listenTracker(player,record,{onDecision=()=>{},onListen=()=>{},scope=()=>null}={}){
