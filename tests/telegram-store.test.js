@@ -199,3 +199,21 @@ test('restricted item access is never treated as an empty playlist',async()=>{
 
 import {playlistAccessDenied} from '../js/spotify-store.js';
 test('restricted playlist access is distinguished from transient failures',()=>{assert.equal(playlistAccessDenied({status:403}),true);assert.equal(playlistAccessDenied({status:404}),true);for(const e of [new Error('network'),{status:429},{status:500},{code:'spotify_expired'}])assert.equal(playlistAccessDenied(e),false)});
+
+import {storeJobOutcome,albumReplyTimedOut,albumTrackFailure,ALBUM_REPLY_IDLE_MS} from '../js/telegram-store.js';
+test('albums finish by announced total without Finished, playlists still require Finished',()=>{
+ const expected=collectionExpected('💿 Album: HOTEL MALIGNO\n👤 Artist: Los Diozes\n📅 Date: 2024-09-28\n🎧 Total tracks: 8');
+ const results=new Map(Array.from({length:8},(_,i)=>[i+1,'audio']));
+ assert.equal(expected,8);assert.equal(storeJobOutcome({kind:'album',expected,results,finished:false}).done,true);
+ assert.equal(storeJobOutcome({kind:'playlist',expected,results,finished:false}).done,false);
+ results.set(8,'missing');const mixed=storeJobOutcome({kind:'album',expected,results});assert.equal(mixed.done,true);assert.equal(mixed.received,7);assert.equal(mixed.missing,1);
+});
+test('album silence is unconfirmed, never an invented missing track',()=>{
+ const job={kind:'album',expected:8,results:new Map([[1,'audio']]),clicked:true};
+ assert.equal(albumReplyTimedOut(job,ALBUM_REPLY_IDLE_MS-1),false);assert.equal(albumReplyTimedOut(job,ALBUM_REPLY_IDLE_MS),true);
+ assert.equal(albumReplyTimedOut({...job,needsUser:true},ALBUM_REPLY_IDLE_MS),false);assert.equal(albumReplyTimedOut({...job,clicked:false},ALBUM_REPLY_IDLE_MS),false);
+ const partial=storeJobOutcome({...job,albumTimedOut:true});assert.equal(partial.done,true);assert.equal(partial.missing,0);assert.equal(partial.unconfirmed,7);assert.equal(storeRecoveryNeeded(partial),true);
+});
+test('album track failure messages do not count album summaries',()=>{
+ assert.equal(albumTrackFailure('Track is unavailable'),true);assert.equal(albumTrackFailure('Failed to download this track'),true);assert.equal(albumTrackFailure('Album: X\nTotal tracks: 8'),false);
+});

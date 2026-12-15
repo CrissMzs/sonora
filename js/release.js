@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.94',changes:Object.freeze(['Corregido el límite de consultas de álbumes de Spotify: máximo 10 por página.','Los errores de Spotify identifican la operación y el motivo comunicado por la API.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.95',changes:Object.freeze(['Los álbumes terminan por el total de audios y respuestas fallidas sin esperar Finished.','GET ALL automático con confirmación y reintento prudente.','Recuperación de álbumes incompletos y avisos de respuestas sin confirmar.'])});
