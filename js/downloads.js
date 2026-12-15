@@ -1,12 +1,13 @@
+import {needsDiskAudio,storeDiskAudio,prepareLargeMP3,diskKey,removeDiskAudio,pruneDiskAudio} from './large-audio.js';
 import {DownloadTransferLedger} from './transfer-progress.js';
 import {getAudio,putAudio,removeAudio,allAudioMetadata,clearAudio} from './database.js';
 import {audioURL} from './cloud.js';
 import {compressAudio,blobDataURL,QUALITIES} from './audio-processing.js';
 const OFFLINE_SOFT_BYTES=30*1024*1024;
-export function offlineHeavy(track,quality){const s=track.sources||{},q=s[quality]?quality:s['128']?'128':s.original?'original':Object.keys(s)[0];return Number(track.size)>OFFLINE_SOFT_BYTES||Number(track.duration)>1200||q!==quality&&(!(Number(track.duration)>0)||Number(track.duration)>400)}
+export function offlineHeavy(track,quality){const s=track.sources||{},q=s[quality]?quality:s['128']?'128':s.original?'original':Object.keys(s)[0];return needsDiskAudio(track.size,track.duration)||q!==quality&&(!(Number(track.duration)>0)||Number(track.duration)>400)}
 export class Downloads extends EventTarget{
  constructor(){super();this.transferLedger=new DownloadTransferLedger();this.items=new Map();this.metadataRevision=0;this.active=new Map();this.jobs=new Map();this.clearing=false;this.paused=false;this.offline=false;this.wifiOnly=false;this.running=0;this.limit=2;this.timer=0}
- async init(){this.items=new Map((await allAudioMetadata()).map(x=>[x.id,{id:x.id,size:x.size,quality:x.quality,track:x.track}]));this.metadataRevision++;this.changed()}
+ async init(){void pruneDiskAudio();this.items=new Map((await allAudioMetadata()).map(x=>[x.id,{id:x.id,size:x.size,quality:x.quality,track:x.track}]));this.metadataRevision++;this.changed()}
  changed(){this.dispatchEvent(new Event('change'))}
  progressChanged(){this.dispatchEvent(new Event('progress'))}
  transferSummary(){return this.transferLedger.summary(this.jobs)}
@@ -64,18 +65,33 @@ export class Downloads extends EventTarget{
   onProgress(0,'Descargando audio…','download');
   const response=await fetch(await audioURL(sources[q]),{cache:'no-store',signal});check();
   if(!response.ok||response.status===206)throw Error('Descarga incompleta: HTTP '+response.status);
-  const total=Number(response.headers.get('Content-Length')),reader=response.body?.getReader();let blob;const defer=()=>Object.assign(Error('Archivo grande · al final'),{code:'DEFER_HEAVY'});
+  const total=Number(response.headers.get('Content-Length')),reader=response.body?.getReader();let blob,sourceDisk=null,encodedDisk=null;const defer=()=>Object.assign(Error('Archivo grande · al final'),{code:'DEFER_HEAVY'});
   if(!heavy&&total>OFFLINE_SOFT_BYTES){try{await reader?.cancel()}catch{}throw defer()}
-  if(reader){const chunks=[];let length=0;try{while(true){const {value,done}=await reader.read();check();if(done)break;chunks.push(value);length+=value.byteLength;if(!heavy&&length>OFFLINE_SOFT_BYTES)throw defer();onProgress(total>0?Math.min(80,length/total*80):0,total>0?'Descargando audio…':'Descargando '+Math.round(length/1024)+' KB')}}finally{try{await reader.cancel()}catch{}}blob=new Blob(chunks,{type:response.headers.get('Content-Type')||'audio/mpeg'})}
-  else blob=await response.blob();
-  if(!heavy&&blob.size>OFFLINE_SOFT_BYTES)throw defer();
-  check();if(!blob.size||blob.type.includes('text/html')||(total>0&&blob.size!==total))throw Error('Archivo de audio incompleto o no válido');
-  onProgress(80,q!==quality?'Preparando audio…':'Audio obtenido','prepare');
-  if(q!==quality)blob=await compressAudio(blob,quality,(p,msg)=>onProgress(80+p*.15,msg,'prepare'),signal,{extended:heavy});
-  check();onProgress(96,'Guardando…','save');let savedTrack={...track};
-  if(track.cover)try{const response=await fetch(track.cover,{cache:'no-store',signal});if(response.ok){const cover=await response.blob();if(cover.type.startsWith('image/')&&cover.size<=256*1024)savedTrack.cover=await blobDataURL(cover)}}catch{}
-  check();const item={id:track.id,quality,track:savedTrack,size:blob.size,blob};
-  await putAudio(item);this.items.set(track.id,{id:track.id,quality,track:savedTrack,size:blob.size});this.metadataRevision++;onProgress(100,'Guardada','save');
+  try{
+   const type=response.headers.get('Content-Type')||'audio/mpeg';
+   if(heavy||needsDiskAudio(total,track.duration)){
+    if(!reader||!Number.isSafeInteger(total)||total<=0)throw Error('El servidor no indicó el tamaño del audio grande.');
+    const ext=type.includes('mpeg')||type.includes('mp3')?'mp3':type.includes('mp4')?'m4a':'wav';
+    const key=await diskKey(JSON.stringify(['offline',track.id,sources[q],total]));
+    async function* chunks(){while(true){const {value,done}=await reader.read();check();if(done)break;yield value}}
+    sourceDisk=blob=await storeDiskAudio({key,name:'audio.'+ext,type,size:total,iterate:chunks,check,onProgress:n=>onProgress(Math.min(80,n/total*80),'Descargando audio…','download')});
+   }else if(reader){const chunks=[];let length=0;while(true){const {value,done}=await reader.read();check();if(done)break;length+=value.byteLength;if(length>OFFLINE_SOFT_BYTES)throw defer();chunks.push(value);onProgress(total>0?Math.min(80,length/total*80):0,total>0?'Descargando audio…':'Descargando '+Math.round(length/1024)+' KB')}blob=new Blob(chunks,{type})}
+   else{if(!total||total>OFFLINE_SOFT_BYTES)throw Error('El navegador no ofrece descarga por bloques.');blob=await response.blob()}
+   if(!heavy&&blob.size>OFFLINE_SOFT_BYTES)throw defer();
+   check();if(!blob.size||blob.type.includes('text/html')||(total>0&&blob.size!==total))throw Error('Archivo de audio incompleto o no válido');
+   onProgress(80,q!==quality?'Preparando audio…':'Audio obtenido','prepare');
+   if(q!==quality){
+    if(heavy||needsDiskAudio(blob.size,track.duration)){
+     if(!/audio\/(?:mpeg|mp3)/i.test(blob.type))throw Error('La compresión por bloques de audios largos requiere MP3.');
+     const result=await prepareLargeMP3(blob,{quality,check,signal,onProgress:p=>onProgress(80+p*.15,'Comprimiendo por bloques…','prepare')});blob=result.blob;if(result.temporary)encodedDisk=blob;
+    }else blob=await compressAudio(blob,quality,(p,msg)=>onProgress(80+p*.15,msg,'prepare'),signal,{extended:false});
+   }
+   check();onProgress(96,'Guardando…','save');let savedTrack={...track};
+   if(track.cover)try{const response=await fetch(track.cover,{cache:'no-store',signal});if(response.ok){const cover=await response.blob();if(cover.type.startsWith('image/')&&cover.size<=256*1024)savedTrack.cover=await blobDataURL(cover)}}catch{}
+   check();const item={id:track.id,quality,track:savedTrack,size:blob.size,blob};
+   await putAudio(item);this.items.set(track.id,{id:track.id,quality,track:savedTrack,size:blob.size});this.metadataRevision++;onProgress(100,'Guardada','save');
+   if(sourceDisk)await removeDiskAudio(sourceDisk);
+  }finally{try{await reader?.cancel()}catch{}if(encodedDisk)await removeDiskAudio(encodedDisk)}
  }
  async updateMetadata(track,coverBlob=null,{signal,current=()=>true}={}){
   if(signal?.aborted||!current())return;

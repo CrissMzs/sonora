@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.26',changes:Object.freeze(['Tienda: elimina canciones y álbumes pendientes de la cola.','Cancela la descarga en curso sin borrar las canciones ya subidas.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.28.0',changes:Object.freeze(['Tienda: audios grandes se guardan localmente por bloques y reanudan desde puntos de control.','MP3 largos: compresión incremental y subida a R2 de hasta 90 MiB.','Descargas offline grandes sin almacenar todo el audio en la memoria de JavaScript.'])});

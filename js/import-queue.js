@@ -1,3 +1,4 @@
+import {needsDiskAudio,prepareLargeMP3,removeDiskAudio,MAX_LARGE_UPLOAD} from './large-audio.js';
 import {shouldRingUpload} from './completion-chime.js';
 import {manualImportReference,cleanLegacyImportStorage,putManualImport,listManualImports,clearManualImports} from './database.js';
 import {importTransferSummary,transferDashboard,patchTransferDashboard} from './transfer-progress.js';
@@ -220,7 +221,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
   const sameScope=()=>generation===gen&&cloud.account()?.id===uid&&!externalDiscard&&!shouldStop();
   const connected=()=>sameScope()&&navigator.onLine;
   const check=()=>{if(!connected())throw Error('Importación interrumpida · reintentar')};
-  const byItem=new WeakMap(),claims=new Map(),deferredDuplicates=new Map();
+  const byItem=new WeakMap(),claims=new Map(),deferredDuplicates=new Map(),tempBlobs=new Set();
   let fresh=[],labels,matchIndex,newUploads,completedSinceFlush=0,flushFlight=Promise.resolve(),decodeTail=Promise.resolve();
   function decodeStore(file,r){const task=decodeTail.then(()=>{check();report(r,'decoding');return decodeAudio(file,undefined,undefined,{extended:true})});decodeTail=task.then(()=>{},()=>{});return task}
   const report=(r,status,progress=0)=>{r.status=status;r.progress=progress;update(r)};
@@ -236,13 +237,17 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
    for(const row of fresh){addPeer(row);if(Array.isArray(row.artists)&&row.artists.length){const k=String(row.artist||'').trim();if(!artistKnowledge.has(k))artistKnowledge.set(k,row.artists);else if(JSON.stringify(artistKnowledge.get(k))!==JSON.stringify(row.artists))artistKnowledge.set(k,null)}}
    const result=await runStoreStreamingPipeline(pending,{
     canContinue:connected,sizeOf,estimateOutput,pull,keepOpen,onQueue,profile:storeDeviceProfile(navigator,lowConsumption),adaptiveMode,recoveryMode,estimatePcm:item=>estimateStorePcm(item.durationHint),
-    // A retry always obtains a fresh Telegram file reference; no disk audio cache.
+    // Large Telegram files retain their private, disk-backed cache until confirmed.
     download,
     prepare:async(item,file,releaseSource=()=>{})=>{
      check();const order=item.order,r={id:item.retryStorageId||crypto.randomUUID(),sourceKey:sourceKey(item),order,file,fileName:file.name,size:file.size,title:file.name.replace(/\.[^.]+$/,''),artist:'',album:'',status:'ready',progress:0};
      rows.push(r);byItem.set(item,r);let pcm=null;
      try{
-     report(r,'metadata');Object.assign(r,await inspect(file,{store:true,durationHint:item.durationHint}));if(r.cover)r.hash=await hashBlob(r.cover);
+     const large=needsDiskAudio(file.size,item.durationHint);
+     if(large&&!/\.mp3$/i.test(file.name))throw Error('Para audios largos, usa MP3; no se decodificará el archivo completo en memoria.');
+     // Metadata readers never receive a multi-hundred-megabyte source.
+     const tagsFile=large&&file.size>8*1024*1024?new File([file.slice(0,8*1024*1024),file.slice(-128)],file.name,{type:file.type}):file;
+     report(r,'metadata');Object.assign(r,await inspect(tagsFile,{store:true,durationHint:item.durationHint}));if(r.cover)r.hash=await hashBlob(r.cover);
      await reviewArtists([r],{uid,catalog:fresh,knownArtists:artistKnowledge,esc,batchPolicy:externalArtistPolicy});
      if(!r.albumArtist&&r.album){
       const peers=albumPeers.get(normalize(r.album))||[];
@@ -251,6 +256,14 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
      }
      fillAlbumArtists([r]);Object.assign(r,canonicalFields(r,labels));addPeer(r);check();
      const known=matchIndex.find(r)||newUploads.find(r);if(known){done(r,known,true);return null}
+     if(large){
+      report(r,'encoding');const prepared=await prepareLargeMP3(file,{quality:CLOUD_QUALITY,check,onProgress:p=>{r.progress=p;r.detail='Comprimiendo por bloques…';update(r)}});
+      if(prepared.temporary)tempBlobs.add(prepared.blob);
+      check();r.duration=prepared.duration;
+      if(prepared.blob.size>MAX_LARGE_UPLOAD)throw Error('El MP3 preparado supera el límite de 90 MiB de R2.');
+      const match=matchIndex.find(r)||newUploads.find(r);if(match){done(r,match,true);return null}
+      r.outputBytes=prepared.blob.size;r.file=null;report(r,'pending',100);return {r,blob:prepared.blob};
+     }
      report(r,'decode-wait');pcm=await decodeStore(file,r);r.file=null;file=null;releaseSource();check();r.duration=pcm.pcm[0].length/pcm.rate;
      const existing=matchIndex.find(r)||newUploads.find(r);if(existing){done(r,existing,true);return null}
      report(r,'encoding');
@@ -259,7 +272,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
      }catch(e){r.failedStage='compress';throw e}finally{if(pcm?.pcm)pcm.pcm.length=0;pcm=null;r.file=null;file=null;releaseSource()}
     },
     upload:async(item,{r,blob})=>{
-     check();
+     try{check();
      let existing=matchIndex.find(r)||newUploads.find(r);
      if(existing){done(r,existing,true);return}
      // Reserve a matching recording synchronously before any await. A duplicate
@@ -287,12 +300,13 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
       done(r,track.id);if(++completedSinceFlush>=10){completedSinceFlush=0;void flush()}
      }catch(e){r.failedStage='upload';throw e}
      finally{claims.delete(r.id);if(!uploaded){for(const follower of deferredDuplicates.get(r.id)||[]){follower.detail='Falló la subida del archivo equivalente. Reintentar.';follower.failedStage='upload';report(follower,'error');release(follower)}deferredDuplicates.delete(r.id)}}
+     }finally{if(tempBlobs.delete(blob))await removeDiskAudio(blob)}
     },
     failed:(item,e)=>{const r=byItem.get(item);if(r){r.failedStage||=r.outputBytes?'upload':'compress';r.detail=e?.message||'No se pudo importar';report(r,'error');release(r)}else onStage?.(item.order,{status:'error',progress:0,failedStage:item.retryStage&&retryMode==='stage'?item.retryStage:'download',storageId:item.retryStorageId,error:e?.message||'No se pudo descargar'});}
    });
    return !result.stopped;
   }finally{
-   try{await flush()}finally{for(const r of rows)release(r);running=false;try{localStorage.removeItem(safetyKey)}catch{}reset();render()}
+   try{await flush()}finally{await Promise.allSettled([...tempBlobs].map(removeDiskAudio));for(const r of rows)release(r);running=false;try{localStorage.removeItem(safetyKey)}catch{}reset();render()}
   }
  }
  async function importFiles(files,done,{managed=false,show=true,batchPolicy=null,onStage=null}={}){

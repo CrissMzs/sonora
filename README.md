@@ -1,4 +1,8 @@
-# Nøise 3.26.15
+# Nøise 3.28.0
+
+- Los audios de Tienda superiores a 12 MiB, mayores de 8 minutos o de duración desconocida se descargan individualmente en OPFS (bloques de 512 KiB, puntos de control de 8 MiB). Los archivos confirmados se eliminan del caché temporal.
+- Los MP3 largos compatibles se reutilizan o comprimen por bloques con WebCodecs y LAME; los navegadores sin decodificación incremental no intentan cargar todo el PCM. M4A y WAV largos requieren conversión previa.
+- Actualiza el Worker con largeUploadVersion 1 (compatible con sonora-upload-v10): admite MP3 de hasta 90 MiB en una solicitud de longitud conocida y conserva las aprobaciones y ediciones de metadatos mediante streams. Los audios pequeños conservan el flujo anterior.
 
 - Connections: retratos más grandes, halos de color por artista y transición continua del centro, conservando al artista anterior en el lado opuesto.
 - Los candidatos de Connections deben tener al artista elegido como principal; las colaboraciones siguen aportando evidencia de afinidad.

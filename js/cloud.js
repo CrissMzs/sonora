@@ -161,19 +161,26 @@ async function diagnoseUpload(){
   try{
     const r=await fetch(workerEndpoint('/health'),{cache:'no-store',signal:AbortSignal.timeout(8000)});
     const data=await r.json();
-    if(!['sonora-upload-v4','sonora-upload-v5','sonora-upload-v6','sonora-upload-v7','sonora-upload-v8','sonora-upload-v9','sonora-upload-v10'].includes(data.version))return 'El Worker no tiene la actualización de importación.';
+    if(!['sonora-upload-v4','sonora-upload-v5','sonora-upload-v6','sonora-upload-v7','sonora-upload-v8','sonora-upload-v9','sonora-upload-v10','sonora-upload-v11'].includes(data.version))return 'El Worker no tiene la actualización de importación.';
     if(!data.ready)return 'Falta configurar en Cloudflare: '+(data.missing||[]).join(', ');
     return 'El Worker responde, pero la subida falló. Consulta Observability → Logs y reintenta sin cambiar el archivo.';
   }catch{return 'No se pudo leer la respuesta de Cloudflare. Comprueba la URL del Worker, APP_ORIGIN y la conexión; abre /health en Safari.'}
 }
 export async function uploadAudio(file,metadata,onProgress,cover=null,{store=false}={}){
+  const access=await token(),streaming=file.size>24*1024*1024;
+  if(streaming){
+   const health=await checkImportWorker();
+   if(!health?.largeUploadVersion)throw Error('Actualiza el Worker de Cloudflare para subir audios grandes.');
+   if(file.size>90*1024*1024)throw Error('El audio supera el límite de 90 MiB.');
+   if(cover){metadata={...metadata,coverKey:await ensureCover(cover)}}
+  }
   const u=workerEndpoint('/upload');
   for(const [k,v] of Object.entries(metadata))u.searchParams.set(k,String(v));
-  const access=await token();
+  if(streaming)u.searchParams.set('stream','1');
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();xhr.open('PUT',u.href);
     xhr.setRequestHeader('Authorization','Bearer '+access);
-    const body=new FormData();body.append('audio',file,'audio.mp3');if(cover)body.append('cover',cover,'cover.jpg');
+    let body;if(streaming){xhr.setRequestHeader('Content-Type','audio/mpeg');body=file}else{body=new FormData();body.append('audio',file,'audio.mp3');if(cover)body.append('cover',cover,'cover.jpg')}
     let idleTimer=0,lastLoaded=-1;const clearIdle=()=>clearTimeout(idleTimer);const armIdle=()=>{clearIdle();if(store)idleTimer=setTimeout(()=>{xhr.abort();},180000)};
     xhr.upload.onprogress=e=>{if(store&&e.loaded>lastLoaded){lastLoaded=e.loaded;armIdle()}onProgress?.(e.lengthComputable?Math.round(e.loaded/e.total*100):null,{loaded:e.loaded,total:e.lengthComputable?e.total:null})};
     xhr.onload=()=>{clearIdle();if(xhr.status>=200&&xhr.status<300){try{const t=JSON.parse(xhr.responseText);if(!t.id||!t.sources)throw Error('Respuesta inválida');resolve(t)}catch(e){reject(e)}}else reject(Error('Cloudflare: HTTP '+xhr.status+' · '+xhr.responseText.slice(0,180)))};
@@ -214,11 +221,11 @@ export async function writeLibraryRow(uid,row,data){
 
 let importHealth={url:'',until:0};
 export async function checkImportWorker(){
- const url=workerEndpoint('/health').href;if(importHealth.url===url&&Date.now()<importHealth.until)return;
+ const url=workerEndpoint('/health').href;if(importHealth.url===url&&Date.now()<importHealth.until)return importHealth.health;
  const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error('Worker no disponible: HTTP '+r.status);
- const health=await r.json();if(!['sonora-upload-v6','sonora-upload-v7','sonora-upload-v8','sonora-upload-v9','sonora-upload-v10'].includes(health.version)||!health.ready||health.approvalVersion!==1)throw Error('Actualiza el Worker de Cloudflare a la versión de aprobaciones 1 para importar música.');
- importHealth={url,until:Date.now()+60000};
+ const health=await r.json();if(!['sonora-upload-v6','sonora-upload-v7','sonora-upload-v8','sonora-upload-v9','sonora-upload-v10','sonora-upload-v11'].includes(health.version)||!health.ready||health.approvalVersion!==1)throw Error('Actualiza el Worker de Cloudflare a la versión de aprobaciones 1 para importar música.');
+ importHealth={url,until:Date.now()+60000,health};return health;
 }
 export async function ensureCover(blob){
  const bytes=await blob.arrayBuffer(),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');

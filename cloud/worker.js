@@ -4,6 +4,7 @@ async function signature(secret,key,expires){const k=await crypto.subtle.importK
 function safeEqual(a,b){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0}
 
 const MAX_UPLOAD=25*1024*1024;
+const MAX_STREAM_UPLOAD=90*1024*1024;
 const TYPES={mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav'};
 const sharedCover=key=>/^music\/covers\/shared\/[a-f0-9]{64}\.jpg$/.test(key||'');
 const legacyCover=key=>/^music\/covers\/[a-f0-9-]{36}\.jpg$/.test(key||'');
@@ -140,6 +141,36 @@ const shareKey=token=>'playlist-shares/v1/'+token+'.json';
 function validAudio(b,ext){
   const at=(i,s)=>[...s].every((ch,j)=>b[i+j]===ch.charCodeAt(0));
   return b.length>=12&&(ext==='mp3'?(at(0,'ID3')||(b[0]===255&&(b[1]&224)===224)):ext==='m4a'?at(4,'ftyp'):ext==='wav'?at(0,'RIFF')&&at(8,'WAVE'):false);
+}
+
+// FixedLengthStream preserves the length contract of R2 without loading an
+// entire file. If a conditional put loses its race, cancel the producer.
+async function putSizedStream(bucket,key,body,size,options,{validate=null}={}){
+ if(!body||!Number.isSafeInteger(size)||size<=0||size>MAX_STREAM_UPLOAD)throw new RangeError('Invalid audio length');
+ const reader=body.getReader(),prefix=[];let total=0;
+ try{
+  if(validate){
+   let header=new Uint8Array(12),filled=0;
+   while(filled<12){const {done,value}=await reader.read();if(done)throw new TypeError('Invalid audio');prefix.push(value);total+=value.byteLength;if(total>size)throw new RangeError('Invalid audio length');const n=Math.min(12-filled,value.byteLength);header.set(value.subarray(0,n),filled);filled+=n}
+   if(!validate(header))throw new TypeError('Invalid audio');
+  }
+ }catch(e){await reader.cancel().catch(()=>{});reader.releaseLock();throw e}
+ const stream=new FixedLengthStream(size),writer=stream.writable.getWriter();
+ const transfer=(async()=>{try{
+  for(const chunk of prefix)await writer.write(chunk);
+  for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>size)throw new RangeError('Invalid audio length');await writer.write(value)}
+  if(total!==size)throw new RangeError('Incomplete audio');await writer.close();
+ }catch(e){await writer.abort(e).catch(()=>{});throw e}finally{reader.releaseLock()}})();
+ // Attach a handler immediately; the R2 write and producer must run concurrently.
+ transfer.catch(()=>{});
+ const stop=async()=>{await Promise.allSettled([reader.cancel(),stream.readable.locked?Promise.resolve():stream.readable.cancel(),writer.abort()]);await transfer.catch(()=>{})};
+ try{const result=await bucket.put(key,stream.readable,options);if(result){await transfer;return result}
+  await stop();return null
+ }catch(e){await stop();throw e}
+}
+async function copyAudioObject(bucket,key,obj,options){
+ if(obj.size<=MAX_UPLOAD)return bucket.put(key,await obj.arrayBuffer(),options);
+ return putSizedStream(bucket,key,obj.body,obj.size,options);
 }
 
 // Nøise K private, opt-in temporary relay. Only the dedicated KARAOKE binding is writable.
@@ -407,7 +438,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:8,approvalVersion:1,streamVersion:3,userManagementVersion:2,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',largeUploadVersion:1,artistPhotoVersion:8,approvalVersion:1,streamVersion:3,userManagementVersion:2,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/admin-adn'&&req.method==='GET'){
  const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -547,10 +578,10 @@ if(u.pathname==='/metadata'&&req.method==='PUT'){
   const key='music/uploads/'+id+'.'+ext,old=await env.MUSIC.get(key);if(!old)continue;
   const t=trackFrom(old);if(!t||t.id!==id)continue;
   let m;try{if(fields.albumEdit){const e=fields.albumEdit,n=v=>String(v||'').trim().normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('es').replace(/\s+/g,' ');if(n(t.album||'Sencillos')!==n(e.fromAlbum)||n(t.albumArtist||t.artists?.[0]||t.artist||'Desconocido')!==n(e.fromArtist))return reply('Album changed; refresh and retry',409);m={metadataVersion:Math.max(1,Number(t.metadataVersion)||0),...(Object.hasOwn(e,'name')?{album:e.name.trim()}:{}),...(Object.hasOwn(e,'coverKey')?{coverKey:e.coverKey}:{})}}else m={...metadata(fields,t),...albumPatch}}catch{return reply('Invalid structured metadata',400)}
-  if(old.size>MAX_UPLOAD)return reply('Original too large for safe metadata migration',413);
+  if(old.size>MAX_STREAM_UPLOAD)return reply('Original too large for safe metadata migration',413);
   const {sources,...stored}=t;const next={...stored,...m};
   if(new TextEncoder().encode(JSON.stringify(next)).length>1800)return reply('Track metadata too large',400);
-  stage='metadata rewrite';const obj=await env.MUSIC.put(key,await old.arrayBuffer(),{httpMetadata:old.httpMetadata,customMetadata:{...old.customMetadata,sonora:JSON.stringify(next)},onlyIf:{etagMatches:old.etag}});
+  stage='metadata rewrite';const obj=await copyAudioObject(env.MUSIC,key,old,{httpMetadata:old.httpMetadata,customMetadata:{...old.customMetadata,sonora:JSON.stringify(next)},onlyIf:{etagMatches:old.etag}});
   if(!obj)return reply('Track changed; retry migration',409);
   const changed=trackFrom(obj)||{...next,sources};if(!result||changed.quality==='128')result=changed;
  }
@@ -1024,10 +1055,10 @@ if(u.pathname==='/approvals'&&req.method==='PUT'){
   const t=trackFrom(approved);if(!t?.visible||t.uploadedBy!==uid)return reply('Track ID conflict',409);
  }else{
   if(!obj)obj=await env.MUSIC.get(pk);
-  const t=obj&&trackFrom(obj);if(!t||obj.size>MAX_UPLOAD)return reply('Submission unavailable',409);
+  const t=obj&&trackFrom(obj);if(!t||obj.size>MAX_STREAM_UPLOAD)return reply('Submission unavailable',409);
   const {sources,...stored}=t;const next={...stored,visible:true};
   if(enc.encode(JSON.stringify(next)).length>1800)return reply('Metadata too large',400);
-  await env.MUSIC.put(pub,await obj.arrayBuffer(),{httpMetadata:obj.httpMetadata,customMetadata:{...obj.customMetadata,sonora:JSON.stringify(next)},onlyIf:{etagDoesNotMatch:'*'}});
+  await copyAudioObject(env.MUSIC,pub,obj,{httpMetadata:obj.httpMetadata,customMetadata:{...obj.customMetadata,sonora:JSON.stringify(next)},onlyIf:{etagDoesNotMatch:'*'}});
   approved=await env.MUSIC.head(pub);
   const published=approved&&trackFrom(approved);if(!published?.visible||published.uploadedBy!==uid)return reply('Track ID conflict',409);
  }
@@ -1047,8 +1078,8 @@ if(u.pathname==='/migrate-visibility'&&req.method==='PUT'){
   if(typeof raw.visible==='boolean'){skipped++;continue}
   const next={...raw,visible:true};
   if(enc.encode(JSON.stringify(next)).length>1800){conflicts++;continue}
-  const obj=await env.MUSIC.get(row.key);if(!obj||obj.etag!==row.etag||obj.size>MAX_UPLOAD){conflicts++;continue}
-  const saved=await env.MUSIC.put(row.key,await obj.arrayBuffer(),{httpMetadata:obj.httpMetadata,customMetadata:{...obj.customMetadata,sonora:JSON.stringify(next)},onlyIf:{etagMatches:obj.etag}});
+  const obj=await env.MUSIC.get(row.key);if(!obj||obj.etag!==row.etag||obj.size>MAX_STREAM_UPLOAD){conflicts++;continue}
+  const saved=await copyAudioObject(env.MUSIC,row.key,obj,{httpMetadata:obj.httpMetadata,customMetadata:{...obj.customMetadata,sonora:JSON.stringify(next)},onlyIf:{etagMatches:obj.etag}});
   if(saved)updated++;else conflicts++;
  }
  return json({updated,skipped,conflicts,cursor:page.truncated?page.cursor:null});
@@ -1157,8 +1188,14 @@ if(u.pathname==='/upload'&&req.method==='PUT'){
   const oldTrack=old&&trackFrom(old);
   if(replaceKey&&(!oldTrack||oldTrack.id!==id||oldTrack.quality==='128'))return reply('Original track not found or already optimized',409);
   if(previous&&replaceKey!==key)return reply('Upload conflict',409);
-  stage='read audio';let data,cover=null;
-  try{
+  stage='read audio';let data,cover=null,dataSize=0;
+  const streaming=u.searchParams.get('stream')==='1';
+  if(streaming){
+    dataSize=Number(req.headers.get('Content-Length'));
+    if(ext!=='mp3'||quality!=='128'||replaceKey||!/^audio\/(?:mpeg|mp3)(?:;|$)/i.test(req.headers.get('Content-Type')||''))return reply('Invalid streaming upload',400);
+    if(!Number.isSafeInteger(dataSize)||dataSize<12||dataSize>MAX_STREAM_UPLOAD||!req.body)return reply('File exceeds 90 MiB or has no known length',413);
+  }else{
+   try{
     data=await boundedBody(req);
     const type=req.headers.get('Content-Type')||'';
     if(type.startsWith('multipart/form-data')){
@@ -1167,9 +1204,11 @@ if(u.pathname==='/upload'&&req.method==='PUT'){
       data=new Uint8Array(await audio.arrayBuffer());
       if(image&&typeof image.arrayBuffer==='function'&&image.size>0&&image.size<=256*1024){const bytes=new Uint8Array(await image.arrayBuffer());if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)cover=bytes;}
     }
-  }catch(e){if(e instanceof RangeError)return reply('File exceeds 25 MiB',413);throw e}
-  if(!validAudio(data,ext))return reply('Invalid or unsupported audio',415);
-  if(quality==='128'&&data.byteLength*8/duration/1000>150)return reply('Compressed audio exceeds expected size',400);
+   }catch(e){if(e instanceof RangeError)return reply('File exceeds 25 MiB',413);throw e}
+   if(!validAudio(data,ext))return reply('Invalid or unsupported audio',415);
+   dataSize=data.byteLength;
+  }
+  if(quality==='128'&&dataSize*8/duration/1000>150)return reply('Compressed audio exceeds expected size',400);
   let coverKey=oldTrack?.coverKey||'';
   const requestedCover=u.searchParams.get('coverKey')||'';
   if(cover){stage='R2 cover';coverKey=await storeCover(env,cover)}
@@ -1184,9 +1223,10 @@ if(u.pathname==='/upload'&&req.method==='PUT'){
     }else return reply('Invalid cover reference',400);
   }
   let structured;try{const raw=u.searchParams.get('artists');structured=metadata({artist:u.searchParams.get('artist')||undefined,artists:raw?JSON.parse(raw):undefined,albumArtist:u.searchParams.get('albumArtist')??undefined,trackNumber:u.searchParams.get('trackNumber')??undefined,discNumber:u.searchParams.get('discNumber')??undefined},oldTrack||{})}catch{return reply('Invalid structured metadata',400)}
-  const track={id,title:clean(u.searchParams.get('title'),'Sin título'),...structured,album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',coverKey,color:'#44533d',tags:['importada'],quality,bitrate:Math.round(data.byteLength*8/duration/1000),size:data.byteLength,createdAt:oldTrack?.createdAt||new Date().toISOString(),visible:actor.admin,uploadedBy:oldTrack?.uploadedBy||actor.id};
+  const track={id,title:clean(u.searchParams.get('title'),'Sin título'),...structured,album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',coverKey,color:'#44533d',tags:['importada'],quality,bitrate:Math.round(dataSize*8/duration/1000),size:dataSize,createdAt:oldTrack?.createdAt||new Date().toISOString(),visible:actor.admin,uploadedBy:oldTrack?.uploadedBy||actor.id};
   if(new TextEncoder().encode(JSON.stringify(track)).length>1800)return reply('Track metadata too large',400);
-  stage='R2 write';const obj=await env.MUSIC.put(key,data,{httpMetadata:{contentType:TYPES[ext]},customMetadata:{sonora:JSON.stringify(track)},onlyIf:previous?{etagMatches:previous.etag}:{etagDoesNotMatch:'*'}});
+  stage='R2 write';const writeOptions={httpMetadata:{contentType:TYPES[ext]},customMetadata:{sonora:JSON.stringify(track)},onlyIf:previous?{etagMatches:previous.etag}:{etagDoesNotMatch:'*'}};
+  let obj;try{obj=streaming?await putSizedStream(env.MUSIC,key,req.body,dataSize,writeOptions,{validate:bytes=>validAudio(bytes,ext)}):await env.MUSIC.put(key,data,writeOptions)}catch(e){if(streaming&&e instanceof TypeError&&e.message==='Invalid audio')return reply('Invalid or unsupported audio',415);if(streaming&&e instanceof RangeError)return reply('Incomplete or invalid audio length',400);throw e}
   if(!obj){const existing=await env.MUSIC.head(key);const t=existing&&trackFrom(existing);if(!t)return reply('Upload conflict',409);const g=legacyUploadGenre(u.searchParams,id);if(g)try{await mergeGenreIndex(env.MUSIC,[[id,genreRecord(g,!actor.admin)]],{onlyMissing:true})}catch(e){return reply(e.message,e.status||503)}return json(actor.admin?await decorate(t):t)}
   const legacyGenre=legacyUploadGenre(u.searchParams,id);if(legacyGenre)try{await mergeGenreIndex(env.MUSIC,[[id,genreRecord(legacyGenre,!actor.admin)]],{onlyMissing:true})}catch(e){return reply(e.message,e.status||503)}
   if(old&&replaceKey!==key){stage='R2 remove original';await env.MUSIC.delete(replaceKey)}
