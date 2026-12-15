@@ -18,7 +18,7 @@ function syncAttributes(node,next){
  const ref=node.getAttribute('data-personal-image');
  // Private images are hydrated with blob URLs outside the template.
  const samePersonal=node.localName==='img'&&!!ref&&ref===next.getAttribute('data-personal-image')&&ref===node.getAttribute('data-loaded-personal-ref')&&!!node.getAttribute('src')&&!next.hasAttribute('src');
- const sameCover=node.localName==='img'&&node.hasAttribute('data-noise-cover')&&next.hasAttribute('data-noise-cover')&&(samePersonal||node.getAttribute('src')===next.getAttribute('src'));
+ const sameCover=node.localName==='img'&&['data-noise-cover','data-artist-image','data-profile-photo'].some(a=>node.hasAttribute(a)&&next.hasAttribute(a))&&(samePersonal||node.getAttribute('src')===next.getAttribute('src'));
  for(const attr of [...node.attributes])if(!next.hasAttributeNS(attr.namespaceURI,attr.localName)&&!(sameCover&&attr.name==='data-cover-ready')&&!(samePersonal&&['src','data-loaded-personal-ref'].includes(attr.name)))node.removeAttributeNS(attr.namespaceURI,attr.localName);
  for(const attr of next.attributes)if(node.getAttributeNS(attr.namespaceURI,attr.localName)!==attr.value)node.setAttributeNS(attr.namespaceURI,attr.name,attr.value);
  // Updating the content attribute alone does not update a dirty checkbox.
