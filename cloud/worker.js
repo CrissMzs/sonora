@@ -145,6 +145,20 @@ const kReceipt=(uid,device,id)=>kPrefix(uid,device)+id+'.receipt';
 async function kRead(b,key,max=256*1024){const o=await b.get(key);if(!o)return null;if(o.size>max){await o.body?.cancel();return null}try{return JSON.parse(await o.text())}catch{return null}}
 async function kVisible(env,id){for(const ext of ['mp3','m4a','wav']){const o=await env.MUSIC.head('music/uploads/'+id+'.'+ext);if(o&&trackFrom(o)?.visible===true)return true}return false}
 // Best-effort private signals contain only transfer identifiers, never audio or credentials.
+// Reuse the private per-account Broadcast channels; no public track data.
+const approvalRecipients=new Map();
+async function approvedCatalogSignal(env,id){
+ const key=adminKey(env);if(!key||!validId(id))return false;
+ const scope=env.SUPABASE_URL+'|'+env.OWNER_USER_ID;let cached=approvalRecipients.get(scope);
+ if(!cached||cached.until<Date.now()){
+  const recipients=new Set([env.OWNER_USER_ID].filter(validId));
+  for(let page=1;page<=1000;page++){const r=await authAdmin(env,'?page='+page+'&per_page=100');if(!Array.isArray(r.users))return false;for(const u of r.users)if(validId(u.id)&&(u.id===env.OWNER_USER_ID||contributor(u,env)))recipients.add(u.id);if(r.users.length<100)break}
+  cached={ids:[...recipients],until:Date.now()+30000};approvalRecipients.set(scope,cached)
+ }
+ const headers={apikey:key,'Content-Type':'application/json'};if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key;
+ for(let i=0;i<cached.ids.length;i+=50){const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/realtime/v1/api/broadcast',{method:'POST',headers,body:JSON.stringify({messages:cached.ids.slice(i,i+50).map(uid=>({topic:'noise-k-v1:'+uid,event:'catalog-approved',private:true,payload:{ids:[id]}}))}),signal:AbortSignal.timeout(5000)});if(!r.ok)return false}
+ return true
+}
 async function kSignal(env,uid,device,id,kind){
  const key=adminKey(env);if(!key||!kUuid(uid)||!kUuid(device)||!kUuid(id))return false;
  const headers={apikey:key,'Content-Type':'application/json'};if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key;
@@ -366,7 +380,7 @@ async function mergeGenreIndex(bucket,incoming=[],{onlyMissing=false,remove=[],a
 }
 function legacyUploadGenre(params,id){try{const raw=params.get('genreData');if(!raw||raw.length>1800)return null;const r=JSON.parse(raw);return validGenreRow(id,r)&&r.source==='deezer-album'&&validGenreSource(r)?r:null}catch{return null}}
 
-export default {async fetch(req,env){
+export default {async fetch(req,env,ctx){
 const u=new URL(req.url),origin=req.headers.get('Origin');
 const appOrigin=String(env.APP_ORIGIN||'').trim().replace(/\/+$/,'');
 const cors={'Access-Control-Allow-Origin':appOrigin,'Access-Control-Allow-Methods':'GET, HEAD, POST, PUT, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, Content-Type','Access-Control-Expose-Headers':'Content-Length, Content-Range, Accept-Ranges, ETag, X-Sonora-Photo-Source, X-Sonora-Photo-Credit, X-Sonora-Photo-Cached','Access-Control-Max-Age':'300','Vary':'Origin','Cache-Control':'private, no-store'};
@@ -947,7 +961,7 @@ if(u.pathname==='/approvals'&&req.method==='GET'){
  const tracks=await Promise.all(page.objects.map(trackFrom).filter(Boolean).map(async t=>{
   const decision=await readDecision(env,t.uploadedBy,t.id);
   // Failed/incomplete decisions remain reviewable by the admin for retry.
-  return {id:t.id,title:t.title,artist:t.artist,album:t.album,duration:t.duration,size:t.size,createdAt:t.createdAt,uploadedBy:t.uploadedBy,visible:false,decision:decision?.action||null,...(a.admin?{cover:(await decorate(t)).cover}:{})};
+  return {id:t.id,title:t.title,artist:t.artist,album:t.album,albumArtist:t.albumArtist||t.artist,artists:t.artists||[t.artist],trackNumber:t.trackNumber||0,discNumber:t.discNumber||1,duration:t.duration,size:t.size,createdAt:t.createdAt,uploadedBy:t.uploadedBy,visible:false,decision:decision?.action||null,...(a.admin?{cover:(await decorate(t)).cover}:{})};
  }));
  return json({admin:a.admin,tracks,cursor:page.truncated?page.cursor:null});
 }
@@ -992,6 +1006,7 @@ if(u.pathname==='/approvals'&&req.method==='PUT'){
  }
  try{await mergeGenreIndex(env.MUSIC,[],{activate:[id]})}catch(e){return reply(e.message,e.status||503)}
  await env.MUSIC.delete(pk);
+ const signal=approvedCatalogSignal(env,id).catch(()=>false);if(ctx?.waitUntil)ctx.waitUntil(signal);else await signal;
  return json({id,visible:true});
 }
 if(u.pathname==='/migrate-visibility'&&req.method==='PUT'){
@@ -1075,6 +1090,13 @@ async function publishedGenreIndex(bucket){
 }
 if(u.pathname==='/catalog'&&req.method==='GET'){
   stage='catalog authorization';const auth=await member(req,env);if(auth.status!==200)return reply('Unauthorized',auth.status);
+  const ids=u.searchParams.get('ids');if(ids!==null){
+   const wanted=[...new Set(ids.split(','))];if(!wanted.length||wanted.length>20||!wanted.every(validId))return reply('Invalid track ids',400);
+   const [objects,index]=await Promise.all([Promise.all(wanted.map(id=>env.MUSIC.head('music/uploads/'+id+'.mp3'))),publishedGenreIndex(env.MUSIC)]);
+   const tracks=await Promise.all(objects.filter(Boolean).map(trackFrom).filter(t=>t?.visible===true).map(decorate));
+   const subset=source=>Object.fromEntries(wanted.filter(id=>source&&Object.hasOwn(source,id)).map(id=>[id,source[id]]));
+   return json({tracks,cursor:null,genreIndex:subset(index?.genres),metadataIndex:subset(index?.metadata)})
+  }
   const cursor=u.searchParams.get('cursor')||undefined;
   stage='R2 catalog';const page=await env.MUSIC.list({prefix:'music/uploads/',include:['customMetadata'],limit:100,...(cursor?{cursor}:{})});
   const [tracks,genreIndex]=await Promise.all([Promise.all(page.objects.map(trackFrom).filter(t=>t&&t.visible===true).map(decorate)),cursor?Promise.resolve(null):publishedGenreIndex(env.MUSIC)]);
