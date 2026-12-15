@@ -16,10 +16,10 @@ test('actual month excludes past and future dates; artists by seconds and songs 
 test('edge taps navigate, hold freezes, downward swipe closes',()=>{
  assert.equal(storyGesture(0,0,100,30,400),'previous');assert.equal(storyGesture(0,0,100,370,400),'next');assert.equal(storyGesture(0,0,500,370,400),'hold');assert.equal(storyGesture(5,110,300,200,400),'close');assert.equal(storyGesture(100,5,100,350,400),'hold');
 });
-test('ten distinct slides, escaped names and no fabricated ranks',()=>{
+test('eleven distinct slides, escaped names and no fabricated ranks',()=>{
  const s=monthlySummary([{id:'x',title:'<script>',artist:'A',day:'2026-12-01',seconds:60,plays:1}],new Date(2026,11,8));
- assert.equal(STORY_DURATIONS.length,10);const pages=STORY_DURATIONS.map((_,i)=>storyMarkup(s,i));
- assert.equal(new Set(pages).size,10);assert.ok(pages[2].includes('&lt;script&gt;'));assert.ok(!pages[2].includes('<script>'));assert.ok(!pages[3].includes('>02<'));
+ assert.equal(STORY_DURATIONS.length,11);const pages=STORY_DURATIONS.map((_,i)=>storyMarkup(s,i));
+ assert.equal(new Set(pages).size,11);assert.ok(pages[2].includes('&lt;script&gt;'));assert.ok(!pages[2].includes('<script>'));assert.ok(!pages[3].includes('>02<'));
 });
 
 test('all calendar months expose their own index',()=>{for(let i=0;i<12;i++)assert.equal(monthWindow(new Date(2026,i,1)).month,i+1)});
