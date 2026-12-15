@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {spotifyTrackId,spotifyStoreLink,sessionOnly,freshResponses,audioInfo,resolvedBotUser,resolveStorePeer,pageResults,eligibleUpload,pollFloor,sourceFromMessage,audioStages,getAllButton,collectionExpected,missingTrack,finishedResponse,queryOutcome,splitUploadBatches,existingStoreTrack} from '../js/telegram-store.js';
+import {spotifyTrackId,spotifyStoreLink,catalogStoreLink,singleAlbumButton,sessionOnly,freshResponses,audioInfo,resolvedBotUser,resolveStorePeer,pageResults,eligibleUpload,pollFloor,sourceFromMessage,audioStages,getAllButton,collectionExpected,missingTrack,finishedResponse,queryOutcome,splitUploadBatches,existingStoreTrack} from '../js/telegram-store.js';
 const id='1234567890123456789012';
 test('canonical Spotify track only',()=>{assert.equal(spotifyTrackId('https://open.spotify.com/intl-es/track/'+id+'?si=1'),id);assert.equal(spotifyTrackId('spotify:track:'+id),id);assert.equal(spotifyTrackId('https://evil.test/track/'+id),null);assert.equal(spotifyTrackId('https://open.spotify.com/playlist/'+id),null)});
 test('only fresh incoming responses',()=>assert.deepEqual(freshResponses([{id:3,out:true},{id:2},{id:5},{id:4}],2).map(x=>x.id),[4,5]));
@@ -228,3 +228,6 @@ test('integrated rings reflect measured stages and do not guess totals',()=>{
  assert.equal(integratedImportProgress({expected:2,rows:[{skipped:true},{downloadPercent:30}]}).percent,30);
  assert.equal(integratedImportProgress({expected:1,rows:[{confirmed:true}],done:true}).percent,100);
 });
+
+test('Deezer catalog links are canonical and provider-specific',()=>{assert.deepEqual(catalogStoreLink('https://www.deezer.com/mx/album/123?utm=abc'),{kind:'album',id:'d123',url:'https://www.deezer.com/album/123'});assert.equal(catalogStoreLink('https://evil.test/album/123'),null);assert.equal(catalogStoreLink('https://open.spotify.com/album/'+id).id,id)});
+test('single album button automatically selects only the uniquely labelled audio',()=>{const song={text:'0:04:11 | Keyblade - Yūgen',data:new Uint8Array([1])},back={text:'BACK ⬅',data:new Uint8Array([2])};const m={message:'💿 Album: Yūgen\n👤 Artist: Keyblade\n🎧 Total tracks: 1',replyMarkup:{rows:[{buttons:[song]},{buttons:[back]}]}};assert.equal(singleAlbumButton(m),song);assert.equal(singleAlbumButton({...m,message:m.message.replace('tracks: 1','tracks: 2')}),null);assert.equal(singleAlbumButton({...m,out:true}),null);assert.equal(singleAlbumButton({...m,replyMarkup:{rows:[{buttons:[song,{...song,text:'0:03:00 | Other'}]},{buttons:[back]}]}}),null)});
