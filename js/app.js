@@ -1234,7 +1234,7 @@ function integratedFeedback(entry){
  if(!entry||entry.status==='loading'||entry.status==='idle')return '<p class="sub integrated-loading"><span class="integrated-spinner"></span> Consultando Spotify…</p>';
  if(entry.status==='auth')return '<button type="button" class="secondary integrated-connect" data-action="integrated-connect">'+icon('spotify-mono')+' Conectar Spotify</button>';
  if(entry.status==='choose')return '<div class="integrated-feedback-card"><strong>Selecciona el artista en Spotify</strong><small>Hay perfiles con el mismo nombre. Elige el correcto para completar la discografía.</small>'+entry.candidates.map(({artist,matches})=>'<div class="integrated-artist-choice"><button type="button" data-action="integrated-artist-choose" data-id="'+esc(artist.id)+'"><span class="integrated-choice-art">'+integratedImage(artist)+'</span><span><strong>'+esc(artist.name)+'</strong><small>'+esc(matches?matches+' álbumes coinciden con tu biblioteca':(artist.genres||[]).slice(0,2).join(' · ')||'Perfil de Spotify')+'</small></span>'+icon('chevron')+'</button>'+integratedSpotifyLink('artist',artist.id,'Ver perfil')+'</div>').join('')+'</div>';
- if(entry.status==='error')return '<div class="integrated-feedback-card" role="status"><strong>Spotify no disponible</strong><small>'+esc(entry.message||'No se pudo consultar Spotify')+'</small>'+secondary('sync','integrated-retry','Reintentar')+'</div>';
+ if(entry.status==='error')return '<div class="integrated-feedback-card" role="status"><strong>Spotify no disponible</strong><small>'+esc(entry.message||'No se pudo consultar Spotify')+'</small><div class="integrated-feedback-actions">'+secondary('sync','integrated-retry','Reintentar')+'<button type="button" class="secondary integrated-reconnect" data-action="integrated-connect">'+icon('spotify-mono')+' Conectar Spotify</button></div></div>';
  return ''
 }
 function integratedArtistAlbums(groups,name,localCards){
@@ -1294,9 +1294,12 @@ function integratedAlbumPage(){
 }
 document.addEventListener('change',e=>{if(e.target.id!=='integrated-store-setting')return;state.settings.integratedStore=e.target.checked;void save(false);if(!integratedEnabled()){integratedFetchController?.abort();integratedArtists.clear();integratedAlbums.clear()}notify(integratedEnabled()?'Tienda integrada activada':'Tienda integrada desactivada')});
 function integratedSettings(){dialog('Ajustes de Tienda','<div class="settings-card integrated-settings-card"><label class="setting-row integrated-setting"><div><p>Tienda integrada</p><small>Consulta Spotify al entrar a un artista, solo con internet y Client ID.</small></div><input type="checkbox" class="playlist-auto-switch" role="switch" id="integrated-store-setting" '+(integratedEnabled()?'checked':'')+' aria-label="Tienda integrada"></label></div>')}
+let integratedConnecting=false;
 async function integratedConnect(){
- if(!integratedAllowed())return;
- try{const scope=integratedAccountScope(),auth=await authorizeSpotify(spotifyClientId(),null,cloud.account()?.id,null,false,{purpose:'store'});if(!auth||scope!==integratedAccountScope()||!integratedAllowed())return;integratedRetry()}catch(e){notify(e.message)}
+ if(!integratedAllowed()||integratedConnecting)return;
+ integratedConnecting=true;
+ const buttons=$$('[data-action="integrated-connect"]');for(const b of buttons){b.disabled=true;b.setAttribute('aria-busy','true')}
+ try{const scope=integratedAccountScope(),auth=await authorizeSpotify(spotifyClientId(),null,cloud.account()?.id,null,false,{purpose:'store',reauthorize:true});if(!auth||scope!==integratedAccountScope()||!integratedAllowed())return;integratedRetry()}catch(e){notify(e.message)}finally{integratedConnecting=false;for(const b of $$('[data-action="integrated-connect"]')){b.disabled=false;b.removeAttribute('aria-busy')}}
 }
 function integratedRetry(){if(route.startsWith('artist:')){void fetchIntegratedArtist(artistRouteName(route),{retry:true});render()}else if(route.startsWith('store-album:')){void fetchIntegratedAlbum(parseIntegratedRoute(route),{retry:true});render()}}
 async function integratedDownload(el){

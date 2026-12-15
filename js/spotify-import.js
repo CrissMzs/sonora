@@ -75,14 +75,14 @@ function waitForPopup(popup,state,signal,{popupOnly=false}={}){
   if(signal?.aborted)abort();
  });
 }
-export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false,{forceRedirect=false,signal,purpose='playlist'}={}){
+export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false,{forceRedirect=false,signal,purpose='playlist',reauthorize=false}={}){
  if(purpose==='genres')return null;
  const popupOnly=purpose==='store';if(popupOnly)forceRedirect=false;
  if(!/^[a-f0-9]{32}$/i.test(clientId))throw Error('Configura el Client ID en Ajustes > Servicios');
  if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
  const scopes=purpose==='store'?STORE_SPOTIFY_SCOPES:'playlist-read-private playlist-read-collaborative';
  const request={clientId,playlistId,account,targetPlaylist,saveArtwork:saveArtwork===true,purpose,scopes};
- if(!forceRedirect&&cached?.account===account&&cached.clientId===clientId&&cached.expires>Date.now()+60000&&scopes.split(' ').every(s=>cached.scopes?.includes(s)))return authorization(request,cached.token);
+ if(!reauthorize&&!forceRedirect&&cached?.account===account&&cached.clientId===clientId&&cached.expires>Date.now()+60000&&scopes.split(' ').every(s=>cached.scopes?.includes(s)))return authorization(request,cached.token);
  cached=null;
  let popup=null;if(!forceRedirect)try{popup=popupOnly?window.open('about:blank','_blank'):window.open('about:blank','_blank','popup,width=480,height=720')}catch{}
  const popupBlocked=()=>Object.assign(Error('Abre Spotify en otra pestaña con el botón Conectar Spotify.'),{code:'spotify_popup_blocked'});

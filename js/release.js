@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.92',changes:Object.freeze(['Tienda integrada distingue artistas homónimos mediante álbumes de la biblioteca.','Avisos de Spotify al inicio del artista; elección manual cuando no hay coincidencia inequívoca.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.93',changes:Object.freeze(['Conectar Spotify junto a Reintentar en los avisos de la Tienda integrada.','La conexión manual inicia una autorización nueva, en lugar de reutilizar el token anterior.'])});
