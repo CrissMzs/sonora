@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.17',changes:Object.freeze(['A continuación: recupera la amplitud de Nøise Selection cuando hay artistas de la misma escena.','Diversidad adaptativa sin relajar filtros de incompatibilidad ni cambiar la referencia original.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.18',changes:Object.freeze(['Cola de Tienda: continúa tras fallos y reintenta al final.','Resumen de errores definitivos y canciones subidas solo en Descargas de Tienda.'])});
