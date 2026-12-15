@@ -55,16 +55,22 @@ const PAGE=10,MAX_BATCH=50*1024*1024,MAX_HISTORY=500;
 export function pageResults(rows,page=0){const total=Math.max(1,Math.ceil(rows.length/PAGE)),index=Math.max(0,Math.min(total-1,Number(page)||0));return {index,total,items:rows.slice(index*PAGE,(index+1)*PAGE)}}
 export function oldStoreHistoryIds(rows,boundary,limit=MAX_HISTORY){const old=[...rows.keys()].filter(id=>id<=boundary).sort((a,b)=>b-a);return old.slice(Math.max(0,limit-(rows.size-old.length)))}
 export function pollFloor(after,cursor){return Math.max(after,Math.max(0,cursor-50))}
+export function botCallbackData(button){
+ const raw=button?.button||button,type=raw?.type;
+ if(!raw||raw.requiresPassword||type?.requiresPassword||button?.requiresPassword)return null;
+ const data=type?.data??raw.data??button?.data;
+ return data&&typeof data!=='string'&&Number.isSafeInteger(data.length??data.byteLength)&&(data.length??data.byteLength)>0?data:null;
+}
 export function storeBotChoices(m){
  if(!m||m.out||getAllButton(m)||audioInfo(m))return [];
  const choices=[];for(const [row,group] of (m.replyMarkup?.rows||[]).entries())for(const [col,b] of (group.buttons||[]).entries()){
-  const label=String(b.text||'').trim();if(!label||!b.data?.length||b.requiresPassword||/^(?:cancel|back|go back|return|download zip|zip|menu|atrás|volver)(?:\s|$)/i.test(botButtonLabel(label))||/^(?:❌|✖️?)$/.test(label))continue;
+  const label=String(b.text||'').trim();if(!label||!botCallbackData(b)||/^(?:cancel|back|go back|return|download zip|zip|menu|atrás|volver)(?:\s|$)/i.test(botButtonLabel(label))||/^(?:❌|✖️?)$/.test(label))continue;
   choices.push({key:row+':'+col,label:label.slice(0,160),button:b})
  }return choices
 }
 export function singleAlbumButton(m){if(m?.out||audioInfo(m)||collectionExpected(m.message)!==1||!/(?:^|\n)[^\p{L}\p{N}\n]*Album\s*:/iu.test(String(m.message||'')))return null;const choices=storeBotChoices(m);return choices.length===1&&/^\d{1,3}:\d{2}(?::\d{2})?\s*\|\s*\S/.test(choices[0].label)?choices[0].button:null}
 const botButtonLabel=v=>String(v||'').normalize('NFKC').replace(/^[^\p{L}\p{N}]+/u,'').trim();
-export function getAllButton(m){if(m?.out)return null;for(const row of m?.replyMarkup?.rows||[])for(const b of row.buttons||[])if(/^(?:get\s+all|download\s+all|all\s+tracks|obtener\s+todo|descargar\s+todo)(?:\b|$)/i.test(botButtonLabel(b.text))&&!/\bzip\b/i.test(String(b.text||''))&&b.data?.length&&!b.requiresPassword)return b;return null}
+export function getAllButton(m){if(m?.out)return null;for(const row of m?.replyMarkup?.rows||[])for(const b of row.buttons||[])if(/^(?:get\s+all|download\s+all|all\s+tracks|obtener\s+todo|descargar\s+todo)(?:\b|$)/i.test(botButtonLabel(b.text))&&!/\bzip\b/i.test(String(b.text||''))&&botCallbackData(b))return b;return null}
 export function splitUploadBatches(items,limit=MAX_BATCH){const batches=[];let batch=[],used=0;for(const m of items){const size=audioInfo(m)?.size;if(!Number.isFinite(size)||size<=0||size>limit)continue;if(batch.length&&used+size>limit){batches.push(batch);batch=[];used=0}batch.push(m);used+=size}if(batch.length)batches.push(batch);return batches}
 export function earlyLikeMatches(entries,candidates,requestedIds,seen=new Set()){
  const result=new Map(),groups=new Map();for(const e of entries)if(e.track&&requestedIds.has(e.track.id)){if(!groups.has(e.track.id))groups.set(e.track.id,[]);groups.get(e.track.id).push(e)}
@@ -306,13 +312,13 @@ export function mountTelegramStore({host,account,catalogProvider=()=> 'spotify',
   // Accept GET ALL, or the unique audio option in an explicit one-track album reply.
   const selection=m=>getAllButton(m)||(current.kind==='album'?singleAlbumButton(m):null);
   const m=[...rows.values()].filter(m=>Number(m.id)>current.after&&Number(m.id)>(current.autoSelectedAt||0)&&selection(m)&&collectionExpected(m.message)!==0).sort((a,b)=>Number(b.id)-Number(a.id))[0];if(!m||current.clicked&&(!current.autoSelectedAt||jobOutcome(current).received>0))return;
-  if(current.kind==='album'&&current.clickUncertain&&jobOutcome(current).received>(current.clickReceived||0)){
+  if(current.clickUncertain&&jobOutcome(current).received>(current.clickReceived||0)){
    current.clicked=true;current.autoSelectedAt=Number(m.id);current.needsUser=false;current.onClicked?.();saveTask();return
   }
   if(current.clickRetryAt>Date.now())return;
-  current.clickPending=true;current.clickReceived=jobOutcome(current).received;
+  current.clickPending=true;current.clickReceived=jobOutcome(current).received;if(!busy)note('GET ALL detectado · enviando selección automáticamente…');
   try{
-   await timedTelegram(c.invoke(new api.messages.GetBotCallbackAnswer({peer,msgId:Number(m.id),data:selection(m).data})),20000,'Telegram no confirmó GET ALL');
+   await timedTelegram(c.invoke(new api.messages.GetBotCallbackAnswer({peer,msgId:Number(m.id),data:botCallbackData(selection(m))})),20000,'Telegram no confirmó GET ALL');
    if(live()&&job===current){current.clicked=true;current.autoSelectedAt=Number(m.id);current.clickUncertain=false;current.needsUser=false;current.needsUserAt=Math.max(current.needsUserAt||0,Number(m.id));lastActivity=Date.now();current.onClicked?.();saveTask();if(requested&&!busy)note('Selección automática. Esperando audios…')}
   }catch(e){if(live()&&job===current){current.clickUncertain=true;current.clickRetryAt=Date.now()+15000;if(floodWait(e))cooldown=Math.max(cooldown,Date.now()+Math.max(30,Number(e.seconds)||60)*1000);saveTask();if(requested&&!busy)note('No se confirmó GET ALL. Se comprobarán las respuestas antes de reintentar.')}}
   finally{current.clickPending=false}
@@ -398,7 +404,7 @@ export function mountTelegramStore({host,account,catalogProvider=()=> 'spotify',
   const current=job,c=client,choice=currentBotChoices();if(!live()||!c||!peer||!choice||choice.messageId!==messageId||!navigator.onLine||Date.now()<cooldown)return false;
   const m=rows.get(messageId),selected=storeBotChoices(m).find(x=>x.key===key);if(!selected)return false;
   current.choicePending=true;refreshControls();
-  try{await timedTelegram(c.invoke(new api.messages.GetBotCallbackAnswer({peer,msgId:messageId,data:selected.button.data})),20000,'Telegram no confirmó la selección');
+  try{await timedTelegram(c.invoke(new api.messages.GetBotCallbackAnswer({peer,msgId:messageId,data:botCallbackData(selected.button)})),20000,'Telegram no confirmó la selección');
    if(!live()||job!==current||client!==c)return false;
    current.choiceAnswered=messageId;if(current.needsUserAt<=messageId)current.needsUser=false;lastActivity=Date.now();saveTask();note('Opción seleccionada. Esperando respuesta…');return true
   }catch(e){if(live()&&job===current){if(floodWait(e))cooldown=Math.max(cooldown,Date.now()+Math.max(30,Number(e.seconds)||60)*1000);note(errorText(e))}return false}
@@ -633,7 +639,7 @@ export function mountTelegramStore({host,account,catalogProvider=()=> 'spotify',
   try{
    let offsetId=0,changed=false,newest=cursor;for(;;){const batch=await timedTelegram(c.getMessages(peer,{limit:50,minId:floor,...(current?.finishedAt?{maxId:current.finishedAt+1}:{}),...(offsetId?{offsetId}:{})}),40000,'Telegram no respondió a la consulta en 40 segundos');if(!live()||client!==c||base!==after||job!==current||!requested)return;const arr=Array.from(batch||[]);for(const m of arr){changed=capture(m)||changed;if(Number.isSafeInteger(Number(m.id)))newest=Math.max(newest,Number(m.id))}if(arr.length<50)break;const next=Math.min(...arr.map(x=>Number(x.id)).filter(Number.isSafeInteger));if(!Number.isFinite(next)||next<=floor)break;if(offsetId&&next>=offsetId)throw Error('Telegram no avanzó la paginación. Reintentando…');offsetId=next}
    cursor=newest;saveTask();if(rows.size>MAX_HISTORY){const ids=oldStoreHistoryIds(rows,current?.after??after);for(const id of ids){if(previewId===id)clearPreview();rows.delete(id);dropDetails(id);expanded.delete(id);submitted.delete(id);duplicates.delete(id);duplicateResults.delete(id);importedIds.delete(id);for(const key of ['meta','source','file','result'])sections.delete(id+':'+key)}changed=true}
-   if(changed){lastActivity=Date.now();paint()}else paintQuery();const finished=finishJob();if(!likesActive&&!likesPending){void autoUploadDirect(current);if(finished)notifyDirectCompletion(current)}if(finished)return;await selectAll(c,current);
+   if(changed){lastActivity=Date.now();paint()}else paintQuery();await selectAll(c,current);if(!live()||client!==c||job!==current||!requested)return;const finished=finishJob();if(!likesActive&&!likesPending){void autoUploadDirect(current);if(finished)notifyDirectCompletion(current)}
   }catch(e){if(live()){if(/FLOOD_WAIT|FloodWait/i.test(String(e?.errorMessage||e?.message)))cooldown=Date.now()+Math.max(30,Number(e.seconds)||60)*1000;note(errorText(e))}}
   finally{polling=false;refreshControls();schedule()}
  }
