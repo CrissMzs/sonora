@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.21',changes:Object.freeze(['Rol Moderador y cuatro permisos independientes administrados por el propietario.','Aprobación individual o por álbum, eliminación de pistas R2 y gestión de usuarios según permisos verificados en servidor.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.22',changes:Object.freeze(['Indicador de progreso de Tienda junto al favorito del reproductor, visible únicamente durante tareas activas.'])});
