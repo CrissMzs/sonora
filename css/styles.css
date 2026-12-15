@@ -1643,3 +1643,59 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 #dialog.saved-membership-dialog.saved-sheet-form .song-options-body:has(.song-picker-heading){animation:none}
 @media(max-height:430px){#dialog.saved-membership-dialog{--saved-sheet-max:min(86dvh,680px);--saved-sheet-compact:min(calc(272px + env(safe-area-inset-bottom,0px)),var(--saved-sheet-max))}.saved-membership-dialog .saved-membership-heading{height:37px}}
 @media(prefers-reduced-motion:reduce){#dialog.saved-membership-dialog,#dialog.saved-membership-dialog::backdrop{transition:none}}
+
+/* Nøise 3.26.90 — featured search split and shared contextual menu visual system. */
+.search-featured-pair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:9px;align-items:stretch;min-width:0}
+.search-featured-pair>.search-featured{min-width:0;margin:0;min-height:142px;border:1px solid var(--line);border-radius:19px;overflow:hidden}
+.search-featured-pair>.search-featured.is-artist{position:relative;padding:12px;gap:10px;align-items:center;background:radial-gradient(ellipse at 8% 5%,color-mix(in srgb,var(--accent) 12%,transparent),transparent 75%),var(--soft)}
+.search-featured-pair>.is-artist>.search-featured-art{width:clamp(48px,16vw,84px);height:auto;aspect-ratio:1;border-radius:50%;flex:none}
+.search-featured-pair>.is-artist>.search-featured-copy{gap:5px;min-width:0}
+.search-featured-pair>.is-artist>.search-featured-copy strong{font-size:clamp(16px,4.7vw,25px);font-weight:800;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.12}
+.search-featured-pair>.is-artist>.search-featured-copy small{font-size:11px;line-height:1.3}
+.search-featured-pair>.is-artist>svg{width:14px;height:14px;position:absolute;right:9px;bottom:10px;color:var(--accent)}
+.search-featured-pair>.noise-selection-featured{display:flex;flex-direction:column;align-items:stretch;justify-content:center;padding:7px;gap:5px;background:var(--soft)}
+.search-featured-pair>.noise-selection-featured>.search-featured-art{width:100%;height:auto;aspect-ratio:1;border-radius:12px;flex:none}
+.search-featured-pair .noise-selection-cover-label{font-size:clamp(11px,3.2vw,20px);left:8%;bottom:8%}
+.search-featured-pair .noise-selection-brand{font-size:clamp(9px,2.1vw,13px);gap:3px;left:8%}
+.search-featured-pair .noise-selection-brand .logo{width:15px;height:15px}
+.selection-featured-caption{font-size:10px;font-weight:600;color:var(--muted);text-align:center;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:350px){.search-featured-pair{gap:7px}.search-featured-pair>.search-featured{min-height:122px}.search-featured-pair>.search-featured.is-artist{padding:9px;gap:7px}.search-featured-pair>.is-artist>.search-featured-art{width:45px}.search-featured-pair>.noise-selection-featured{padding:6px}}
+@media(min-width:761px){.search-featured-pair{max-width:720px;gap:12px}.search-featured-pair>.search-featured{min-height:152px}.search-featured-pair>.is-artist>.search-featured-art{width:90px}.search-featured-pair>.noise-selection-featured>.search-featured-art{max-width:152px;align-self:center}.selection-featured-caption{font-size:12px}}
+/* All ellipsis context menus share grouped surfaces; the compact Saved sheet is excluded. */
+#dialog.song-options-dialog:not(.saved-membership-dialog),#dialog:has(.context-menu-actions){background:var(--raised);border:1px solid var(--line);border-radius:25px;box-shadow:0 16px 64px #0004}
+#dialog.song-options-dialog:not(.saved-membership-dialog) .song-options-header{padding:11px 16px 15px;background:transparent}
+#dialog.song-options-dialog:not(.saved-membership-dialog) .song-options-grip{margin-bottom:11px}
+#dialog.song-options-dialog:not(.saved-membership-dialog) .song-options-heading{padding:12px;border:1px solid var(--line);border-radius:18px;background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--accent) 10%,transparent),transparent 80%),var(--soft)}
+#dialog.song-options-dialog:not(.saved-membership-dialog) .song-options-art{width:58px;height:58px;border-radius:12px}
+#dialog.song-options-dialog:not(.saved-membership-dialog) .song-options-copy h2{font-size:17px;letter-spacing:-.35px}
+#dialog.song-options-dialog:not(.saved-membership-dialog) .song-options-copy p{font-size:12px}
+#dialog.song-options-dialog:not(.saved-membership-dialog) .song-options-copy small{font-size:10px;letter-spacing:.02em}
+#dialog.song-options-dialog:not(.saved-membership-dialog) .song-options-heading>.icon-btn,#dialog:has(.context-menu-actions) .dialog-header>.icon-btn{display:grid;place-items:center;flex:none;width:34px;height:34px;border:0;border-radius:12px;background:var(--accent-soft);color:var(--accent)}
+#dialog.song-options-dialog:not(.saved-membership-dialog) .song-options-body{gap:10px;padding:0 16px calc(16px + env(safe-area-inset-bottom,0px))}
+#dialog:not(.saved-membership-dialog) .song-options-group,.context-menu-actions{display:grid;gap:0;background:var(--soft);border:1px solid var(--line);border-radius:17px;padding:4px}
+#dialog:not(.saved-membership-dialog) .song-options-group>button,.context-menu-actions>.menu-row{display:flex;align-items:center;gap:12px;min-height:47px;padding:7px 10px;margin:0;background:transparent;border:0;border-radius:12px;text-align:left;color:var(--text);font-size:14px;line-height:1.25;font-weight:600;transform:none}
+#dialog:not(.saved-membership-dialog) .song-options-group>button+button,.context-menu-actions>.menu-row+.menu-row{border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+#dialog:not(.saved-membership-dialog) .song-options-group>button>svg,.context-menu-actions>.menu-row>svg{display:block;flex:0 0 32px;width:32px;height:32px;padding:7px;border-radius:10px;background:var(--accent-soft);color:var(--accent)}
+#dialog:not(.saved-membership-dialog) .song-options-group>button:active,.context-menu-actions>.menu-row:active{background:var(--accent-soft)}
+#dialog:not(.saved-membership-dialog) .song-options-group>button.is-favorite>svg{fill:var(--accent)}
+#dialog:not(.saved-membership-dialog) .song-options-danger{margin:0;border-color:color-mix(in srgb,#e45a71 22%,var(--line))}
+#dialog:not(.saved-membership-dialog) .song-options-group>button.destructive{color:var(--text)}
+#dialog:not(.saved-membership-dialog) .song-options-group>button.destructive>svg{background:color-mix(in srgb,#d95669 15%,var(--soft));color:color-mix(in srgb,#d95669 80%,var(--text))}
+#dialog:not(.saved-membership-dialog) .song-playlist-list{gap:0;padding:4px;border:1px solid var(--line);background:var(--soft);border-radius:17px}
+#dialog:not(.saved-membership-dialog) .song-playlist-row{min-height:56px;gap:11px;padding:6px 9px}
+#dialog:not(.saved-membership-dialog) .song-playlist-row+.song-playlist-row{border-top:1px solid var(--line)}
+#dialog:not(.saved-membership-dialog) .song-playlist-art{width:44px;height:44px;border-radius:10px}
+#dialog:not(.saved-membership-dialog) .song-picker-heading{gap:10px}
+#dialog:has(.context-menu-actions){padding:17px;width:min(calc(100vw - 24px),440px)}
+#dialog:has(.context-menu-actions) .dialog-header{margin-bottom:12px}
+#dialog:has(.context-menu-actions) .dialog-header h2{font-size:20px;min-width:0;overflow-wrap:anywhere}
+.context-menu-intro{display:flex;align-items:center;gap:12px;background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:10px}
+.context-menu-art{width:51px;height:51px;display:grid;place-items:center;overflow:hidden;flex:none;border-radius:11px;background:var(--accent-soft);color:var(--accent)}
+.context-menu-art img{width:100%;height:100%;object-fit:cover}.context-menu-art>svg{width:24px;height:24px}
+.context-menu-intro>span:last-child{display:grid;gap:4px;min-width:0}.context-menu-intro strong{font-size:14px}.context-menu-intro small{font-size:11px;color:var(--muted)}
+.selection-menu{padding:5px;border-radius:18px;gap:0;box-shadow:0 12px 40px #0004}
+.selection-menu .selection-option{min-height:49px;gap:11px;padding:7px 9px;border-radius:11px}
+.selection-menu .selection-option+.selection-option{border-top:1px solid var(--line)}
+.selection-menu .selection-option>svg{width:32px;height:32px;padding:7px;flex:0 0 32px;border-radius:10px;background:var(--accent-soft)}
+.selection-menu .selection-option.selection-danger>svg{background:color-mix(in srgb,#d95669 15%,var(--soft));color:color-mix(in srgb,#d95669 80%,var(--text))}
+.selection-menu .selection-option strong{font-weight:650}
