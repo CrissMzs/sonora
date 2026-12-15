@@ -1072,3 +1072,6 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 .noise-data-questions>button{font-size:12px;line-height:1.35;text-align:left;white-space:normal;overflow-wrap:anywhere;align-self:stretch;padding:9px 12px;border-radius:12px;color:var(--text)}
 .noise-data-questions>button[aria-busy=true]{color:var(--accent);opacity:.7}
 .noise-data-answer{max-width:min(310px,calc(100vw - 24px));white-space:normal}
+
+/* Motion artwork never covers the existing flip or mix animation. */
+#now-playing #full-art-image.cover-spinning ~ .noise-animated-cover{opacity:0!important}
