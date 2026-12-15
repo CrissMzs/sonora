@@ -105,3 +105,42 @@ test('changing Tienda power mode during a batch drains existing slots without ca
  const task=runStoreStreamingPipeline([0,1,2,3,4,5],{profile,sizeOf:()=>1,estimateOutput:()=>1,download:async i=>{started.push(i);if(i===0)await first.promise;else if(i<3)await second.promise;return i+1},prepare:async()=>({blob:{size:1}}),upload:async i=>done.push(i)});
  await spin(()=>started.length===3);low=true;first.resolve();await spin(()=>done.includes(0));assert.deepEqual(started,[0,1,2]);second.resolve();await task;assert.equal(done.length,6);
 });
+
+import {storePressureLevel,createStoreAdaptiveLimiter} from '../js/import-pipeline.js';
+test('adaptive store pressure distinguishes memory and event loop saturation from ordinary activity',()=>{
+ assert.equal(storePressureLevel({lag:40,rawRatio:.5,pcmRatio:.3}).level,0);
+ assert.equal(storePressureLevel({lag:220}).level,1);
+ assert.equal(storePressureLevel({lag:600}).level,2);
+ assert.equal(storePressureLevel({pcmRatio:.8}).level,1);
+ assert.equal(storePressureLevel({pcmRatio:.97}).level,2);
+ assert.equal(storePressureLevel({heapRatio:.92}).level,2);
+ assert.equal(storePressureLevel({rawRatio:.9,outputRatio:.8}).level,1);
+ assert.equal(storePressureLevel({memoryError:true}).level,2);
+});
+test('adaptive store limiter reduces to one and recovers one slot per stable period',()=>{
+ const limiter=createStoreAdaptiveLimiter(),at=(now,level=0,base=3,enabled=true)=>limiter.update({now,base,enabled,pressure:{level,reason:'test'}});
+ assert.equal(at(0).limit,3);
+ assert.equal(at(100,1).limit,2);
+ assert.equal(at(200,2).limit,1);
+ assert.equal(at(300).limit,1);
+ assert.equal(at(15299).limit,1);
+ assert.equal(at(15300).limit,2);
+ assert.equal(at(30300).limit,3);
+ assert.equal(at(30400,1,2).limit,1);
+ assert.equal(at(30500,2,2,false).limit,2);
+ assert.equal(at(30600,0,2).limit,2);
+});
+test('adaptive store drains active slots after a memory error and continues the queue',async()=>{
+ const gate=deferred(),seen=[],done=[],states=[],errors=[];
+ const task=runStoreStreamingPipeline([0,1,2,3,4,5],{
+  profile:storeDeviceProfile({},false),adaptiveMode:true,sizeOf:()=>1,estimateOutput:()=>1,
+  download:async i=>{seen.push(i);if(i===0)throw Error('out of memory');if(i<3)await gate.promise;return i+1},
+  prepare:async()=>({blob:{size:1}}),upload:async i=>done.push(i),failed:i=>errors.push(i),onQueue:s=>states.push(s)
+ });
+ await spin(()=>states.some(s=>s.adaptiveLimit===1));assert.deepEqual(seen,[0,1,2]);gate.resolve();await task;
+ assert.deepEqual(errors,[0]);assert.equal(done.length,5);assert.ok(states.some(s=>s.adaptiveLimited&&s.adaptiveReason==='Error de memoria'));
+});
+test('adaptive low consumption never exceeds two even on a stable device',async()=>{
+ const states=[];await runStoreStreamingPipeline([0,1,2,3,4,5],{adaptiveMode:true,profile:storeDeviceProfile(),sizeOf:()=>1,estimateOutput:()=>1,download:async i=>i+1,prepare:async()=>({blob:{size:1}}),upload:async()=>{},onQueue:s=>states.push(s)});
+ assert.ok(states.every(s=>s.down<=2&&s.encoding<=2&&s.up<=2&&s.adaptiveLimit<=2));
+});
