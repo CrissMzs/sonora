@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.20',changes:Object.freeze(['Aprobaciones minimizables y agrupadas por álbum; aprobación en lote.','Publicación de canciones mediante señales Realtime e incorporación incremental al catálogo.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.21',changes:Object.freeze(['Rol Moderador y cuatro permisos independientes administrados por el propietario.','Aprobación individual o por álbum, eliminación de pistas R2 y gestión de usuarios según permisos verificados en servidor.'])});
