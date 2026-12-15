@@ -134,10 +134,10 @@ export async function audioURL(source){
 
 function workerEndpoint(path){if(!config.workerUrl)throw Error('Configura el Worker de R2');return new URL(config.workerUrl.replace(/\/$/,'')+path)}
 async function workerFailure(r){let detail='';try{detail=(await r.text()).slice(0,180)}catch{};return Error('Cloudflare: HTTP '+r.status+(detail?' · '+detail:''))}
-export async function remoteCatalog(signal=AbortSignal.timeout(120000)){
+export async function remoteCatalog(signal=AbortSignal.timeout(120000),ids=null){
   const result=[];let cursor=null,genreIndex=null,metadataIndex=null;const seen=new Set();
   const uid=account()?.id,scope=config.workerUrl;let access=await token();
-  do{const u=workerEndpoint('/catalog');if(cursor)u.searchParams.set('cursor',cursor);
+  do{const u=workerEndpoint('/catalog');if(cursor)u.searchParams.set('cursor',cursor);if(ids?.length)u.searchParams.set('ids',ids.join(','));
     if(signal.aborted)throw Error('Consulta del catálogo cancelada');
     const fetchPage=()=>fetch(u,{headers:{Authorization:'Bearer '+access},cache:'no-store',signal});
     let r=await fetchPage();
