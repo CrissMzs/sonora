@@ -925,6 +925,10 @@ function refillFlow(force=false,allowPaused=false){
  try{
   let upcoming=player.upcomingTracks().filter(t=>player.isPlayable(t)&&(!share.room||isCloudTrack(t)&&t.visible!==false));
   const active=player.track.autoFlow===true;
+  const radioAnchorId=active?player.track.autoFlowAnchor:player.track.id;
+  // Old automatic entries must not survive a change of musical reference.
+  const stale=new Set(upcoming.filter(t=>t.autoFlow&&t.autoFlowAnchor!==radioAnchorId).map(t=>t.queueId));
+  if(stale.size){player.cancelCrossfade();player.queue=player.queue.filter(t=>!stale.has(t.queueId));if(player.shufflePlan)player.shufflePlan=player.shufflePlan.filter(id=>!stale.has(id));player.reindex();upcoming=upcoming.filter(t=>!stale.has(t.queueId));player.emit('update')}
   // Wait for the original collection to finish, then keep a rolling radio window.
   if(!active&&upcoming.some(t=>!t.autoFlow))return;
   // Enforce the cap on restored queues too, without changing manual entries or the current track.
@@ -3268,7 +3272,7 @@ function savePlayback(force=false){
   if(pendingPlaybackRestore){if(samePendingPlayback()){localStorage.setItem(key+'.position',JSON.stringify({id:t.id,entry:player.currentEntryId,position}));lastPlaybackWrite=now;return}pendingPlaybackRestore=null}
   // Large queue is serialized only when its structure or playback entry changes.
   if(changed){
-   const snapshot={radioRevision:9,id:t.id,track:{...t,queueId:undefined,cover:typeof t.cover==='string'&&t.cover.length<=64000?t.cover:''},position,queue:player.queue.map(x=>({id:x.id,queueId:x.queueId,...(x.autoFlow?{autoFlow:true,...(x.autoFlowAnchor?{autoFlowAnchor:x.autoFlowAnchor}:{}),...(autoFlowDiagnostics.get(x.queueId)?.radio?{autoFlowDiagnostic:autoFlowDiagnostics.get(x.queueId)}:{})}:{})})),queueExcluded:[...(player.queueExcluded||[])],currentEntryId:player.currentEntryId,shufflePlan:Array.isArray(player.shufflePlan)?player.shufflePlan:null,shuffleHistory:player.shuffleHistory,shuffle:player.shuffle,repeat:player.repeat,origin:playbackOrigin};
+   const snapshot={radioRevision:10,id:t.id,track:{...t,queueId:undefined,cover:typeof t.cover==='string'&&t.cover.length<=64000?t.cover:''},position,queue:player.queue.map(x=>({id:x.id,queueId:x.queueId,...(x.autoFlow?{autoFlow:true,...(x.autoFlowAnchor?{autoFlowAnchor:x.autoFlowAnchor}:{}),...(autoFlowDiagnostics.get(x.queueId)?.radio?{autoFlowDiagnostic:autoFlowDiagnostics.get(x.queueId)}:{})}:{})})),queueExcluded:[...(player.queueExcluded||[])],currentEntryId:player.currentEntryId,shufflePlan:Array.isArray(player.shufflePlan)?player.shufflePlan:null,shuffleHistory:player.shuffleHistory,shuffle:player.shuffle,repeat:player.repeat,origin:playbackOrigin};
    const at=Date.now();try{localStorage.setItem(key,JSON.stringify(snapshot));localStorage.removeItem(key+'.cleared')}catch{}void putRecovery(playbackRecoveryKey(),{at,snapshot}).catch(()=>{});lastPlaybackIdentity=identity;
   }
   localStorage.setItem(key+'.position',JSON.stringify({id:t.id,entry:player.currentEntryId,position}));lastPlaybackWrite=now;
@@ -3288,7 +3292,7 @@ function restorePlayback(deferIncomplete=false){
   playbackOrigin=restorePlaybackOrigin(s.origin);if(playbackOrigin&&s.origin?.single===true)playbackOrigin.single=true;attachRestoredDJ(playbackOrigin);player.shuffle=s.shuffle===true;player.repeat=[0,1,2].includes(s.repeat)?s.repeat:0;
   player.queueExcluded=new Set(Array.isArray(s.queueExcluded)?s.queueExcluded.filter(id=>typeof id==='string'):[]);
   player.restore(t,queue,Number.isFinite(position)?position:0,downloads.items.get(t.id)?.quality,s.shufflePlan,s.currentEntryId,s.shuffleHistory);
-   if(s.radioRevision!==9)clearAutoFlow();
+   if(s.radioRevision!==10)clearAutoFlow();
   lastPlaybackIdentity=null;
   if(deferIncomplete&&(!cached||queue.length<(Array.isArray(s.queue)?s.queue.length:0)))pendingPlaybackRestore={key,generation:player.generation,queue:player.queue,length:player.queue.length,entry:player.currentEntryId,shuffle:player.shuffle,repeat:player.repeat};
  }catch{}
@@ -3755,8 +3759,8 @@ function updateCatalogMetadata(t){
  const uid=cloud.account()?.id,key=remoteCacheKey(uid);
  ++catalogRequest;catalog=catalog.map(x=>x.id===t.id?t:x);
  writeCatalogCache(key,readCatalogCache(key).map(x=>x.id===t.id?t:x));
- if(player.track?.id===t.id){player.track={...t,queueId:player.track.queueId||player.currentEntryId};player.media(player.track)}
- player.queue=player.queue.map(x=>x.id===t.id?{...t,queueId:x.queueId}:x);
+ if(player.track?.id===t.id){player.track={...player.track,...t,queueId:player.track.queueId||player.currentEntryId};player.media(player.track)}
+ player.queue=player.queue.map(x=>x.id===t.id?{...x,...t,queueId:x.queueId}:x);
  librarySync.annotate([t]);refreshArtistLabels();if(initialized)discoverArtists();
 }
 async function migrateMetadata(){
@@ -3970,7 +3974,7 @@ async function optimizeRemote(id){
   const updated=await cloud.uploadAudio(audio,{id,ext:'mp3',quality:CLOUD_QUALITY,replace:source.slice(3),duration:t.duration,title:t.title,artist:t.artist,album:t.album},p=>{if(p!==null)bar.value=p},tags.cover);
   if(cloud.account()?.id!==uid)throw Error('La sesión cambió');
   ++catalogRequest;const key=remoteCacheKey(uid);writeCatalogCache(key,uniqueTracks([updated,...readCatalogCache(key).filter(x=>x.id!==id)]));catalog=catalog.map(x=>x.id===id?updated:x);
-  if(player.track?.id===id)player.track=updated;player.queue=player.queue.map(x=>x.id===id?{...updated,queueId:x.queueId}:x);close();render();notify('Canción optimizada · '+bytes(audio.size));
+  if(player.track?.id===id)player.track={...player.track,...updated,queueId:player.currentEntryId};player.queue=player.queue.map(x=>x.id===id?{...x,...updated,queueId:x.queueId}:x);close();render();notify('Canción optimizada · '+bytes(audio.size));
  }catch(e){close();notify(e.message||'No se pudo optimizar')}finally{uploadBusy=false}
 }
 async function addManyToPlaylist(id,ids){
