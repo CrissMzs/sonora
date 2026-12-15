@@ -81,9 +81,11 @@ export const STORE_READY_CAPACITY=25,STORE_RAW_BUDGET=67108864,STORE_COMPRESSED_
 const MiB=1024*1024;
 // Safari exposes no dependable process-memory telemetry. Reserve a conservative
 // PCM budget using source duration, separately from compressed file sizes.
-export function storeDeviceProfile(nav={}){
+export const storeProcessLimit=(lowConsumption=true)=>(typeof lowConsumption==='function'?lowConsumption():lowConsumption)===false?3:2;
+export function storeDeviceProfile(nav={},lowConsumption=true){
  const mobile=/iPhone|iPad|iPod|Android/i.test(nav.userAgent||'')||(nav.platform==='MacIntel'&&nav.maxTouchPoints>1)||(Number(nav.deviceMemory)>0&&Number(nav.deviceMemory)<=4);
- return mobile?{downloadLimit:3,encodeLimit:2,uploadLimit:5,rawBudget:24*MiB,compressedBudget:24*MiB,readyCapacity:10,pcmBudget:192*MiB,retryBudget:12*MiB,retryCapacity:6}:{downloadLimit:5,encodeLimit:5,uploadLimit:5,rawBudget:STORE_RAW_BUDGET,compressedBudget:STORE_COMPRESSED_BUDGET,readyCapacity:STORE_READY_CAPACITY,pcmBudget:Infinity,retryBudget:48*MiB,retryCapacity:25};
+ const limit=()=>storeProcessLimit(lowConsumption);
+ return {get downloadLimit(){return limit()},get encodeLimit(){return limit()},get uploadLimit(){return limit()},...(mobile?{rawBudget:24*MiB,compressedBudget:24*MiB,readyCapacity:10,pcmBudget:192*MiB,retryBudget:12*MiB,retryCapacity:6}:{rawBudget:STORE_RAW_BUDGET,compressedBudget:STORE_COMPRESSED_BUDGET,readyCapacity:STORE_READY_CAPACITY,pcmBudget:Infinity,retryBudget:48*MiB,retryCapacity:25})};
 }
 export function estimateStorePcm(duration){
  const seconds=Number(duration);return seconds>0&&Number.isFinite(seconds)?Math.ceil(seconds*48000*2*4*1.25):192*MiB;
@@ -93,7 +95,7 @@ export function storeHeavyAudio(bytes,duration,profile=storeDeviceProfile()){ret
 export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,estimatePcm=()=>0,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false,profile=storeDeviceProfile(),onQueue=()=>{},isHeavy=item=>storeHeavyAudio(sizeOf(item),item?.durationHint,profile)||(item&&typeof item==='object'&&'durationHint'in item&&!(Number(item.durationHint)>0))}){
  const work=new Set(),raw=[],ready=[],remaining=[],heavy=[];let serialCount=0;
  let cursor=0,down=0,encoding=0,up=0,rawBytes=0,outputBytes=0,outputSlots=0,pcmBytes=0,cachedCount=0,wake=null,fatal=null;
- const {downloadLimit,encodeLimit,uploadLimit,rawBudget,compressedBudget,readyCapacity,pcmBudget}=profile;
+ const {rawBudget,compressedBudget,readyCapacity,pcmBudget}=profile;
  function append(incoming){for(const item of incoming){if(isHeavy(item)){heavy.push(item);continue}const payload=preparedFor(item);if(payload){const output=Math.max(1,Number(payload.blob?.size)||1);ready.push({item,payload,output,cached:true});outputSlots++;outputBytes+=output;cachedCount++}else remaining.push(item)}}
  append(items);
  // A single wake-up subscription, not Promise.race over the same unresolved
@@ -110,6 +112,9 @@ export async function runStoreStreamingPipeline(items,{download,prepare,upload,f
  for(;;){
   if(!fatal&&canContinue()){
    append(pull()||[]);
+   // Read the live preference at each scheduling pass. Existing transfers finish
+   // normally when the cap is lowered; no new slot is reserved above the cap.
+   const {downloadLimit,encodeLimit,uploadLimit}=profile;
    // Uploads always get first claim on the available slots.
    while(up<uploadLimit&&ready.length){
     const entry=ready.shift();up++;
