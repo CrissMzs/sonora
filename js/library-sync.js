@@ -13,7 +13,8 @@ const list=v=>Array.isArray(v)?v:[];
 const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const index=rows=>new Map(list(rows).filter(p=>p&&typeof p.id==='string').map(p=>[p.id,p]));
-const normalized=v=>({playlists:normalizePlaylistPins([...index(v?.playlists).values()]),favorites:[...new Set(list(v?.favorites).filter(x=>typeof x==='string'))]});
+const bookmarkRows=rows=>[...index(rows).values()].filter(b=>typeof b.track==='string'&&b.track.length>0&&b.track.length<=150&&b.id.length>0&&b.id.length<=150&&Number.isFinite(b.time)&&b.time>=0&&typeof b.label==='string').map(b=>({id:b.id,track:b.track,time:b.time,label:b.label.slice(0,80),created:Math.max(0,Number(b.created)||0)})).sort((a,b)=>b.created-a.created||a.id.localeCompare(b.id));
+const normalized=v=>({playlists:normalizePlaylistPins([...index(v?.playlists).values()]),favorites:[...new Set(list(v?.favorites).filter(x=>typeof x==='string'))],...(own(v||{},'bookmarks')?{bookmarks:bookmarkRows(v.bookmarks)}:{})});
 const storageKey=uid=>'sonora.sync.v2.'+uid;
 const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'null')}catch{return null}};
 const safeId=v=>typeof v==='string'&&v.length>0&&v.length<=150;
@@ -27,16 +28,19 @@ function changes(before,after){
  }
  const x=new Set(before.favorites),y=new Set(after.favorites);
  for(const id of new Set([...x,...y]))if(x.has(id)!==y.has(id))out.push({kind:'f',id,value:y.has(id)});
+  const bm=index(before.bookmarks),am=index(after.bookmarks);
+ for(const id of new Set([...bm.keys(),...am.keys()]))if(!same(bm.get(id),am.get(id)))out.push({kind:'b',id,value:am.get(id)||null});
  return out;
 }
 function apply(base,ops){
- const p=index(base.playlists),f=new Set(base.favorites);
+ const p=index(base.playlists),f=new Set(base.favorites),b=index(base.bookmarks);
  for(const op of ops){
   if(op.kind==='p'){if(op.seed&&p.has(op.id))continue;if(op.value)p.set(op.id,withPlaylistOrder(op.value,mergePlaylistOrder(p.get(op.id),op.value)));else p.delete(op.id)}
   if(op.kind==='o'&&p.has(op.id)){const old=p.get(op.id);p.set(op.id,withPlaylistOrder(old,mergePlaylistOrder(old,{libraryOrder:op.value})))}
   if(op.kind==='f'){if(op.value)f.add(op.id);else f.delete(op.id)}
+  if(op.kind==='b'){if(op.seed&&b.has(op.id))continue;if(op.value)b.set(op.id,op.value);else b.delete(op.id)}
  }
- return {playlists:normalizePlaylistPins([...p.values()]),favorites:[...f]};
+ return {playlists:normalizePlaylistPins([...p.values()]),favorites:[...f],...(own(base,'bookmarks')||ops.some(op=>op.kind==='b')?{bookmarks:bookmarkRows([...b.values()])}:{})};
 }
 // Each device owns its counters; taking maxima is idempotent on retries.
 export function mergeStats(a,b){
@@ -72,7 +76,16 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
   if(!uid){j=null;status='local';onChange?.();return}
   const saved=read(storageKey(uid)),initial=normalized(seed?getLibrary():blank());
   j=saved&&saved.view&&Array.isArray(saved.pending)?saved:{view:initial,pending:changes(blank(),initial).map(op=>({...op,seed:true})),stats:[]};
-  j.stats=mergeStats([],j.stats);j.pending=j.pending.map(op=>({...op,rev:op.rev||crypto.randomUUID()}));j.view=normalized(j.view);reindex();
+  j.stats=mergeStats([],j.stats);j.pending=j.pending.map(op=>({...op,rev:op.rev||crypto.randomUUID()}));j.view=normalized(j.view);
+  // Migrate existing account-scoped markers before replacing the local library.
+  const local=getLibrary();if(own(local,'bookmarks')){
+   if(!own(j.view,'bookmarks')){
+    const rows=bookmarkRows(local.bookmarks);j.view.bookmarks=rows;
+    for(const b of rows)j.pending.push({kind:'b',id:b.id,value:b,seed:true,rev:crypto.randomUUID()});
+
+   }
+  }
+  reindex();
   const upgraded=j.syncProtocol===1&&Array.isArray(j.dirty)&&Object.hasOwn(j,'version');dirty=new Set(upgraded?j.dirty.filter(k=>statIndex.has(k)):[...statIndex.keys()]);j.version=upgraded?j.version:null;j.syncProtocol=1;
   status='pending';applyLibrary(copy(j.view));persist();schedule(0);
  }
@@ -123,7 +136,7 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
        j.stats=mergeStats(remoteRows,j.stats);reindex();
        dirty=new Set(j.stats.filter(r=>!same(remoteByKey.get(statKey(r)),r)).map(statKey));
       }
-      if(own(remote,'playlists')||own(remote,'favorites'))j.view=apply(normalized(remote),j.pending);
+      if(own(remote,'playlists')||own(remote,'favorites')||own(remote,'bookmarks')){const lib=normalized(remote);if(own(j.view,'bookmarks')&&!own(lib,'bookmarks'))lib.bookmarks=[];j.view=apply(lib,j.pending)}
       for(const p of j.view.playlists)if(typeof p.cover==='string'&&p.cover.startsWith('data:image/jpeg;')&&!j.pending.some(op=>op.kind==='p'&&op.id===p.id))j.pending.push({kind:'p',id:p.id,value:copy(p),rev:crypto.randomUUID()});
       j.version=result.version;applyLibrary(copy(j.view));persist();continue;
      }
