@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.18',changes:Object.freeze(['Cola de Tienda: continúa tras fallos y reintenta al final.','Resumen de errores definitivos y canciones subidas solo en Descargas de Tienda.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.19',changes:Object.freeze(['Protege la sobreposición de crossfade en iOS de la limpieza y reposición automática de recomendaciones, sin cambiar el motor de audio.'])});
