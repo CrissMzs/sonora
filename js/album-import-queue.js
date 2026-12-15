@@ -27,13 +27,13 @@ export function normalizeImportJournal(value,validTask){
  const j=value||{};return {deferred:Array.isArray(j.deferred)?j.deferred.filter(validTask):[],uploaded:Array.isArray(j.uploaded)?j.uploaded.filter(x=>x&&typeof x.title==='string'):[],errors:Array.isArray(j.errors)?j.errors.filter(x=>x&&typeof x.title==='string'):[]}
 }
 export function advanceImportJournal(task,pending,journal,makeKey){
- const r=task.receipt||{outcome:task.outcome||'unavailable'},j={deferred:[...journal.deferred],uploaded:[...journal.uploaded],errors:[...journal.errors]};
+ const r=task.receipt||{outcome:task.outcome||(task.queue&&!task.failed?.includes(task.id)?'confirmed':'unavailable')},j={deferred:[...journal.deferred],uploaded:[...journal.uploaded],errors:[...journal.errors]};
  const title=task.trackTitles?.[task.id]||task.title||task.id,artist=task.artist||'';
  const uploaded=Array.isArray(r.uploaded)?r.uploaded:[];
  for(const x of uploaded){const key=x.trackId||JSON.stringify([x.title,x.artist]);if(!j.uploaded.some(y=>(y.trackId||JSON.stringify([y.title,y.artist]))===key))j.uploaded.push({trackId:x.trackId||null,title:x.title||title,artist:x.artist||artist})}
  if(r.outcome!=='confirmed'){
   const errors=Array.isArray(r.errors)&&r.errors.length?r.errors:[{title,error:r.error||'No se pudo confirmar la importación'}];
-  if(task.retryPass){for(const e of errors)j.errors.push({title:e.title||title,artist:e.artist||artist,error:e.error||'No se pudo importar'})}
+  if(task.retryPass){for(const e of errors)j.errors.push({title:!e.title||e.title===task.id?title:e.title,artist:e.artist||artist,error:e.error||'No se pudo importar'})}
   else{const {queue,index,failed,receipt,outcome,...base}=task;j.deferred.push({...base,title,queueKey:makeKey(),retryPass:true,phase:'preparing',needsUser:false})}
  }
  let active=task.queue?nextAlbumTrack(task):null,rest=[...pending];
