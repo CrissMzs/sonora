@@ -4,9 +4,9 @@ export function revealConnectionPath(p,dur,delay=0,motion=true){const L=p.getTot
 export function drawConnectionPath(svg,a,b,k,delay,op,motion=true){const p=svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',connectionCurve(a,b,k));p.setAttribute('class','lab-space-line');p.style.setProperty('--edge-opacity',String(op));svg.appendChild(p);return revealConnectionPath(p,400+Math.random()*500,delay,motion)}
 // Keep generation ordered: one trunk, heading, then each row's branches and
 // labels. The next level never starts before the previous text has faded in.
-export async function buildVerticalConnections(levels,{valid,root,heading,trunk,branch,person,empty}){
+export async function buildVerticalConnections(levels,{valid,root,heading,trunk,branch,person,empty,rowStart=()=>{}}){
  if(!valid())return;await root();
  for(const level of levels){if(!valid())return;await trunk(level);if(!valid())return;await heading(level);if(!valid())return;if(!level.rows.length){await empty(level);continue}
-  for(const row of level.rows){if(!valid())return;await Promise.all(row.map(async(node,i)=>{await branch(level,row,node,i);if(valid())await person(node)}))}
+  for(const row of level.rows){if(!valid())return;await rowStart(level,row);if(!valid())return;await Promise.all(row.map(async(node,i)=>{await branch(level,row,node,i);if(valid())await person(node)}))}
  }
 }

@@ -1796,10 +1796,10 @@ const dnaScenes=new WeakMap();
 function stopDNAScene(copy){dnaScenes.get(copy)?.dispose();dnaScenes.delete(copy)}
 function updateDNATree(copy,t,value,source){const top=copy.querySelector('.noise-dna-viewport')?.scrollTop||0;stopDNAScene(copy);copy.innerHTML=dnaTree(t,value,source);const viewport=copy.querySelector('.noise-dna-viewport');if(viewport)viewport.scrollTop=top}
 function startDNAScene(copy){
- const viewport=copy.querySelector('.noise-dna-viewport'),tree=viewport?.querySelector('.noise-dna-tree');if(!tree||dnaScenes.has(copy))return;
+ const viewport=copy.querySelector('.noise-dna-viewport'),tree=viewport?.querySelector('.noise-dna-tree');if(!tree||dnaScenes.has(copy)||tree.closest('#now-playing.sheet-closing,#now-playing[hidden],#now-playing.car-active'))return;
  const svg=tree.querySelector('svg'),root=tree.querySelector('.noise-dna-root'),levels=[...tree.querySelectorAll('.noise-dna-level')].map(el=>{const nodes=[...el.querySelectorAll('.noise-dna-node')],rows=[];for(let i=0;i<nodes.length;i+=3)rows.push(nodes.slice(i,i+3));return {el,label:el.querySelector(':scope > strong'),rows,empty:el.querySelector('.noise-dna-nodes > small')}});
  const motion=()=>!djReducedMotion(),animations=new Set(),timers=new Map();let disposed=false,started=false,complete=false,observer=null,resize=null,frame=0;
- const valid=()=>!disposed&&tree.isConnected&&!!tree.closest('.noise-data-open')&&!tree.closest('#now-playing[hidden],#now-playing.car-active');
+ const valid=()=>!disposed&&tree.isConnected&&!!tree.closest('.noise-data-open')&&!tree.closest('#now-playing[hidden],#now-playing.car-active,#now-playing.sheet-closing');
  const sleep=ms=>!motion()?Promise.resolve():new Promise(resolve=>{const timer=setTimeout(()=>{timers.delete(timer);resolve()},Math.max(0,ms));timers.set(timer,resolve)});
  const labels=[root.querySelector('strong'),...levels.flatMap(l=>[l.label,l.empty,...l.rows.flatMap(row=>row.flatMap(n=>[n.children[1],n.children[2]]))])].filter(Boolean);
  const bubbles=[root,...levels.flatMap(l=>l.rows.flat())].map(n=>n.querySelector('.noise-dna-bubble'));
@@ -1816,6 +1816,7 @@ function startDNAScene(copy){
   try{await buildVerticalConnections(levels,{valid,root:async()=>{await bubble(bubbles[0]);await label(root.querySelector('strong'))},
    trunk:async level=>{const from=previous;await edge(()=>point(from,'bottom'),()=>point(level.label,'top'),0);previous=level.el},
    heading:level=>label(level.label),
+   rowStart:(level,row)=>{const idx=level.rows.indexOf(row);if(!idx)return;const prior=level.rows[idx-1];return edge(()=>({x:tree.clientWidth/2,y:Math.max(...prior.map(n=>point(n,'bottom').y))}),()=>rowOrigin(level,row),0,0,.7)},
    branch:(level,row,node,i)=>edge(()=>rowOrigin(level,row),()=>point(node.querySelector('.noise-dna-bubble'),'top'),i%2?1:-1,i*150),
    person:async node=>{await bubble(node.querySelector('.noise-dna-bubble'));await label(node.children[1]);await label(node.children[2])},
    empty:level=>label(level.empty)});
