@@ -14,8 +14,8 @@ test('album keys normalize and exclude placeholder albums',()=>{
  assert.equal(motionAlbum('Gorillaz','Plástic Beach').key,album.key);
  assert.equal(motionAlbum('Gorillaz','Sencillos'),null);
 });
-test('lowest-resolution compatible visual-only AVC variant',()=>{
- assert.equal(motionVariant(master,base),'https://mvod.itunes.apple.com/art/small.m3u8');
+test('highest-resolution compatible visual-only AVC variant',()=>{
+ assert.equal(motionVariant(master,base),'https://mvod.itunes.apple.com/art/big.m3u8');
  assert.throws(()=>motionVariant(master.replaceAll('avc1.64001f','hvc1.1.6'),base));
  assert.throws(()=>motionVariant(master.replace('small.m3u8','https://evil.example/small.m3u8'),base));
 });
@@ -30,11 +30,11 @@ test('validate actual video-only init, reject audio',async()=>{
  assert.equal(await videoOnlyInit(init(true)),false);
  assert.equal(await videoOnlyInit(new Blob(['fake'])),false);
 });
-test('fetch public API -> manifest -> smallest fragments, no cookies or credentials',async()=>{
+test('fetch public API -> manifest -> highest compatible fragments, no cookies or credentials',async()=>{
  const urls=[],fetcher=async(url,options)=>{urls.push(url);assert.equal(options.credentials,'omit');assert.equal(options.priority,'low');
   if(url.includes('artwork/search'))return new Response(JSON.stringify({artist:album.artist,album:album.album,url:base}));
   if(url===base)return new Response(master);
-  if(url.endsWith('small.m3u8'))return new Response(media);
+  if(url.endsWith('big.m3u8'))return new Response(media);
   return new Response(url.endsWith('init.mp4')?init():fragment())};
  const out=await fetchMotionArtwork(album,{signal:new AbortController().signal,fetcher});
  assert.equal(out.type,'video/mp4');assert.equal(urls.length,6);assert(out.size>0);
@@ -112,11 +112,11 @@ test('visual replacement restores the original before freeing the video, with no
  const c=mountMotionArtwork(host,{delay:0,read:async()=>({blob:new Blob(['visual'],{type:'video/mp4'})}),load:async()=>{throw Error('must use cache')}});
  const state={visible:true,enabled:true,online:false};
  c.update(album,state);await pause();
- assert(classes.has('motion-cover-playing'));assert.equal(visual,videos[0]);assert(visual.muted&&visual.playsInline&&visual.loop);
+ assert(!classes.has('motion-cover-playing'),'still show original while fading');assert.equal(visual.style.opacity,'1');assert.match(visual.style.cssText,/transition:opacity 320ms/);const faded=new Event('transitionend');Object.defineProperty(faded,'propertyName',{value:'opacity'});visual.dispatchEvent(faded);assert(classes.has('motion-cover-playing'));assert.equal(visual,videos[0]);assert(visual.muted&&visual.playsInline&&visual.loop);
  c.update(album,{...state,transitioning:true});assert(!classes.has('motion-cover-playing'));assert.equal(visual,null);assert.deepEqual(trace,['pause','remove-src','unload','remove']);
  videos[0].dispatchEvent(new Event('playing'));assert(!classes.has('motion-cover-playing'));
  await pause();assert.equal(videos.length,1);
- c.update(album,state);await pause();assert.equal(videos.length,2);assert(classes.has('motion-cover-playing'));c.stop();
+ c.update(album,state);await pause();assert.equal(videos.length,2);assert(!classes.has('motion-cover-playing'));c.stop();
 });
 test('cache miss honors network debounce and is canceled by a new transition',async()=>{
  let reads=0,loads=0;
@@ -124,4 +124,33 @@ test('cache miss honors network debounce and is canceled by a new transition',as
  const state={visible:true,enabled:true,online:true};c.update(album,state);
  await pause(125);assert.equal(reads,1);assert.equal(loads,0);
  c.update(album,{...state,transitioning:true});await pause(100);assert.equal(loads,0);c.stop();
+});
+
+test('high-quality variant that exceeds budget falls back before fetching video data',async()=>{
+ const urls=[],big=media.replaceAll('4.0','18.0'),fetcher=async(url)=>{urls.push(url);
+  if(url.includes('artwork/search'))return new Response(JSON.stringify({...album,url:base}));
+  if(url===base)return new Response(master);
+  if(url.endsWith('big.m3u8'))return new Response(big);
+  if(url.endsWith('small.m3u8'))return new Response(media);
+  return new Response(url.endsWith('init.mp4')?init():fragment());
+ };
+ const result=await fetchMotionArtwork(album,{signal:new AbortController().signal,fetcher,withMetadata:true});
+ assert.equal(result.quality,320*320);assert(result.blob.size);assert(urls[2].endsWith('big.m3u8'));assert(urls[3].endsWith('small.m3u8'));assert.equal(urls.length,7);
+});
+test('version refresh compares HLS manifest without downloading unchanged video',async()=>{
+ let calls=0,changed=false;
+ const fetcher=async url=>{calls++;if(url.includes('artwork/search'))return new Response(JSON.stringify({...album,url:base}));if(url===base)return new Response(master);if(url.endsWith('big.m3u8'))return new Response(changed?media.replace('second.m4s','new.m4s'):media);return new Response(url.endsWith('init.mp4')?init():fragment())};
+ const first=await fetchMotionArtwork(album,{signal:new AbortController().signal,fetcher,withMetadata:true});assert(first.version);assert.equal(first.quality,640*640);
+ calls=0;const second=await fetchMotionArtwork(album,{signal:new AbortController().signal,fetcher,withMetadata:true,previous:first});assert(second.unchanged);assert.equal(calls,3);
+ changed=true;calls=0;const third=await fetchMotionArtwork(album,{signal:new AbortController().signal,fetcher,withMetadata:true,previous:first});assert.notEqual(third.version,first.version);assert.equal(calls,6);assert(third.blob.size);
+});
+test('outdated local asset displays immediately and is only replaced after successful refresh',async()=>{
+ const old=new Blob(['old']),fresh=new Blob(['new']);let loads=0;const shown=[],saved=[];
+ const c=createMotionController({delay:0,read:async()=>({blob:old,version:'v1',refresh:true}),load:async(a,opts)=>{loads++;assert.equal(opts.previous.version,'v1');return {blob:fresh,version:'v2',quality:640*640}},write:async(k,b,d)=>saved.push([b,d]),show:b=>shown.push(b),hide:()=>{}});
+ c.update(album,{visible:true,enabled:true,online:true});await pause(30);assert.deepEqual(shown,[old,fresh]);assert.equal(loads,1);assert.equal(saved[0][1].version,'v2');c.stop();
+});
+test('no new provider result leaves existing local animation without deleting it',async()=>{
+ const old=new Blob(['old']),shown=[],writes=[];
+ const c=createMotionController({delay:0,read:async()=>({blob:old,version:'v1',refresh:true}),load:async()=>null,write:async(k,b,d)=>writes.push([b,d]),show:b=>shown.push(b),hide:()=>{}});
+ c.update(album,{visible:true,enabled:true,online:true});await pause(30);assert.deepEqual(shown,[old]);assert.equal(writes[0][0],old);assert(writes[0][1].unchanged);c.stop();
 });

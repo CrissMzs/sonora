@@ -1,4 +1,7 @@
-# Nøise 3.29.2
+# Nøise 3.29.3
+
+- Menú de tres puntos unificado para playlists propias en todas las superficies: título, duración, fijar/desfijar, compartir mediante el código y enlace existentes, eliminar, portada, nombre, descripción y guardar. El control de portada abre un submenú con eliminar y seleccionar archivo. Las playlists compartidas conservan sus propios controles.
+- Portadas animadas: entrada con fade de 320 ms sobre la carátula estática, variantes AVC de mayor resolución (hasta 720 px y 6 MiB por vídeo) y revalidación local diaria al abrir el reproductor. La versión se identifica mediante el hash de URL y manifiesto HLS. No se descargan fragmentos si la versión es igual; una consulta fallida conserva la animación anterior.
 
 - Portadas animadas activadas por defecto para configuraciones nuevas o sin preferencia guardada. Se mantiene cualquier elección anterior. Etiqueta BETA compacta junto al título.
 
@@ -6,7 +9,7 @@
 
 - Portadas animadas BETA (Ajustes > Apariencia, activadas de forma predeterminada): integración con [Apple Music Animated Artworks de m8tec](https://github.com/m8tec/apple-music-animated-artworks), API pública de terceros que recibe artista y álbum y mantiene un historial público de consultas. No es un servicio oficial de Apple.
 - Solo en el reproductor principal visible, con cancelación al cerrarlo o cambiar de álbum. Se aceptan variantes HLS públicas de vídeo AVC/fMP4 sin audio ni cifrado, hasta 6 MiB y 45 s; sin conversiones, sin guardar en R2 y sin modificar la reproducción. Si no hay coincidencia exacta o el formato no es compatible, se conserva la portada estática.
-- IndexedDB local independiente, máximo 64 MiB y 160 entradas, con caducidad de 30 días para animaciones y 2 días para búsquedas sin resultado. Las portadas guardadas también se pueden mostrar offline. Respeta el ahorro de datos y las preferencias de movimiento.
+- IndexedDB local independiente, máximo 64 MiB y 160 entradas, con revisión diaria de versiones para animaciones guardadas y caducidad de 2 días para búsquedas sin resultado; las animaciones se conservan hasta alcanzar el límite de caché. Las portadas guardadas también se pueden mostrar offline. Respeta el ahorro de datos y las preferencias de movimiento.
 
 - Los audios de Tienda superiores a 12 MiB, mayores de 8 minutos o de duración desconocida se descargan individualmente en OPFS (bloques de 512 KiB, puntos de control de 8 MiB). Los archivos confirmados se eliminan del caché temporal.
 - Los MP3 largos compatibles se reutilizan o comprimen por bloques con WebCodecs y LAME; los navegadores sin decodificación incremental no intentan cargar todo el PCM. M4A y WAV largos requieren conversión previa.

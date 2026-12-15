@@ -1838,3 +1838,51 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 #now-playing .now-store-transfer .transfer-ring{width:32px;height:32px}
 #now-playing .now-store-transfer .transfer-ring-icon svg{width:14px;height:14px}
 @media(max-height:530px),(max-width:370px){#now-playing .now-meta-actions{gap:4px}#now-playing .now-store-transfer .transfer-ring{width:26px;height:26px}#now-playing .now-store-transfer .transfer-ring-icon svg{width:12px;height:12px}}
+
+/* Owned playlists share one editable ellipsis menu on every surface. */
+#dialog:has(.owned-playlist-menu){width:min(calc(100vw - 32px),440px);max-height:calc(100dvh - max(44px,env(safe-area-inset-top)) - max(24px,env(safe-area-inset-bottom)));padding:0 20px 20px;border-radius:24px;background:var(--raised);border:1px solid var(--line);box-shadow:0 18px 68px #0005;overflow:auto}
+#dialog:has(.owned-playlist-menu)::before{content:"";display:block;width:32px;height:4px;background:color-mix(in srgb,var(--muted) 55%,transparent);border-radius:10px;margin:7px auto 11px}
+#dialog:has(.owned-playlist-menu) .dialog-header{gap:10px;margin-bottom:3px;align-items:center}
+#dialog:has(.owned-playlist-menu) .dialog-header h2{font-size:20px;line-height:1.22;overflow-wrap:anywhere;min-width:0}
+#dialog:has(.owned-playlist-menu) .dialog-header>.icon-btn{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:50%;background:var(--soft);border:1px solid var(--line);color:var(--muted)}
+#dialog:has(.owned-playlist-menu) .dialog-header>.icon-btn svg{width:20px;height:20px}
+.owned-playlist-menu{display:grid;min-width:0;gap:12px}
+.owned-playlist-intro{display:grid;gap:3px}
+.owned-playlist-intro strong{font-size:14px;font-weight:650;line-height:1.3}
+.owned-playlist-intro small{font-size:12px;color:var(--muted)}
+.owned-playlist-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:7px 0 1px}
+.owned-playlist-action{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;min-height:64px;padding:9px 3px;background:var(--soft);border:1px solid var(--line);border-radius:13px;font-size:12px;font-weight:650;color:var(--text);min-width:0;line-height:1.12;text-align:center}
+.owned-playlist-action svg{width:22px;height:22px;flex:none;color:var(--accent)}
+.owned-playlist-action[aria-pressed="true"] svg{fill:var(--accent)}
+.owned-playlist-action.destructive,.owned-playlist-action.destructive svg,.owned-playlist-cover-submenu .destructive{color:color-mix(in srgb,#d95669 82%,var(--text))}
+.owned-playlist-action:active,.owned-playlist-cover-submenu button:active{background:var(--accent-soft)}
+.owned-playlist-editor{display:grid;grid-template-columns:minmax(0,32.5%) minmax(0,1fr);gap:12px;align-items:start}
+.owned-playlist-cover{position:relative;min-width:0;aspect-ratio:1;isolation:isolate}
+.owned-playlist-cover .playlist-cover-preview{width:100%;height:100%;aspect-ratio:1;position:absolute;inset:0;border-radius:11px;border:1px solid var(--line)}
+.owned-playlist-cover-anchor{position:absolute;bottom:5px;left:4px;right:4px;z-index:3}
+.owned-playlist-cover-trigger{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;min-height:26px;padding:4px 3px;border-radius:12px;background:#242424cc;color:#fff;backdrop-filter:blur(8px);font-size:clamp(9px,2.8vw,11px);font-weight:650;white-space:nowrap}
+.owned-playlist-cover-trigger svg{width:13px;height:13px;flex:none}
+.owned-playlist-cover-submenu{position:absolute;bottom:calc(100% + 6px);left:0;width:max-content;max-width:min(250px,calc(100vw - 78px));display:grid;gap:2px;padding:5px;background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:13px;box-shadow:0 8px 30px #0005;z-index:5}
+.owned-playlist-cover-submenu[hidden]{display:none!important}
+.owned-playlist-cover-submenu button{display:flex;align-items:center;gap:8px;text-align:left;min-height:38px;padding:8px 9px;border-radius:8px;font-size:12px;font-weight:600}
+.owned-playlist-cover-submenu button svg{width:17px;height:17px;flex:none}
+.owned-playlist-fields{display:grid;gap:10px;min-width:0}
+.owned-playlist-fields>.playlist-spotify-origin{margin-bottom:-8px;justify-self:start}
+#dialog .owned-playlist-fields label{display:grid;gap:5px;color:var(--text);font-size:13px;font-weight:500;min-width:0}
+.owned-playlist-input{display:block;position:relative;min-width:0}
+.owned-playlist-input svg{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--muted);pointer-events:none}
+#dialog .owned-playlist-fields .field{width:100%;min-width:0;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);padding:8px 10px;font-size:15px}
+#dialog .owned-playlist-input .field{padding-right:33px}
+#playlist-cover-status:empty{display:none}
+#dialog .owned-playlist-save{width:100%;min-height:40px;border-radius:999px;background:var(--soft);color:var(--text);border:1px solid var(--line);font-weight:700;margin-top:1px}
+#dialog .owned-playlist-save:disabled{opacity:.5}
+.personal-playlist-card{position:relative;min-width:0}
+.personal-playlist-card>.personal-card{width:100%;height:100%}
+.personal-playlist-more{position:absolute;top:7px;right:7px;z-index:2}
+.personal-playlist-more .icon-btn{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:#fff;background:#15151588;backdrop-filter:blur(7px)}
+.personal-playlist-more .icon-btn svg{width:20px;height:20px}
+.side-owned-playlist{display:flex;align-items:center;min-width:0;gap:1px}
+.side-owned-playlist>.nav-item{flex:1;min-width:0}
+.side-owned-playlist>.icon-btn{display:grid;place-items:center;flex:0 0 30px;width:30px;height:32px;color:var(--muted)}
+.side-owned-playlist>.icon-btn svg{width:18px;height:18px}
+@media(max-width:350px){#dialog:has(.owned-playlist-menu){padding-inline:15px}.owned-playlist-action{font-size:11px}.owned-playlist-editor{gap:9px}.owned-playlist-cover-trigger{font-size:9px}.owned-playlist-cover-trigger span{overflow:hidden;text-overflow:ellipsis}.owned-playlist-cover-trigger svg{width:11px;height:11px}}
