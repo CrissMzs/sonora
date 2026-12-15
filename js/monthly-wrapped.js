@@ -3,7 +3,7 @@ import {listeningRecords,musicalPersonality} from './listening-insights.js';
 import {trackGenres} from './library-index.js';
 import {musicGenreKeys} from './music-discovery.js';
 export const WRAPPED_DEMO=false;
-export const STORY_DURATIONS=[10000,11500,10000,11500,10000,10000,10000,10000,10000,12000,15000];
+export const STORY_DURATIONS=[10000,11500,10000,11500,10000,10000,10000,10000,10000,12000,15000,16000];
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const positive=v=>Number.isFinite(Number(v))?Math.max(0,Number(v)):0;
 export function monthWindow(now=new Date()){
@@ -36,7 +36,8 @@ export function monthlySummary(rows,now=new Date()){
  const records=listeningRecords(selected,month.through);const summary={...month,seconds,plays,artistCount:artists.size,songCount:songs.size,records,
   genres:[...genres.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays||a.name.localeCompare(b.name)).slice(0,5),
   artists:[...artists.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays||a.name.localeCompare(b.name)).slice(0,5),
-  songs:[...songs.values()].sort((a,b)=>b.plays-a.plays||b.seconds-a.seconds||String(a.id).localeCompare(String(b.id))) .slice(0,5)};
+  songs:[...songs.values()].sort((a,b)=>b.plays-a.plays||b.seconds-a.seconds||String(a.id).localeCompare(String(b.id))).slice(0,5),
+  capsule:[...songs.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays||String(a.id).localeCompare(String(b.id))).slice(0,25)};
  const obsession=[...songs.values()].map(s=>({...s,days:songDays.get(s.id).size})).sort((a,b)=>b.days-a.days||b.plays-a.plays||b.seconds-a.seconds)[0]||null;
  return {...summary,obsession,personality:musicalPersonality(summary,records)};
 }
@@ -49,11 +50,14 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const number=n=>Math.round(n).toLocaleString('es-MX');
 const minutes=s=>Math.round(s/60).toLocaleString('es-MX');
 const image=(url,cls='',kind='cover')=>url?'<img data-artwork-fallback="'+kind+'" class="'+cls+'" src="'+esc(url)+'" alt="" decoding="async">':'<span class="'+cls+' recap-placeholder"><svg><use href="#i-'+(kind==='user'?'user':'music')+'"/></svg></span>';
+export function capsuleName(s){return 'Nøise Capsule '+(['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][s.month-1]||'')+'. '+s.year}
+export function capsuleGraphic(){return '<svg class="capsule-graphic" viewBox="0 0 320 124" aria-hidden="true" fill="none" stroke="currentColor">'+Array.from({length:38},(_,i)=>{const h=8+Math.abs(Math.sin(i*1.7)*Math.cos(i*.23))*39;return '<path d="M'+(8+i*4)+' '+(62-h/2)+'v'+h+'" stroke-width="2.2" stroke-linecap="round" opacity="'+(.32+i/70)+'"/>'}).join('')+[48,40,32,24,16].map(r=>'<circle cx="256" cy="62" r="'+r+'" opacity=".55"/>').join('')+'<circle cx="256" cy="62" r="7" fill="currentColor" stroke="none"/></svg>'}
 export function storyMarkup(s,index,{artistImage=()=>'',songImage=()=>''}={}){
  const artist=s.artists[0],song=s.songs[0],month=esc(s.label);
  const empty='<div class="recap-empty recap-enter"><span class="recap-kicker">Tu resumen mensual</span><h2>Aún no hay suficientes escuchas</h2><p>Escucha música durante '+month+' para descubrir tu resumen.</p></div>';
+ if(index===STORY_DURATIONS.length-1){const count=s.capsule?.length||0;return '<div class="recap-capsule recap-enter"><div class="capsule-top"><span>'+month.toUpperCase()+' '+s.year+'</span><svg aria-hidden="true"><use href="#i-disc"/></svg></div>'+capsuleGraphic()+'<h2>Time Capsule</h2><p>Tu música. Tu momento.</p><small>'+count+' '+(count===1?'canción que definió':'canciones que definieron')+' tu mes.</small>'+(count?'<button type="button" data-recap-capsule>Ver playlist <span aria-hidden="true">→</span></button>':'<p>Escucha música para crear tu cápsula.</p>')+'</div>'}
  if(!artist||!song)return empty;
- const portrait=a=>artistImage(a)||songImage({id:a.trackId});
+ const portrait=a=>artistImage(a);
  const rank=(items,isArtist)=>'<div class="recap-ranking">'+items.map((r,i)=>'<div class="recap-rank" style="--delay:'+i*105+'ms"><b class="recap-rank-number">0'+(i+1)+'</b>'+image(isArtist?portrait(r):songImage(r),'recap-rank-art',isArtist?'user':'cover')+'<div><strong>'+esc(r.name)+'</strong><small>'+esc(isArtist?'Artista':r.artist)+'</small></div><span>'+minutes(r.seconds)+' <small>min</small></span></div>').join('')+'</div>';
  if(index===0)return '<div class="recap-reveal"><p class="recap-kicker recap-enter">Tu artista más escuchado</p><div class="recap-portrait-drop"><span class="recap-orbit"></span>'+image(portrait(artist),'recap-portrait','user')+'<span class="recap-number-one">01</span></div><h2 class="recap-hero-name recap-enter">'+esc(artist.name)+'</h2><div class="recap-metric recap-enter"><strong>'+minutes(artist.seconds)+'</strong><span>minutos compartidos este mes</span></div></div>';
  if(index===1)return '<div class="recap-rank-page"><p class="recap-kicker recap-enter">'+month+' · tus favoritos</p><h2 class="recap-title recap-enter">Tus artistas<br>más escuchados.</h2>'+rank(s.artists,true)+'</div>';
@@ -75,10 +79,10 @@ export function storyMarkup(s,index,{artistImage=()=>'',songImage=()=>''}={}){
  const compact=(rows,songs)=>'<ol>'+rows.map(r=>'<li><span>'+esc(r.name)+'</span>'+(songs?'<small>'+esc(r.artist)+'</small>':'')+'</li>').join('')+'</ol>';
  return '<div class="recap-summary recap-enter"><div class="recap-summary-head"><span>Nøise / RESUMEN</span><b>'+s.year+'</b></div><h2>'+month+'</h2><div class="recap-summary-covers">'+image(portrait(artist),'','user')+image(songImage(song),'')+'</div><div class="recap-summary-lists"><div><h3>Artistas</h3>'+compact(s.artists,false)+'</div><div><h3>Canciones</h3>'+compact(s.songs,true)+'</div></div><div class="recap-summary-total"><strong>'+minutes(s.seconds)+'</strong><span>minutos de música</span></div></div>';
 }
-export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFinish,onRetry}){
+export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFinish,onRetry,onCapsule}){
  const progress=dialog.querySelector('.recap-progress');if(progress.children.length!==STORY_DURATIONS.length)progress.replaceChildren(...STORY_DURATIONS.map((_,i)=>{const el=document.createElement('span');el.setAttribute('data-recap-progress','');el.setAttribute('aria-label','Historia '+(i+1));return el}));
  const stage=dialog.querySelector('[data-recap-stage]'),surface=dialog.querySelector('.recap-story-shell'),segments=[...progress.querySelectorAll('[data-recap-progress]')],audioButton=dialog.querySelector('[data-recap-audio]'),audioMessage=dialog.querySelector('[data-recap-audio-message]');
- let data=null,index=0,elapsed=0,previous=0,frame=0,pointer=null,held=false,ending=false;
+ let data=null,index=0,elapsed=0,previous=0,frame=0,pointer=null,held=false,ending=false,capsule=null;
  function paintProgress(){
   segments.forEach((el,i)=>{el.style.setProperty('--progress',(i<index?100:i>index?0:clamp(elapsed/STORY_DURATIONS[index]*100,0,100))+'%');el.setAttribute('aria-current',String(i===index))});
  }
@@ -95,15 +99,15 @@ export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFin
  }
  function release(){pointer=null;held=false;previous=0;dialog.style.removeProperty('--recap-drag');setFrozen()}
  function close(){if(dialog.open)dialog.close()}
- function finish(){if(!data||dialog.open)return;ending=true;if(frame)cancelAnimationFrame(frame);frame=0;release();data=null;stage.replaceChildren();onFinish?.()}
+ function finish(){if(!data||dialog.open)return;ending=true;if(frame)cancelAnimationFrame(frame);frame=0;release();data=null;stage.replaceChildren();const selected=capsule;capsule=null;onFinish?.();if(selected)onCapsule?.(selected)}
  function audioState({retry=false,message=''}={}){audioButton.hidden=!retry;audioMessage.textContent=message}
  function open(s){
-  if(dialog.open||data)return;data=s;dialog.dataset.recapMonth=String(s.month||new Date().getMonth()+1);index=0;ending=false;elapsed=0;previous=0;audioState();paint();
+  if(dialog.open||data)return;capsule=null;data=s;dialog.dataset.recapMonth=String(s.month||new Date().getMonth()+1);index=0;ending=false;elapsed=0;previous=0;audioState();paint();
   try{dialog.showModal()}catch(e){data=null;throw e}
   frame=requestAnimationFrame(tick);onStart?.(s);
  }
  surface.addEventListener('pointerdown',e=>{
-  if(!data||pointer||!e.isPrimary||e.button!==0||e.target.closest('.recap-top,.recap-bottom'))return;
+  if(!data||pointer||!e.isPrimary||e.button!==0||e.target.closest('.recap-top,.recap-bottom,[data-recap-capsule]'))return;
   pointer={id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now()};held=true;setFrozen();
   try{surface.setPointerCapture(e.pointerId)}catch{}
  });
@@ -118,6 +122,7 @@ export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFin
   release();if(gesture==='close')close();else if(gesture==='next')move(1);else if(gesture==='previous')move(-1);
  });
  for(const event of ['pointercancel','lostpointercapture'])surface.addEventListener(event,e=>{if(pointer?.id===e.pointerId)release()});
+ stage.addEventListener('click',e=>{if(data&&e.target.closest('[data-recap-capsule]')&&data.capsule?.length){capsule=data;close()}});
  dialog.querySelector('[data-recap-close]').addEventListener('click',close);
  for(const [sel,step] of [['[data-recap-prev]',-1],['[data-recap-next]',1]])dialog.querySelector(sel).addEventListener('click',e=>{if(e.detail===0)move(step)});
  dialog.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();move(e.key==='ArrowRight'?1:-1)}});
