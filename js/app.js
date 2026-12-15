@@ -1167,8 +1167,8 @@ function integratedTrackProgress(remoteTracks,telemetryRows,match){
  const mapped=new Map(),byId=new Map(remoteTracks.map(t=>[t.id,t]));
  const weight=r=>r.confirmed||r.skipped?5:r.compress?4:r.download?3:r.downloadPercent>0?2:1;
  for(const row of telemetryRows||[]){
-  let target=row.spotifyId?byId.get(row.spotifyId):null;
-  if(row.spotifyId&&!target)continue;
+  let target=(row.deezerId&&byId.get('d'+row.deezerId))||(row.spotifyId&&byId.get(row.spotifyId))||null;
+  if(!target&&((row.spotifyId&&remoteTracks.some(t=>!integratedDeezer(t.id)))||(row.deezerId&&remoteTracks.some(t=>integratedDeezer(t.id)))))continue;
   if(!target){const matches=remoteTracks.filter(t=>match(t,row)&&(!t.duration_ms||!row.duration||Math.abs(t.duration_ms/1000-row.duration)<=5));if(matches.length!==1)continue;target=matches[0]}
   const old=mapped.get(target.id);if(!old||weight(row)>weight(old)||weight(row)===weight(old)&&row.messageId>old.messageId)mapped.set(target.id,row)
  }
