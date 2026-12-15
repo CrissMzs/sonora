@@ -1584,7 +1584,7 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 @media(max-width:350px){#settings-drawer .profile-quick-links{grid-template-columns:1fr}#settings-drawer .profile-banner{padding:13px;gap:9px}}
 @media(prefers-reduced-motion:reduce){.membership-loading:not(.saved-membership-row)::after,.membership-loading .membership-indicator::after{animation-duration:1.6s}}
 
-.saved-membership-actions{display:flex;align-items:center;gap:6px;flex:none}.saved-membership-heading .saved-membership-close{width:34px;height:34px;min-height:34px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;color:var(--muted)}.saved-membership-close svg{width:17px;height:17px}.saved-membership-heading h3{font-size:clamp(19px,5.5vw,23px)}
+.saved-membership-actions{display:flex;align-items:center;gap:6px;flex:none}.saved-membership-heading h3{font-size:clamp(19px,5.5vw,23px)}
 @media (orientation:landscape) and (max-height:600px){.shell>.player{grid-template-columns:minmax(100px,1fr) 36px minmax(150px,1.7fr);gap:7px}.shell .player .player-center{flex-direction:row}.shell .player .mini-like{width:36px}}
 
 /* Nøise 3.26.87 — playlist row layout, independent of generic list-line styles. */
@@ -1602,3 +1602,44 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 .personal-playlists>.section-head>.icon-btn::before,.personal-playlists>.section-head>.icon-btn::after{content:none!important;display:none!important}
 .personal-playlists>.section-head>.icon-btn{flex:0 0 35px;min-width:35px;padding:0}
 @media(max-width:370px){.library-list>.playlist-row{gap:4px}.library-list>.playlist-row>.playlist-main{gap:9px}.library-list>.playlist-row>.playlist-options-anchor{gap:2px}}
+
+/* Nøise 3.26.89 — compact, native-feeling saved membership sheet. */
+*{-webkit-tap-highlight-color:transparent!important}
+:root:not([data-noise-keyboard]) :is(button,a,input,select,textarea,[role="button"],[tabindex]):focus{outline:none!important}
+:root[data-noise-keyboard] :is(button,a,input,select,textarea,[role="button"],[tabindex]):focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 72%,var(--muted))!important;outline-offset:2px}
+#dialog.saved-membership-dialog{
+ --saved-sheet-max:min(82dvh,680px);
+ --saved-sheet-compact:min(calc(272px + env(safe-area-inset-bottom,0px)),var(--saved-sheet-max));
+ position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,510px);max-width:100%;height:var(--saved-sheet-drag-height,var(--saved-sheet-compact));max-height:var(--saved-sheet-max);padding:0;
+ border:1px solid var(--line);border-bottom:0;border-radius:26px 26px 0 0;overflow:hidden;box-shadow:0 -8px 42px #0003;transform:translate3d(0,102%,0);
+ transition:transform .27s cubic-bezier(.2,.8,.25,1),height .24s cubic-bezier(.2,.8,.25,1);overscroll-behavior:contain;
+}
+#dialog.saved-membership-dialog.saved-sheet-visible{transform:translate3d(0,0,0)}
+#dialog.saved-membership-dialog.saved-sheet-expanded{height:var(--saved-sheet-drag-height,var(--saved-sheet-max))}
+#dialog.saved-membership-dialog.saved-sheet-dragging{transition:none}
+#dialog.saved-membership-dialog.saved-sheet-closing{transform:translate3d(0,102%,0);pointer-events:none}
+#dialog.saved-membership-dialog::backdrop{background:#0002;-webkit-backdrop-filter:none;backdrop-filter:none;opacity:0;transition:opacity .27s ease}
+#dialog.saved-membership-dialog.saved-sheet-visible::backdrop{opacity:1}
+#dialog.saved-membership-dialog #dialog-content,#dialog.saved-membership-dialog .song-options-shell{height:100%;max-height:none;min-height:0;overflow:hidden}
+#dialog.saved-membership-dialog .song-options-header{padding:0 14px;background:transparent;height:28px;flex:0 0 28px;touch-action:none}
+#dialog.saved-membership-dialog .song-options-heading{display:none}
+#dialog.saved-membership-dialog .song-options-grip{display:grid;place-items:center;width:76px;height:28px;border-radius:10px;background:transparent;margin:0 auto;cursor:grab;touch-action:none}
+#dialog.saved-membership-dialog .song-options-grip::before{content:"";width:36px;height:4px;border-radius:10px;background:color-mix(in srgb,var(--muted) 55%,transparent)}
+#dialog.saved-membership-dialog .song-options-body{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;padding:0 15px calc(8px + env(safe-area-inset-bottom,0px));gap:0}
+.saved-membership-dialog .saved-membership{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.saved-membership-dialog .saved-membership-heading{flex:none;height:43px;padding:0 4px 5px;gap:10px;touch-action:none}
+.saved-membership-dialog .saved-membership-heading h3{font-size:21px;letter-spacing:-.5px;line-height:1.1}
+.saved-membership-dialog .saved-membership-heading button{font-size:13px;font-weight:650;min-height:36px;border-radius:10px;padding:0 8px;white-space:nowrap}
+.saved-membership-dialog .saved-membership-rows{flex:1;min-height:0;display:flex;flex-direction:column;gap:0;overflow:hidden;scrollbar-width:none;overscroll-behavior:contain}
+.saved-membership-dialog .saved-membership-rows::-webkit-scrollbar{display:none}
+.saved-membership-dialog.saved-sheet-expanded .saved-membership-rows{overflow-y:auto;-webkit-overflow-scrolling:touch}
+.saved-membership-dialog .saved-membership-row{flex:0 0 61px;min-height:61px;height:61px;padding:6px 4px;gap:11px;border-radius:10px;transform:none}
+.saved-membership-dialog .saved-membership-row .song-playlist-art{width:49px;height:49px;border-radius:9px}
+.saved-membership-dialog .saved-membership-row .song-playlist-copy strong{font-size:14px;font-weight:650}
+.saved-membership-dialog .saved-membership-row .song-playlist-copy small{font-size:11px}
+.saved-membership-dialog .saved-membership-divider{flex:0 0 1px;height:1px;margin:4px 0}
+.saved-membership-dialog .membership-indicator{width:27px;height:27px;margin-right:3px}
+#dialog.saved-membership-dialog.saved-sheet-form .song-options-body{overflow-y:auto;gap:10px}
+#dialog.saved-membership-dialog.saved-sheet-form .song-options-body:has(.song-picker-heading){animation:none}
+@media(max-height:430px){#dialog.saved-membership-dialog{--saved-sheet-max:min(86dvh,680px);--saved-sheet-compact:min(calc(272px + env(safe-area-inset-bottom,0px)),var(--saved-sheet-max))}.saved-membership-dialog .saved-membership-heading{height:37px}}
+@media(prefers-reduced-motion:reduce){#dialog.saved-membership-dialog,#dialog.saved-membership-dialog::backdrop{transition:none}}
