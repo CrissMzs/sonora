@@ -1213,7 +1213,9 @@ function integratedButtonActive(task,kind,id,album){return !!task&&task.album===
 function integratedButtonProgress(task,kind,id,rows){if(kind==='album')return integratedProgressFor(task);if(task.queue&&task.id!==id)return {phase:'bot',percent:0,queued:true};if(task.kind==='track')return integratedCurrentProgress(task);return integratedOneProgress(rows.get(id))}
 function paintIntegratedRing(el,progress){
  const ring=el.querySelector('.integrated-ring');
- if(!progress){if(ring)el.innerHTML=icon('cloud');return}
+ if(progress?.queued){if(el.dataset.queueIcon!=='1'){el.innerHTML=icon('clock');el.dataset.queueIcon='1'}return}
+ const wasQueued=el.dataset.queueIcon==='1';delete el.dataset.queueIcon;
+ if(!progress){if(ring||wasQueued)el.innerHTML=icon('cloud');return}
  if(!ring||ring.dataset.phase!==progress.phase){el.innerHTML=integratedRing(progress);return}
  const known=Number.isFinite(progress.percent),pct=known?Math.max(0,Math.min(100,progress.percent)):0;
  ring.classList.toggle('integrated-ring-wait',!known||pct===0);ring.querySelector('.integrated-ring-fill').style.strokeDashoffset=String(integratedRingOffset(pct));
@@ -1260,7 +1262,7 @@ function integratedStatusPaint(){
 function integratedLocked(){return !!integratedTask||!!integratedPending.length||!!telegramStoreDispose?.busy?.()||!!telegramStoreDispose?.integratedState?.().locked||!!storeCheckpoint()}
 function onIntegratedReceipt(receipt){
  const task=integratedTask;if(!task?.queueKey||task.queueKey!==receipt.queueKey||task.id!==receipt.id||task.kind!==receipt.kind)return true;
- const next=task.queue?settleAlbumTrack(task,receipt):{...task,phase:'settled',needsUser:false};return next===task||persistIntegratedTask(next)
+ const next=task.queue?settleAlbumTrack(task,receipt):{...task,phase:'settled',needsUser:false,outcome:receipt.outcome};return next===task||persistIntegratedTask(next)
 }
 function onIntegratedStoreState(s){
  integratedScopeCheck();integratedLastStore=s;const task=integratedTask;
@@ -1469,7 +1471,7 @@ async function runIntegratedQueue(){
  if(!st?.ready||st.locked)return;
  if(task.phase==='settled'){
   const next=task.queue?nextAlbumTrack(task):null;if(!persistIntegratedTask(next)){notify('No se pudo guardar el avance de la cola.');return}
-  if(!next){notify(task.failed?.length?'Importación terminada · '+task.failed.length+' no disponibles':task.queue||task.kind==='album'?'Álbum completado':'Importación terminada');refreshIntegratedQueue();if(initialized&&integratedRelevant())queueMicrotask(()=>render());queueMicrotask(restoreIntegratedStore);return}
+  if(!next){notify(task.failed?.length?'Importación terminada · '+task.failed.length+' no disponibles':task.outcome==='unavailable'?'No disponible':task.queue||task.kind==='album'?'Álbum completado':'Importación terminada');refreshIntegratedQueue();if(initialized&&integratedRelevant())queueMicrotask(()=>render());queueMicrotask(restoreIntegratedStore);return}
   integratedStatusPaint();queueMicrotask(restoreIntegratedStore);return
  }
  // A sent task without a checkpoint may have been interrupted while saving.
@@ -1480,13 +1482,13 @@ async function runIntegratedQueue(){
   if(scope!==storeScope()||integratedTask?.queueKey!==task.queueKey||integratedTask.id!==task.id)return;
   if(!ok&&!storeCheckpoint()){persistIntegratedTask({...integratedTask,phase:'retry'});notify('No se confirmó el envío. La cola sigue guardada.')}
   else if(ok&&integratedTask.phase!=='settled')persistIntegratedTask({...integratedTask,phase:'sent'});
- }catch(e){if(scope===storeScope()&&integratedTask?.queueKey===task.queueKey&&integratedTask.id===task.id&&!storeCheckpoint()){persistIntegratedTask({...integratedTask,phase:'retry'});notify(e.message||'La cola sigue guardada.')}}finally{if(integratedSubmitting===submission)integratedSubmitting=null;if(scope===storeScope()){integratedStatusPaint();if(integratedTask?.queueKey&&integratedTask.phase==='settled')queueMicrotask(restoreIntegratedStore)}}
+ }catch(e){if(scope===storeScope()&&integratedTask?.queueKey===task.queueKey&&integratedTask.id===task.id&&!storeCheckpoint()){persistIntegratedTask({...integratedTask,phase:'retry'});notify(e.message||'La cola sigue guardada.')}}finally{if(integratedSubmitting===submission)integratedSubmitting=null;if(scope===storeScope()){refreshIntegratedQueue();if(integratedTask?.queueKey&&integratedTask.phase==='settled')queueMicrotask(restoreIntegratedStore)}}
 }
 function restoreIntegratedStore(){
  if(!startupNetworkReady||offlineSearch()||!cloud.account()||(!integratedTask&&!integratedPending.length)||integratedSubmitting||!telegramCredentials(storeScope()))return;
  if(!integratedTask){const store=telegramStoreDispose;if(!store){ensureIntegratedStore();return}const s=store.integratedState?.();if(!s?.ready||s.locked||storeCheckpoint())return;const [next,...rest]=integratedPending;if(!persistIntegratedTask(next,rest)){notify('No se pudo guardar la cola.');return}refreshIntegratedQueue()}
  if(integratedTask.queueKey){void runIntegratedQueue();return}
- const checkpoint=storeCheckpoint();if(!checkpoint||checkpoint.link?.id!==integratedTask.id){if(!telegramStoreDispose){persistIntegratedTask(null);integratedStatusPaint()}return}
+ const checkpoint=storeCheckpoint();if(!checkpoint||checkpoint.link?.id!==integratedTask.id){if(!telegramStoreDispose||!telegramStoreDispose.integratedState?.().locked){if(persistIntegratedTask(null)){refreshIntegratedQueue();queueMicrotask(restoreIntegratedStore)}}return}
  if(!telegramStoreDispose)ensureIntegratedStore()
 }
 
@@ -1775,7 +1777,7 @@ const aiScope=()=>JSON.stringify([config.supabaseUrl,cloud.account()?.id||'local
 const aiClient=createAIClient({scope:aiScope,account:cloud.account,config,token:cloud.token,offline:offlineSearch});
 const providerMark=p=>p==='gemini'?'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 1.5C12 7.7 16.3 12 22.5 12c-6.2 0-10.5 4.3-10.5 10.5C12 16.3 7.7 12 1.5 12 7.7 12 12 7.7 12 1.5Z"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6">'+[0,60,120,180,240,300].map(a=>'<path transform="rotate('+a+' 12 12)" d="M12 3.2a4.7 4.7 0 0 1 5 4.8v5.1l-5 2.9-4.1-2.4"/>').join('')+'</g></svg>';
 function storeScope(){return cloud.account()?JSON.stringify([config.supabaseUrl,config.workerUrl,cloud.account().id]):null}
-function mountStoreInstance(mode){telegramStoreDispose=mountTelegramStore({host:telegramStoreHost,catalogProvider:integratedProvider,deezerCatalog:cloud.deezerCatalog,onIntegratedState:onIntegratedStoreState,onIntegratedReceipt,integratedQueueActive:()=>!!integratedTask?.queueKey||!!integratedPending.length,integratedQueueMarkup,onClearIntegrated:()=>{if(!persistIntegratedTask(null,[]))notify('No se pudo borrar la cola.');refreshIntegratedQueue()},onTransferProgress:updateStoreTransfer,onNotice:(key,title,body)=>isOwner()&&notifications.send(key,title,body,'telegram-store'),playCatalogTrack:id=>playContext('all',id),openTrackMenu:id=>trackMenu(id),coverForTrack:coverOf,getCatalog:()=>catalog,refreshCatalog:()=>verifiedImportCatalog({managed:true}),spotifyAccount:()=>cloud.account()?.id,account:storeScope,mode,importStoreStream:(items,options)=>importer.importStoreStream(items,options),canImport:()=>!importer.busy()&&!importer.hasPending()&&!uploadBusy&&!maintenance&&!deleting&&!offlineSearch()})}
+function mountStoreInstance(mode){telegramStoreDispose=mountTelegramStore({host:telegramStoreHost,catalogProvider:integratedProvider,deezerCatalog:cloud.deezerCatalog,onIntegratedState:onIntegratedStoreState,onIntegratedReceipt,integratedQueueActive:()=>!!integratedTask?.queueKey,integratedQueueMarkup,onClearIntegrated:()=>{if(!persistIntegratedTask(null,[]))notify('No se pudo borrar la cola.');refreshIntegratedQueue()},onTransferProgress:updateStoreTransfer,onNotice:(key,title,body)=>isOwner()&&notifications.send(key,title,body,'telegram-store'),playCatalogTrack:id=>playContext('all',id),openTrackMenu:id=>trackMenu(id),coverForTrack:coverOf,getCatalog:()=>catalog,refreshCatalog:()=>verifiedImportCatalog({managed:true}),spotifyAccount:()=>cloud.account()?.id,account:storeScope,mode,importStoreStream:(items,options)=>importer.importStoreStream(items,options),canImport:()=>!importer.busy()&&!importer.hasPending()&&!uploadBusy&&!maintenance&&!deleting&&!offlineSearch()})}
 function ensureIntegratedStore(){
  const scope=storeScope();if(!scope||offlineSearch())return null;
  if(telegramStoreDispose&&telegramStoreScope===scope){if(!telegramStoreDispose.integratedState?.().ready&&!telegramStoreDispose.busy?.())telegramStoreDispose.setMode?.('telegram');return telegramStoreDispose;}
