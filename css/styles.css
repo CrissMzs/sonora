@@ -163,7 +163,7 @@ body{background:var(--bg);color:var(--text)}.main{background:var(--bg);scrollbar
 /* SONORA 1.9.0: independent queue sheet and artist portraits */
 #queue-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,600px);max-width:none;height:min(83dvh,850px);max-height:calc(100dvh - 16px);padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px));border:0;border-radius:28px 28px 0 0;background:var(--bg);color:var(--text);overflow:hidden;box-shadow:0 -12px 60px #0002}
 #queue-sheet[open]{display:flex;flex-direction:column;gap:14px;animation:queue-appear .25s cubic-bezier(.22,.8,.25,1)}
-#queue-sheet::backdrop{background:#24203540;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#queue-sheet::backdrop{background:#0004;backdrop-filter:none;-webkit-backdrop-filter:none}
 @keyframes queue-appear{from{transform:translateY(100%)}to{transform:translateY(0)}}
 .queue-handle{width:38px;height:5px;border-radius:99px;background:var(--muted);opacity:.35;flex:none;margin:0 auto 3px}
 #queue-sheet .queue-header{display:flex;align-items:center;gap:8px;padding:2px 4px 6px;flex:none}
@@ -1321,7 +1321,7 @@ body.dj-playback #share-invite-button{display:none!important}
 
 .top-actions .top-profile-button{position:relative;width:42px;height:42px;min-width:42px;border-radius:50%;background:var(--soft);border:1px solid var(--line);overflow:visible;padding:0;display:grid;place-items:center;flex:none}#top-profile-photo{width:100%;height:100%;border-radius:50%;overflow:hidden;display:grid;place-items:center}#top-profile-photo .profile-photo-content{position:relative;width:100%;height:100%;display:grid;place-items:center}#top-profile-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}#top-profile-photo svg{width:21px;height:21px}#top-profile-unread{position:absolute;right:-4px;top:-4px;min-width:17px;height:17px;padding:0 3px;display:grid;place-items:center;background:#ed3b49;color:white;border:2px solid var(--bg);border-radius:999px;font-size:9px;font-weight:800;line-height:1}#top-profile-unread[hidden]{display:none!important}.explicit-badge{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;margin-left:5px;width:14px;height:14px;border-radius:3px;background:var(--muted);color:var(--bg);font-size:10px;font-weight:800;line-height:1;letter-spacing:0;text-shadow:none;cursor:help;flex:none}
 
-.explicit-title-wrap{display:inline-flex;align-items:center;gap:5px;vertical-align:middle;max-width:100%;min-width:0}.explicit-title-text{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.explicit-title-wrap .explicit-badge{margin-left:0;flex:0 0 14px;width:14px;height:14px;opacity:1;visibility:visible}.top-actions #top-profile-photo img[data-profile-photo][src]{display:block;visibility:visible;opacity:1;z-index:1}.top-actions #top-profile-photo .profile-photo-content{border-radius:50%}
+.explicit-title-wrap{display:inline-flex;align-items:center;gap:5px;vertical-align:middle;max-width:100%;min-width:0}.explicit-title-text{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.explicit-title-wrap .explicit-badge{margin-left:0;flex:0 0 14px;width:14px;height:14px;visibility:inherit}.top-actions #top-profile-photo img[data-profile-photo][src]{display:block;visibility:visible;opacity:1;z-index:1}.top-actions #top-profile-photo .profile-photo-content{border-radius:50%}
 
 /* Nøise DNA: bounded vertical credit tree. */
 .noise-dna-tree{display:grid;gap:0;padding:12px 0 4px;text-align:center}
@@ -1816,3 +1816,10 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 @media(prefers-reduced-motion:reduce){.noise-dna-tree .lab-bubble-in{animation:none!important}.noise-dna-tree .lab-bubble{transition:none!important}}
 :root[data-disable-general-motion=true] .noise-dna-tree .lab-bubble-in{animation:none!important}
 :root[data-disable-general-motion=true] .noise-dna-tree .lab-bubble{transition:none!important}
+
+/* Public playlists have a dedicated flexible copy column and a fixed trailing arrow. */
+.remote-playlists .playlist-main>.remote-playlist-copy{flex:1 1 0;min-width:0;overflow:hidden}
+.remote-playlists .playlist-row-title{display:flex;align-items:center;gap:6px;min-width:0}
+.remote-playlists .playlist-row-title>strong{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.remote-playlists .remote-playlist-arrow{display:grid;place-items:center;flex:0 0 22px;margin-left:auto;color:var(--muted)}
+.remote-playlists .remote-playlist-arrow svg{width:19px;height:19px}
