@@ -23,7 +23,7 @@ export function momentScene(period){
 }
 export function createMomentVisuals(sheet,player){
  const scene=sheet.querySelector('.moment-player-scenery'),owner={},root=document.documentElement;let period='',frame=0,node=null,bins=null,last=0,paintedMinute=-1,paintedDay='';
- const envelopes=[0,0,0],baseline=[0,0,0],peaks=[0,0,0],keys=['bass','mid','high'];
+ let lastAtmosphere=null;const envelopes=[0,0,0],baseline=[0,0,0],peaks=[0,0,0],keys=['bass','mid','high'];
  const canRun=()=>!!period&&!sheet.hidden&&!sheet.classList.contains('sheet-closing')&&!sheet.classList.contains('car-active')&&!document.hidden&&!player.audio.paused&&!player.audio.ended&&root.dataset.disableWaves!=='true'&&root.dataset.disableGeneralMotion!=='true'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
  function release(){if(node)player.releaseVisualAnalyser?.(node,owner);node=null;bins=null}
  function stop(){if(frame)cancelAnimationFrame(frame);frame=0;release();last=0;envelopes.fill(0);baseline.fill(0);peaks.fill(0);for(const key of keys)sheet.style.removeProperty('--mv-'+key)}
@@ -31,7 +31,9 @@ export function createMomentVisuals(sheet,player){
   let raw=[0,0,0];if(node&&bins){node.getByteFrequencyData(bins);raw=momentBands(bins,node.context?.sampleRate||48000,node.fftSize)}
   for(let j=0;j<3;j++){const b=raw[j];baseline[j]+=(b-baseline[j])*.055;peaks[j]=Math.max(b,peaks[j]*.98);const target=clamp((Math.max(0,b-baseline[j])*3.2+b*.18)/Math.max(.3,peaks[j]*.8));envelopes[j]+=(target-envelopes[j])*(target>envelopes[j]?.5:.12);const key='--mv-'+keys[j],value=momentScale(period,envelopes[j]).toFixed(4);if(sheet.style.getPropertyValue(key)!==value)sheet.style.setProperty(key,value)}
  }frame=requestAnimationFrame(tick)}
- function sync(id,minute,date=new Date()){const day=date.getFullYear()+'-'+date.getMonth()+'-'+date.getDate(),was=!!period;period=id||'';if(!period){if(was){stop();scene.replaceChildren();delete sheet.dataset.momentChrome;paintedMinute=-1}}else{if(!was){scene.innerHTML=continuousMomentScene();paintedMinute=-1}if(minute!==paintedMinute||day!==paintedDay){paintedMinute=minute;paintedDay=day;paintMomentAtmosphere(scene,sheet,minute,date)}}if(canRun()){if(!frame)frame=requestAnimationFrame(tick)}else if(frame||node)stop()}
+ const positionSky=()=>{if(period&&lastAtmosphere)placeMomentCelestials(scene,sheet,lastAtmosphere)};
+ if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(positionSky);observer.observe(scene);const space=sheet.querySelector('.now-art-space');if(space)observer.observe(space)}
+ function sync(id,minute,date=new Date()){const day=date.getFullYear()+'-'+date.getMonth()+'-'+date.getDate(),was=!!period;period=id||'';if(!period){if(was){stop();scene.replaceChildren();delete sheet.dataset.momentChrome;paintedMinute=-1;lastAtmosphere=null}}else{if(!was){scene.innerHTML=continuousMomentScene();paintedMinute=-1}if(minute!==paintedMinute||day!==paintedDay){paintedMinute=minute;paintedDay=day;lastAtmosphere=paintMomentAtmosphere(scene,sheet,minute,date)}}if(canRun()){if(!frame)frame=requestAnimationFrame(tick)}else if(frame||node)stop()}
  return {sync,stop}
 }
 
@@ -116,16 +118,36 @@ function continuousMomentScene(){
  '<g data-mv-horizon><path d="M-30 591Q55 545 130 587T258 574T430 559V840H-30Z" fill="url(#mv-land)" opacity=".27"/><path d="M-30 645Q84 594 162 631T311 618T430 608V840H-30Z" fill="url(#mv-land)" opacity=".34"/><path d="M-30 703Q67 652 155 693T303 680T430 665V840H-30Z" fill="url(#mv-land)" opacity=".48"/></g>'+
  '</svg>'
 }
+// Fit both opposing orbital positions into a reserved sky band; the viewBox uses
+// xMidYMid slice, so convert CSS coordinates back to SVG units before placement.
+export function momentSkyPosition(position,geometry){
+ const {width,height,artTop}=geometry,scale=Math.max(width/400,height/840);
+ if(!(scale>0))return position;
+ const dx=(400*scale-width)/2,dy=(840*scale-height)/2;
+ const center=artTop-23,offset=(position.y-372)/195*5;
+ const x=Math.max(24,Math.min(width-24,position.x*scale-dx));
+ const y=Math.max(24,center+offset);
+ return {x:(x+dx)/scale,y:(y+dy)/scale}
+}
+function placeMomentCelestials(scene,sheet,p){
+ const art=sheet.querySelector('#full-art');const box=scene.getBoundingClientRect(),artRect=art?.getBoundingClientRect();
+ const geometry={width:box.width,height:box.height,artTop:artRect?artRect.top-box.top+sheet.scrollTop:box.height*.23};
+ const sun=momentSkyPosition(p.sun,geometry),moon=momentSkyPosition(p.moon,geometry);
+ scene.querySelector('[data-mv-sun]')?.setAttribute('transform','translate('+sun.x.toFixed(2)+' '+sun.y.toFixed(2)+')');
+ scene.querySelector('[data-mv-moon]')?.setAttribute('transform','translate('+moon.x.toFixed(2)+' '+moon.y.toFixed(2)+') rotate('+((p.angle-180)*.25).toFixed(2)+')');
+}
 export function paintMomentAtmosphere(scene,sheet,minute,date=new Date()){
  const p=momentAtmosphere(minute,date);for(const [k,v] of Object.entries({top:p.top,bottom:p.bottom,accent:p.accent,haze:p.haze,card:p.card,chrome:p.chrome}))sheet.style.setProperty('--moment-live-'+k,v);
  sheet.dataset.momentChrome=p.chrome;sheet.style.setProperty('--moment-night',p.stars.toFixed(3));const phaseLabel=sheet.querySelector('[data-moment-moon]');if(phaseLabel){phaseLabel.textContent=p.phase.name+' · '+Math.round(p.phase.light*100)+'%';phaseLabel.hidden=p.stars<.35}const styleLabel=sheet.querySelector('[data-moment-style]');if(styleLabel&&styleLabel.textContent!==p.name)styleLabel.textContent=p.name;
  const el=key=>scene.querySelector('[data-mv-'+key+']'),opacity=(key,v)=>el(key)?.setAttribute('opacity',v.toFixed(3));
  const sun=el('sun'),moon=el('moon'),starfield=el('stars'),clouds=el('clouds'),birds=el('birds');
- if(sun)sun.setAttribute('transform','translate('+p.sun.x.toFixed(2)+' '+p.sun.y.toFixed(2)+')');
+ placeMomentCelestials(scene,sheet,p);
  const phasePath=el('moon-phase'),halo=el('moon-halo');if(phasePath)phasePath.setAttribute('d',momentMoonPath(p.phase.phase));if(halo)halo.setAttribute('opacity',Math.min(1,p.phase.light*1.4).toFixed(3));
- if(moon)moon.setAttribute('transform','translate('+p.moon.x.toFixed(2)+' '+p.moon.y.toFixed(2)+') rotate('+((p.angle-180)*.25).toFixed(2)+')');
+
  if(starfield)starfield.setAttribute('transform','rotate('+((p.angle-180)*.08).toFixed(2)+' 200 420)');
+ el('galaxies')?.setAttribute('transform','translate('+((p.minute/1440-.5)*32).toFixed(2)+' 0) rotate('+((p.angle-180)*.035).toFixed(2)+' 200 420)');
+ el('dust')?.setAttribute('transform','translate('+((p.minute/1440-.5)*22).toFixed(2)+' 0)');
  if(clouds)clouds.setAttribute('transform','translate('+((p.minute/1440-.5)*36).toFixed(2)+' 0)');
  if(birds)birds.setAttribute('transform','translate('+((p.minute/1440-.5)*100).toFixed(2)+' 0)');
- opacity('sun',p.sunOpacity);opacity('moon',p.moonOpacity);opacity('stars',p.stars);opacity('dust',p.stars*.8);opacity('galaxies',p.stars*.9);opacity('clouds',.08+p.day*.35+p.twilight*.16);opacity('birds',p.day*.42);opacity('horizon',.65+p.twilight*.35)
+ opacity('sun',p.sunOpacity);opacity('moon',p.moonOpacity);opacity('stars',p.stars);opacity('dust',p.stars*.8);opacity('galaxies',p.stars*.9);opacity('clouds',.08+p.day*.35+p.twilight*.16);opacity('birds',p.day*.42);opacity('horizon',.65+p.twilight*.35);return p
 }

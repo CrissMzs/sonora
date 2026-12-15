@@ -31,3 +31,6 @@ export function normalizePlaybackContext(context,hasPlaylist){
  if(typeof context!=='string')return 'all';
  return !context.includes(':')&&hasPlaylist(context)?'playlist:'+context:context;
 }
+
+// Reopening a restored Moments queue is navigation, never a playback command.
+export function momentsPlaybackActive(origin,track){return origin?.kind==='moments'&&!!track?.id}

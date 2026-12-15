@@ -1042,3 +1042,16 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
  .desktop-full-volume svg{width:17px;height:17px;flex:none}
  .desktop-full-volume .volume{flex:1;min-width:0;width:100%}
 }
+
+/* Moments: reserve a narrow celestial strip above the cover. The whole glass
+   transport moves together on compact, never its children independently. */
+#now-playing[data-moment-period]:not(.car-active) .now-art-space{padding-top:46px;box-sizing:border-box}
+#now-playing[data-moment-period]:not(.car-active) .connections-controls{transform:translateY(0);transition:transform .26s cubic-bezier(.22,.72,.19,1);box-sizing:border-box;overflow:hidden}
+#now-playing[data-moment-period].now-compact:not(.car-active) .connections-controls{transform:translateY(calc(-1 * var(--compact-lift)))}
+#now-playing[data-moment-period]:not(.car-active) .connections-controls>:is(.full-timeline,.full-controls,.now-tools,.now-quality){transform:none!important;transition:none!important}
+#now-playing[data-moment-period]:not(.car-active) .now-extras{z-index:1;isolation:isolate}
+#now-playing[data-moment-period] .moment-player-scenery [data-mv-sun],#now-playing[data-moment-period] .moment-player-scenery [data-mv-moon],#now-playing[data-moment-period] .moment-player-scenery [data-mv-stars],#now-playing[data-moment-period] .moment-player-scenery [data-mv-clouds],#now-playing[data-moment-period] .moment-player-scenery [data-mv-galaxies]{transition:transform 1.1s linear,opacity 1.1s linear}
+#now-playing[data-moment-period].moment-preview .moment-player-scenery svg g{transition:none}
+@media(max-height:530px){#now-playing[data-moment-period]:not(.car-active) .now-art-space{padding-top:32px}}
+@media(prefers-reduced-motion:reduce){#now-playing[data-moment-period] .connections-controls,#now-playing[data-moment-period] .moment-player-scenery svg g{transition:none!important}}
+:root[data-disable-general-motion=true] #now-playing[data-moment-period] .connections-controls,:root[data-disable-general-motion=true] #now-playing[data-moment-period] .moment-player-scenery svg g{transition:none!important}

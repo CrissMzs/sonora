@@ -22,3 +22,7 @@ test('Moments still requires three distinct days and 300 seconds in its current 
  assert.equal(momentSelection([{id:'song'}],[],rows,now()).source,'hour');
  assert.notEqual(momentSelection([{id:'song'}],[],rows.slice(1),now()).source,'hour');
 });
+
+import {createPlaybackOrigin,restorePlaybackOrigin,momentsPlaybackActive} from '../js/playback-origin.js';import {momentAtmosphere,momentSkyPosition} from '../js/moment-visuals.js';
+test('Moments restored playback reopens even without a fresh hour selection',()=>{const origin=restorePlaybackOrigin(JSON.parse(JSON.stringify(createPlaybackOrigin('moments'))));assert.equal(momentsPlaybackActive(origin,{id:'song'}),true);assert.equal(momentsPlaybackActive(origin,null),false);assert.equal(momentsPlaybackActive(createPlaybackOrigin('flow'),{id:'song'}),false)});
+test('celestial orbit changes with time and stays above the cover on phone',()=>{const g={width:390,height:844,artTop:210},scale=Math.max(g.width/400,g.height/840),dy=(840*scale-g.height)/2;const first=momentAtmosphere(68),later=momentAtmosphere(140);assert.notEqual(first.moon.x,later.moon.x);assert.ok(Math.abs(first.sun.x+first.moon.x-400)<1e-6);for(const m of [0,68,360,720,1080,1439]){const p=momentAtmosphere(m);for(const pos of [p.sun,p.moon]){const placed=momentSkyPosition(pos,g);assert.ok(placed.y*scale-dy+19*scale<g.artTop)}}});
