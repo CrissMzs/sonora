@@ -101,7 +101,7 @@ export function createStoreTelemetry(clock=()=>performance.now()){
  function stop(id){for(const key of stages.keys()){const row=stages.get(key).files.get(id);if(row?.active)update(key,id,{active:false})}}
  function stopAll(){for(const [key,s] of stages)for(const [id,row] of s.files)if(row.active)update(key,id,{active:false})}
  function reset(){for(const s of stages.values()){s.files.clear();s.buckets.clear();s.started=null}}
- return {update,snapshot,stop,stopAll,reset};
+ return {update,snapshot,stop,stopAll,reset,percent:(key,id)=>stages.get(key)?.files.get(id)?.percent??0};
 }
 export function storeRingProgress(value,total){
  const max=Math.max(0,Number(total)||0),n=Math.max(0,Math.min(max,Number(value)||0)),ratio=max?n/max:0;
@@ -126,6 +126,19 @@ export function queryOutcome(expected,results,finished=false,requireFinished=fal
 // Albums can finish by count; playlists retain the explicit Finished protocol.
 export function storeJobOutcome(j){return queryOutcome(j.expected,j.results,j.finished||j.kind==='album'&&j.albumTimedOut===true,j.kind==='playlist',j.positions)}
 const jobOutcome=storeJobOutcome;
+export function integratedImportProgress({expected=null,processed=0,waiting=false,recovering=false,rows=[],done=false}={}){
+ const clamp=n=>Math.max(0,Math.min(100,Number(n)||0));
+ const total=Number.isFinite(expected)&&expected>0?expected:null;
+ if(done)return {phase:'upload',percent:100,completed:rows.length,total:rows.length};
+ if(waiting||recovering||!total&&!rows.length)return {phase:'bot',percent:total?clamp(100*processed/total):null,completed:processed,total};
+ const work=rows.filter(r=>!r.skipped&&!r.unsupported);
+ for(const phase of ['download','compress','upload']){
+  const terminal=r=>r.confirmed||r[phase]===true;
+  const finished=work.filter(terminal).length;
+  const amount=work.reduce((n,r)=>n+(terminal(r)?1:clamp(r[phase+'Percent'])/100),0);
+  if(finished<work.length||phase==='upload')return {phase,percent:work.length?clamp(100*amount/work.length):null,completed:finished,total:work.length};
+ }
+}
 export const ALBUM_REPLY_IDLE_MS=180000;
 export function albumReplyTimedOut(job,idleMs){
  return job?.kind==='album'&&job.clicked===true&&!job.needsUser&&!job.stopped&&!job.finished&&!job.albumTimedOut&&job.expected>0&&!storeJobOutcome(job).done&&idleMs>=ALBUM_REPLY_IDLE_MS
@@ -367,7 +380,9 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
  const parentBusy=()=>!!(busy||polling||requested||likesActive||directAutoTask||uploadRetryTimer||uploadInProgress||retryUnansweredBusy);
  function integratedState(){
   const pending=!!job&&!job.recoveryDone&&!job.stopped;
-  return {ready:!!peer&&!!client,locked:parentBusy()||!!conflictRetry||pending||!!spotifyStore?.hasPending?.(),link:job?.link||null,done:!!job?.recoveryDone,needsUser:!!job?.needsUser&&pending,paused:!!uploadPaused||!!job?.stopped,partial:job?.kind==='album'&&!requested&&jobOutcome(job).unconfirmed>0,received:job?jobOutcome(job).received:0,expected:job?.expected??null,recoveryExhausted:(job?.recoveryAttempts||0)>=3}
+  const outcome=job?jobOutcome(job):null;
+  const progress=job&&['album','track'].includes(job.kind)?integratedImportProgress({expected:job.expected,processed:outcome.processed,waiting:requested&&!outcome.done,recovering:!requested&&outcome.unconfirmed>0,done:!!job.recoveryDone,rows:[...job.results].filter(([,type])=>type==='audio').map(([id])=>{const r=stageRows.get(id)||{},confirmed=submitted.has(id),info=audioInfo(rows.get(id));return {confirmed,skipped:duplicates.has(id)||!!r.skipped,unsupported:!!info&&!eligibleUpload(info)&&!confirmed,download:!!r.obtained,compress:!!r.compressed,upload:!!r.uploaded,downloadPercent:telemetry.percent('obtained',id),compressPercent:telemetry.percent('compressed',id),uploadPercent:telemetry.percent('uploaded',id)}})}):null;
+  return {ready:!!peer&&!!client,locked:parentBusy()||!!conflictRetry||pending||!!spotifyStore?.hasPending?.(),link:job?.link||null,done:!!job?.recoveryDone,needsUser:!!job?.needsUser&&pending,paused:!!uploadPaused||!!job?.stopped,partial:job?.kind==='album'&&!requested&&jobOutcome(job).unconfirmed>0,received:job?jobOutcome(job).received:0,expected:job?.expected??null,recoveryExhausted:(job?.recoveryAttempts||0)>=3,progress}
  }
  const retryLocked=()=>parentBusy()||!!conflictRetry||!peer||!canImport();
  const stageLabel=s=>({download:'Descarga',compress:'Compresión',upload:'Subida a R2'})[s]||'Procesamiento';
@@ -655,7 +670,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
   for(const m of todo){const id=Number(m.id);if(!stageRows.get(id)?.complete){const old=stageRows.get(id)||{};stageRows.set(id,{title:old.title||audioInfo(m)?.title,obtained:retryMode==='stage'&&retryState?.failedStage!=='download'?!!old.obtained:false,compressed:retryMode==='stage'&&retryState?.failedStage==='upload'?!!old.compressed:false,uploaded:false,complete:false,skipped:false,failed:false,failedStage:retryMode?retryState?.failedStage:undefined,storageId:retryState?.storageId||old.storageId})}}
   paintStages();clearPreview();uploadInProgress=true;setBusy(true);paint();note('');
   let received=0,lastProgressPaint=0,skippedDuring=0;const active=new Map(),completed=new Set(),failed=new Set();
-  const paintProgress=(force=false)=>{if(!live())return;const now=performance.now();if(!force&&now-lastProgressPaint<100)return;lastProgressPaint=now;progress.hidden=false;const skipped=skippedDuring,total=todo.length-skipped;progress.max=Math.max(1,total);progress.value=Math.max(0,Math.min(total,received-skipped+[...active.values()].reduce((sum,n)=>sum+n,0)))};
+  const paintProgress=(force=false)=>{if(!live())return;const now=performance.now();if(!force&&now-lastProgressPaint<100)return;lastProgressPaint=now;scheduleStagePaint();progress.hidden=false;const skipped=skippedDuring,total=todo.length-skipped;progress.max=Math.max(1,total);progress.value=Math.max(0,Math.min(total,received-skipped+[...active.values()].reduce((sum,n)=>sum+n,0)))};
   function confirm(order,{duplicate=false,id:trackId}={}){
    const id=Number(todo[order]?.id);if(!Number.isSafeInteger(id)||completed.has(id)||!live())return;
    completed.add(id);if(duplicate){skippedDuring++;markStoreDuplicate(todo[order],trackId,details.get(id)?.title);}else{submitted.add(id);duplicates.delete(id);setStage(id,{complete:true,skipped:false,failed:false})}onConfirmed(id,duplicate?'duplicate':'imported');for(const follower of followers.get(order)||[]){const m=todo[follower],fid=Number(m.id),target=trackId||importedIds.get(id)||duplicates.get(id);if(target){markStoreDuplicate(m,target);completed.add(fid);skippedDuring++;onConfirmed(fid,'duplicate')}}saveTask();scheduleListPaint();
@@ -706,7 +721,7 @@ export function mountTelegramStore({host,account,importStoreStream,getCatalog=()
      }
      if(stage.status==='uploading')telemetry.update('uploaded',id,{active:true,title,percent:stage.transferTotal?100*stage.transferBytes/stage.transferTotal:p,...(Number.isFinite(stage.transferBytes)?{amount:stage.transferBytes}:{}),...(stage.transferTotal>0?{total:stage.transferTotal}:{})});
      if(stage.status==='completed'){telemetry.update('uploaded',id,{active:false,title,percent:100,...(stage.transferTotal>0?{amount:stage.transferTotal,total:stage.transferTotal}:{})})}
-     if(['error','invalid','duplicate'].includes(stage.status))telemetry.stop(id);
+     if(['error','invalid','duplicate'].includes(stage.status))telemetry.stop(id);scheduleStagePaint();
      if(stage.status==='completed'||stage.status==='duplicate'||stage.status==='ready'){details.set(id,{...prev,stage:stage.status,error:'',title:stage.title||prev.title,artist:stage.artist||prev.artist,album:stage.album||prev.album,...(stage.status==='completed'?{quality:stage.quality}:{})})}
      if(['cover','uploading','completed'].includes(stage.status)||(stage.status==='pending'&&stage.progress===100))setStage(id,{obtained:true,compressed:true});
      if(stage.status==='completed')setStage(id,{uploaded:true,complete:true,failed:false,failedStage:null,error:''});

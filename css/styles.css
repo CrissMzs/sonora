@@ -1734,3 +1734,22 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 
 /* Spotify recovery actions remain together above the discography. */
 .integrated-feedback-actions{display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;min-width:0}.integrated-feedback-actions>.secondary{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:0;margin:0;font-size:13px;padding:9px 12px;min-height:42px}.integrated-feedback-actions>.integrated-reconnect{color:var(--accent);background:var(--accent-soft);border-color:var(--line)}.integrated-feedback-actions>.secondary svg{width:17px;height:17px;flex:none}.integrated-feedback-actions>.integrated-reconnect:disabled{opacity:.55}
+
+/* Integrated Store: measured rings instead of spinners. */
+.integrated-cloud.integrated-busy>svg{visibility:visible}
+.integrated-cloud.integrated-busy::after{content:none;animation:none}
+.integrated-ring{width:34px;height:34px;position:relative;display:inline-grid;place-items:center;flex:none;color:var(--accent)}
+.integrated-ring>.integrated-ring-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none}
+.integrated-ring-track,.integrated-ring-fill{fill:none;stroke-width:2.8;stroke-linecap:round}
+.integrated-ring-track{stroke:color-mix(in srgb,var(--accent) 22%,transparent)}
+.integrated-ring-fill{stroke:var(--accent);transition:stroke-dashoffset .25s ease}
+.integrated-ring-icon{display:grid;place-items:center;width:19px;height:19px}
+.integrated-ring-icon>svg{width:18px!important;height:18px!important;visibility:visible!important}
+.integrated-ring[data-phase="compress"] .integrated-ring-icon>svg{animation:membership-spin 2s linear infinite}
+.integrated-ring-small{width:27px;height:27px}
+.integrated-ring-small .integrated-ring-icon>svg{width:14px!important;height:14px!important}
+.integrated-task-tip>.integrated-ring{width:38px;height:38px}
+.integrated-status-copy{display:grid;gap:4px;flex:1;min-width:0}
+.integrated-status-copy strong{font-size:12px;font-weight:650;color:var(--text)}
+.integrated-status-copy small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.integrated-ring-fill{transition:none}.integrated-ring[data-phase="compress"] .integrated-ring-icon>svg{animation:none}}

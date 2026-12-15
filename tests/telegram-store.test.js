@@ -217,3 +217,14 @@ test('album silence is unconfirmed, never an invented missing track',()=>{
 test('album track failure messages do not count album summaries',()=>{
  assert.equal(albumTrackFailure('Track is unavailable'),true);assert.equal(albumTrackFailure('Failed to download this track'),true);assert.equal(albumTrackFailure('Album: X\nTotal tracks: 8'),false);
 });
+
+import {integratedImportProgress} from '../js/telegram-store.js';
+test('integrated rings reflect measured stages and do not guess totals',()=>{
+ assert.equal(integratedImportProgress({waiting:true}).percent,null);
+ assert.equal(integratedImportProgress({waiting:true,expected:8,processed:4}).percent,50);
+ assert.deepEqual(integratedImportProgress({expected:1,rows:[{downloadPercent:40}]}),{phase:'download',percent:40,completed:0,total:1});
+ assert.equal(integratedImportProgress({expected:1,rows:[{download:true,compressPercent:75}]}).phase,'compress');
+ assert.equal(integratedImportProgress({expected:1,rows:[{download:true,compress:true,uploadPercent:60}]}).percent,60);
+ assert.equal(integratedImportProgress({expected:2,rows:[{skipped:true},{downloadPercent:30}]}).percent,30);
+ assert.equal(integratedImportProgress({expected:1,rows:[{confirmed:true}],done:true}).percent,100);
+});

@@ -1142,10 +1142,29 @@ function persistIntegratedTask(value){integratedTask=value;try{if(value)localSto
 function integratedRoute(id,local='',artist='',name=''){return 'store-album:'+id+':'+encodeURIComponent(local)+':'+encodeURIComponent(artist)+':'+encodeURIComponent(name)}
 function parseIntegratedRoute(r){try{const [,id,local='',artist='',name='']=r.split(':');return integratedId(id)?{id,local:decodeURIComponent(local),artist:decodeURIComponent(artist),name:decodeURIComponent(name)}:null}catch{return null}}
 function integratedRelevant(){return route.startsWith('artist:')||route.startsWith('store-album:')}
+const integratedPhaseLabels={bot:'Obteniendo audios del bot',download:'Descargando audios',compress:'Comprimiendo audio',upload:'Subiendo a R2',spotify:'Consultando Spotify'};
+const integratedPhaseIcons={download:'download',compress:'settings',upload:'cloud',spotify:'spotify-mono'};
+function integratedRobot(){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3m-2-3h4M5 11H3v5h2m14-5h2v5h-2"/><rect x="5" y="6" width="14" height="13" rx="4"/><path d="M9 15h6"/><circle cx="9" cy="11" r=".7"/><circle cx="15" cy="11" r=".7"/></svg>'}
+function integratedRing(progress,small=false){
+ const phase=progress?.phase||'bot',known=Number.isFinite(progress?.percent),pct=known?Math.max(0,Math.min(100,progress.percent)):0;
+ return '<span class="integrated-ring'+(small?' integrated-ring-small':'')+'" data-phase="'+esc(phase)+'" role="progressbar" aria-label="'+esc(integratedPhaseLabels[phase]||'Importando')+'" aria-valuemin="0" aria-valuemax="100"'+(known?' aria-valuenow="'+Math.round(pct)+'"':'')+'><svg class="integrated-ring-svg" viewBox="0 0 44 44" aria-hidden="true"><circle class="integrated-ring-track" cx="22" cy="22" r="19"/><circle class="integrated-ring-fill" cx="22" cy="22" r="19" pathLength="100" stroke-dasharray="100" style="stroke-dashoffset:'+(100-pct)+'" transform="rotate(-90 22 22)"/></svg><span class="integrated-ring-icon">'+(phase==='bot'?integratedRobot():icon(integratedPhaseIcons[phase]||'cloud'))+'</span></span>'
+}
+function integratedProgressFor(task){
+ const s=integratedLastStore;
+ return task&&s?.link?.id===task.id&&s.link.kind===task.kind&&s.progress?s.progress:{phase:'bot',percent:null,completed:0,total:null}
+}
+function paintIntegratedRing(el,progress){
+ const ring=el.querySelector('.integrated-ring');
+ if(!progress){if(ring)el.innerHTML=icon('cloud');return}
+ if(!ring||ring.dataset.phase!==progress.phase){el.innerHTML=integratedRing(progress);return}
+ const known=Number.isFinite(progress.percent),pct=known?Math.max(0,Math.min(100,progress.percent)):0;
+ ring.querySelector('.integrated-ring-fill').style.strokeDashoffset=String(100-pct);
+ if(known)ring.setAttribute('aria-valuenow',String(Math.round(pct)));else ring.removeAttribute('aria-valuenow')
+}
 function integratedStatusPaint(){
  if(integratedFrame)return;integratedFrame=requestAnimationFrame(()=>{integratedFrame=0;if(!initialized||!integratedRelevant())return;const task=integratedTask,locked=integratedLocked(),allowed=integratedAllowed();
-  for(const el of $$('[data-integrated-download]')){const active=task&&el.dataset.id===task.id&&el.dataset.kind===task.kind;el.disabled=locked||!allowed||el.dataset.blocked==='1';el.classList.toggle('integrated-busy',!!active);el.setAttribute('aria-busy',String(!!active))}
-  const host=$('[data-integrated-status]');if(host){const album=host.dataset.integratedStatus;const same=task?.album===album;const user=same&&task?.needsUser;const paused=same&&integratedLastStore?.paused;const message=same?(user?'El bot necesita tu respuesta en Telegram.':offlineSearch()?'Esperando conexión…':paused?'Importación en pausa. Reanúdala en Tienda.':integratedLastStore?.partial?(integratedLastStore.recoveryExhausted?'Álbum incompleto. Revisa los conflictos en Tienda.':'Álbum incompleto. Recuperando las respuestas pendientes.'):task.phase==='preparing'?'Conectando a Telegram…':integratedLastStore&&!integratedLastStore.ready?'Revisa la conexión de Telegram en Tienda.':'Importando desde Telegram…'):locked?'Hay otra tarea de la tienda en curso.':'';patchMarkup(host,message?'<div class="integrated-task-tip">'+icon(user?'info':'cloud')+'<span>'+esc(message)+'</span>'+(user?'<a href="https://t.me/DeezLoadApp" target="_blank" rel="noopener noreferrer">Abrir Telegram</a>':'<button type="button" data-action="transfer-store">Ver tarea</button>')+'</div>':'')}
+  for(const el of $$('[data-integrated-download]')){const active=task&&el.dataset.id===task.id&&el.dataset.kind===task.kind;el.disabled=locked||!allowed||el.dataset.blocked==='1';el.classList.toggle('integrated-busy',!!active);el.setAttribute('aria-busy',String(!!active));paintIntegratedRing(el,active?integratedProgressFor(task):null);if(active){const p=integratedProgressFor(task);el.title=(integratedPhaseLabels[p.phase]||'Importando')+(Number.isFinite(p.percent)?' · '+Math.round(p.percent)+'%':'')}else el.removeAttribute('title')}
+  const host=$('[data-integrated-status]');if(host){const album=host.dataset.integratedStatus;const same=task?.album===album;const user=same&&task?.needsUser;const paused=same&&integratedLastStore?.paused;const phase=integratedProgressFor(task);const message=same?(user?'El bot necesita tu respuesta en Telegram.':offlineSearch()?'Esperando conexión…':paused?'Importación en pausa. Reanúdala en Tienda.':integratedLastStore?.partial?(integratedLastStore.recoveryExhausted?'Álbum incompleto. Revisa los conflictos en Tienda.':'Álbum incompleto. Recuperando las respuestas pendientes.'):task.phase==='preparing'?'Conectando a Telegram…':integratedLastStore&&!integratedLastStore.ready?'Revisa la conexión de Telegram en Tienda.':(integratedPhaseLabels[phase.phase]||'Importando desde Telegram')+'…'):locked?'Hay otra tarea de la tienda en curso.':'';patchMarkup(host,message?'<div class="integrated-task-tip">'+(same&&!user?integratedRing(phase):icon(user?'info':'cloud'))+'<span class="integrated-status-copy"><strong>'+esc(message)+'</strong>'+(same&&Number.isFinite(phase.percent)?'<small>'+Math.round(phase.percent)+'%'+(phase.total>0?' · '+phase.completed+' de '+phase.total:'')+'</small>':'')+'</span>'+(user?'<a href="https://t.me/DeezLoadApp" target="_blank" rel="noopener noreferrer">Abrir Telegram</a>':'<button type="button" data-action="transfer-store">Ver tarea</button>')+'</div>':'')}
  });
 }
 function integratedLocked(){return !!integratedTask||!!telegramStoreDispose?.busy?.()||!!telegramStoreDispose?.integratedState?.().locked||!!storeCheckpoint()}
@@ -1162,8 +1181,8 @@ function integratedImage(album){const url=album?.images?.find(x=>typeof x?.url==
 function integratedYear(album){return Number(String(album?.release_date||'').slice(0,4))||0}
 function integratedAlbumMatch(groups,album){const title=nameKey(album.name),names=new Set((album.artists||[]).map(x=>nameKey(x.name)));return groups.find(g=>nameKey(g.title)===title&&names.has(nameKey(albumArtist(g.tracks[0]))))||null}
 function integratedArtistState(name){integratedScopeCheck();return integratedArtists.get(nameKey(name))}
-async function integratedPages(path,token,signal){
- const out=[];let next=path,seen=new Set();for(let i=0;next&&i<50;i++){if(seen.has(next))throw Error('Spotify no avanzó la paginación');seen.add(next);const page=await spotifyGet(next,token,fetch,signal);if(!Array.isArray(page.items))throw Error('Respuesta de Spotify inválida');out.push(...page.items);if(!page.next){next=null;break}const u=new URL(page.next);if(u.origin!=='https://api.spotify.com'||!u.pathname.startsWith('/v1/'))throw Error('Paginación inválida');next=u.pathname.slice(3)+u.search}
+async function integratedPages(path,token,signal,onProgress=()=>{}){
+ const out=[];let next=path,seen=new Set();for(let i=0;next&&i<50;i++){if(seen.has(next))throw Error('Spotify no avanzó la paginación');seen.add(next);const page=await spotifyGet(next,token,fetch,signal);if(!Array.isArray(page.items))throw Error('Respuesta de Spotify inválida');out.push(...page.items);onProgress(Number.isFinite(page.total)&&page.total>0?Math.min(100,100*out.length/page.total):null);if(!page.next){next=null;break}const u=new URL(page.next);if(u.origin!=='https://api.spotify.com'||!u.pathname.startsWith('/v1/'))throw Error('Paginación inválida');next=u.pathname.slice(3)+u.search}
  if(next)throw Error('La colección excede el límite de consulta');return out
 }
 // Disambiguate using the user's existing discography, not popularity or result order.
@@ -1204,7 +1223,7 @@ async function fetchIntegratedArtist(name,{retry=false,selectedId=null}={}){
    else{entry.status='choose';entry.candidates=exact.map(artist=>({artist,matches:ranked.find(x=>x.artist.id===artist.id)?.matches||0})).sort((x,y)=>y.matches-x.matches);return}
   }
   if(!chosen){entry.status='error';entry.message='La selección ya no está disponible en Spotify.';return}
-  entry.artist=chosen;const rows=await integratedPages(albumPath(chosen),token,c.signal);if(!current())return;
+  entry.artist=chosen;const rows=await integratedPages(albumPath(chosen),token,c.signal,p=>{if(current()){entry.progress=p;paintIntegratedLookup(p)}});if(!current())return;
   entry.albums=[...new Map(rows.filter(x=>integratedId(x.id)&&x.name&&Array.isArray(x.artists)&&x.artists.some(y=>y.id===chosen.id)).map(x=>[x.id,x])).values()];
   for(const album of entry.albums)if(!integratedAlbums.has(album.id))integratedAlbums.set(album.id,{album,status:'idle',tracks:[]});entry.status='ready';while(integratedArtists.size>8){const first=integratedArtists.keys().next().value;if(first===key)break;integratedArtists.delete(first)}while(integratedAlbums.size>600)integratedAlbums.delete(integratedAlbums.keys().next().value)
  }catch(e){if(current()){entry.status='error';entry.message=e.message||'No se pudo consultar Spotify'}}finally{
@@ -1223,15 +1242,16 @@ async function fetchIntegratedAlbum(info,{retry=false}={}){
   const token=spotifyStoreAuthorization(cloud.account()?.id)||await refreshSpotifyStoreAuthorization(cloud.account()?.id,c.signal);if(!current())return;if(!token){entry.status='auth';return}
   if(!entry.album){entry.album=await spotifyGet('/albums/'+info.id,token,fetch,c.signal)}if(!entry.album?.name||entry.album.id!==info.id)throw Error('Spotify no devolvió un álbum válido');
   if(!current())return;
-  entry.tracks=(await integratedPages('/albums/'+info.id+'/tracks?limit=20',token,c.signal)).filter(x=>x&&integratedId(x.id)&&x.name&&Array.isArray(x.artists));if(!current())return;entry.status='ready'
+  entry.tracks=(await integratedPages('/albums/'+info.id+'/tracks?limit=20',token,c.signal,p=>{if(current()){entry.progress=p;paintIntegratedLookup(p)}})).filter(x=>x&&integratedId(x.id)&&x.name&&Array.isArray(x.artists));if(!current())return;entry.status='ready'
  }catch(e){if(current()){entry.status='error';entry.message=e.message||'No se pudo consultar el álbum'}}finally{
   if(c.signal.aborted&&entry.status==='loading')entry.status='idle';
   if(integratedFetchController===c){integratedFetchController=null;integratedFetchRoute=''}
   if(current()&&initialized&&parseIntegratedRoute(route)?.id===info.id)render()
  }
 }
+function paintIntegratedLookup(p){const ring=$('.integrated-loading .integrated-ring');if(!ring)return;const known=Number.isFinite(p);ring.querySelector('.integrated-ring-fill').style.strokeDashoffset=String(known?100-Math.max(0,Math.min(100,p)):100);if(known)ring.setAttribute('aria-valuenow',String(Math.round(p)));else ring.removeAttribute('aria-valuenow')}
 function integratedFeedback(entry){
- if(!entry||entry.status==='loading'||entry.status==='idle')return '<p class="sub integrated-loading"><span class="integrated-spinner"></span> Consultando Spotify…</p>';
+ if(!entry||entry.status==='loading'||entry.status==='idle')return '<p class="sub integrated-loading">'+integratedRing({phase:'spotify',percent:entry?.progress??null},true)+' Consultando Spotify…</p>';
  if(entry.status==='auth')return '<button type="button" class="secondary integrated-connect" data-action="integrated-connect">'+icon('spotify-mono')+' Conectar Spotify</button>';
  if(entry.status==='choose')return '<div class="integrated-feedback-card"><strong>Selecciona el artista en Spotify</strong><small>Hay perfiles con el mismo nombre. Elige el correcto para completar la discografía.</small>'+entry.candidates.map(({artist,matches})=>'<div class="integrated-artist-choice"><button type="button" data-action="integrated-artist-choose" data-id="'+esc(artist.id)+'"><span class="integrated-choice-art">'+integratedImage(artist)+'</span><span><strong>'+esc(artist.name)+'</strong><small>'+esc(matches?matches+' álbumes coinciden con tu biblioteca':(artist.genres||[]).slice(0,2).join(' · ')||'Perfil de Spotify')+'</small></span>'+icon('chevron')+'</button>'+integratedSpotifyLink('artist',artist.id,'Ver perfil')+'</div>').join('')+'</div>';
  if(entry.status==='error')return '<div class="integrated-feedback-card" role="status"><strong>Spotify no disponible</strong><small>'+esc(entry.message||'No se pudo consultar Spotify')+'</small><div class="integrated-feedback-actions">'+secondary('sync','integrated-retry','Reintentar')+'<button type="button" class="secondary integrated-reconnect" data-action="integrated-connect">'+icon('spotify-mono')+' Conectar Spotify</button></div></div>';
@@ -1271,7 +1291,7 @@ function integratedAlbumRows(entry,local){
 }
 function integratedCloudButton(kind,id,album,blocked=false){
  const active=integratedTask?.id===id&&integratedTask?.kind===kind,disabled=blocked||!!integratedTask||!integratedAllowed();
- return '<button type="button" class="icon-btn integrated-cloud'+(active?' integrated-busy':'')+'" data-action="integrated-download" data-integrated-download data-kind="'+kind+'" data-id="'+esc(id)+'" data-album="'+esc(album)+'" data-blocked="'+(blocked?'1':'0')+'" aria-label="'+(kind==='album'?'Importar álbum':'Importar canción')+'" aria-busy="'+!!active+'" '+(disabled?'disabled':'')+'>'+icon('cloud')+'</button>'
+ return '<button type="button" class="icon-btn integrated-cloud'+(active?' integrated-busy':'')+'" data-action="integrated-download" data-integrated-download data-kind="'+kind+'" data-id="'+esc(id)+'" data-album="'+esc(album)+'" data-blocked="'+(blocked?'1':'0')+'" aria-label="'+(kind==='album'?'Importar álbum':'Importar canción')+'" aria-busy="'+!!active+'" '+(disabled?'disabled':'')+'>'+(active?integratedRing(integratedProgressFor(integratedTask)):icon('cloud'))+'</button>'
 }
 function integratedAlbumPage(){
  const info=parseIntegratedRoute(route);if(!info)return empty('disc','Álbum no disponible','Regresa al artista.');

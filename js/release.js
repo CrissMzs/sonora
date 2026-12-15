@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.95',changes:Object.freeze(['Los álbumes terminan por el total de audios y respuestas fallidas sin esperar Finished.','GET ALL automático con confirmación y reintento prudente.','Recuperación de álbumes incompletos y avisos de respuestas sin confirmar.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.96',changes:Object.freeze(['Tienda integrada con anillos de progreso real por etapa: bot, descarga, compresión y subida.','Progreso circular en los avisos y consultas de Spotify, sin simular porcentajes.'])});
