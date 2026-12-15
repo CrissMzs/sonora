@@ -1753,3 +1753,6 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 .integrated-status-copy strong{font-size:12px;font-weight:650;color:var(--text)}
 .integrated-status-copy small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){.integrated-ring-fill{transition:none}.integrated-ring[data-phase="compress"] .integrated-ring-icon>svg{animation:none}}
+
+/* Individual integrated album import progress stays in the original row. */
+.integrated-row-stage{display:block;color:var(--accent);font-size:10px;line-height:1.25;white-space:normal;margin-top:3px;font-variant-numeric:tabular-nums}.integrated-row-stage[hidden]{display:none!important}.integrated-row-stage.integrated-stage-failed,.integrated-cloud.integrated-stage-failed .integrated-ring{color:#e57586}.integrated-cloud.integrated-stage-failed .integrated-ring-fill{stroke:currentColor}.integrated-cloud.integrated-stage-failed .integrated-ring-icon>svg{animation:none}

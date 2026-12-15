@@ -1149,6 +1149,28 @@ function integratedRing(progress,small=false){
  const phase=progress?.phase||'bot',known=Number.isFinite(progress?.percent),pct=known?Math.max(0,Math.min(100,progress.percent)):0;
  return '<span class="integrated-ring'+(small?' integrated-ring-small':'')+'" data-phase="'+esc(phase)+'" role="progressbar" aria-label="'+esc(integratedPhaseLabels[phase]||'Importando')+'" aria-valuemin="0" aria-valuemax="100"'+(known?' aria-valuenow="'+Math.round(pct)+'"':'')+'><svg class="integrated-ring-svg" viewBox="0 0 44 44" aria-hidden="true"><circle class="integrated-ring-track" cx="22" cy="22" r="19"/><circle class="integrated-ring-fill" cx="22" cy="22" r="19" pathLength="100" stroke-dasharray="100" style="stroke-dashoffset:'+(100-pct)+'" transform="rotate(-90 22 22)"/></svg><span class="integrated-ring-icon">'+(phase==='bot'?integratedRobot():icon(integratedPhaseIcons[phase]||'cloud'))+'</span></span>'
 }
+function integratedTrackProgress(remoteTracks,telemetryRows,match){
+ const mapped=new Map(),byId=new Map(remoteTracks.map(t=>[t.id,t]));
+ const weight=r=>r.confirmed||r.skipped?5:r.compress?4:r.download?3:r.downloadPercent>0?2:1;
+ for(const row of telemetryRows||[]){
+  let target=row.spotifyId?byId.get(row.spotifyId):null;
+  if(row.spotifyId&&!target)continue;
+  if(!target){const matches=remoteTracks.filter(t=>match(t,row)&&(!t.duration_ms||!row.duration||Math.abs(t.duration_ms/1000-row.duration)<=5));if(matches.length!==1)continue;target=matches[0]}
+  const old=mapped.get(target.id);if(!old||weight(row)>weight(old)||weight(row)===weight(old)&&row.messageId>old.messageId)mapped.set(target.id,row)
+ }
+ return mapped
+}
+function integratedOneProgress(row){
+ if(!row)return {phase:'bot',percent:null};
+ if(row.confirmed||row.skipped)return {phase:'upload',percent:100,confirmed:true};
+ const phase=!row.download?'download':!row.compress?'compress':'upload';
+ return {phase,percent:Math.max(0,Math.min(100,Number(row[phase+'Percent'])||0)),failed:row.failed||row.unsupported}
+}
+function integratedAlbumTelemetry(task,album){
+ const s=integratedLastStore,entry=integratedAlbums.get(album);
+ if(!task||task.album!==album||!entry||s?.link?.id!==task.id||s.link.kind!==task.kind)return new Map();
+ return integratedTrackProgress(entry.tracks,s.tracks,spotifyIdentityMatch)
+}
 function integratedProgressFor(task){
  const s=integratedLastStore;
  return task&&s?.link?.id===task.id&&s.link.kind===task.kind&&s.progress?s.progress:{phase:'bot',percent:null,completed:0,total:null}
@@ -1161,9 +1183,31 @@ function paintIntegratedRing(el,progress){
  ring.querySelector('.integrated-ring-fill').style.strokeDashoffset=String(100-pct);
  if(known)ring.setAttribute('aria-valuenow',String(Math.round(pct)));else ring.removeAttribute('aria-valuenow')
 }
+function integratedRowMarkup(item,album,info,localIds){
+ const {remote,local:found,pending}=item;
+ if(found)return trackRow(found,localIds.has(found.id)?'album:'+encodeURIComponent(info.local):'all').replace('<div class="track ','<div data-integrated-row="'+esc(remote.id)+'" class="track ');
+ return '<div data-integrated-row="'+esc(remote.id)+'" class="track integrated-remote-track"><div class="integrated-remote-copy"><span class="track-art">'+integratedImage(album)+'</span><span class="track-text"><span class="track-title">'+esc(remote.name)+(remote.explicit?' <span class="explicit-badge">E</span>':'')+'</span><span class="track-sub">'+esc((remote.artists||[]).map(x=>x.name).join(', '))+(pending?' · Pendiente de aprobación':' · Spotify')+'</span><small class="integrated-row-stage" hidden></small></span></div>'+integratedSpotifyLink('track',remote.id,'Spotify')+(pending?'<span class="integrated-pending" title="Pendiente de aprobación">'+icon('clock')+'</span>':integratedCloudButton('track',remote.id,info.id))+'</div>'
+}
+let integratedRowCache=null;
+function patchIntegratedAlbumRows(){
+ const info=parseIntegratedRoute(route),host=$('.integrated-tracks');if(!info||!host||!integratedAllowed())return;
+ const entry=integratedAlbums.get(info.id);if(entry?.status!=='ready')return;
+ const approvals=approvalState.uid===cloud.account()?.id?approvalState.tracks:null;
+ if(integratedRowCache?.host===host&&integratedRowCache.catalog===catalog&&integratedRowCache.approvals===approvals)return;
+ integratedRowCache={host,catalog,approvals};
+ info.local=integratedLocalAlbum(info,entry.album)||info.local;
+ const local=info.local?collectionTracks('album',info.local):[],ids=new Set(local.map(t=>t.id)),items=new Map(integratedAlbumRows(entry,local).map(x=>[x.remote.id,x]));
+ let changed=false;
+ for(const node of host.querySelectorAll('[data-integrated-row].integrated-remote-track')){
+  const item=items.get(node.dataset.integratedRow);if(!item||!item.local&&!item.pending||item.pending&&node.querySelector('.integrated-pending'))continue;
+  patchElementMarkup(node,integratedRowMarkup(item,entry.album,info,ids));changed=true
+ }
+ if(changed){const remaining=[...host.querySelectorAll('.integrated-remote-track [data-integrated-download]')].length;const all=$('[data-integrated-download][data-kind="album"]');if(all&&!remaining&&!integratedTask)all.remove()}
+}
 function integratedStatusPaint(){
  if(integratedFrame)return;integratedFrame=requestAnimationFrame(()=>{integratedFrame=0;if(!initialized||!integratedRelevant())return;const task=integratedTask,locked=integratedLocked(),allowed=integratedAllowed();
-  for(const el of $$('[data-integrated-download]')){const active=task&&el.dataset.id===task.id&&el.dataset.kind===task.kind;el.disabled=locked||!allowed||el.dataset.blocked==='1';el.classList.toggle('integrated-busy',!!active);el.setAttribute('aria-busy',String(!!active));paintIntegratedRing(el,active?integratedProgressFor(task):null);if(active){const p=integratedProgressFor(task);el.title=(integratedPhaseLabels[p.phase]||'Importando')+(Number.isFinite(p.percent)?' · '+Math.round(p.percent)+'%':'')}else el.removeAttribute('title')}
+  patchIntegratedAlbumRows();const info=parseIntegratedRoute(route),perTrack=integratedAlbumTelemetry(task,info?.id);
+  for(const el of $$('[data-integrated-download]')){const individual=el.dataset.kind==='track',active=!!task&&task.album===el.dataset.album&&(el.dataset.id===task.id&&el.dataset.kind===task.kind||individual&&task.kind==='album');const p=active?(individual&&task.kind==='album'?integratedOneProgress(perTrack.get(el.dataset.id)):integratedProgressFor(task)):null;el.disabled=locked||!allowed||el.dataset.blocked==='1';el.classList.toggle('integrated-busy',active);el.classList.toggle('integrated-stage-failed',!!p?.failed);el.setAttribute('aria-busy',String(active&&!p?.failed));paintIntegratedRing(el,p);const label=p?.failed?'Error · revisar en Tienda':p?.confirmed?'Confirmada · actualizando':p?(integratedPhaseLabels[p.phase]||'Importando')+(Number.isFinite(p.percent)?' · '+Math.round(p.percent)+'%':''):'';if(active)el.title=label;else el.removeAttribute('title');const status=el.closest('.integrated-remote-track')?.querySelector('.integrated-row-stage');if(status){status.hidden=!active;status.textContent=label;status.classList.toggle('integrated-stage-failed',!!p?.failed)}}
   const host=$('[data-integrated-status]');if(host){const album=host.dataset.integratedStatus;const same=task?.album===album;const user=same&&task?.needsUser;const paused=same&&integratedLastStore?.paused;const phase=integratedProgressFor(task);const message=same?(user?'El bot necesita tu respuesta en Telegram.':offlineSearch()?'Esperando conexión…':paused?'Importación en pausa. Reanúdala en Tienda.':integratedLastStore?.partial?(integratedLastStore.recoveryExhausted?'Álbum incompleto. Revisa los conflictos en Tienda.':'Álbum incompleto. Recuperando las respuestas pendientes.'):task.phase==='preparing'?'Conectando a Telegram…':integratedLastStore&&!integratedLastStore.ready?'Revisa la conexión de Telegram en Tienda.':(integratedPhaseLabels[phase.phase]||'Importando desde Telegram')+'…'):locked?'Hay otra tarea de la tienda en curso.':'';patchMarkup(host,message?'<div class="integrated-task-tip">'+(same&&!user?integratedRing(phase):icon(user?'info':'cloud'))+'<span class="integrated-status-copy"><strong>'+esc(message)+'</strong>'+(same&&Number.isFinite(phase.percent)?'<small>'+Math.round(phase.percent)+'%'+(phase.total>0?' · '+phase.completed+' de '+phase.total:'')+'</small>':'')+'</span>'+(user?'<a href="https://t.me/DeezLoadApp" target="_blank" rel="noopener noreferrer">Abrir Telegram</a>':'<button type="button" data-action="transfer-store">Ver tarea</button>')+'</div>':'')}
  });
 }
@@ -1290,8 +1334,8 @@ function integratedAlbumRows(entry,local){
  })
 }
 function integratedCloudButton(kind,id,album,blocked=false){
- const active=integratedTask?.id===id&&integratedTask?.kind===kind,disabled=blocked||!!integratedTask||!integratedAllowed();
- return '<button type="button" class="icon-btn integrated-cloud'+(active?' integrated-busy':'')+'" data-action="integrated-download" data-integrated-download data-kind="'+kind+'" data-id="'+esc(id)+'" data-album="'+esc(album)+'" data-blocked="'+(blocked?'1':'0')+'" aria-label="'+(kind==='album'?'Importar álbum':'Importar canción')+'" aria-busy="'+!!active+'" '+(disabled?'disabled':'')+'>'+(active?integratedRing(integratedProgressFor(integratedTask)):icon('cloud'))+'</button>'
+ const active=!!integratedTask&&integratedTask.album===album&&(integratedTask.id===id&&integratedTask.kind===kind||kind==='track'&&integratedTask.kind==='album'),disabled=blocked||!!integratedTask||!integratedAllowed();
+ return '<button type="button" class="icon-btn integrated-cloud'+(active?' integrated-busy':'')+'" data-action="integrated-download" data-integrated-download data-kind="'+kind+'" data-id="'+esc(id)+'" data-album="'+esc(album)+'" data-blocked="'+(blocked?'1':'0')+'" aria-label="'+(kind==='album'?'Importar álbum':'Importar canción')+'" aria-busy="'+!!active+'" '+(disabled?'disabled':'')+'>'+(active?integratedRing(kind==='track'&&integratedTask.kind==='album'?integratedOneProgress(integratedAlbumTelemetry(integratedTask,album).get(id)):integratedProgressFor(integratedTask)):icon('cloud'))+'</button>'
 }
 function integratedAlbumPage(){
  const info=parseIntegratedRoute(route);if(!info)return empty('disc','Álbum no disponible','Regresa al artista.');
@@ -1303,10 +1347,7 @@ function integratedAlbumPage(){
  const album=entry.album,items=integratedAlbumRows(entry,local),missing=items.filter(x=>!x.local&&!x.pending),localIds=new Set(local.map(t=>t.id));
  if(local.length&&items.length&&items.every(x=>x.local&&localIds.has(x.local.id)))return detail('album:'+encodeURIComponent(info.local));
  const albumButton=missing.length?integratedCloudButton('album',info.id,info.id):'';
- const shownIds=new Set(items.filter(x=>x.local).map(x=>x.local.id));const rows='<div class="track-list integrated-tracks">'+items.map(({remote,local:found,pending})=>{
-  if(found)return trackRow(found,localIds.has(found.id)?'album:'+encodeURIComponent(info.local):'all');
-  return '<div class="track integrated-remote-track"><div class="integrated-remote-copy"><span class="track-art">'+integratedImage(album)+'</span><span class="track-text"><span class="track-title">'+esc(remote.name)+(remote.explicit?' <span class="explicit-badge">E</span>':'')+'</span><span class="track-sub">'+esc((remote.artists||[]).map(x=>x.name).join(', '))+(pending?' · Pendiente de aprobación':' · Spotify')+'</span></span></div>'+integratedSpotifyLink('track',remote.id,'Spotify')+(pending?'<span class="integrated-pending" title="Pendiente de aprobación">'+icon('clock')+'</span>':integratedCloudButton('track',remote.id,info.id))+'</div>'
- }).join('')+local.filter(t=>!shownIds.has(t.id)).map(t=>trackRow(t,'album:'+encodeURIComponent(info.local))).join('')+'</div>';
+ const shownIds=new Set(items.filter(x=>x.local).map(x=>x.local.id));const rows='<div class="track-list integrated-tracks">'+items.map(item=>integratedRowMarkup(item,album,info,localIds)).join('')+local.filter(t=>!shownIds.has(t.id)).map(t=>trackRow(t,'album:'+encodeURIComponent(info.local))).join('')+'</div>';
  const note='<div data-integrated-status="'+esc(info.id)+'" role="status"></div>';
  queueMicrotask(integratedStatusPaint);
  if(local.length)return detail('album:'+encodeURIComponent(info.local),{rows,albumButton,note,source:integratedSpotifyLink('album',info.id,'Ver en Spotify')});
@@ -4067,7 +4108,7 @@ let importArtistRefreshTimer=0;
 function refreshImportedArtists(){if(importArtistRefreshTimer)return;importArtistRefreshTimer=setTimeout(()=>{importArtistRefreshTimer=0;discoverArtists()},15000)}
 function flushImportedTracks(uid,paint=true){
  if(uid!==cloud.account()?.id||importTracksOwner!==uid){importedTracks.clear();importApprovalPending=false;return}
- if(importedTracks.size){const added=[...importedTracks.values()].reverse(),ids=new Set(importedTracks.keys());importedTracks.clear();++catalogRequest;const key=remoteCacheKey(uid);writeCatalogCache(key,uniqueTracks([...added,...readCatalogCache(key).filter(t=>!ids.has(t.id))]),{defer:paint});catalog=[...added,...catalog.filter(t=>!ids.has(t.id))];catalogLoading=false;if(paint){refreshImportedArtists();if(route==='search')refreshSearch();else render()}}
+ if(importedTracks.size){const added=[...importedTracks.values()].reverse(),ids=new Set(importedTracks.keys());importedTracks.clear();++catalogRequest;const key=remoteCacheKey(uid);writeCatalogCache(key,uniqueTracks([...added,...readCatalogCache(key).filter(t=>!ids.has(t.id))]),{defer:paint});catalog=[...added,...catalog.filter(t=>!ids.has(t.id))];catalogLoading=false;if(paint){refreshImportedArtists();if(route==='search')refreshSearch();else if(route.startsWith('store-album:')&&$('.integrated-tracks'))integratedStatusPaint();else render()}}
  if(importApprovalPending&&paint){importApprovalPending=false;void refreshApprovals()}
  if(paint)autoDownloads.schedule();
 }
@@ -4084,6 +4125,9 @@ const importer=createImporter({
   if(cloud.account()?.id!==uid)return;
   if(importTracksOwner!==uid){importedTracks.clear();importApprovalPending=false;importTracksOwner=uid}
   if(t.visible===false){importApprovalPending=true;if(approvalState.uid===uid&&!approvalState.tracks.some(x=>x.id===t.id))approvalState.tracks=[...approvalState.tracks,t]}else importedTracks.set(t.id,t);
+  // cloud.uploadAudio already confirmed this recording. Make it playable immediately,
+  // while keeping the normal batched cache persistence and genre flush intact.
+  if(initialized&&route.startsWith('store-album:')&&integratedTask&&$('.integrated-tracks')){if(t.visible!==false){++catalogRequest;catalog=[t,...catalog.filter(x=>x.id!==t.id)];catalogLoading=false}integratedStatusPaint()}
  }
 });
 $('#dialog').addEventListener('cancel',e=>{if(uploadBusy||deleting||maintenance){e.preventDefault();notify('Espera a que termine la operación')}});
