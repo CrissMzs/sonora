@@ -54,14 +54,14 @@ test('store can compress and upload five tracks concurrently, including on mobil
 });
 
 import {runStoreStreamingPipeline,STORE_READY_CAPACITY} from '../js/import-pipeline.js';
-test('Tienda continues encoding while all five uploads are blocked',async()=>{
+test('Tienda continues encoding while all three normal-mode uploads are blocked',async()=>{
  const gate=deferred(),encoded=[],uploaded=[];let active=0,peak=0;
  const task=runStoreStreamingPipeline(Array.from({length:30},(_,i)=>i),{
-  download:async i=>i+1,prepare:async i=>{encoded.push(i);return {blob:{size:1}}},upload:async i=>{active++;peak=Math.max(peak,active);await gate.promise;active--;uploaded.push(i)},
+  profile:storeDeviceProfile({},false),download:async i=>i+1,prepare:async i=>{encoded.push(i);return {blob:{size:1}}},upload:async i=>{active++;peak=Math.max(peak,active);await gate.promise;active--;uploaded.push(i)},
   sizeOf:()=>1,estimateOutput:()=>1,failed:(_,e)=>{throw e}
  });
- await spin(()=>encoded.length===STORE_READY_CAPACITY&&active===5);
- assert.equal(uploaded.length,0);gate.resolve();await task;assert.equal(uploaded.length,30);assert.equal(peak,5);
+ await spin(()=>encoded.length===STORE_READY_CAPACITY&&active===3);
+ assert.equal(uploaded.length,0);gate.resolve();await task;assert.equal(uploaded.length,30);assert.equal(peak,3);
 });
 test('Tienda begins preparing an audio before slower downloads finish',async()=>{
  const gate=deferred(),prepared=[];
@@ -76,10 +76,10 @@ test('cached backlog is assigned upload slots before any fresh download',async()
 test('store pulls late bot replies without waiting for Finished and isolates a failed file',async()=>{let open=true;const incoming=[],done=[],errors=[];const task=runStoreStreamingPipeline([1,2],{pull:()=>incoming.splice(0),keepOpen:()=>open,download:async i=>{if(i===1)throw Error('conflict');return i},prepare:async()=>({blob:{size:1}}),upload:async i=>{done.push(i)},failed:i=>errors.push(i),sizeOf:()=>1,estimateOutput:()=>1});await spin(()=>done.includes(2));incoming.push(3,4);await new Promise(r=>setTimeout(r,400));open=false;await task;assert.deepEqual(errors,[1]);assert.deepEqual(done.sort(),[2,3,4])});
 
 import {storeDeviceProfile,estimateStorePcm} from '../js/import-pipeline.js';
-test('mobile store limits preparation by estimated PCM memory without reducing upload concurrency',async()=>{
+test('mobile store retains the PCM memory cap and defaults to two upload slots',async()=>{
  const profile=storeDeviceProfile({userAgent:'iPhone'}),gate=deferred();let active=0,peak=0,uploads=0;
  const task=runStoreStreamingPipeline([1,2,3],{profile,download:async i=>i,prepare:async i=>{active++;peak=Math.max(peak,active);await gate.promise;active--;return {blob:{size:1}}},upload:async()=>{uploads++},sizeOf:()=>1,estimateOutput:()=>1,estimatePcm:()=>estimateStorePcm(240)});
- await spin(()=>active===1);for(let i=0;i<50;i++)await Promise.resolve();assert.equal(active,1);gate.resolve();await task;assert.equal(peak,1);assert.equal(uploads,3);assert.equal(profile.uploadLimit,5);
+ await spin(()=>active===1);for(let i=0;i<50;i++)await Promise.resolve();assert.equal(active,1);gate.resolve();await task;assert.equal(peak,1);assert.equal(uploads,3);assert.equal(profile.uploadLimit,2);
 });
 test('store scheduler keeps processing after errors and honors low memory limits',async()=>{const profile=storeDeviceProfile({userAgent:'iPhone'}),done=[],errors=[];await runStoreStreamingPipeline(Array.from({length:100},(_,i)=>i),{profile,download:async i=>{if(i%10===0)throw Error('bad');return i},prepare:async()=>({blob:{size:1}}),upload:async i=>done.push(i),failed:i=>errors.push(i),sizeOf:()=>1,estimateOutput:()=>1,estimatePcm:()=>estimateStorePcm(180)});assert.equal(done.length,90);assert.equal(errors.length,10)});
 
@@ -87,3 +87,21 @@ test('store queue reports pending work and memory backpressure without blocking 
 test('empty live queue can accept later bot responses',async()=>{let open=true;const incoming=[],done=[];const task=runStoreStreamingPipeline([],{pull:()=>incoming.splice(0),keepOpen:()=>open,download:async i=>i,prepare:async()=>({blob:{size:1}}),upload:async i=>done.push(i),sizeOf:()=>1,estimateOutput:()=>1});incoming.push(1,2);await new Promise(r=>setTimeout(r,600));open=false;await task;assert.deepEqual(done,[1,2])});
 
 test('oversized store items wait until live normal work completes and run alone',async()=>{const events=[],incoming=[],profile=storeDeviceProfile({userAgent:'iPhone'});let open=true;const task=runStoreStreamingPipeline([{id:'large',durationHint:1800},{id:'normal',durationHint:120}],{profile,download:async i=>{events.push('d'+i.id);return {size:1}},prepare:async i=>{events.push('p'+i.id);return {blob:{size:1}}},upload:async i=>events.push('u'+i.id),sizeOf:()=>1,estimateOutput:()=>1,pull:()=>incoming.splice(0),keepOpen:()=>open});await spin(()=>events.includes('unormal'));assert.ok(!events.includes('dlarge'));incoming.push({id:'late',durationHint:100},{id:'large2',durationHint:2000});open=false;await task;assert.ok(events.indexOf('ulate')<events.indexOf('dlarge'));assert.deepEqual(events.slice(-6),['dlarge','plarge','ularge','dlarge2','plarge2','ularge2'])});
+
+test('Tienda low consumption defaults to two per stage, normal mode allows three',async()=>{
+ for(const nav of [{},{userAgent:'iPhone'},{userAgent:'Android'}]){
+  for(const [mode,limit] of [[undefined,2],[true,2],[false,3]]){
+   const profile=storeDeviceProfile(nav,mode);
+   assert.deepEqual([profile.downloadLimit,profile.encodeLimit,profile.uploadLimit],[limit,limit,limit]);
+   const active=[0,0,0],peak=[0,0,0],done=[],errors=[];
+   const stage=async(n,value)=>{active[n]++;peak[n]=Math.max(peak[n],active[n]);await Promise.resolve();await Promise.resolve();active[n]--;return value};
+   await runStoreStreamingPipeline(Array.from({length:18},(_,i)=>i),{profile,sizeOf:()=>1,estimateOutput:()=>1,download:i=>stage(0,i+1),prepare:()=>stage(1,{blob:{size:1}}),upload:async i=>{await stage(2);done.push(i)},failed:(i,e)=>errors.push(e)});
+   assert.equal(done.length,18);assert.deepEqual(errors,[]);assert.deepEqual(peak,[limit,limit,limit]);
+  }
+ }
+});
+test('changing Tienda power mode during a batch drains existing slots without cancelling',async()=>{
+ let low=false;const profile=storeDeviceProfile({},()=>low),first=deferred(),second=deferred(),started=[],done=[];
+ const task=runStoreStreamingPipeline([0,1,2,3,4,5],{profile,sizeOf:()=>1,estimateOutput:()=>1,download:async i=>{started.push(i);if(i===0)await first.promise;else if(i<3)await second.promise;return i+1},prepare:async()=>({blob:{size:1}}),upload:async i=>done.push(i)});
+ await spin(()=>started.length===3);low=true;first.resolve();await spin(()=>done.includes(0));assert.deepEqual(started,[0,1,2]);second.resolve();await task;assert.equal(done.length,6);
+});
