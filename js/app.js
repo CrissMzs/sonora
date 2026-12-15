@@ -1,4 +1,4 @@
-import {albumImportPlan,validAlbumQueue,settleAlbumTrack,nextAlbumTrack,albumQueueProgress} from './album-import-queue.js';
+import {albumImportPlan,validAlbumQueue,settleAlbumTrack,nextAlbumTrack,albumQueueProgress,emptyImportJournal,normalizeImportJournal,advanceImportJournal} from './album-import-queue.js';
 import {parseSongData,songFollowupContext} from './noise-ai.js';
 import {connectionCurve,drawConnectionPath,revealConnectionPath,buildVerticalConnections} from './connections-motion.js';
 import {fetchDeezerData} from './deezer-data.js';
@@ -1143,7 +1143,7 @@ function artistRouteName(r){
 }
 // Spotify metadata is an optional overlay; never insert unowned Spotify tracks into the catalog.
 const integratedAlbums=new Map(),integratedArtists=new Map();
-let integratedPending=[];
+let integratedPending=[],integratedJournal=emptyImportJournal(),integratedResumeTimer=0;
 let integratedScope='',integratedTask=null,integratedTaskLoaded=false,integratedSubmitting=null,integratedFrame=0,integratedFetchController=null,integratedFetchRoute='',integratedLastStore=null;
 const integratedId=v=>/^(?:[A-Za-z0-9]{22}|d\d{1,20})$/.test(String(v||''));
 const integratedDeezer=id=>/^d\d{1,20}$/.test(String(id||''));
@@ -1163,18 +1163,18 @@ const integratedAllowed=()=>integratedEnabled()&&startupNetworkReady&&!offlineSe
 const integratedAccountScope=()=>JSON.stringify([storeScope(),spotifyClientId(),integratedProvider()]);
 const integratedTaskKey=()=> 'noise.integrated.task.v1.'+encodeURIComponent(storeScope()||'local');
 function integratedScopeCheck(){
- const scope=integratedAccountScope();if(scope!==integratedScope){integratedFetchController?.abort();integratedFetchController=null;integratedFetchRoute='';integratedArtists.clear();integratedAlbums.clear();integratedScope=scope;integratedTask=null;integratedPending=[];integratedTaskLoaded=false;integratedSubmitting=null;integratedLastStore=null}
- if(!integratedTaskLoaded){integratedTaskLoaded=true;try{const x=JSON.parse(localStorage.getItem(integratedTaskKey())||'null');const active=x?.version===2?x.active:x;integratedTask=validIntegratedTask(active)?active:null;integratedPending=x?.version===2&&Array.isArray(x.pending)?x.pending.filter(validIntegratedTask):[]}catch{}}
+ const scope=integratedAccountScope();if(scope!==integratedScope){integratedFetchController?.abort();integratedFetchController=null;integratedFetchRoute='';integratedArtists.clear();integratedAlbums.clear();integratedScope=scope;integratedTask=null;integratedPending=[];integratedJournal=emptyImportJournal();clearTimeout(integratedResumeTimer);integratedResumeTimer=0;integratedTaskLoaded=false;integratedSubmitting=null;integratedLastStore=null}
+ if(!integratedTaskLoaded){integratedTaskLoaded=true;try{const x=JSON.parse(localStorage.getItem(integratedTaskKey())||'null');const active=[2,3].includes(x?.version)?x.active:x;integratedTask=validIntegratedTask(active)?active:null;integratedPending=[2,3].includes(x?.version)&&Array.isArray(x.pending)?x.pending.filter(validIntegratedTask):[];integratedJournal=normalizeImportJournal(x?.journal,validIntegratedTask)}catch{}}
  return scope
 }
 function storeCheckpoint(){try{return JSON.parse(localStorage.getItem('noise.store.task.v1.'+encodeURIComponent(storeScope()))||'null')}catch{return null}}
 function validIntegratedTask(x){return !!x&&integratedId(x.id)&&['album','track'].includes(x.kind)&&integratedId(x.album)&&(!x.queue||validAlbumQueue(x,integratedId))}
-function persistIntegratedTask(value,pending=integratedPending){try{if(value||pending.length)localStorage.setItem(integratedTaskKey(),JSON.stringify({version:2,active:value,pending}));else localStorage.removeItem(integratedTaskKey());integratedTask=value;integratedPending=pending;return true}catch{return false}}
-function integratedQueued(kind,id,album){return integratedPending.some(t=>integratedButtonActive(t,kind,id,album))}
+function persistIntegratedTask(value,pending=integratedPending,journal=integratedJournal){try{if(value||pending.length||journal.deferred.length||journal.uploaded.length||journal.errors.length)localStorage.setItem(integratedTaskKey(),JSON.stringify({version:3,active:value,pending,journal}));else localStorage.removeItem(integratedTaskKey());integratedTask=value;integratedPending=pending;integratedJournal=journal;return true}catch{return false}}
+function integratedQueued(kind,id,album){return [...integratedPending,...integratedJournal.deferred].some(t=>integratedButtonActive(t,kind,id,album))}
 function integratedQueueMarkup(){
- const list=integratedPending,active=integratedTask,count=k=>list.filter(t=>(t.queue?'album':t.kind)===k).length;
+ const list=[...integratedPending,...integratedJournal.deferred],active=integratedTask,count=k=>list.filter(t=>(t.queue?'album':t.kind)===k).length;
  const row=(t,status)=>'<div class="tg-integrated-queue-row"><div><strong>'+esc(t.title||t.albumTitle||t.id)+'</strong><small>'+esc((t.queue||t.kind==='album'?'Álbum':'Canción')+(t.artist?' · '+t.artist:'')+(t.queue?' · '+t.queue.length+' canciones':''))+'</small></div><small>'+esc(status)+'</small></div>';
- return {summary:'Cola de descargas · '+count('album')+' álbumes · '+count('track')+' canciones',rows:(active?row(active,active.phase==='retry'?'Reintentar':'En proceso'):'')+list.map(t=>row(t,'En cola')).join('')||'<p class="sub">Sin tareas pendientes</p>',retry:active?.phase==='retry'};
+ return {summary:'Cola de descargas · '+count('album')+' álbumes · '+count('track')+' canciones',rows:(active?row(active,active.retryPass?'Reintentando':active.phase==='retry'?'Reintentar':'En proceso'):'')+list.map(t=>row(t,t.retryPass?'Reintento al final':'En cola')).join('')||'<p class="sub">Sin tareas pendientes</p>',retry:active?.phase==='retry'};
 }
 function refreshIntegratedQueue(){telegramStoreDispose?.paintIntegratedQueue?.();integratedStatusPaint()}
 
@@ -1266,10 +1266,10 @@ function integratedStatusPaint(){
   const host=$('[data-integrated-status]');if(host){const album=host.dataset.integratedStatus;const same=task?.album===album;const user=same&&task?.needsUser;const paused=same&&integratedLastStore?.paused;const phase=integratedProgressFor(task);const message=same?(user?(integratedLastStore?.choices?.options?.length?'El bot necesita que elijas una opción.':integratedLastStore?.choosing?'Enviando selección…':'El bot necesita tu respuesta en Telegram.'):offlineSearch()?'Esperando conexión…':task.phase==='retry'?'No se confirmó el envío. Reintentar o revisar Tienda.':paused?'Importación en pausa. Reanúdala en Tienda.':integratedLastStore?.partial?(integratedLastStore.recoveryExhausted?'Álbum incompleto. Revisa los conflictos en Tienda.':'Álbum incompleto. Recuperando las respuestas pendientes.'):task.phase==='preparing'?'Conectando a Telegram…':integratedLastStore&&!integratedLastStore.ready?'Revisa la conexión de Telegram en Tienda.':(task.queue?'Canción '+(task.index+1)+' de '+task.queue.length+' · ':'')+(integratedPhaseLabels[phase.phase]||'Importando desde Telegram')+'…'):integratedPending.some(t=>t.album===album)?'En cola':integratedLocked()?'Puedes agregar más descargas a la cola.':'';patchMarkup(host,message?'<div class="integrated-task-tip">'+(same&&!user?integratedRing(phase):icon(user?'info':'cloud'))+'<span class="integrated-status-copy"><strong>'+esc(message)+'</strong>'+(same&&Number.isFinite(phase.percent)?'<small>'+Math.round(phase.percent)+'%'+(phase.total>0?' · '+phase.completed+' de '+phase.total:'')+'</small>':'')+'</span>'+(user?'<a href="https://t.me/DeezLoadApp" target="_blank" rel="noopener noreferrer">Abrir Telegram</a>':(same&&task.phase==='retry'?'<button type="button" data-action="integrated-resume-queue">Reintentar</button>':'<button type="button" data-action="transfer-store">Ver tarea</button>'))+'</div>'+integratedChoicesMarkup(task,album):'')}
  });
 }
-function integratedLocked(){return !!integratedTask||!!integratedPending.length||!!telegramStoreDispose?.busy?.()||!!telegramStoreDispose?.integratedState?.().locked||!!storeCheckpoint()}
+function integratedLocked(){return !!integratedTask||!!integratedPending.length||!!integratedJournal.deferred.length||!!telegramStoreDispose?.busy?.()||!!telegramStoreDispose?.integratedState?.().locked||!!storeCheckpoint()}
 function onIntegratedReceipt(receipt){
  const task=integratedTask;if(!task?.queueKey||task.queueKey!==receipt.queueKey||task.id!==receipt.id||task.kind!==receipt.kind)return true;
- const next=task.queue?settleAlbumTrack(task,receipt):{...task,phase:'settled',needsUser:false,outcome:receipt.outcome};return next===task||persistIntegratedTask(next)
+ const next=task.queue?settleAlbumTrack(task,receipt):{...task,phase:'settled',needsUser:false,outcome:receipt.outcome,receipt};return next===task||persistIntegratedTask(next)
 }
 function onIntegratedStoreState(s){
  integratedScopeCheck();integratedLastStore=s;const task=integratedTask;
@@ -1461,14 +1461,36 @@ async function integratedDownload(el){
  if(!telegramCredentials(storeScope())){notify('Conecta Telegram desde Servicios antes de importar.');return}
  const entry=integratedAlbums.get(album);if(entry?.status!=='ready')return;
  const info=parseIntegratedRoute(route);info.local=integratedLocalAlbum(info,entry.album)||info.local;const local=info.local?collectionTracks('album',info.local):[],rows=integratedAlbumRows(entry,local);
- const tasks=[integratedTask,...integratedPending].filter(Boolean);
+ const tasks=[integratedTask,...integratedPending,...integratedJournal.deferred].filter(Boolean);
  const available=rows.filter(r=>!tasks.some(t=>integratedButtonActive(t,'track',r.remote.id,album)));
  const plan=kind==='album'?albumImportPlan(available,album):available.some(x=>x.remote.id===id&&!x.local&&!x.pending)?{id,kind,album}:null;
  if(!plan)return;
- const task={...plan,title:kind==='album'?entry.album.name:entry.tracks.find(x=>x.id===id)?.name||id,artist:(entry.album.artists||[]).map(x=>x.name).join(', '),expected:kind==='album'?entry.tracks.length:1,queueKey:crypto.randomUUID(),phase:'preparing',needsUser:false};
+ const task={...plan,title:kind==='album'?entry.album.name:entry.tracks.find(x=>x.id===id)?.name||id,artist:(entry.album.artists||[]).map(x=>x.name).join(', '),trackTitles:Object.fromEntries(entry.tracks.map(x=>[x.id,x.name||x.id])),expected:kind==='album'?entry.tracks.length:1,queueKey:crypto.randomUUID(),phase:'preparing',needsUser:false};
  const waiting=integratedLocked();
  if(!persistIntegratedTask(integratedTask,[...integratedPending,task])){notify('No se pudo guardar la cola.');return}
  if(waiting)notify('En cola');refreshIntegratedQueue();restoreIntegratedStore();
+}
+function showIntegratedSummary(journal){
+ // No delayed modal, no overlay on library/player/other Store tabs.
+ if(route!=='telegram-store'||document.hidden||!telegramStoreHost?.isConnected||!telegramStoreDispose?.downloadsVisible?.()||!$('#now-playing').hidden||document.querySelector('dialog[open]'))return;
+ const modal=document.createElement('dialog');modal.id='store-queue-summary';modal.setAttribute('aria-labelledby','store-queue-summary-title');
+ const rows=(list,failed)=>list.map(x=>'<li><strong>'+esc(x.title)+'</strong>'+(x.artist?'<small>'+esc(x.artist)+'</small>':'')+(failed?'<small>'+esc(x.error)+'</small>':'')+'</li>').join('');
+ modal.innerHTML='<div class="update-notice"><div class="update-mark">'+icon(journal.errors.length?'info':'check')+'</div><h2 id="store-queue-summary-title">Descargas finalizadas</h2><small>'+journal.uploaded.length+' canciones subidas · '+journal.errors.length+' errores</small><p>'+(journal.errors.length?'Se reintentaron las tareas pendientes. Estos son los errores que quedaron.':'La cola terminó correctamente.')+'</p>'+(journal.errors.length?'<div class="update-changelog"><strong>Errores pendientes</strong><ul class="store-summary-list">'+rows(journal.errors,true)+'</ul></div>':'')+'<details class="update-changelog"><summary>Todo lo que se subió · '+journal.uploaded.length+'</summary>'+(journal.uploaded.length?'<ul class="store-summary-list">'+rows(journal.uploaded,false)+'</ul>':'<p class="sub">No se subieron canciones nuevas.</p>')+'</details><button type="button" class="primary">Cerrar</button></div>';
+ modal.querySelector('button').onclick=()=>modal.close();modal.addEventListener('close',()=>modal.remove(),{once:true});document.body.append(modal);modal.showModal()
+}
+function completeIntegratedItem(task){
+ const result=advanceImportJournal(task,integratedPending,integratedJournal,()=>crypto.randomUUID());
+ if(!persistIntegratedTask(result.active,result.pending,result.finished?emptyImportJournal():result.journal)){notify('No se pudo guardar el avance de la cola.');return}
+ refreshIntegratedQueue();
+ if(result.finished)showIntegratedSummary(result.journal);
+ if(initialized&&integratedRelevant())queueMicrotask(()=>render());
+ if(!result.finished)queueMicrotask(restoreIntegratedStore)
+}
+function deferIntegratedSend(task,error){
+ if(offlineSearch()||!navigator.onLine)return;
+ const receipt={id:task.id,kind:task.kind,queueKey:task.queueKey,outcome:'failed',errors:[{title:task.trackTitles?.[task.id]||task.title||task.id,error}]};
+ const next=task.queue?settleAlbumTrack(task,receipt):{...task,phase:'settled',receipt,outcome:'failed',needsUser:false};
+ persistIntegratedTask(next)
 }
 async function runIntegratedQueue(){
  const scope=storeScope(),task=integratedTask;if(!task?.queueKey||integratedSubmitting||offlineSearch()||task.phase==='retry')return;
@@ -1476,25 +1498,22 @@ async function runIntegratedQueue(){
  if(checkpoint){if(!store)ensureIntegratedStore();return}
  if(!store){ensureIntegratedStore();return}
  if(!st?.ready||st.locked)return;
- if(task.phase==='settled'){
-  const next=task.queue?nextAlbumTrack(task):null;if(!persistIntegratedTask(next)){notify('No se pudo guardar el avance de la cola.');return}
-  if(!next){notify(task.failed?.length?'Importación terminada · '+task.failed.length+' no disponibles':task.outcome==='unavailable'?'No disponible':task.queue||task.kind==='album'?'Álbum completado':'Importación terminada');refreshIntegratedQueue();if(initialized&&integratedRelevant())queueMicrotask(()=>render());queueMicrotask(restoreIntegratedStore);return}
-  integratedStatusPaint();queueMicrotask(restoreIntegratedStore);return
- }
+ if(task.phase==='settled'){completeIntegratedItem(task);return}
+ if(importer.busy()||importer.hasPending()||uploadBusy||maintenance||deleting){if(!integratedResumeTimer)integratedResumeTimer=setTimeout(()=>{integratedResumeTimer=0;restoreIntegratedStore()},2000);return}
  // A sent task without a checkpoint may have been interrupted while saving.
  // submitIntegrated recovers the saved outgoing request before sending again.
  const submission={scope,id:task.id,queueKey:task.queueKey};integratedSubmitting=submission;
  try{
   const ok=await store.submitIntegrated({kind:task.kind,id:task.id,url:integratedURL(task.kind,task.id),queueKey:task.queueKey,...(task.kind==='album'&&task.expected?{expected:task.expected}:{})});
   if(scope!==storeScope()||integratedTask?.queueKey!==task.queueKey||integratedTask.id!==task.id)return;
-  if(!ok&&!storeCheckpoint()){persistIntegratedTask({...integratedTask,phase:'retry'});notify('No se confirmó el envío. La cola sigue guardada.')}
+  if(!ok&&!storeCheckpoint()){if(store.integratedState?.().ready&&!store.integratedState?.().paused)deferIntegratedSend(integratedTask,'No se confirmó el envío a Telegram');else if(!integratedResumeTimer)integratedResumeTimer=setTimeout(()=>{integratedResumeTimer=0;restoreIntegratedStore()},3000)}
   else if(ok&&integratedTask.phase!=='settled')persistIntegratedTask({...integratedTask,phase:'sent'});
- }catch(e){if(scope===storeScope()&&integratedTask?.queueKey===task.queueKey&&integratedTask.id===task.id&&!storeCheckpoint()){persistIntegratedTask({...integratedTask,phase:'retry'});notify(e.message||'La cola sigue guardada.')}}finally{if(integratedSubmitting===submission)integratedSubmitting=null;if(scope===storeScope()){refreshIntegratedQueue();if(integratedTask?.queueKey&&integratedTask.phase==='settled')queueMicrotask(restoreIntegratedStore)}}
+ }catch(e){if(scope===storeScope()&&integratedTask?.queueKey===task.queueKey&&integratedTask.id===task.id&&!storeCheckpoint()){deferIntegratedSend(integratedTask,e.message||'No se confirmó el envío a Telegram')}}finally{if(integratedSubmitting===submission)integratedSubmitting=null;if(scope===storeScope()){refreshIntegratedQueue();if(integratedTask?.queueKey&&integratedTask.phase==='settled')queueMicrotask(restoreIntegratedStore)}}
 }
 function restoreIntegratedStore(){
  if(!startupNetworkReady||offlineSearch()||!cloud.account()||(!integratedTask&&!integratedPending.length)||integratedSubmitting||!telegramCredentials(storeScope()))return;
  if(!integratedTask){const store=telegramStoreDispose;if(!store){ensureIntegratedStore();return}const s=store.integratedState?.();if(!s?.ready||s.locked||storeCheckpoint())return;const [next,...rest]=integratedPending;if(!persistIntegratedTask(next,rest)){notify('No se pudo guardar la cola.');return}refreshIntegratedQueue()}
- if(integratedTask.queueKey){void runIntegratedQueue();return}
+ if(integratedTask.queueKey){if(integratedTask.phase==='retry'&&!storeCheckpoint()){deferIntegratedSend(integratedTask,'No se confirmó el envío anterior');if(integratedTask.phase==='settled')queueMicrotask(restoreIntegratedStore);return}void runIntegratedQueue();return}
  const checkpoint=storeCheckpoint();if(!checkpoint||checkpoint.link?.id!==integratedTask.id){if(!telegramStoreDispose||!telegramStoreDispose.integratedState?.().locked){if(persistIntegratedTask(null)){refreshIntegratedQueue();queueMicrotask(restoreIntegratedStore)}}return}
  if(!telegramStoreDispose)ensureIntegratedStore()
 }
@@ -1784,7 +1803,7 @@ const aiScope=()=>JSON.stringify([config.supabaseUrl,cloud.account()?.id||'local
 const aiClient=createAIClient({scope:aiScope,account:cloud.account,config,token:cloud.token,offline:offlineSearch});
 const providerMark=p=>p==='gemini'?'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 1.5C12 7.7 16.3 12 22.5 12c-6.2 0-10.5 4.3-10.5 10.5C12 16.3 7.7 12 1.5 12 7.7 12 12 7.7 12 1.5Z"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6">'+[0,60,120,180,240,300].map(a=>'<path transform="rotate('+a+' 12 12)" d="M12 3.2a4.7 4.7 0 0 1 5 4.8v5.1l-5 2.9-4.1-2.4"/>').join('')+'</g></svg>';
 function storeScope(){return cloud.account()?JSON.stringify([config.supabaseUrl,config.workerUrl,cloud.account().id]):null}
-function mountStoreInstance(mode){telegramStoreDispose=mountTelegramStore({host:telegramStoreHost,catalogProvider:integratedProvider,deezerCatalog:cloud.deezerCatalog,onIntegratedState:onIntegratedStoreState,onIntegratedReceipt,integratedQueueActive:()=>!!integratedTask?.queueKey,integratedQueueMarkup,onClearIntegrated:()=>{if(!persistIntegratedTask(null,[]))notify('No se pudo borrar la cola.');refreshIntegratedQueue()},onTransferProgress:updateStoreTransfer,onNotice:(key,title,body)=>isOwner()&&notifications.send(key,title,body,'telegram-store'),playCatalogTrack:id=>playContext('all',id),openTrackMenu:id=>trackMenu(id),coverForTrack:coverOf,getCatalog:()=>catalog,refreshCatalog:()=>verifiedImportCatalog({managed:true}),spotifyAccount:()=>cloud.account()?.id,account:storeScope,mode,importStoreStream:(items,options)=>importer.importStoreStream(items,options),canImport:()=>!importer.busy()&&!importer.hasPending()&&!uploadBusy&&!maintenance&&!deleting&&!offlineSearch()})}
+function mountStoreInstance(mode){telegramStoreDispose=mountTelegramStore({host:telegramStoreHost,catalogProvider:integratedProvider,deezerCatalog:cloud.deezerCatalog,onIntegratedState:onIntegratedStoreState,onIntegratedReceipt,integratedQueueActive:()=>!!integratedTask?.queueKey,integratedQueueMarkup,onClearIntegrated:()=>{if(!persistIntegratedTask(null,[],emptyImportJournal()))notify('No se pudo borrar la cola.');refreshIntegratedQueue()},onTransferProgress:updateStoreTransfer,onNotice:(key,title,body)=>isOwner()&&notifications.send(key,title,body,'telegram-store'),playCatalogTrack:id=>playContext('all',id),openTrackMenu:id=>trackMenu(id),coverForTrack:coverOf,getCatalog:()=>catalog,refreshCatalog:()=>verifiedImportCatalog({managed:true}),spotifyAccount:()=>cloud.account()?.id,account:storeScope,mode,importStoreStream:(items,options)=>importer.importStoreStream(items,options),canImport:()=>!importer.busy()&&!importer.hasPending()&&!uploadBusy&&!maintenance&&!deleting&&!offlineSearch()})}
 function ensureIntegratedStore(){
  const scope=storeScope();if(!scope||offlineSearch())return null;
  if(telegramStoreDispose&&telegramStoreScope===scope){if(!telegramStoreDispose.integratedState?.().ready&&!telegramStoreDispose.busy?.())telegramStoreDispose.setMode?.('telegram');return telegramStoreDispose;}
