@@ -555,3 +555,5 @@ export async function flushUploadGenres(){
   }
  })().finally(()=>uploadGenreFlights.delete(scope));uploadGenreFlights.set(scope,task);return task
 }
+
+export async function deezerCatalog(path,{q='',index=0,signal}={}){const u=workerEndpoint('/deezer-catalog');u.searchParams.set('path',path);u.searchParams.set('index',String(index));if(q)u.searchParams.set('q',q);const response=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});if(!response.ok){const e=await workerFailure(response);e.status=response.status;e.retryAfter=response.headers.get('Retry-After');if(response.status===404)e.message='Actualiza el Worker para consultar Deezer.';throw e}return response.json()}
