@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.25',changes:Object.freeze(['Tienda: protección reforzada de memoria y recuperación tras cierres inesperados.','Reintentos de Telegram sin descargas huérfanas y menos trabajo de interfaz fuera de Tienda.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.26',changes:Object.freeze(['Tienda: elimina canciones y álbumes pendientes de la cola.','Cancela la descarga en curso sin borrar las canciones ya subidas.'])});
