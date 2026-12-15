@@ -28,7 +28,16 @@ function metadata(input,old={}){
 const legacyContributor=(uid,env)=>String(env.CONTRIBUTOR_USER_IDS||'').split(/[\s,]+/).filter(validId).includes(uid);
 const contributor=(user,env)=>user.app_metadata?.sonora_access==='active'||(user.app_metadata?.sonora_access!=='suspended'&&legacyContributor(user.id,env));
 const managedUser=(user,env)=>user?.id===env.OWNER_USER_ID||user?.app_metadata?.sonora_access==='active'||user?.app_metadata?.sonora_access==='suspended'||legacyContributor(user?.id,env);
-const userSummary=(user,env)=>({id:user.id,email:String(user.email||''),name:String(user.user_metadata?.display_name||''),admin:user.id===env.OWNER_USER_ID,active:user.id===env.OWNER_USER_ID||contributor(user,env)});
+const MODERATOR_PERMISSIONS=Object.freeze(['approve','delete_tracks','add_users','delete_users']);
+const normalizedPermissions=value=>Array.isArray(value)?MODERATOR_PERMISSIONS.filter(p=>value.includes(p)):[];
+const roleOf=(user,env)=>user.id===env.OWNER_USER_ID?'admin':user.app_metadata?.sonora_role==='moderator'?'moderator':'collaborator';
+const permissionsOf=(user,env)=>roleOf(user,env)==='admin'?[...MODERATOR_PERMISSIONS]:roleOf(user,env)==='moderator'?normalizedPermissions(user.app_metadata?.sonora_permissions):[];
+const permitted=(actor,key)=>actor.status===200&&(actor.admin===true||actor.role==='moderator'&&actor.permissions?.includes(key));
+const canReview=actor=>permitted(actor,'approve');
+const canReject=actor=>canReview(actor)&&permitted(actor,'delete_tracks');
+const canManageUsers=actor=>permitted(actor,'add_users')||permitted(actor,'delete_users');
+const canTargetUser=(actor,target,env,action)=>actor.status===200&&target.id!==env.OWNER_USER_ID&&target.id!==actor.id&&(actor.admin===true||action==='delete'&&permitted(actor,'delete_users')&&roleOf(target,env)==='collaborator');
+const userSummary=(user,env)=>({id:user.id,email:String(user.email||''),name:String(user.user_metadata?.display_name||''),admin:user.id===env.OWNER_USER_ID,active:user.id===env.OWNER_USER_ID||contributor(user,env),role:roleOf(user,env),permissions:permissionsOf(user,env)});
 function adminKey(env){return String(env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY||'').trim()}
 async function authAdmin(env,path,method='GET',body){
  const key=adminKey(env);if(!key)throw Object.assign(Error('Configura SUPABASE_SECRET_KEY en el Worker.'),{status:503});
@@ -41,14 +50,14 @@ async function authAdmin(env,path,method='GET',body){
   const msg=r.status===401||r.status===403?'La clave administrativa de Supabase no es válida.':r.status===422||r.status===409?'Supabase rechazó los datos o el correo ya está registrado.':r.status===404?'Usuario no encontrado.':'Supabase Auth: HTTP '+r.status;
   throw Object.assign(Error(msg),{status:r.status>=400&&r.status<500?r.status:502});
  }
- return r.json();
+ return method==='DELETE'?{}:r.json();
 }
 // Brief, isolate-local validation reuse for read-only paginated endpoints.
 const memberReadCache=new Map(),memberReadInflight=new Map();
 const MEMBER_READ_TTL=20000;
 async function member(req,env){
  const u=new URL(req.url),auth=req.headers.get('Authorization');
- if(req.method!=='GET'||!['/catalog','/approvals','/sign','/noise-k-share','/personal-cover'].includes(u.pathname)||!auth?.startsWith('Bearer ')||auth.length>8192)return memberFresh(req,env);
+ if(req.method!=='GET'||!['/catalog','/sign','/noise-k-share','/personal-cover'].includes(u.pathname)||!auth?.startsWith('Bearer ')||auth.length>8192)return memberFresh(req,env);
  const token=auth.slice(7),scope=String(env.SUPABASE_URL)+'|'+String(env.OWNER_USER_ID)+'|'+String(env.CONTRIBUTOR_USER_IDS||'');
  const key=await coverHash(enc.encode(scope+'|'+token));
  const now=Date.now(),cached=memberReadCache.get(key);
@@ -76,7 +85,7 @@ async function memberFresh(req,env){
  if(!r.ok)return {status:r.status===429||r.status>=500?503:401};const user=await r.json();
  if(!validId(user.id))return {status:403};
  const admin=user.id===env.OWNER_USER_ID;
- return admin||contributor(user,env)?{status:200,id:user.id,admin,name:String(user.user_metadata?.display_name||user.user_metadata?.full_name||'').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,60)}:{status:403};
+ return admin||contributor(user,env)?{status:200,id:user.id,admin,role:roleOf(user,env),permissions:permissionsOf(user,env),name:String(user.user_metadata?.display_name||user.user_metadata?.full_name||'').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,60)}:{status:403};
 }
 async function owner(req,env){const a=await member(req,env);return a.status!==200?a.status:a.admin?200:403}
 const pendingKey=(uid,id)=>'music/pending/'+uid+'/'+id+'.mp3';
@@ -158,6 +167,11 @@ async function approvedCatalogSignal(env,id){
  const headers={apikey:key,'Content-Type':'application/json'};if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key;
  for(let i=0;i<cached.ids.length;i+=50){const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/realtime/v1/api/broadcast',{method:'POST',headers,body:JSON.stringify({messages:cached.ids.slice(i,i+50).map(uid=>({topic:'noise-k-v1:'+uid,event:'catalog-approved',private:true,payload:{ids:[id]}}))}),signal:AbortSignal.timeout(5000)});if(!r.ok)return false}
  return true
+}
+async function moderatorAccessSignal(env,uid){
+ const key=adminKey(env);if(!key||!validId(uid))return false;
+ const headers={apikey:key,'Content-Type':'application/json'};if(!key.startsWith('sb_secret_'))headers.Authorization='Bearer '+key;
+ const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/realtime/v1/api/broadcast',{method:'POST',headers,body:JSON.stringify({messages:[{topic:'noise-k-v1:'+uid,event:'permissions-changed',private:true,payload:{}}]}),signal:AbortSignal.timeout(5000)});return r.ok
 }
 async function kSignal(env,uid,device,id,kind){
  const key=adminKey(env);if(!key||!kUuid(uid)||!kUuid(device)||!kUuid(id))return false;
@@ -393,7 +407,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:8,approvalVersion:1,streamVersion:3,userManagementVersion:1,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',artistPhotoVersion:8,approvalVersion:1,streamVersion:3,userManagementVersion:2,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/admin-adn'&&req.method==='GET'){
  const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -922,14 +936,15 @@ if(u.pathname==='/musicbrainz'&&req.method==='GET'){
 // Only the server grants roles. Client-supplied role or visibility is ignored.
 if(u.pathname==='/users'&&['GET','POST','PUT'].includes(req.method)){
  stage='user management authorization';const actor=await member(req,env);
- if(actor.status!==200||!actor.admin)return reply('Unauthorized',actor.status===200?403:actor.status);
+ if(actor.status!==200||!canManageUsers(actor))return reply('Unauthorized',actor.status===200?403:actor.status);
+ if(req.method==='POST'&&!permitted(actor,'add_users'))return reply('Unauthorized',403);
  if(!adminKey(env))return reply('Configura SUPABASE_SECRET_KEY en el Worker.',503);
  try{
   if(req.method==='GET'){
    const page=Number(u.searchParams.get('page')||1);if(!Number.isInteger(page)||page<1||page>1000)return reply('Invalid page',400);
    const result=await authAdmin(env,'?page='+page+'&per_page=100');
    if(!Array.isArray(result.users))return reply('Invalid Supabase response',502);
-   return json({users:result.users.filter(x=>validId(x.id)&&managedUser(x,env)).map(x=>userSummary(x,env)),nextPage:result.users.length===100&&page<1000?page+1:null});
+   return json({users:result.users.filter(x=>validId(x.id)&&managedUser(x,env)&&(actor.admin||roleOf(x,env)==='collaborator'&&x.id!==actor.id)).map(x=>userSummary(x,env)),nextPage:result.users.length===100&&page<1000?page+1:null});
   }
   const raw=await req.text();if(raw.length>4096)return reply('Invalid request',400);
   let data;try{data=JSON.parse(raw)}catch{return reply('Invalid JSON',400)}
@@ -938,32 +953,43 @@ if(u.pathname==='/users'&&['GET','POST','PUT'].includes(req.method)){
   if(req.method==='POST'){
    const name=typeof data.name==='string'?data.name.trim():'',email=typeof data.email==='string'?data.email.trim().toLowerCase():'';
    if(!name||name.length>80||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!validPassword(data.password))return reply('Nombre, correo y contraseña de 12 a 72 bytes requeridos.',400);
-   const result=await authAdmin(env,'','POST',{email,password:data.password,email_confirm:true,user_metadata:{display_name:name},app_metadata:{sonora_access:'active'}});
+   const result=await authAdmin(env,'','POST',{email,password:data.password,email_confirm:true,user_metadata:{display_name:name},app_metadata:{sonora_access:'active',sonora_role:'collaborator',sonora_permissions:[]}});
    const user=result.user||result;if(!validId(user.id))return reply('Invalid Supabase response',502);
    return json(userSummary(user,env),201);
   }
-  const id=String(data.id||'');if(!validId(id)||id===env.OWNER_USER_ID||!['suspend','activate','password'].includes(data.action))return reply('Invalid user operation',400);
+  const id=String(data.id||'');if(!validId(id)||id===env.OWNER_USER_ID||id===actor.id||!['suspend','activate','password','permissions','delete'].includes(data.action))return reply('Invalid user operation',400);
+  if(!actor.admin&&(data.action!=='delete'||!permitted(actor,'delete_users')))return reply('Unauthorized',403);
   const result=await authAdmin(env,'/'+id),user=result.user||result;
   if(user.id!==id||!managedUser(user,env))return reply('User not managed by SONORA',404);
+  if(!canTargetUser(actor,user,env,data.action))return reply('Unauthorized',403);
+  if(data.action==='delete'){
+   await authAdmin(env,'/'+id,'DELETE');memberReadCache.clear();approvalRecipients.clear();
+   return json({id,deleted:true});
+  }
   let patch;
   if(data.action==='password'){if(!validPassword(data.password))return reply('Contraseña de 12 a 72 bytes requerida.',400);patch={password:data.password}}
-  else patch={app_metadata:{...user.app_metadata,sonora_access:data.action==='suspend'?'suspended':'active'}};
-  const updated=await authAdmin(env,'/'+id,'PUT',patch);memberReadCache.clear();return json(userSummary(updated.user||updated,env));
+  else if(data.action==='permissions'){
+   if(!actor.admin||!['collaborator','moderator'].includes(data.role)||!Array.isArray(data.permissions)||data.permissions.some(p=>!MODERATOR_PERMISSIONS.includes(p)))return reply('Invalid permissions',400);
+   patch={app_metadata:{...user.app_metadata,sonora_role:data.role,sonora_permissions:data.role==='moderator'?normalizedPermissions(data.permissions):[]}};
+  }else patch={app_metadata:{...user.app_metadata,sonora_access:data.action==='suspend'?'suspended':'active'}};
+  const updated=await authAdmin(env,'/'+id,'PUT',patch);memberReadCache.clear();approvalRecipients.clear();
+  if(data.action!=='password'){const signal=moderatorAccessSignal(env,id).catch(()=>false);if(ctx?.waitUntil)ctx.waitUntil(signal);else await signal}
+  return json(userSummary(updated.user||updated,env));
  }catch(e){return reply(e.status?e.message:'No se pudo consultar Supabase Auth.',e.status||502)}
 }
 if(u.pathname==='/me'&&req.method==='GET'){
- const a=await member(req,env);return a.status===200?json({id:a.id,admin:a.admin}):reply('Unauthorized',a.status);
+ const a=await member(req,env);return a.status===200?json({id:a.id,admin:a.admin,role:a.role,permissions:a.permissions}):reply('Unauthorized',a.status);
 }
 if(u.pathname==='/approvals'&&req.method==='GET'){
  const a=await member(req,env);if(a.status!==200)return reply('Unauthorized',a.status);
  const cursor=u.searchParams.get('cursor')||undefined;
- const page=await env.MUSIC.list({prefix:a.admin?'music/pending/':'music/pending/'+a.id+'/',include:['customMetadata'],limit:20,...(cursor?{cursor}:{})});
+ const page=await env.MUSIC.list({prefix:canReview(a)?'music/pending/':'music/pending/'+a.id+'/',include:['customMetadata'],limit:20,...(cursor?{cursor}:{})});
  const tracks=await Promise.all(page.objects.map(trackFrom).filter(Boolean).map(async t=>{
   const decision=await readDecision(env,t.uploadedBy,t.id);
   // Failed/incomplete decisions remain reviewable by the admin for retry.
-  return {id:t.id,title:t.title,artist:t.artist,album:t.album,albumArtist:t.albumArtist||t.artist,artists:t.artists||[t.artist],trackNumber:t.trackNumber||0,discNumber:t.discNumber||1,duration:t.duration,size:t.size,createdAt:t.createdAt,uploadedBy:t.uploadedBy,visible:false,decision:decision?.action||null,...(a.admin?{cover:(await decorate(t)).cover}:{})};
+  return {id:t.id,title:t.title,artist:t.artist,album:t.album,albumArtist:t.albumArtist||t.artist,artists:t.artists||[t.artist],trackNumber:t.trackNumber||0,discNumber:t.discNumber||1,duration:t.duration,size:t.size,createdAt:t.createdAt,uploadedBy:t.uploadedBy,visible:false,decision:decision?.action||null,...(canReview(a)?{cover:(await decorate(t)).cover}:{})};
  }));
- return json({admin:a.admin,tracks,cursor:page.truncated?page.cursor:null});
+ return json({admin:a.admin,role:a.role,permissions:a.permissions,tracks,cursor:page.truncated?page.cursor:null});
 }
 if(u.pathname==='/submission'&&req.method==='GET'){
  const a=await member(req,env);if(a.status!==200)return reply('Unauthorized',a.status);
@@ -978,9 +1004,10 @@ if(u.pathname==='/submission'&&req.method==='GET'){
  return reply('Submission not found',404);
 }
 if(u.pathname==='/approvals'&&req.method==='PUT'){
- stage='approval authorization';const a=await member(req,env);if(a.status!==200||!a.admin)return reply('Unauthorized',a.status===200?403:a.status);
+ stage='approval authorization';const a=await member(req,env);if(a.status!==200||!canReview(a))return reply('Unauthorized',a.status===200?403:a.status);
  const uid=u.searchParams.get('uid')||'',id=u.searchParams.get('id')||'',action=u.searchParams.get('decision')||'';
  if(!validId(uid)||!validId(id)||!['approve','reject'].includes(action))return reply('Invalid approval',400);
+ if(action==='reject'&&!canReject(a))return reply('Unauthorized',403);
  const pk=pendingKey(uid,id),dk=decisionKey(uid,id),pub='music/uploads/'+id+'.mp3';
  let decision=await readDecision(env,uid,id),obj=await env.MUSIC.get(pk);
  if(!decision){
@@ -1104,7 +1131,7 @@ if(u.pathname==='/catalog'&&req.method==='GET'){
 }
 
 if(u.pathname==='/delete'&&req.method==='DELETE'){
-  stage='delete authorization';const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
+  stage='delete authorization';const actor=await member(req,env);if(!permitted(actor,'delete_tracks'))return reply('Unauthorized',actor.status===200?403:actor.status);
   const id=u.searchParams.get('id')||'';
   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))return reply('Invalid track',400);
   stage='R2 delete';const keys=[];
