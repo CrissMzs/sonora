@@ -1823,3 +1823,5 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 .remote-playlists .playlist-row-title>strong{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .remote-playlists .remote-playlist-arrow{display:grid;place-items:center;flex:0 0 22px;margin-left:auto;color:var(--muted)}
 .remote-playlists .remote-playlist-arrow svg{width:19px;height:19px}
+
+#store-queue-summary{width:min(calc(100vw - 42px),390px);max-height:calc(100dvh - 70px);padding:0;border-radius:24px;overflow:auto;background:var(--raised);color:var(--text)}#store-queue-summary .store-summary-list{max-height:230px;overflow:auto;padding:0;list-style:none;gap:9px}#store-queue-summary .store-summary-list li{display:grid;gap:3px;overflow-wrap:anywhere}#store-queue-summary .store-summary-list small{color:var(--muted);font-size:12px}#store-queue-summary details summary{cursor:pointer;font-weight:750}
