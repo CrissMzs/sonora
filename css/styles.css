@@ -1795,18 +1795,24 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 .lyrics-lines .lyric-backing[data-vocal-side=right]{text-align:right}
 .lyrics-lines .lyric-backing[data-vocal-side=left]{text-align:left}
 
-/* Connections-inspired motion, scoped to DNA. Native vertical scrolling keeps
-   momentum and keyboard access; no horizontal panning or change of node size. */
-.noise-dna-viewport{position:relative;max-height:clamp(360px,66dvh,620px);min-width:0;width:100%;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;overscroll-behavior-x:none;overscroll-behavior-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;-webkit-overflow-scrolling:touch;isolation:isolate;white-space:normal}
+/* DNA uses the actual Connections bubble and SVG line primitives in a vertical
+   layout. Slots retain the old dimensions even while waiting to be revealed. */
+.noise-dna-viewport{position:relative;max-height:clamp(360px,66dvh,620px);min-width:0;width:100%;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;overscroll-behavior-x:none;scrollbar-width:thin;scrollbar-color:var(--line) transparent;-webkit-overflow-scrolling:touch;isolation:isolate;white-space:normal}
 .noise-dna-viewport:focus-visible{outline:1px solid var(--accent);outline-offset:-1px;border-radius:12px}
-.noise-dna-tree{padding-inline:6px}
-.noise-dna-circle{position:relative;box-shadow:0 0 13px color-mix(in srgb,var(--accent) 32%,transparent);animation:noise-dna-float 4s ease-in-out infinite alternate;animation-play-state:paused}
-.noise-data-open .noise-dna-circle{animation-play-state:running}
-.noise-dna-node:nth-child(3n+2) .noise-dna-circle{animation-delay:-1.3s;animation-duration:4.5s}
-.noise-dna-node:nth-child(3n+3) .noise-dna-circle{animation-delay:-2.4s;animation-duration:5s}
-.noise-dna-level:before,.noise-dna-nodes:before,.noise-dna-node:before{background:color-mix(in srgb,var(--accent) 48%,transparent)}
-.noise-dna-node:before{border-radius:0 0 7px 7px;opacity:.75}
-#now-playing[hidden] .noise-dna-circle,#now-playing.car-active .noise-dna-circle{animation-play-state:paused}
-@keyframes noise-dna-float{from{transform:translateY(-3px)}to{transform:translateY(4px)}}
-@media(prefers-reduced-motion:reduce){.noise-dna-circle{animation:none!important}}
-:root[data-disable-general-motion=true] .noise-dna-circle{animation:none!important}
+.noise-dna-tree{position:relative;padding-inline:6px;isolation:isolate;--lab-float-x:0;--lab-float:1}
+.noise-dna-tree .noise-dna-lines{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:-1;width:100%;height:100%}
+.noise-dna-tree .lab-space-line{stroke:var(--accent);stroke-width:1.25;opacity:calc(var(--edge-opacity,1)*.65)}
+.noise-dna-tree :is(.noise-dna-level,.noise-dna-nodes,.noise-dna-node):before{display:none}
+.noise-dna-tree .noise-dna-level{padding-top:26px}
+.noise-dna-tree .noise-dna-bubble.lab-bubble{position:relative;inset:auto;width:44px;height:44px;flex:none;display:grid;place-items:center;transform:scale(1);opacity:1;--lab-glow:var(--accent)}
+.noise-dna-root .noise-dna-bubble.lab-bubble{width:54px;height:54px}
+.noise-dna-tree .noise-dna-circle.lab-bubble-in{display:grid;place-items:center;width:100%;height:100%;box-sizing:border-box;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent);animation-play-state:paused}
+.noise-data-open .noise-dna-tree .noise-dna-circle.lab-bubble-in{animation-play-state:running}
+.noise-dna-node:nth-child(3n+2) .lab-bubble-in{animation-delay:-1.3s;animation-duration:4.5s}
+.noise-dna-node:nth-child(3n+3) .lab-bubble-in{animation-delay:-2.4s;animation-duration:5s}
+.noise-dna-tree.dna-staged:not(.dna-complete) .noise-dna-bubble:not(.dna-bubble-visible){transform:scale(0);opacity:0}
+.noise-dna-tree.dna-staged:not(.dna-complete) :is(.noise-dna-root>strong,.noise-dna-level>strong,.noise-dna-node>span:not(.noise-dna-bubble),.noise-dna-node>small,.noise-dna-nodes>small):not(.dna-text-visible){visibility:hidden}
+#now-playing[hidden] .noise-dna-tree .lab-bubble-in,#now-playing.car-active .noise-dna-tree .lab-bubble-in{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){.noise-dna-tree .lab-bubble-in{animation:none!important}.noise-dna-tree .lab-bubble{transition:none!important}}
+:root[data-disable-general-motion=true] .noise-dna-tree .lab-bubble-in{animation:none!important}
+:root[data-disable-general-motion=true] .noise-dna-tree .lab-bubble{transition:none!important}

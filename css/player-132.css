@@ -622,7 +622,7 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 .lab-bubble{position:absolute;left:0;top:0;transition:transform .8s cubic-bezier(.4,0,.2,1),width .8s,height .8s,opacity .6s;pointer-events:none}
 .lab-bubble.lab-bubble-clickable{pointer-events:auto;cursor:pointer}
 .lab-bubble-in{width:100%;height:100%;border-radius:50%;background:#e9d5ff;animation:lab-space-fl 4s ease-in-out infinite alternate;box-shadow:0 0 15px color-mix(in srgb,var(--lab-glow,#cdb0ff) 58%,transparent);overflow:hidden}
-@keyframes lab-space-fl{from{transform:translate(calc(-3px * var(--lab-float,1)),calc(-5px * var(--lab-float,1)))}to{transform:translate(calc(4px * var(--lab-float,1)),calc(5px * var(--lab-float,1)))}}
+@keyframes lab-space-fl{from{transform:translate(calc(-3px * var(--lab-float-x,var(--lab-float,1))),calc(-5px * var(--lab-float,1)))}to{transform:translate(calc(4px * var(--lab-float-x,var(--lab-float,1))),calc(5px * var(--lab-float,1)))}}
 .lab-bubble-in .artist-portrait{width:100%;height:100%;min-width:0;min-height:0;display:grid;place-items:center;border:0;border-radius:50%;overflow:hidden;background:#e9d5ff;color:#6d4a98;pointer-events:none}
 .lab-bubble-in img{width:100%;height:100%;object-fit:cover;display:block}
 .lab-bubble-in .artist-portrait svg{width:56%;height:56%}

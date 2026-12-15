@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.8',changes:Object.freeze(['Nøise DNA: nodos flotantes y desplazamiento vertical sin movimiento horizontal.','Moments: inicializa la iluminación antes de activar las transiciones para evitar el destello solar.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.9',changes:Object.freeze(['Nøise DNA comparte el motor de líneas y burbujas de Connections, generación vertical progresiva y texto animado del DJ.'])});
