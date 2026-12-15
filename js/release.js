@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.4',changes:Object.freeze(['GET ALL: compatibilidad con los botones callback anidados de Teleproto.','Selección automática antes de finalizar la consulta; incluye álbumes de una sola canción y opciones manuales.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.5',changes:Object.freeze(['Nøise DNA y fichas de artistas y álbumes consultan Deezer y se guardan en IndexedDB.','Nøise Data de canciones conserva su generación manual por IA.'])});
