@@ -92,6 +92,14 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
   const t=player.queue.find(x=>x.queueId===btn.dataset.queuePlay);if(t&&t.queueId!==player.currentEntryId)player.load(t);
   else if(t)player.toggle();
  });
+ // Backdrop clicks are retargeted to the native dialog. Require both ends
+ // of the pointer gesture outside its bounds, never dismiss during a drag.
+ const outside=e=>{const r=dialog.getBoundingClientRect();return e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
+ let backdropPointer=null;
+ dialog.addEventListener('pointerdown',e=>{backdropPointer=!closing&&e.button===0&&e.isPrimary!==false&&outside(e)?e.pointerId:null});
+ dialog.addEventListener('pointercancel',()=>{backdropPointer=null});
+ dialog.addEventListener('pointerup',e=>{const dismiss=backdropPointer!==null&&backdropPointer===e.pointerId&&outside(e);backdropPointer=null;if(dismiss&&!sheetDrag&&!drag&&!swipe&&!settling)close()});
+ dialog.addEventListener('cancel',e=>{e.preventDefault();close()});
  dialog.querySelector('[data-queue-close]').addEventListener('click',close);
  const reduced=()=>(document.documentElement.dataset.disableGeneralMotion==='true'||matchMedia('(prefers-reduced-motion:reduce)').matches);
  const shells=()=>[...list.querySelectorAll('[data-queue-row]')];
