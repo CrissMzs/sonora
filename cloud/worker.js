@@ -838,8 +838,8 @@ if(u.pathname==='/artist-photo'&&['GET','PUT'].includes(req.method)){
 if(u.pathname==='/deezer-catalog'&&req.method==='GET'){
  const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
  const path=u.searchParams.get('path')||'',q=(u.searchParams.get('q')||'').trim(),index=Number(u.searchParams.get('index')||0);
- if(!/^(?:search\/artist|artist\/\d{1,20}\/albums|album\/\d{1,20}(?:\/tracks)?)$/.test(path)||!Number.isSafeInteger(index)||index<0||index>5000||(path==='search/artist'&&(!q||q.length>200)))return reply('Invalid catalog request',400);
- const endpoint=new URL('https://api.deezer.com/'+path);endpoint.searchParams.set('limit',path==='search/artist'?'10':'100');endpoint.searchParams.set('index',String(index));if(path==='search/artist')endpoint.searchParams.set('q',q);
+ if(!/^(?:chart|search(?:\/artist)?|artist\/\d{1,20}\/albums|album\/\d{1,20}(?:\/tracks)?)$/.test(path)||!Number.isSafeInteger(index)||index<0||index>5000||(path.startsWith('search')&&(!q||q.length>200)))return reply('Invalid catalog request',400);
+ const endpoint=new URL('https://api.deezer.com/'+path);endpoint.searchParams.set('limit',path==='search/artist'?'10':'100');endpoint.searchParams.set('index',String(index));if(path.startsWith('search'))endpoint.searchParams.set('q',q);
  try{const upstream=await fetch(endpoint.href,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});const data=await upstream.json();if(upstream.status===429||[4,700].includes(Number(data.error?.code)))return new Response('Deezer limitó las consultas',{status:429,headers:{...cors,'Retry-After':upstream.headers.get('Retry-After')||'60','Access-Control-Expose-Headers':'Retry-After'}});if(!upstream.ok||data.error)return reply('Deezer no disponible',upstream.status===404||Number(data.error?.code)===800?404:502);return json(data)}catch{return reply('Deezer no disponible',502)}
 }
 if(u.pathname==='/deezer'&&req.method==='GET'){
