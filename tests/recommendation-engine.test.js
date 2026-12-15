@@ -172,6 +172,7 @@ test('Dance Now radio does not fill its final slots with Latin artists mislabele
  // Deliberately incomplete/mislabeled synthetic metadata reproduces the leak.
  const wrong=[t('CHORRITO PA LAS ANIMAS','Feid',['hip hop','trap']),t('CARITA FELIZ','Myke Towers',['hip hop','trap']),t('Revolú','Rauw Alejandro',['trap','hip hop'],'Other',['Rauw Alejandro','Feid'])];
  const evidence=wrong.flatMap(x=>Array.from({length:3},(_,n)=>t(x.id+'-e'+n,x.artist,['reggaeton','latin trap'],'Other '+n)));
+ Object.assign(root,{bpm:140,energy:.8});for(const x of near)Object.assign(x,{bpm:142,energy:.79});
  const all=[root,...near,...wrong,...evidence],favorites=wrong.map(x=>x.id),stats=favorites.map(id=>({id,completed:999,seconds:99999,plays:999}));
  for(const tuning of [AUTOPLAY_TUNING_DEFAULTS,{artistSimilarity:0,genreSimilarity:0,continuity:0,variety:100,discovery:100}]){
   const run=(blocked=[],pending=[])=>ids(graphAutoplayBatch(all,stats,favorites,favorites,[{tracks:all.map(x=>x.id)}],root,[],blocked,16,tuning,rng,all,pending,pending));
@@ -182,11 +183,13 @@ test('Dance Now radio does not fill its final slots with Latin artists mislabele
 });
 test('a guest credit cannot turn an unrelated primary artist into a similar artist',()=>{
  const root=t('a','A',['trap','hip hop']),wrong=t('b','B',['hip hop','trap'],'B album',['B','A']),other=t('c','C',['trap','hip hop']);
+ Object.assign(root,{bpm:140,energy:.8});Object.assign(other,{bpm:142,energy:.79});
  const evidence=[t('b1','B',['reggaeton']),t('b2','B',['latin trap']),t('b3','B',['reggaeton'])],all=[root,wrong,other,...evidence];
  assert.deepEqual(ids(graphAutoplayBatch(all,[],['b'],[],[],root,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all)),['c']);
 });
 test('radio with zero sliders still enforces a compatible next song, never unrelated padding',()=>{
  const a=t('a','A',['trap']),b=t('b','B',['trap']),c=t('c','C',['reggaeton']),d=t('d','D',['metal']),all=[a,b,c,d];
+ Object.assign(a,{bpm:140,energy:.8});Object.assign(b,{bpm:142,energy:.79});
  const tuning={artistSimilarity:0,genreSimilarity:0,continuity:0,variety:100,discovery:100};
  assert.deepEqual(ids(graphAutoplayBatch(all,[],['c','d'],[],[],a,[],[],16,tuning,rng,all)),['b']);
 });
@@ -196,6 +199,7 @@ test('actual Deezer tag and imprint combinations distinguish Dance Now from the 
  const root=row('jid','JID','Dance Now','The Forever Story (Extended Version)',['Rap/Hip Hop'],'Dreamville/Interscope');
  const similar=[row('surround','JID','Surround Sound','The Forever Story (Extended Version)',['Rap/Hip Hop'],'Dreamville/Interscope'),row('knife','Drake','Knife Talk','Certified Lover Boy',['Rap/Hip Hop'],'OVO'),row('topia','Travis Scott','TOPIA TWINS (feat. Rob49 & 21 Savage)','UTOPIA',['Rap/Hip Hop'],'Cactus Jack/Epic'),row('redrum','21 Savage','redrum','american dream',['Rap/Hip Hop'],'Slaughter Gang, LLC/Epic Records')];
  const wrong=[row('feid','Feid','CHORRITO PA LAS ANIMAS','SIXDO',['Rap/Hip Hop','Latin Music'],'UMLE - Latino'),row('myke','Myke Towers','EXPERIMENTO','EXPERIMENTO',['Rap/Hip Hop','Latin Music'],'WEA Latina'),row('rauw','Rauw Alejandro','Revolú','Cosa Nuestra',['Rap/Hip Hop'],'Sony Music Latin/Duars Entertainment'),row('santa','La Santa Grifa','Tocame','Fuera de Órbita',['Rap/Hip Hop'],'La Santa Grifa'),row('keyblade','Keyblade','El Fin del Ciclo (God Of War Ragnarok Rap)','El Fin del Ciclo',['Rap/Hip Hop'],'Independent')];
+ Object.assign(root,{bpm:140,energy:.8});for(const x of similar)Object.assign(x,{bpm:142,energy:.79});
  const all=[root,...similar,...wrong],fav=ids(wrong),stats=fav.map(id=>({id,completed:999,seconds:99999,plays:999}));
  const actual=graphAutoplayBatch(all,stats,fav,fav,[],root,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all);
  assert.deepEqual(new Set(ids(actual)),new Set(ids(similar)));
@@ -225,4 +229,30 @@ test('rolling autoplay keeps perreo anchor even when ADN favors generic urban tr
   assert(next&&next.id.startsWith('close'));blocked.push(next.id);played.push({...next,autoFlow:true,autoFlowAnchor:anchor.id});
  }
  assert.deepEqual(graphAutoplayBatch(all,history,favorites,favorites,[],anchor,played,blocked,16,AUTOPLAY_TUNING_DEFAULTS,rng,all,played.slice(-16),[]),[]);
+});
+
+test('generic urban tags and ADN never substitute for independent musical evidence',()=>{
+ const a=t('a','A',['reggaeton']),b=t('b','B',['reggaeton']),c=t('c','C',['reggaeton']),d=t('d','D',['reggaeton']);
+ Object.assign(a,{bpm:95,energy:.85});Object.assign(b,{bpm:96,energy:.83});Object.assign(c,{bpm:96});
+ const all=[a,b,c,d],fav=['c','d'],stats=fav.map(id=>({id,completed:100000,plays:99999,seconds:999999}));
+ assert.deepEqual(ids(graphAutoplayBatch(all,stats,fav,fav,[{tracks:ids(all)}],a,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all)),['b']);
+ assert.deepEqual(ids(graphAutoplayBatch(all,stats,fav,fav,[],a,[],['b'],16,AUTOPLAY_TUNING_DEFAULTS,rng,all)),[]);
+});
+test('generic provider metadata inherits only a supported primary-artist substyle',()=>{
+ const root=t('root','Perreo A',['reggaeton']);
+ const good=t('good','Perreo B',['reggaeton']),wrong=t('wrong','Commercial',['reggaeton']),trap=t('trap','Trap C',['reggaeton']);
+ const evidence=[t('a1','Perreo A',['reggaeton mexicano'],'A1'),t('a2','Perreo A',['perreo'],'A2'),t('b1','Perreo B',['reggaeton mexicano'],'B1'),t('b2','Perreo B',['perreo'],'B2'),t('c1','Trap C',['latin trap'],'C1'),t('c2','Trap C',['latin trap'],'C2')];
+ const all=[root,good,wrong,trap,...evidence],pool=[root,good,wrong,trap];
+ const trace={};const x=graphAutoplayBatch(pool,[],['wrong','trap'],[],[],root,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all,null,[],trace);
+ assert.deepEqual(ids(x),['good']);assert(trace.selected.every(x=>x.radio.anchorId==='root'));
+});
+test('rolling recommendations cannot broaden their original substyle even after dozens of refills',()=>{
+ const anchor=t('root','A',['reggaeton mexicano','perreo']),near=Array.from({length:64},(_,n)=>t('near'+n,'Artist '+n,['reggaeton mexicano','perreo'])),far=Array.from({length:120},(_,n)=>t('far'+n,'Far '+n,['reggaeton','latin trap']));
+ const all=[anchor,...near,...far],favorite=ids(far),stats=favorite.map(id=>({id,completed:9999,plays:9999,seconds:999999})),played=[anchor],blocked=[];
+ for(let n=0;n<64;n++){const x=graphAutoplayBatch(all,stats,favorite,favorite,[],anchor,played,blocked,1,AUTOPLAY_TUNING_DEFAULTS,rng,all,played.slice(-16),[])[0];assert(x?.id.startsWith('near'));blocked.push(x.id);played.push({...x,autoFlow:true,autoFlowAnchor:anchor.id})}
+ assert.deepEqual(graphAutoplayBatch(all,stats,favorite,favorite,[],anchor,played,blocked,16,AUTOPLAY_TUNING_DEFAULTS,rng,all,played.slice(-16),[]),[]);
+});
+test('weak family resemblance alone cannot bridge different musical styles',()=>{
+ const a=t('a','A',['salsa']),b=t('b','B',['salsa']),c=t('c','C',['bachata']),d=t('d','D',['cumbia']),all=[a,b,c,d];
+ assert.deepEqual(ids(graphAutoplayBatch(all,[],['c','d'],[],[],a,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all)),['b']);
 });
