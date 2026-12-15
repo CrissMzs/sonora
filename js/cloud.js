@@ -369,16 +369,16 @@ export async function artistPhotoFile(name,file,signal,artwork){
 
 export async function approvalQueue(){
  const uid=account()?.id;if(!uid)throw Error('Inicia sesión');
- const tracks=[],seen=new Set();let cursor=null,admin=false;
+ const tracks=[],seen=new Set();let cursor=null,admin=false,role='collaborator',permissions=[];
  do{
   const u=workerEndpoint('/approvals');if(cursor)u.searchParams.set('cursor',cursor);
   const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},cache:'no-store',signal:AbortSignal.timeout(15000)});
   if(!r.ok)throw await workerFailure(r);const v=await r.json();
   if(account()?.id!==uid||!Array.isArray(v.tracks)||typeof v.admin!=='boolean')throw Error('Respuesta de aprobaciones inválida');
-  admin=v.admin;tracks.push(...v.tracks);cursor=v.cursor;
+  admin=v.admin;role=v.role||'collaborator';permissions=Array.isArray(v.permissions)?v.permissions:[];tracks.push(...v.tracks);cursor=v.cursor;
   if(cursor){if(seen.has(cursor))throw Error('Paginación inválida');seen.add(cursor)}
  }while(cursor);
- return {admin,tracks};
+ return {admin,role,permissions,tracks};
 }
 export async function reviewSubmission(uid,id,decision){
  const u=workerEndpoint('/approvals');for(const [k,v] of Object.entries({uid,id,decision}))u.searchParams.set(k,v);
