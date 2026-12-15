@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.24',changes:Object.freeze(['Tienda: modo inteligente de protección ante saturación, con reducción automática de procesos y recuperación gradual.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.25',changes:Object.freeze(['Tienda: protección reforzada de memoria y recuperación tras cierres inesperados.','Reintentos de Telegram sin descargas huérfanas y menos trabajo de interfaz fuera de Tienda.'])});
