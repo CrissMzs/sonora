@@ -1642,7 +1642,14 @@ let kPaintRevision=-1,kStorageRequest=0,kStorageScope='',kStorageRows=[];
 let centerFrame=0,centerSignature='',centerTab='downloads',manualTransfer={total:0,complete:0,percent:0,active:false},storeTransfer={total:0,complete:0,percent:0,active:false},headerCompletionTimer=0,downloadHeaderWasActive=false,uploadCompletionTimer=0,lastUploadMode='',finishedUpload=null;
 let kSendTransfer={rows:[],active:false,recent:false,total:0,percent:0},kSendScope='',kSendTimer=0;
 function currentKSend(){return kSendScope&&kSendScope===player.neuralScope?.()?kSendTransfer:{rows:[],active:false,recent:false,total:0,percent:0}}
-function paintTransferHeader(){paintKConversions();
+function paintPlayerStoreTransfer(){
+ const active=!!storeTransfer.active,percent=Math.max(0,Math.min(100,Number(storeTransfer.percent)||0));
+ for(const button of $$('#now-playing .now-store-transfer')){
+  button.hidden=!active;
+  if(active)transferHeader(button,{percent,active:true,label:'Tienda · '+Math.round(percent)+'%',icon:icon('cloud'),action:'transfer-store'});
+ }
+}
+function paintTransferHeader(){paintKConversions();paintPlayerStoreTransfer();
  const down=downloads.transferSummary(),downloadButton=$('#download-transfer-button'),uploadButton=$('.upload-button:not(.transfer-download-button)');
  if(down.active){clearTimeout(headerCompletionTimer);downloadHeaderWasActive=true;downloadButton.hidden=false}
  else if(downloadHeaderWasActive){downloadHeaderWasActive=false;clearTimeout(headerCompletionTimer);headerCompletionTimer=setTimeout(()=>{if(!downloads.transferSummary().active){downloadButton.hidden=true}},1300)}
