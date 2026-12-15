@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.22',changes:Object.freeze(['Indicador de progreso de Tienda junto al favorito del reproductor, visible únicamente durante tareas activas.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.23',changes:Object.freeze(['Tienda: Procesos de bajo consumo activados por defecto; dos descargas, compresiones y subidas simultáneas por etapa, o tres al desactivarlo.'])});
