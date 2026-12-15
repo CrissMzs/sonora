@@ -209,7 +209,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
  function discardExternal(){if(!externalDone&&!externalManaged)return;if(running||reading||reviewing){externalDiscard=true;return}reset();render()}
  // Tienda only: downloaded originals immediately enter the encoder pool,
  // and encoded blobs enter an independent, bounded upload queue.
- async function importStoreStream(items,{download,onStage,onConfirmed,preflight=items=>items,localFirst=false,sourceScope='',retryMode='',shouldStop=()=>false,sizeOf,estimateOutput,pull=()=>[],keepOpen=()=>false,onQueue=()=>{},lowConsumption=true}){
+ async function importStoreStream(items,{download,onStage,onConfirmed,preflight=items=>items,localFirst=false,sourceScope='',retryMode='',shouldStop=()=>false,sizeOf,estimateOutput,pull=()=>[],keepOpen=()=>false,onQueue=()=>{},lowConsumption=true,adaptiveMode=true}){
   if(running||reading||reviewing||hasPending()||(!items.length&&!keepOpen())||!canStart())return false;
   reset();externalManaged=true;externalStage=onStage;externalArtistPolicy={mode:'store-auto'};owner=cloud.account()?.id;const uid=owner,gen=generation;
   running=true;selectedCount=items.length;refreshTop();
@@ -232,7 +232,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
    function addPeer(row){if(row.album){const k=normalize(row.album);if(!albumPeers.has(k))albumPeers.set(k,[]);albumPeers.get(k).push({albumArtist:row.albumArtist,hash:row.hash})}}
    for(const row of fresh){addPeer(row);if(Array.isArray(row.artists)&&row.artists.length){const k=String(row.artist||'').trim();if(!artistKnowledge.has(k))artistKnowledge.set(k,row.artists);else if(JSON.stringify(artistKnowledge.get(k))!==JSON.stringify(row.artists))artistKnowledge.set(k,null)}}
    const result=await runStoreStreamingPipeline(pending,{
-    canContinue:connected,sizeOf,estimateOutput,pull,keepOpen,onQueue,profile:storeDeviceProfile(navigator,lowConsumption),estimatePcm:item=>estimateStorePcm(item.durationHint),
+    canContinue:connected,sizeOf,estimateOutput,pull,keepOpen,onQueue,profile:storeDeviceProfile(navigator,lowConsumption),adaptiveMode,estimatePcm:item=>estimateStorePcm(item.durationHint),
     // A retry always obtains a fresh Telegram file reference; no disk audio cache.
     download,
     prepare:async(item,file)=>{
