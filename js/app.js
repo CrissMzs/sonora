@@ -1506,9 +1506,9 @@ async function runIntegratedQueue(){
  try{
   const ok=await store.submitIntegrated({kind:task.kind,id:task.id,url:integratedURL(task.kind,task.id),queueKey:task.queueKey,...(task.kind==='album'&&task.expected?{expected:task.expected}:{})});
   if(scope!==storeScope()||integratedTask?.queueKey!==task.queueKey||integratedTask.id!==task.id)return;
-  if(!ok&&!storeCheckpoint()){if(store.integratedState?.().ready&&!store.integratedState?.().paused)deferIntegratedSend(integratedTask,'No se confirmó el envío a Telegram');else if(!integratedResumeTimer)integratedResumeTimer=setTimeout(()=>{integratedResumeTimer=0;restoreIntegratedStore()},3000)}
+  if(!ok&&!storeCheckpoint()){if(!integratedResumeTimer)integratedResumeTimer=setTimeout(()=>{integratedResumeTimer=0;restoreIntegratedStore()},3000)}
   else if(ok&&integratedTask.phase!=='settled')persistIntegratedTask({...integratedTask,phase:'sent'});
- }catch(e){if(scope===storeScope()&&integratedTask?.queueKey===task.queueKey&&integratedTask.id===task.id&&!storeCheckpoint()){deferIntegratedSend(integratedTask,e.message||'No se confirmó el envío a Telegram')}}finally{if(integratedSubmitting===submission)integratedSubmitting=null;if(scope===storeScope()){refreshIntegratedQueue();if(integratedTask?.queueKey&&integratedTask.phase==='settled')queueMicrotask(restoreIntegratedStore)}}
+ }catch(e){if(scope===storeScope()&&integratedTask?.queueKey===task.queueKey&&integratedTask.id===task.id&&!storeCheckpoint()){if(!offlineSearch()&&navigator.onLine){let intent=null;try{intent=JSON.parse(localStorage.getItem('noise.store.task.v1.'+encodeURIComponent(storeScope())+'.sending')||'null')}catch{}if(intent?.queueKey===task.queueKey&&intent.id===task.id){if(!integratedResumeTimer)integratedResumeTimer=setTimeout(()=>{integratedResumeTimer=0;restoreIntegratedStore()},15000)}else deferIntegratedSend(integratedTask,e.message||'No se confirmó el envío a Telegram')}}}finally{if(integratedSubmitting===submission)integratedSubmitting=null;if(scope===storeScope()){refreshIntegratedQueue();if(integratedTask?.queueKey&&integratedTask.phase==='settled')queueMicrotask(restoreIntegratedStore)}}
 }
 function restoreIntegratedStore(){
  if(!startupNetworkReady||offlineSearch()||!cloud.account()||(!integratedTask&&!integratedPending.length)||integratedSubmitting||!telegramCredentials(storeScope()))return;
