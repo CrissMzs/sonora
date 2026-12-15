@@ -898,7 +898,8 @@ function autoplayProposal(upcoming,needed,share=noiseShare.info()){
   // Only manually selected tracks can supply secondary musical context.
   const seeds=player.queue.filter(t=>t?.id&&!t.autoFlow&&player.isPlayable(t)&&(!share.room||isCloudTrack(t)&&t.visible!==false)).slice(-12);
   const blocked=[...new Set([player.track.id,...player.queue.map(t=>t.id)])];
-  const active=player.track.autoFlow===true,anchorId=active?player.track.autoFlowAnchor||player.track.id:player.track.id;
+  const active=player.track.autoFlow===true,anchorId=active?player.track.autoFlowAnchor:player.track.id;
+  if(!anchorId)return {tracks:[],anchor:null,trace:{selected:[]}};
   const originalAnchor=track(anchorId)||player.queue.find(t=>t.id===anchorId)||(!active||anchorId===player.track.id?player.track:null),tuning=normalizeAutoplayTuning(state.settings.autoFlowTuning);
   const pool=playable(available()).filter(t=>t.visible!==false&&player.isPlayable(t)&&(!share.room||isCloudTrack(t))&&!player.queueExcluded?.has(t.id));
   const recentRadio=player.shuffle?player.shuffleHistory.slice(-8).map(id=>player.queue.find(t=>t.queueId===id)).filter(Boolean):player.queue.slice(Math.max(0,player.index-8),player.index);
@@ -3265,7 +3266,7 @@ function savePlayback(force=false){
   if(pendingPlaybackRestore){if(samePendingPlayback()){localStorage.setItem(key+'.position',JSON.stringify({id:t.id,entry:player.currentEntryId,position}));lastPlaybackWrite=now;return}pendingPlaybackRestore=null}
   // Large queue is serialized only when its structure or playback entry changes.
   if(changed){
-   const snapshot={radioRevision:8,id:t.id,track:{...t,queueId:undefined,cover:typeof t.cover==='string'&&t.cover.length<=64000?t.cover:''},position,queue:player.queue.map(x=>({id:x.id,queueId:x.queueId,...(x.autoFlow?{autoFlow:true,...(x.autoFlowAnchor?{autoFlowAnchor:x.autoFlowAnchor}:{}),...(autoFlowDiagnostics.get(x.queueId)?.radio?{autoFlowDiagnostic:autoFlowDiagnostics.get(x.queueId)}:{})}:{})})),queueExcluded:[...(player.queueExcluded||[])],currentEntryId:player.currentEntryId,shufflePlan:Array.isArray(player.shufflePlan)?player.shufflePlan:null,shuffleHistory:player.shuffleHistory,shuffle:player.shuffle,repeat:player.repeat,origin:playbackOrigin};
+   const snapshot={radioRevision:9,id:t.id,track:{...t,queueId:undefined,cover:typeof t.cover==='string'&&t.cover.length<=64000?t.cover:''},position,queue:player.queue.map(x=>({id:x.id,queueId:x.queueId,...(x.autoFlow?{autoFlow:true,...(x.autoFlowAnchor?{autoFlowAnchor:x.autoFlowAnchor}:{}),...(autoFlowDiagnostics.get(x.queueId)?.radio?{autoFlowDiagnostic:autoFlowDiagnostics.get(x.queueId)}:{})}:{})})),queueExcluded:[...(player.queueExcluded||[])],currentEntryId:player.currentEntryId,shufflePlan:Array.isArray(player.shufflePlan)?player.shufflePlan:null,shuffleHistory:player.shuffleHistory,shuffle:player.shuffle,repeat:player.repeat,origin:playbackOrigin};
    const at=Date.now();try{localStorage.setItem(key,JSON.stringify(snapshot));localStorage.removeItem(key+'.cleared')}catch{}void putRecovery(playbackRecoveryKey(),{at,snapshot}).catch(()=>{});lastPlaybackIdentity=identity;
   }
   localStorage.setItem(key+'.position',JSON.stringify({id:t.id,entry:player.currentEntryId,position}));lastPlaybackWrite=now;
@@ -3285,7 +3286,7 @@ function restorePlayback(deferIncomplete=false){
   playbackOrigin=restorePlaybackOrigin(s.origin);if(playbackOrigin&&s.origin?.single===true)playbackOrigin.single=true;attachRestoredDJ(playbackOrigin);player.shuffle=s.shuffle===true;player.repeat=[0,1,2].includes(s.repeat)?s.repeat:0;
   player.queueExcluded=new Set(Array.isArray(s.queueExcluded)?s.queueExcluded.filter(id=>typeof id==='string'):[]);
   player.restore(t,queue,Number.isFinite(position)?position:0,downloads.items.get(t.id)?.quality,s.shufflePlan,s.currentEntryId,s.shuffleHistory);
-   if(s.radioRevision!==8)clearAutoFlow();
+   if(s.radioRevision!==9)clearAutoFlow();
   lastPlaybackIdentity=null;
   if(deferIncomplete&&(!cached||queue.length<(Array.isArray(s.queue)?s.queue.length:0)))pendingPlaybackRestore={key,generation:player.generation,queue:player.queue,length:player.queue.length,entry:player.currentEntryId,shuffle:player.shuffle,repeat:player.repeat};
  }catch{}
