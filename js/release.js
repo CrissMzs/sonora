@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.23',changes:Object.freeze(['Tienda: Procesos de bajo consumo activados por defecto; dos descargas, compresiones y subidas simultáneas por etapa, o tres al desactivarlo.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.24',changes:Object.freeze(['Tienda: modo inteligente de protección ante saturación, con reducción automática de procesos y recuperación gradual.'])});
