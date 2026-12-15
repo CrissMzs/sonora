@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.7',changes:Object.freeze(['Moments conserva su sesión y corrige el card compacto y la visibilidad de la luna.','Lyrics: alineación por rol vocal, coros en el lado original y sincronización intacta.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.8',changes:Object.freeze(['Nøise DNA: nodos flotantes y desplazamiento vertical sin movimiento horizontal.','Moments: inicializa la iluminación antes de activar las transiciones para evitar el destello solar.'])});

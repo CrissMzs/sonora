@@ -1050,7 +1050,7 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 #now-playing[data-moment-period].now-compact:not(.car-active) .connections-controls{transform:translateY(calc(-1 * var(--compact-lift)))}
 #now-playing[data-moment-period]:not(.car-active) .connections-controls>:is(.full-timeline,.full-controls,.now-tools,.now-quality){transform:none!important;transition:none!important}
 #now-playing[data-moment-period]:not(.car-active) .now-extras{z-index:1;isolation:isolate}
-#now-playing[data-moment-period] .moment-player-scenery [data-mv-sun],#now-playing[data-moment-period] .moment-player-scenery [data-mv-moon],#now-playing[data-moment-period] .moment-player-scenery [data-mv-stars],#now-playing[data-moment-period] .moment-player-scenery [data-mv-clouds],#now-playing[data-moment-period] .moment-player-scenery [data-mv-galaxies]{transition:transform 1.1s linear,opacity 1.1s linear}
+#now-playing[data-moment-period] .moment-player-scenery[data-mv-ready=true] [data-mv-sun],#now-playing[data-moment-period] .moment-player-scenery[data-mv-ready=true] [data-mv-moon],#now-playing[data-moment-period] .moment-player-scenery[data-mv-ready=true] [data-mv-stars],#now-playing[data-moment-period] .moment-player-scenery[data-mv-ready=true] [data-mv-clouds],#now-playing[data-moment-period] .moment-player-scenery[data-mv-ready=true] [data-mv-galaxies]{transition:transform 1.1s linear,opacity 1.1s linear}
 #now-playing[data-moment-period].moment-preview .moment-player-scenery svg g{transition:none}
 @media(max-height:530px){#now-playing[data-moment-period]:not(.car-active) .now-art-space{padding-top:32px}}
 @media(prefers-reduced-motion:reduce){#now-playing[data-moment-period] .connections-controls,#now-playing[data-moment-period] .moment-player-scenery svg g{transition:none!important}}
@@ -1058,3 +1058,6 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 
 #now-playing .lyrics-lines p[data-vocal-side=right]{left:auto;right:18px;text-align:right;transform-origin:right top}
 #now-playing .lyrics-lines p.current[data-vocal-side=right]::before{left:auto;right:-18px}
+
+/* No transition during the first painted frame: avoids the daylight flash at night. */
+#now-playing[data-moment-period] .moment-player-scenery:not([data-mv-ready=true]) svg g{transition:none!important}

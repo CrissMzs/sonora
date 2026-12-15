@@ -23,7 +23,7 @@ export function momentScene(period){
 }
 export function createMomentVisuals(sheet,player){
  const scene=sheet.querySelector('.moment-player-scenery'),owner={},root=document.documentElement;let period='',frame=0,node=null,bins=null,last=0,paintedMinute=-1,paintedDay='';
- let lastAtmosphere=null;const envelopes=[0,0,0],baseline=[0,0,0],peaks=[0,0,0],keys=['bass','mid','high'];
+ let lastAtmosphere=null,sceneReadyFrame=0;const envelopes=[0,0,0],baseline=[0,0,0],peaks=[0,0,0],keys=['bass','mid','high'];
  const canRun=()=>!!period&&!sheet.hidden&&!sheet.classList.contains('sheet-closing')&&!sheet.classList.contains('car-active')&&!document.hidden&&!player.audio.paused&&!player.audio.ended&&root.dataset.disableWaves!=='true'&&root.dataset.disableGeneralMotion!=='true'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
  function release(){if(node)player.releaseVisualAnalyser?.(node,owner);node=null;bins=null}
  function stop(){if(frame)cancelAnimationFrame(frame);frame=0;release();last=0;envelopes.fill(0);baseline.fill(0);peaks.fill(0);for(const key of keys)sheet.style.removeProperty('--mv-'+key)}
@@ -33,7 +33,7 @@ export function createMomentVisuals(sheet,player){
  }frame=requestAnimationFrame(tick)}
  const positionSky=()=>{if(period&&lastAtmosphere)placeMomentCelestials(scene,sheet,lastAtmosphere)};
  if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(positionSky);observer.observe(scene);const space=sheet.querySelector('.now-art-space');if(space)observer.observe(space)}
- function sync(id,minute,date=new Date()){const day=date.getFullYear()+'-'+date.getMonth()+'-'+date.getDate(),was=!!period;period=id||'';if(!period){if(was){stop();scene.replaceChildren();delete sheet.dataset.momentChrome;paintedMinute=-1;lastAtmosphere=null}}else{if(!was){scene.innerHTML=continuousMomentScene();paintedMinute=-1}if(minute!==paintedMinute||day!==paintedDay){paintedMinute=minute;paintedDay=day;lastAtmosphere=paintMomentAtmosphere(scene,sheet,minute,date)}}if(canRun()){if(!frame)frame=requestAnimationFrame(tick)}else if(frame||node)stop()}
+ function sync(id,minute,date=new Date()){const day=date.getFullYear()+'-'+date.getMonth()+'-'+date.getDate(),was=!!period;period=id||'';if(!period){if(was){stop();cancelAnimationFrame(sceneReadyFrame);sceneReadyFrame=0;delete scene.dataset.mvReady;scene.replaceChildren();delete sheet.dataset.momentChrome;paintedMinute=-1;lastAtmosphere=null}}else{if(!was){cancelAnimationFrame(sceneReadyFrame);delete scene.dataset.mvReady;scene.innerHTML=continuousMomentScene();paintedMinute=-1}if(minute!==paintedMinute||day!==paintedDay){paintedMinute=minute;paintedDay=day;lastAtmosphere=paintMomentAtmosphere(scene,sheet,minute,date)}if(!was){const svg=scene.firstElementChild;sceneReadyFrame=requestAnimationFrame(()=>{sceneReadyFrame=requestAnimationFrame(()=>{sceneReadyFrame=0;if(period&&scene.firstElementChild===svg)scene.dataset.mvReady='true'})})}}if(canRun()){if(!frame)frame=requestAnimationFrame(tick)}else if(frame||node)stop()}
  return {sync,stop}
 }
 
@@ -101,7 +101,7 @@ function galaxy(x,y,angle,flatten,label,seed){
  let dust='';for(let i=0;i<65;i++){const t=rand()*5.6,r=2+5.4*t+(rand()-.5)*7,v=t+(i%2)*Math.PI+(rand()-.5)*.4;dust+='<circle cx="'+(Math.cos(v)*r).toFixed(2)+'" cy="'+(Math.sin(v)*r).toFixed(2)+'" r="'+(.3+rand()*.7).toFixed(2)+'" fill="#dae6ff" opacity="'+(.15+rand()*.45).toFixed(2)+'"/>'}
  return '<g transform="translate('+x+' '+y+')"><title>'+label+'</title><g transform="rotate('+angle+') scale(1 '+flatten+')"><ellipse rx="37" ry="30" fill="url(#mv-galaxy-glow)"/>'+arms.join('')+dust+'<circle r="5" fill="#ffdeb9" opacity=".58"/><circle r="1.7" fill="#fff1d6"/></g><text x="0" y="38" text-anchor="middle" fill="#dce7ff" opacity=".45" font-size="7" letter-spacing=".5">'+label+'</text></g>'
 }
-function continuousMomentScene(){
+export function continuousMomentScene(){
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 840" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">'+
  '<defs><radialGradient id="mv-sun-glow"><stop stop-color="#fff4d1" stop-opacity=".65"/><stop offset="1" stop-color="#ffe5ae" stop-opacity="0"/></radialGradient>'+
  '<radialGradient id="mv-moon-glow"><stop stop-color="#c8d4ff" stop-opacity=".32"/><stop offset="1" stop-color="#c8d4ff" stop-opacity="0"/></radialGradient>'+
@@ -109,13 +109,13 @@ function continuousMomentScene(){
  '<linearGradient id="mv-land" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--moment-live-card)"/><stop offset="1" stop-color="var(--moment-live-top)" stop-opacity=".1"/></linearGradient>'+
  '<radialGradient id="mv-galaxy-glow"><stop stop-color="#f6d5b7" stop-opacity=".43"/><stop offset=".35" stop-color="#a0a8e9" stop-opacity=".21"/><stop offset="1" stop-color="#8496d9" stop-opacity="0"/></radialGradient>'+
  '<linearGradient id="mv-dust" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#d3caff" stop-opacity="0"/><stop offset=".48" stop-color="#e1d8ff" stop-opacity=".24"/><stop offset="1" stop-color="#a7c6f5" stop-opacity="0"/></linearGradient></defs>'+
- '<g data-mv-dust><path d="M-80 75C120 185 205 290 475 655L475 790C200 425 125 315 -80 175Z" fill="url(#mv-dust)"/></g>'+
- '<g data-mv-stars color="#e1eaff">'+stars(62,793,true)+realConstellations()+'</g><g data-mv-galaxies>'+galaxy(71,212,-32,.42,'M31 · Andrómeda',293)+galaxy(330,400,23,.85,'M51 · Remolino',791)+'</g>'+
- '<g data-mv-clouds fill="url(#mv-cloud-fade)"><path d="M-65 234Q22 203 72 226T198 224Q153 238 83 240T-65 244Z"/><path d="M190 302Q260 269 301 288T457 279Q367 311 190 310Z"/><path d="M-50 510Q18 481 69 503T194 498L194 510Q66 522-50 519Z"/></g>'+
- '<g data-mv-sun><circle r="61" fill="url(#mv-sun-glow)"/><g class="mv-react-bass"><circle r="19" fill="#fff4cb"/></g></g>'+
- '<g data-mv-moon><circle data-mv-moon-halo r="46" fill="url(#mv-moon-glow)"/><g class="mv-react-bass"><circle r="19" fill="#182238" stroke="#d6dbea" stroke-opacity=".25" stroke-width=".4"/><path data-mv-moon-phase fill="#f4f0df"/></g></g>'+
- '<g data-mv-birds fill="none" stroke="#24354b" stroke-width="1.25" stroke-linecap="round"><path d="M34 278q6-7 12 0q6-7 12-1M66 251q5-5 10 0q5-5 10-1M292 350q5-5 10 0q5-5 10-1"/></g>'+
- '<g data-mv-horizon><path d="M-30 591Q55 545 130 587T258 574T430 559V840H-30Z" fill="url(#mv-land)" opacity=".27"/><path d="M-30 645Q84 594 162 631T311 618T430 608V840H-30Z" fill="url(#mv-land)" opacity=".34"/><path d="M-30 703Q67 652 155 693T303 680T430 665V840H-30Z" fill="url(#mv-land)" opacity=".48"/></g>'+
+ '<g data-mv-dust opacity="0"><path d="M-80 75C120 185 205 290 475 655L475 790C200 425 125 315 -80 175Z" fill="url(#mv-dust)"/></g>'+
+ '<g data-mv-stars opacity="0" color="#e1eaff">'+stars(62,793,true)+realConstellations()+'</g><g data-mv-galaxies opacity="0">'+galaxy(71,212,-32,.42,'M31 · Andrómeda',293)+galaxy(330,400,23,.85,'M51 · Remolino',791)+'</g>'+
+ '<g data-mv-clouds opacity="0" fill="url(#mv-cloud-fade)"><path d="M-65 234Q22 203 72 226T198 224Q153 238 83 240T-65 244Z"/><path d="M190 302Q260 269 301 288T457 279Q367 311 190 310Z"/><path d="M-50 510Q18 481 69 503T194 498L194 510Q66 522-50 519Z"/></g>'+
+ '<g data-mv-sun opacity="0"><circle r="61" fill="url(#mv-sun-glow)"/><g class="mv-react-bass"><circle r="19" fill="#fff4cb"/></g></g>'+
+ '<g data-mv-moon opacity="0"><circle data-mv-moon-halo r="46" fill="url(#mv-moon-glow)"/><g class="mv-react-bass"><circle r="19" fill="#182238" stroke="#d6dbea" stroke-opacity=".25" stroke-width=".4"/><path data-mv-moon-phase fill="#f4f0df"/></g></g>'+
+ '<g data-mv-birds opacity="0" fill="none" stroke="#24354b" stroke-width="1.25" stroke-linecap="round"><path d="M34 278q6-7 12 0q6-7 12-1M66 251q5-5 10 0q5-5 10-1M292 350q5-5 10 0q5-5 10-1"/></g>'+
+ '<g data-mv-horizon opacity="0"><path d="M-30 591Q55 545 130 587T258 574T430 559V840H-30Z" fill="url(#mv-land)" opacity=".27"/><path d="M-30 645Q84 594 162 631T311 618T430 608V840H-30Z" fill="url(#mv-land)" opacity=".34"/><path d="M-30 703Q67 652 155 693T303 680T430 665V840H-30Z" fill="url(#mv-land)" opacity=".48"/></g>'+
  '</svg>'
 }
 // Fit both opposing orbital positions into a reserved sky band; the viewBox uses

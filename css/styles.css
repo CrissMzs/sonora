@@ -1323,7 +1323,7 @@ body.dj-playback #share-invite-button{display:none!important}
 
 .explicit-title-wrap{display:inline-flex;align-items:center;gap:5px;vertical-align:middle;max-width:100%;min-width:0}.explicit-title-text{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.explicit-title-wrap .explicit-badge{margin-left:0;flex:0 0 14px;width:14px;height:14px;opacity:1;visibility:visible}.top-actions #top-profile-photo img[data-profile-photo][src]{display:block;visibility:visible;opacity:1;z-index:1}.top-actions #top-profile-photo .profile-photo-content{border-radius:50%}
 
-/* Nøise DNA: static, bounded credit tree; no animated layout or image requests. */
+/* Nøise DNA: bounded vertical credit tree. */
 .noise-dna-tree{display:grid;gap:0;padding:12px 0 4px;text-align:center}
 .noise-dna-root,.noise-dna-node{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
 .noise-dna-root strong{font-size:15px;overflow-wrap:anywhere}
@@ -1794,3 +1794,19 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 #lyrics-full .lyrics-full-marker[data-vocal-side=right]{left:auto;right:3px}
 .lyrics-lines .lyric-backing[data-vocal-side=right]{text-align:right}
 .lyrics-lines .lyric-backing[data-vocal-side=left]{text-align:left}
+
+/* Connections-inspired motion, scoped to DNA. Native vertical scrolling keeps
+   momentum and keyboard access; no horizontal panning or change of node size. */
+.noise-dna-viewport{position:relative;max-height:clamp(360px,66dvh,620px);min-width:0;width:100%;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;overscroll-behavior-x:none;overscroll-behavior-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;-webkit-overflow-scrolling:touch;isolation:isolate;white-space:normal}
+.noise-dna-viewport:focus-visible{outline:1px solid var(--accent);outline-offset:-1px;border-radius:12px}
+.noise-dna-tree{padding-inline:6px}
+.noise-dna-circle{position:relative;box-shadow:0 0 13px color-mix(in srgb,var(--accent) 32%,transparent);animation:noise-dna-float 4s ease-in-out infinite alternate;animation-play-state:paused}
+.noise-data-open .noise-dna-circle{animation-play-state:running}
+.noise-dna-node:nth-child(3n+2) .noise-dna-circle{animation-delay:-1.3s;animation-duration:4.5s}
+.noise-dna-node:nth-child(3n+3) .noise-dna-circle{animation-delay:-2.4s;animation-duration:5s}
+.noise-dna-level:before,.noise-dna-nodes:before,.noise-dna-node:before{background:color-mix(in srgb,var(--accent) 48%,transparent)}
+.noise-dna-node:before{border-radius:0 0 7px 7px;opacity:.75}
+#now-playing[hidden] .noise-dna-circle,#now-playing.car-active .noise-dna-circle{animation-play-state:paused}
+@keyframes noise-dna-float{from{transform:translateY(-3px)}to{transform:translateY(4px)}}
+@media(prefers-reduced-motion:reduce){.noise-dna-circle{animation:none!important}}
+:root[data-disable-general-motion=true] .noise-dna-circle{animation:none!important}
