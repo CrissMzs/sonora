@@ -7,7 +7,7 @@ export function createPlaybackOrigin(context,{title='',fromSearch=false}={}){
  if(context==='search'||fromSearch&&['recent','all','songs'].includes(context))return {kind:'search',label:fixed.search,route:null};
  const split=context.indexOf(':');
  if(split>=0){
-  if(/^(noise-capsule|noise-session):[^:]+$/.test(context)&&context.length<=2048)return {kind:context.startsWith('noise-capsule:')?'capsule':'session',label:String(title||'Nøise '+(context.startsWith('noise-capsule:')?' Capsule':' Sessions')).trim().slice(0,250),route:context};
+  if(/^(noise-capsule|noise-session):[^:]+$/.test(context)&&context.length<=2048)return {kind:context.startsWith('noise-capsule:')?'capsule':'session',label:String(title||(context.startsWith('noise-capsule:')?'Nøise Capsule':'Nøise Sessions')).trim().slice(0,250),route:context};
   if(context.startsWith('noise-selection:')&&context.length<=2048)return {kind:'selection',label:'Nøise Selection',route:context};
   const kind=context.slice(0,split),id=context.slice(split+1);
   if(!id||id.length>2048||!['playlist','album','artist','artist-tracks','genre'].includes(kind))return null;
