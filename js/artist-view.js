@@ -26,3 +26,22 @@ export function splitArtistAlbums(tracks,artist){
  }
  return {own,appears};
 }
+
+// Provider release type wins over partial library counts. Spotify groups EPs under singles.
+export function artistReleaseKind(release={}){
+ const raw=String(release.record_type||release.album_type||release.album_group||'').toLowerCase().trim(),title=String(release.name||release.title||''),count=Number(release.total_tracks??release.track_count??0);
+ if(raw==='ep'||raw==='extended play')return 'ep';
+ if(raw==='album'||raw==='compilation')return 'album';
+ if(raw==='single')return /(?:^|[\s(\-–])ep(?:\s|\)|$)/i.test(title)||(!release.record_type&&count>=4&&count<=6)?'ep':'single';
+ if(/(?:^|[\s(\-–])ep(?:\s|\)|$)/i.test(title))return 'ep';
+ if(/(?:^|[\s(\-–])single(?:\s|\)|$)/i.test(title))return 'single';
+ if(count===1)return 'single';
+ if(count>=7)return 'album';
+ return 'unknown';
+}
+export function localArtistReleaseKind(group){
+ const rows=group.tracks||[];
+ for(const t of rows){const m=t.musicMetadata||{},kind=artistReleaseKind({record_type:m.record_type||t.record_type,album_type:m.album_type||t.album_type,name:group.title,total_tracks:m.track_count||t.track_count});if(kind!=='unknown')return kind}
+ // A partial collection can contain only one track of a full album.
+ return artistReleaseKind({name:group.title,total_tracks:rows.length>=7?rows.length:0});
+}
