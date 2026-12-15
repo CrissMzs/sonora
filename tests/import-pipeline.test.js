@@ -144,3 +144,13 @@ test('adaptive low consumption never exceeds two even on a stable device',async(
  const states=[];await runStoreStreamingPipeline([0,1,2,3,4,5],{adaptiveMode:true,profile:storeDeviceProfile(),sizeOf:()=>1,estimateOutput:()=>1,download:async i=>i+1,prepare:async()=>({blob:{size:1}}),upload:async()=>{},onQueue:s=>states.push(s)});
  assert.ok(states.every(s=>s.down<=2&&s.encoding<=2&&s.up<=2&&s.adaptiveLimit<=2));
 });
+test('critical mode drains into a single operation across all stages',async()=>{
+ const states=[],done=[];
+ await runStoreStreamingPipeline([1,2,3,4,5,6],{profile:storeDeviceProfile({},false),adaptiveMode:true,recoveryMode:true,sizeOf:()=>1,estimateOutput:()=>1,download:async i=>i,prepare:async()=>({blob:{size:1}}),upload:async i=>done.push(i),onQueue:s=>states.push(s)});
+ assert.equal(done.length,6);assert.ok(states.some(s=>s.adaptiveCritical));assert.ok(states.every(s=>s.down+s.encoding+s.up<=1));
+});
+test('store reserves original and temporary Telegram bytes before launching download',async()=>{
+ const gate=deferred(),started=[],states=[],done=[];
+ const task=runStoreStreamingPipeline([1,2,3],{profile:storeDeviceProfile({userAgent:'iPhone'},false),sizeOf:()=>8*1024*1024,estimateOutput:()=>1,download:async i=>{started.push(i);await gate.promise;return {size:8*1024*1024}},prepare:async(i,file,releaseSource)=>{releaseSource();return {blob:{size:1}}},upload:async i=>done.push(i),onQueue:s=>states.push(s)});
+ await spin(()=>started.length===1);assert.equal(states[0].rawBytes,16*1024*1024);gate.resolve();await task;assert.equal(done.length,3);assert.ok(states.every(s=>s.rawBytes>=0));
+});
