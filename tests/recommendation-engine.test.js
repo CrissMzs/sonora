@@ -213,3 +213,16 @@ test('Selection uses a bounded broad-genre discovery reserve when audio evidence
  const result=noiseSelection([a,...others],'Artist',{limit:50,random:rng});
  assert.equal(result.length,17);
 });
+
+test('rolling autoplay keeps perreo anchor even when ADN favors generic urban tracks',()=>{
+ const anchor=t('perreo-root','Root',['reggaeton mexicano','perreo']);
+ const near=Array.from({length:12},(_,n)=>t('close'+n,'Artist '+n,['reggaeton mexicano','perreo']));
+ const wrong=[t('pop-urban','Popular',['reggaeton']),t('latin-trap','Other',['latin trap']),t('pop','Singer',['latin pop'])];
+ const all=[anchor,...near,...wrong],favorites=ids(wrong),history=favorites.map(id=>({id,completed:999,plays:999,seconds:99999}));
+ const played=[anchor],blocked=[];
+ for(let n=0;n<near.length;n++){
+  const next=graphAutoplayBatch(all,history,favorites,favorites,[],anchor,played,blocked,1,AUTOPLAY_TUNING_DEFAULTS,rng,all,played.slice(-16),[])[0];
+  assert(next&&next.id.startsWith('close'));blocked.push(next.id);played.push({...next,autoFlow:true,autoFlowAnchor:anchor.id});
+ }
+ assert.deepEqual(graphAutoplayBatch(all,history,favorites,favorites,[],anchor,played,blocked,16,AUTOPLAY_TUNING_DEFAULTS,rng,all,played.slice(-16),[]),[]);
+});
