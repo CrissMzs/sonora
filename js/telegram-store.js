@@ -485,7 +485,7 @@ export function mountTelegramStore({host,account,catalogProvider=()=> 'spotify',
   }else{
    const profile=storeDeviceProfile(navigator,lowConsumption),baseLimit=key==='obtained'?profile.downloadLimit:key==='compressed'?profile.encodeLimit:profile.uploadLimit,limit=uploadInProgress&&Number.isFinite(queueState?.adaptiveLimit)?Math.min(baseLimit,queueState.adaptiveLimit):baseLimit;
    metrics.push(['Procesos activos',snap.active.length+' / '+limit]);
-   if(uploadInProgress&&queueState?.adaptiveLimited)metrics.push(['Modo inteligente',queueState.adaptiveReason||'Recuperación gradual']);
+   if(uploadInProgress&&queueState?.adaptiveLimited)metrics.push(['Modo inteligente',(queueState.adaptiveCritical?'Un proceso total · ':'')+(queueState.adaptiveReason||'Recuperación gradual')]);
    if(key==='obtained'){metrics.push(['Motivo',queueReason||'Sin actividad'],['En cola',String(queueState?.queued||0)],['Reconexiones',String(telegramRecoveryCount)],['Grandes reservados',String(queueState?.deferred||0)]);if(queueState?.blocked==='memory')metrics.push(['Memoria de originales',mb(queueState.rawBytes)])}
    if(key==='uploaded')metrics.push(['Comprimidos esperando',String(Math.max(0,[...stageRows.values()].filter(x=>x.compressed&&!x.uploaded&&!x.skipped&&!x.failed).length-snap.active.length))]);
    if(key==='compressed'){
@@ -558,6 +558,7 @@ export function mountTelegramStore({host,account,catalogProvider=()=> 'spotify',
   const active=!!(requested||likesActive||directAutoTask||uploadInProgress||uploadRetryTimer);
   const actual=dashboardCounts(),s=job||stageRows.size?actual:lastDashboard||actual;
   onTransferProgress({total:s.total||0,complete:s.complete||0,percent:s.total?100*s.complete/s.total:0,active:!!active});onIntegratedState(integratedState());
+  if(!host.isConnected||document.hidden)return;
   wrap.dataset.empty=String(!s.total);wrap.dataset.uploading=String(uploadInProgress);
   const idle=q('[data-tg-idle]');idle.hidden=active;idle.textContent=s.total?(s.pending?'Pendientes de procesar · '+s.pending:s.failed?'Tanda procesada · '+s.failed+' conflictos':'Tanda completada'):'Sin descargas activas';
   if(!box.firstChild){
@@ -624,7 +625,7 @@ export function mountTelegramStore({host,account,catalogProvider=()=> 'spotify',
   card.append(section(id,'result','Resultado',imported?'Audio incorporado a tu biblioteca.':'Audio disponible para revisar e importar.','check',result,true));return card
  }
  function paint(){
-  clearTimeout(listPaintTimer);listPaintTimer=0;if(!live())return;const all=[...rows.values()].sort((a,b)=>Number(b.id)-Number(a.id)),files=all.filter(m=>audioInfo(m)),view=pageResults(files,page);page=view.index;
+  clearTimeout(listPaintTimer);listPaintTimer=0;if(!live())return;if(!host.isConnected||document.hidden){paintStages();return}const all=[...rows.values()].sort((a,b)=>Number(b.id)-Number(a.id)),files=all.filter(m=>audioInfo(m)),view=pageResults(files,page);page=view.index;
   q('[data-tg-count]').textContent=files.length+' '+(files.length===1?'audio':'audios')+' · '+files.filter(m=>submitted.has(Number(m.id))).length+' importados'+(files.some(m=>duplicates.has(Number(m.id)))?' · '+files.filter(m=>duplicates.has(Number(m.id))).length+' ya existentes':'');
   botActivity(q('[data-tg-responses]'),all);
   const list=q('[data-tg-results]'),playing=host.querySelector('.tg-preview audio')?.parentElement;list.replaceChildren();if(!files.length)list.append(make('p','Los audios aparecerán aquí cuando el bot responda.','tg-empty sub'));
@@ -645,7 +646,7 @@ export function mountTelegramStore({host,account,catalogProvider=()=> 'spotify',
   finally{polling=false;refreshControls();schedule()}
  }
  q('[data-tg-refresh]').onclick=()=>{if(!requested){note(job?'La consulta terminó o se detuvo. Envía otra solicitud.':'Envía un enlace o selecciona una canción primero.');return}void refresh()};
- function onVisible(){if(document.hidden){stopPoll();clearPreview()}else if(peer){if(requested)void refresh();if(job&&!likesActive&&!likesPending){if(!job.link?.queueKey)job.recoveryAttempts=0;void autoUploadDirect(job);if(storeRecoveryNeeded(jobOutcome(job),missingRecoveryRefs(job).length))scheduleIncompleteRecovery(job)}}}
+ function onVisible(){if(document.hidden){stopPoll();clearPreview()}else if(peer){if(host.isConnected)paint();if(requested)void refresh();if(job&&!likesActive&&!likesPending){if(!job.link?.queueKey)job.recoveryAttempts=0;void autoUploadDirect(job);if(storeRecoveryNeeded(jobOutcome(job),missingRecoveryRefs(job).length))scheduleIncompleteRecovery(job)}}}
  document.addEventListener('visibilitychange',onVisible);window.addEventListener('online',onVisible);
  const STORE_STALL_MS=40000;let telegramRecovery=null,lastTelegramByte=0,lastTelegramRecovery=0,telegramRecoveryCount=0,queueState=null,queueReason='',idleQueueSince=0;
  const downloadTransfers=new Map();
@@ -666,12 +667,16 @@ export function mountTelegramStore({host,account,catalogProvider=()=> 'spotify',
    if(Date.now()<cooldown)throw Error('Telegram está limitando las consultas. Reintentar.');
    const c=client;if(!c)throw Error('Telegram desconectado');
    const state={last:Date.now(),bytes:0,cancelled:false};downloadTransfers.set(id,state);
-   let timer;
+   let timer,task;
    try{
-    const task=fileFrom(m,(n,total)=>{if(state.cancelled)return;if(n>state.bytes){state.bytes=n;state.last=lastTelegramByte=Date.now()}report(n,total)},state);
+    task=fileFrom(m,(n,total)=>{if(state.cancelled)return;if(n>state.bytes){state.bytes=n;state.last=lastTelegramByte=Date.now()}report(n,total)},state);
     const stalled=new Promise((_,reject)=>{timer=setInterval(()=>{if(!live()||stopped()){state.cancelled=true;reject(Error('Descarga interrumpida'));return}if(Date.now()-state.last>=STORE_STALL_MS){state.cancelled=true;reject(Error('Telegram sin bytes durante 40 segundos'))}},1000)});
     return await Promise.race([task,stalled]);
-   }catch(e){lastError=e;state.cancelled=true;if(!live()||stopped()||floodWait(e)){if(floodWait(e))cooldown=Date.now()+Math.max(30,Number(e.seconds)||60)*1000;throw e}
+   }catch(e){lastError=e;state.cancelled=true;clearInterval(timer);
+    // A watchdog rejection does not terminate downloadMedia. Keep its slot
+    // until the underlying promise settles, even when pausing or leaving Tienda.
+    if(task){let settled=false;const drained=task.then(()=>{settled=true},()=>{settled=true});await Promise.race([drained,wait(1500)]);if(!settled&&live()&&!stopped()&&navigator.onLine&&!floodWait(e)){try{await recoverTelegram(c,errorText(e))}catch(err){lastError=err}}await drained}
+    if(!live()||stopped()||floodWait(e)){if(floodWait(e))cooldown=Date.now()+Math.max(30,Number(e.seconds)||60)*1000;throw e}
     if(attempt===2)break;
     if(Date.now()-lastTelegramByte>=STORE_STALL_MS||!c.connected){try{await recoverTelegram(c,errorText(e))}catch(err){lastError=err}}
     await wait(1000*(attempt+1));
