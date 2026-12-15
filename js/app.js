@@ -890,7 +890,7 @@ const autoFlowDiagnostics=new Map();
 function clearAutoFlow(){
  const pending=new Set(player.upcomingTracks().filter(t=>t.autoFlow).map(t=>t.queueId));
  if(!pending.size)return false;
- player.cancelCrossfade();player.queue=player.queue.filter(t=>!pending.has(t.queueId));
+ if(!autoplayHandoffBusy(player)&&player.fadePending&&pending.has(player.fadePending.track?.queueId))player.cancelCrossfade();player.queue=player.queue.filter(t=>!pending.has(t.queueId));
  if(player.shufflePlan)player.shufflePlan=player.shufflePlan.filter(id=>!pending.has(id));
  player.reindex();autoFlowAttempt=null;return true;
 }
@@ -913,9 +913,15 @@ function autoplayProposal(upcoming,needed,share=noiseShare.info()){
 function rememberAutoplayDiagnostics(entries,trace){const by=new Map((trace?.selected||[]).map(v=>[v.id,v]));for(const e of entries){const v=by.get(e.id);if(v)autoFlowDiagnostics.set(e.queueId,v)}while(autoFlowDiagnostics.size>256)autoFlowDiagnostics.delete(autoFlowDiagnostics.keys().next().value)}
 function connectionsAutoplayAllowed(){const share=noiseShare.info();return !!player.track&&!recapAudio&&!deviceControl.remote()&&state.settings.autoFlow!==false&&player.repeat===0&&(!share.room||share.host)&&playbackOrigin?.kind!=='dj'&&!(playbackOrigin?.kind==='flow'&&!player.track.autoFlow)}
 function connectionsAutoplayQueue(){return player.upcomingTracks().filter(t=>t.autoFlow&&player.isPlayable(t)&&(!noiseShare.info().room||isCloudTrack(t)&&t.visible!==false))}
+// Automatic recommendations are maintenance, not transport commands. On iOS
+// the current native source and decoded tail must finish their handoff first.
+function autoplayHandoffBusy(p){return !!(p.singleMedia&&(p.bufferTail||p.fadePending?.starting))}
 function refillFlow(force=false,allowPaused=false){
  if(autoFlowGuard||!initialized||!playbackReady||!player.track||recapAudio||deviceControl.remote())return;
  if(playbackOrigin?.kind==='dj'){refillDJ(force);return}if(playbackOrigin?.kind==='flow'&&!player.track.autoFlow){refillManualFlow();return}
+ // Do not stamp this as an attempted refill: the next normal media update
+ // after the overlap ends will perform it. A real end-of-queue still refills.
+ if(autoplayHandoffBusy(player)&&!(force&&player.audio.ended&&!player.bufferTail))return;
  const share=noiseShare.info();
  if(state.settings.autoFlow===false||player.repeat!==0||share.room&&!share.host){if(clearAutoFlow())player.emit('update');return}
  if(!player.wantPlay&&!force&&!allowPaused)return;
@@ -928,7 +934,7 @@ function refillFlow(force=false,allowPaused=false){
   const radioAnchorId=active?player.track.autoFlowAnchor:player.track.id;
   // Old automatic entries must not survive a change of musical reference.
   const stale=new Set(upcoming.filter(t=>t.autoFlow&&t.autoFlowAnchor!==radioAnchorId).map(t=>t.queueId));
-  if(stale.size){player.cancelCrossfade();player.queue=player.queue.filter(t=>!stale.has(t.queueId));if(player.shufflePlan)player.shufflePlan=player.shufflePlan.filter(id=>!stale.has(id));player.reindex();upcoming=upcoming.filter(t=>!stale.has(t.queueId));player.emit('update')}
+  if(stale.size){player.queue=player.queue.filter(t=>!stale.has(t.queueId));if(player.shufflePlan)player.shufflePlan=player.shufflePlan.filter(id=>!stale.has(id));player.reindex();upcoming=upcoming.filter(t=>!stale.has(t.queueId));player.emit('update')}
   // Wait for the original collection to finish, then keep a rolling radio window.
   if(!active&&upcoming.some(t=>!t.autoFlow))return;
   // Enforce the cap on restored queues too, without changing manual entries or the current track.
