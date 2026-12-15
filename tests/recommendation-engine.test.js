@@ -256,3 +256,22 @@ test('weak family resemblance alone cannot bridge different musical styles',()=>
  const a=t('a','A',['salsa']),b=t('b','B',['salsa']),c=t('c','C',['bachata']),d=t('d','D',['cumbia']),all=[a,b,c,d];
  assert.deepEqual(ids(graphAutoplayBatch(all,[],['c','d'],[],[],a,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all)),['b']);
 });
+
+test('Dance Now radio recovers diverse English hip-hop without mandatory acoustic metadata',()=>{
+ const root={...t('root','JID',['Rap/Hip Hop'],'The Forever Story',['JID','Kenny Mason']),title:'Dance Now',recordLabel:'Dreamville/Interscope'};
+ const own=Array.from({length:12},(_,n)=>({...t('jid'+n,'JID',['Rap/Hip Hop'],'The Forever Story'),title:'The world '+n}));
+ const dominant=Array.from({length:30},(_,n)=>({...t('sav'+n,'21 Savage',['Rap/Hip Hop'],'american dream'),title:'Money Talk '+n}));
+ const others=['Travis Scott','Future','Drake','Kendrick Lamar','ScHoolboy Q','Metro Boomin','A$AP Rocky','Tyler, The Creator','Denzel Curry','Vince Staples'].flatMap((artist,n)=>Array.from({length:4},(_,k)=>({...t('near'+n+'-'+k,artist,['Rap/Hip Hop'],'Night Dreams '+n),title:'The road '+k})));
+ const wrong=Array.from({length:30},(_,n)=>({...t('wrong'+n,'Latin Artist '+n,['Rap/Hip Hop','Latin Music']),title:'Love song '+n,recordLabel:'Sony Music Latin'}));
+ const unknown=t('unknown','Unknown Artist',['Rap/Hip Hop']),all=[root,...own,...dominant,...others,...wrong,unknown],fav=ids(wrong),stats=fav.map(id=>({id,completed:99999,plays:99999,seconds:999999}));
+ const selected=graphAutoplayBatch(all,stats,fav,fav,[],root,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all);
+ assert.equal(selected.length,16);assert(new Set(selected.map(x=>x.artist)).size>=8);assert(selected.every(x=>!x.id.startsWith('wrong')&&x.id!=='unknown'));assert(selected.filter(x=>x.artist==='21 Savage').length<=4);
+ const pending=selected.slice(1).map(x=>({...x,autoFlow:true,autoFlowAnchor:root.id}));
+ const next=graphAutoplayBatch(all,stats,fav,fav,[],root,[],ids(selected),1,AUTOPLAY_TUNING_DEFAULTS,rng,all,[root,...selected],pending);
+ assert.equal(next.length,1);assert(!next[0].id.startsWith('wrong'));
+});
+test('English hip-hop broad tags never reopen a confirmed Latin conflict or an empty pool',()=>{
+ const a={...t('a','Artist A',['hip hop'],'The night'),title:'Dance Now'},b={...t('b','Artist B',['hip hop'],'The world'),title:'Love Song'},c={...t('c','Artist C',['hip hop','latin'],'The dream'),title:'Love song'},d=t('d','Artist D',['rock']);
+ const all=[a,b,c,d];assert.deepEqual(ids(graphAutoplayBatch(all,[],['c','d'],[],[],a,[],[],16,AUTOPLAY_TUNING_DEFAULTS,rng,all)),['b']);
+ assert.deepEqual(graphAutoplayBatch(all,[],['c','d'],[],[],a,[],['b'],16,AUTOPLAY_TUNING_DEFAULTS,rng,all),[]);
+});
