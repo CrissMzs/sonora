@@ -1586,3 +1586,19 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 
 .saved-membership-actions{display:flex;align-items:center;gap:6px;flex:none}.saved-membership-heading .saved-membership-close{width:34px;height:34px;min-height:34px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;color:var(--muted)}.saved-membership-close svg{width:17px;height:17px}.saved-membership-heading h3{font-size:clamp(19px,5.5vw,23px)}
 @media (orientation:landscape) and (max-height:600px){.shell>.player{grid-template-columns:minmax(100px,1fr) 36px minmax(150px,1.7fr);gap:7px}.shell .player .player-center{flex-direction:row}.shell .player .mini-like{width:36px}}
+
+/* Nøise 3.26.87 — playlist row layout, independent of generic list-line styles. */
+.library-list>.playlist-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0;min-height:66px}
+.library-list>.playlist-row>.playlist-main{display:flex;width:100%;min-width:0;gap:11px;align-items:center}
+.library-list>.playlist-row>.playlist-main>.cover{flex:0 0 49px;width:49px;height:49px}
+.library-list>.playlist-row>.playlist-main>div:last-child{flex:1 1 0;min-width:0}
+.library-list>.playlist-row>.playlist-options-anchor{flex:none;min-width:0;width:auto;display:flex;align-items:center;justify-content:flex-end;justify-self:end;gap:4px}
+.library-list>.playlist-row>.playlist-options-anchor>.icon-btn{flex:0 0 44px;width:44px;height:44px;display:grid;place-items:center;margin:0;padding:0}
+.library-list>.playlist-row>.playlist-main .playlist-row-title{min-width:0;max-width:100%;gap:6px}
+.library-list>.playlist-row>.playlist-main .playlist-row-title>strong{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.library-list>.playlist-row>.playlist-main small{display:block;line-height:1.3;white-space:normal;overflow-wrap:normal;word-break:normal}
+.library-list>.playlist-row:has(.playlist-pin-tutorial){position:relative;z-index:2;overflow:visible}
+.library-list>.playlist-row .playlist-pin-tutorial{right:0}
+.personal-playlists>.section-head>.icon-btn::before,.personal-playlists>.section-head>.icon-btn::after{content:none!important;display:none!important}
+.personal-playlists>.section-head>.icon-btn{flex:0 0 35px;min-width:35px;padding:0}
+@media(max-width:370px){.library-list>.playlist-row{gap:4px}.library-list>.playlist-row>.playlist-main{gap:9px}.library-list>.playlist-row>.playlist-options-anchor{gap:2px}}
