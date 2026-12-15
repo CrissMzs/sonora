@@ -1786,3 +1786,11 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 .integrated-cloud>.integrated-ring>.integrated-ring-icon>svg{width:16px!important;height:16px!important;max-width:16px!important;max-height:16px!important}
 .integrated-task-tip{min-width:0;box-sizing:border-box;overflow:hidden}
 .integrated-task-tip>.integrated-ring{flex:0 0 34px!important;width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;overflow:hidden!important}
+
+/* Vocal roles: fixed side per singer; independent backing keeps its anchor side. */
+#lyrics-full .lyrics-lines{padding-right:clamp(22px,5.3vw,36px)}
+#lyrics-full .lyrics-lines p[data-vocal-side=right],#car-mode .car-lyrics .lyrics-lines p[data-vocal-side=right]{text-align:right;transform-origin:right center}
+#car-mode .car-lyrics .lyrics-lines p[data-vocal-side=left]{text-align:left;transform-origin:left center}
+#lyrics-full .lyrics-full-marker[data-vocal-side=right]{left:auto;right:3px}
+.lyrics-lines .lyric-backing[data-vocal-side=right]{text-align:right}
+.lyrics-lines .lyric-backing[data-vocal-side=left]{text-align:left}

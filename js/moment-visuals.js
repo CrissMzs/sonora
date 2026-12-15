@@ -124,7 +124,7 @@ export function momentSkyPosition(position,geometry){
  const {width,height,artTop}=geometry,scale=Math.max(width/400,height/840);
  if(!(scale>0))return position;
  const dx=(400*scale-width)/2,dy=(840*scale-height)/2;
- const center=artTop-23,offset=(position.y-372)/195*5;
+ const center=artTop-30,offset=(position.y-372)/195*5;
  const x=Math.max(24,Math.min(width-24,position.x*scale-dx));
  const y=Math.max(24,center+offset);
  return {x:(x+dx)/scale,y:(y+dy)/scale}

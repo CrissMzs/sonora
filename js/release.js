@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.6',changes:Object.freeze(['Moments conserva y reabre la sesión actual sin reiniciar la cola.','Cielo continuo según la hora, luna y sol en una franja visible sobre la portada.','Card de controles compacto se mueve como una unidad.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.7',changes:Object.freeze(['Moments conserva su sesión y corrige el card compacto y la visibilidad de la luna.','Lyrics: alineación por rol vocal, coros en el lado original y sincronización intacta.'])});

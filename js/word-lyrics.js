@@ -141,8 +141,16 @@ export function vocalVisible(line,position){return Number.isFinite(position)&&po
 // Independent backing timeline. Copies attached to several lead rows represent
 // one vocal, not several. Index by actual provider timing and singer identity.
 export const backingIdentity=v=>JSON.stringify([v.time,endOf(v),v.text,v.vocalist||null,(v.words||[]).map(w=>[w.text,w.start,w.end])]);
+export function alignVocalRoles(lines){
+ const ids=new Map();let next=1;
+ const identity=v=>{const raw=Array.isArray(v?.vocalist)?v.vocalist[0]:v?.vocalist;return String(raw??'').trim().toLowerCase()};
+ const explicit=v=>{const m=identity(v).match(/^(?:v|singer[-_ ]?|vocalist[-_ ]?|role[-_ ]?)?(\d+)$/i);return m&&Number(m[1])>0?Number(m[1]):0};
+ const used=new Set();for(const line of lines||[])for(const v of [line,...(line.backing||[])]){const n=explicit(v);if(n&&v.role!=='background')used.add(n)}
+ const side=(v,fallback=false)=>{const key=identity(v),n=explicit(v);if(n)return n%2===0;if(!key)return fallback;if(!ids.has(key)){while(used.has(next))next++;ids.set(key,next);used.add(next++)}return ids.get(key)%2===0};
+ return (lines||[]).map(line=>{const right=side(line,false);return {...line,vocalRight:right,...(line.backing?.length?{backing:line.backing.map(v=>({...v,vocalRight:v.role==='background'?right:side(v,right)}))}:{})}});
+}
 export function createBackingTimeline(lines){
- const rows=Array.isArray(lines)?lines:[],voices=new Map();
+ const rows=alignVocalRoles(Array.isArray(lines)?lines:[]),voices=new Map();
  for(const [i,line] of rows.entries()){
   for(const voice of [...(line.backing||[]),...(line.role==='background'?[line]:[])]){
    if(voice.role!=='background'||endOf(voice)<=voice.time)continue;
@@ -159,10 +167,7 @@ export function createBackingTimeline(lines){
   for(let j=lo-1;j>=0&&prefix[j]>position;j--){
    const e=entries[j];if(e.end<=position)continue;
    const row=rows[index];if(row?.role==='background'&&backingIdentity(row)===e.key)continue;
-   const lead=rows[e.anchor],leadWords=lead?.words||[];
-   const wordEnd=leadWords.reduce((max,w)=>Math.max(max,Number.isFinite(w.end)?w.end:0),0);
-   const leadEnd=wordEnd>lead?.time?wordEnd:endOf(lead);
-   result.push({...e,right:index!==e.anchor||position>=leadEnd});
+   result.push({...e,right:!!rows[e.anchor]?.vocalRight});
   }
   return result.reverse()
  }};

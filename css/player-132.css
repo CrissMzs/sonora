@@ -1055,3 +1055,6 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 @media(max-height:530px){#now-playing[data-moment-period]:not(.car-active) .now-art-space{padding-top:32px}}
 @media(prefers-reduced-motion:reduce){#now-playing[data-moment-period] .connections-controls,#now-playing[data-moment-period] .moment-player-scenery svg g{transition:none!important}}
 :root[data-disable-general-motion=true] #now-playing[data-moment-period] .connections-controls,:root[data-disable-general-motion=true] #now-playing[data-moment-period] .moment-player-scenery svg g{transition:none!important}
+
+#now-playing .lyrics-lines p[data-vocal-side=right]{left:auto;right:18px;text-align:right;transform-origin:right top}
+#now-playing .lyrics-lines p.current[data-vocal-side=right]::before{left:auto;right:-18px}

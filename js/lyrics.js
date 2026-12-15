@@ -1,4 +1,4 @@
-import {hasWords,progressAt,richLines,copyLine,wordRequest,groupOverlappingVocals,vocalVisible,providerPlan,lyricCacheKey,createBackingTimeline} from './word-lyrics.js';
+import {hasWords,progressAt,richLines,copyLine,wordRequest,groupOverlappingVocals,vocalVisible,providerPlan,lyricCacheKey,createBackingTimeline,alignVocalRoles} from './word-lyrics.js';
 import {publicLyrics} from './cloud.js';
 import {createLyricShare,shareableLines} from './lyrics-share.js';
 import {createLyricWaves} from './lyric-waves.js';
@@ -183,7 +183,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   }else{v.status.textContent='';v.status.hidden=true;v.source.hidden=true}
  }
  function install(row){
-  record=row;displayLines=wordSync()?groupOverlappingVocals(row.lines||[]):row.lines||[];backingTimeline=createBackingTimeline(wordSync()?displayLines:[]);timedWords=wordSync()&&(hasWords(displayLines)||displayLines.some(x=>x.backing?.length)||backingTimeline.entries.length>0);for(const v of views)v.el.classList.toggle('lyrics-unavailable',!hasLyricText(row));sharing?.available(shareableLines(row).length>0);paintDownload();
+  record=row;displayLines=alignVocalRoles(wordSync()?groupOverlappingVocals(row.lines||[]):row.lines||[]);backingTimeline=createBackingTimeline(wordSync()?displayLines:[]);timedWords=wordSync()&&(hasWords(displayLines)||displayLines.some(x=>x.backing?.length)||backingTimeline.entries.length>0);for(const v of views)v.el.classList.toggle('lyrics-unavailable',!hasLyricText(row));sharing?.available(shareableLines(row).length>0);paintDownload();
   for(const v of views)if(v.mounted)clear(v);
   sync();
  }
@@ -228,7 +228,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
     if(v.marker){
      v.marker.hidden=!displayLines[i]?.text;
      // The marker follows only the current timed lyric, including its wrapped lines.
-     if(!v.marker.hidden){v.marker.style.setProperty('--marker-y',(current.offsetTop+3)+'px');v.marker.style.setProperty('--marker-h',Math.max(0,current.offsetHeight-6)+'px')}
+     if(!v.marker.hidden){v.marker.dataset.vocalSide=current.dataset.vocalSide;v.marker.style.setProperty('--marker-y',(current.offsetTop+3)+'px');v.marker.style.setProperty('--marker-h',Math.max(0,current.offsetHeight-6)+'px')}
     }
     if(animate&&old&&Number.isFinite(oldTop))content.scrollTop+=old.offsetTop-oldTop;
     const top=current.offsetTop+current.offsetHeight/2-content.clientHeight*.47;
@@ -285,13 +285,14 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   parent.append(frag);return nodes;
  }
  function setLineText(p,line){
+  p.dataset.vocalSide=line?.vocalRight?'right':'left';
   const rich=wordSync()&&(line?.words?.length||line?.backing?.length||line?.role==='background');
   if(p._lyricLine===line&&p._wordMode===!!rich)return;
   p._lyricLine=line;p._wordMode=!!rich;p._wordNodes=[];p._backing=[];
   if(!rich){p.textContent=line?.text||'♪';return}
   p.replaceChildren();
   const main=document.createElement('span');main.className=line.role==='background'?'lyric-lead lyric-standalone-backing':'lyric-lead';p._wordNodes=wordSpans(main,line);if(!p._wordNodes.length)main.textContent=line.text||'♪';p.append(main);
-  for(const voice of (line.backing||[]).filter(x=>x.role!=='background')){const el=document.createElement('span');el.className=voice.role==='parallel'?'lyric-backing lyric-parallel':'lyric-backing';el.hidden=true;const nodes=wordSpans(el,voice);if(!nodes.length)el.textContent=voice.text;p.append(el);p._backing.push({el,voice,nodes})}
+  for(const voice of (line.backing||[]).filter(x=>x.role!=='background')){const el=document.createElement('span');el.className=voice.role==='parallel'?'lyric-backing lyric-parallel':'lyric-backing';el.dataset.vocalSide=voice.vocalRight?'right':'left';el.hidden=true;const nodes=wordSpans(el,voice);if(!nodes.length)el.textContent=voice.text;p.append(el);p._backing.push({el,voice,nodes})}
  }
  function paintNodes(nodes,position){
   for(const item of nodes||[]){
@@ -331,7 +332,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
    // destination changes, the lane changes parent, or the view is resized.
    if(was!==entry.right||changed||instant||item.width!==item.row.clientWidth){
     item.width=item.row.clientWidth;
-    const space=Math.max(0,item.row.clientWidth-item.ink.offsetWidth),x=entry.right?space:v===carView?space/2:0;
+    const space=Math.max(0,item.row.clientWidth-item.ink.offsetWidth),x=entry.right?space:0;
     item.ink.style.setProperty('--backing-x',x+'px');
    }
    paintNodes(item.words,position);
