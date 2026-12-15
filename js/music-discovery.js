@@ -318,7 +318,7 @@ function queueArtistCounts(tracks){const counts=new Map();for(const t of tracks)
 const canQueueArtist=(counts,names)=>names.every(a=>(counts.get(a)||0)<AUTOPLAY_ARTIST_CAP);
 // Preserve order and retain the first four automatic entries per credited artist.
 export function autoplayQueueOverflow(tracks){const counts=new Map(),overflow=[];for(const t of tracks){if(!t.autoFlow)continue;const names=queueArtistNames(t);if(!canQueueArtist(counts,names)){overflow.push(t);continue}for(const a of names)add(counts,a)}return overflow}
-function sequence(i,rows,{limit,previous=null,continuity=.75,variety=.55,discovery=.25,model,strict=false,novelEvery=0,preferRoot=false,freedom=0,trace=null,radioBalance=null,radioQueue=null,linkBetween=transition,intensityWeight=1}){
+function sequence(i,rows,{limit,previous=null,continuity=.75,variety=.55,discovery=.25,model,strict=false,novelEvery=0,preferRoot=false,freedom=0,trace=null,radioBalance=null,radioQueue=null,linkBetween=transition,intensityWeight=1,adaptiveRadio=false}){
  const out=[],counts=new Map(),albums=new Map(),window=radioBalance?radioBalance.slice(-16):null,queueCounts=radioQueue===null?null:queueArtistCounts(radioQueue);const allowed=r=>!queueCounts||canQueueArtist(queueCounts,[...new Set(r.p.names.filter(Boolean))]);if(queueCounts)rows=rows.filter(allowed);let freshCount=0,related=0;if(window)rows.sort((a,b)=>(b.musicalScore??b.score)-(a.musicalScore??a.score)||String(a.p.id).localeCompare(String(b.p.id)));else sortRows(rows);
  const pool=rows.slice(0,Math.max(240,limit*12)),pooled=new Set(pool.map(r=>r.p.id));
  // Reserve compatible rows even when global taste favors another large cluster.
@@ -328,14 +328,19 @@ function sequence(i,rows,{limit,previous=null,continuity=.75,variety=.55,discove
  if(preferRoot&&freedom>0){const seen=new Set(pool.map(r=>r.p.id));for(const r of rows)if(!r.root&&!seen.has(r.p.id)){pool.push(r);if(pool.length>=Math.max(280,limit*14))break}}
  while(pool.length&&out.length<limit){
   const n=out.length+1,links=pool.map(r=>linkBetween(i,previous,r.p)),ok=(r,k)=>allowed(r)&&(!strict||!previous||links[k]!==null&&links[k]>=.48);
-  const quality=window?max(pool.filter(ok).map(r=>r.radioQuality??0)):0,near=r=>r.radioQuality==null||r.radioQuality>=quality-.08;
+  const quality=window?max(pool.filter(ok).map(r=>r.radioQuality??0)):0;
+  // Widen the quality window only over independently admitted tracks. A
+  // shortage of distinct artists is not a reason to relax musical admission.
+  const topArtists=adaptiveRadio?new Set(pool.filter((r,k)=>ok(r,k)&&(r.radioQuality??0)>=quality-.08).map(r=>r.p.main)):null;
+  const qualityWindow=adaptiveRadio&&topArtists.size<Math.min(5,Math.max(3,limit-out.length))?.24:.08;
+  const near=r=>r.radioQuality==null||r.radioQuality>=quality-qualityWindow;
   const windowCounts=new Map();if(window)for(const name of window)add(windowCounts,name);const load=r=>windowCounts.get(r.p.main)||0,viable=window?pool.filter((r,k)=>ok(r,k)&&near(r)):[],minLoad=viable.length?Math.min(...viable.map(load)):0,tail=window?.at(-1),other=window&&viable.some(r=>r.p.main!==tail&&load(r)<=minLoad+1);
   const explore=novelEvery?n%novelEvery===0:freshCount<Math.floor(n*discovery);
   const hasNew=explore&&pool.some((r,k)=>ok(r,k)&&!model.heard.has(r.p.id)&&(r.musicalScore??r.score)>=(rows[0]?.musicalScore??rows[0]?.score??0)-1.4);
   const knownOpportunity=novelEvery&&!explore&&pool.some((r,k)=>ok(r,k)&&model.heard.has(r.p.id));
   const wantRelated=preferRoot&&out.length>0&&related<Math.floor(n*freedom*.70)&&pool.some((r,k)=>!r.root&&ok(r,k));
   const first=preferRoot&&!out.length&&pool.some((r,k)=>r.root&&ok(r,k));let best=-1,value=-Infinity,bestDetail=null;const alternatives=[];
-  for(let k=0;k<pool.length;k++){const r=pool[k],p=r.p;if(!ok(r,k)||first&&!r.root||wantRelated&&r.root)continue;if(window&&(!near(r)||load(r)>minLoad+1||other&&r.p.main===tail))continue;const link=links[k],fresh=!model.heard.has(p.id),balance=window?load(r)*(r.radioQuality==null?.65+variety*.75:.24+variety*.36):0,intensity=(intensityWeight===1?intensityAffinity(previous,p):flowIntensityScore(previous,p)*intensityWeight)*continuity,transitionWeight=(link===null?-.1:link-.35)*continuity*1.55,artistRepeat=((counts.get(p.main)||0)*.18+(previous?.main===p.main?.20:0))*variety,albumRepeat=(albums.get(p.albumKey)||0)*variety*.10,newBonus=hasNew&&fresh?(r.radioQuality==null?.85:.015):0,knownBonus=knownOpportunity&&!fresh?.32:0,discoveryBonus=fresh?discovery*(window?.015:.12):0,v=r.score-balance+intensity+transitionWeight-artistRepeat-albumRepeat+newBonus+knownBonus+discoveryBonus;
+  for(let k=0;k<pool.length;k++){const r=pool[k],p=r.p;if(!ok(r,k)||first&&!r.root||wantRelated&&r.root)continue;if(window&&(!near(r)||load(r)>minLoad+1||other&&r.p.main===tail))continue;const link=links[k],fresh=!model.heard.has(p.id),balance=window?load(r)*(r.radioQuality==null?.65+variety*.75:adaptiveRadio?.65+variety*.75:.24+variety*.36):0,intensity=(intensityWeight===1?intensityAffinity(previous,p):flowIntensityScore(previous,p)*intensityWeight)*continuity,transitionWeight=(link===null?-.1:link-.35)*continuity*1.55,artistRepeat=((counts.get(p.main)||0)*.18+(previous?.main===p.main?.20:0))*variety,albumRepeat=(albums.get(p.albumKey)||0)*variety*.10,newBonus=hasNew&&fresh?(r.radioQuality==null?.85:.015):0,knownBonus=knownOpportunity&&!fresh?.32:0,discoveryBonus=fresh?discovery*(window?.015:.12):0,v=r.score-balance+intensity+transitionWeight-artistRepeat-albumRepeat+newBonus+knownBonus+discoveryBonus;
    if(trace&&r.radio){const alt={id:p.id,title:p.t.title,artist:i.labels.get(p.main)||p.t.artist,score:v,base:r.score};if(alternatives.length<4||v>alternatives.at(-1).score){alternatives.push(alt);alternatives.sort((x,y)=>y.score-x.score);if(alternatives.length>4)alternatives.pop()}}
    if(v>value){value=v;best=k;if(trace&&r.radio)bestDetail={previousId:previous?.id||null,previousTitle:previous?.t.title||null,link,artistLoad:load(r),components:{balance:-balance,intensity,transition:transitionWeight,artistRepeat:-artistRepeat,albumRepeat:-albumRepeat,newBonus,knownBonus,discoveryBonus}}}}
   if(best<0&&strict&&previous){const next=rows.find(r=>!pooled.has(r.p.id)&&allowed(r)&&(linkBetween(i,previous,r.p)??0)>=.48);if(next){pooled.add(next.p.id);pool.push(next);continue}}
@@ -499,7 +504,7 @@ function radioSubtype(i,p){
  const album=dominant(i.albums.get(p.albumKey)?.styles,1),artist=dominant(i.artists.get(p.main)?.styles,2);
  const result=album.size?album:artist;cache.set(p.id,result);return result
 }
-function radioAdmission(i,root,p,{style,audio,album,primary,primaryRelation,rootScene,scene,strictRadio}){
+function radioAdmission(i,root,p,{style,audio,album,primary,primaryRelation,rootScene,scene,rootCue,englishEvidence,strictRadio}){
  if(!strictRadio)return null;
  const x=radioSubtype(i,root),y=radioSubtype(i,p),sameSubtype=[...x].some(k=>y.has(k));
  if(x.size&&y.size&&!sameSubtype)return 'substyleConflict';
@@ -511,15 +516,18 @@ function radioAdmission(i,root,p,{style,audio,album,primary,primaryRelation,root
  // Specific styles need direct corroboration, not merely a shared family.
  if(x.size&&!sameSubtype&&!album&&!(connected&&measured&&style?.raw>=.65))return 'substyleUnverified';
  const genericUrban=!!(rootScene||scene)&&(!exact&&!sameSubtype)&&(a.some(k=>radioGenericUrban.has(k))||b.some(k=>radioGenericUrban.has(k)));
- if(genericUrban&&!album&&!connected&&!measured)return 'genericUrbanUnverified';
- if(!exact&&!sameSubtype&&taxMatch<.76&&!album&&!connected&&!measured)return 'musicalEvidence';
+ // Recover Selection's scene-based discovery: compatible English rap with
+ // corroborating recording/catalogue language is valid even without BPM.
+ const englishMatch=rootScene==='hip-hop'&&scene==='hip-hop'&&rootCue==='en'&&englishEvidence&&style?.raw>=.68&&style.score>=.60;
+ if(genericUrban&&!album&&!connected&&!measured&&!englishMatch)return 'genericUrbanUnverified';
+ if(!exact&&!sameSubtype&&taxMatch<.76&&!album&&!connected&&!measured&&!englishMatch)return 'musicalEvidence';
  return null;
 }
 // A concrete dance/urban substyle cannot be replaced by a generic scene tag or listening history.
 function radioSpecificUrban(p){return p.styles.some(g=>/\b(?:perreo|dembow|reggaeton mexicano|reggaeton mexa|reggaeton chileno|reggaeton colombiano|latin trap|trap latino)\b/.test(g))}
 function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random,diversitySeeds,queueSeeds,trace=null,strictRadio=true){
  const root=i.info(anchor),a=tuning.artistSimilarity/100,g=tuning.genreSimilarity/100,c=tuning.continuity/100,v=tuning.variety/100,d=tuning.discovery/100;
- const memo=new Map(),roots=new Set(root.names),relations=i.relations(roots,1),co=coPlaylist(playlists,new Set([root.id])),manual=seeds.filter(t=>t?.id!==root.id&&!t.autoFlow).slice(-12).map(t=>i.info(t)).filter(p=>(radioStyle(i,root,p,memo)?.score??0)>=.58);
+ const memo=new Map(),roots=new Set(root.names),relations=i.relations(roots,1),extended=strictRadio?i.relations(roots,2):relations,co=coPlaylist(playlists,new Set([root.id])),manual=seeds.filter(t=>t?.id!==root.id&&!t.autoFlow).slice(-12).map(t=>i.info(t)).filter(p=>(radioStyle(i,root,p,memo)?.score??0)>=.58);
  const evidence=radioSceneEvidence(i),rows=[],floor=g>=.9?.85:g>=.75?.70:g>=.35?.62:.55,rootScene=radioTrackScene(i,root,evidence),rootLanguage=radioLanguage(root.t),rootCue=radioTrackCue(root,evidence);
  for(const p of pool){
   const primary=!!root.main&&root.main===p.main,same=sameArtist(root,p),album=primary&&root.albumKey===p.albumKey,primaryRelation=relations.scores.get(p.main)||0,rel=max(p.names.map(n=>relations.scores.get(n)||0)),style=radioStyle(i,root,p,memo),audio=radioAudio(root,p),sharedBroad=root.raw.some(x=>p.raw.includes(x)),coSignal=co.get(p.id)||0;
@@ -527,9 +535,11 @@ function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random,div
   const contradiction=style!==null&&style.confidence>=.78&&style.best===0;
   const close=style!==null&&style.score>=floor,artistEvidence=same||rel>=.76;
   const supportedUnknown=!contradiction&&(album||same&&(style===null||style.best>=.60)||rel>=.76&&style!==null&&style.score>=floor-.06&&style.raw>=.50);
-  const cue=radioTrackCue(p,evidence),cueConflict=!!(rootScene&&rootCue&&cue&&rootCue!==cue),sceneUnproven=(sceneUnknown||rootScene==='hip-hop'&&rootCue==='en'&&!cue&&rel<.76)&&!album&&!same;
+  const cue=radioTrackCue(p,evidence),cueConflict=!!(rootScene&&rootCue&&cue&&rootCue!==cue),network=extended.scores.get(p.main)||0;
+  const englishEvidence=cue==='en'||!cue&&network>=.43;
+  const sceneUnproven=(sceneUnknown||rootScene==='hip-hop'&&rootCue==='en'&&!cue&&rel<.76&&!(strictRadio&&englishEvidence))&&!album&&!same;
   const substyleConflict=!strictRadio&&radioSpecificUrban(root)&&!album&&(!style||style.raw<.76)&&!(audio.strong>=2&&audio.score>=.78&&style?.raw>=.65);
-  const admission=radioAdmission(i,root,p,{style,audio,album,primary,primaryRelation,rootScene,scene,strictRadio});
+  const admission=radioAdmission(i,root,p,{style,audio,album,primary,primaryRelation,rootScene,scene,rootCue,englishEvidence,strictRadio});
   const reason=sceneConflict?'scene':languageConflict||cueConflict?'language':sceneUnproven?'sceneUnknown':substyleConflict?'substyle':(!close&&!supportedUnknown||contradiction)?'genre':g>=.9&&!close?'strictGenre':a>=.9&&!same&&!(close&&(style.raw>=.85||rel>=.76))?'strictArtist':audio.strong>=2&&audio.score<.28&&!album?'audio':admission;
   if(reason&&!trace?.inspectOnly)continue;
   const affinity=style?.score??0,artist=(strictRadio?primary:same)?1:Math.max(strictRadio?primaryRelation:rel,affinity*.65),context=manual.length?manual.reduce((n,p2)=>n+(radioStyle(i,p2,p,memo)?.score??0),0)/manual.length:0;
@@ -549,7 +559,7 @@ function radioPolicy(i,pool,model,playlists,anchor,seeds,tuning,limit,random,div
  // popular unrelated recordings never get injected simply to fill sixteen.
  const last=queueSeeds.length?i.info(queueSeeds.at(-1)):null,previous=last&&(radioStyle(i,root,last,memo)?.score??0)>=floor&&(!rootScene||radioTrackScene(i,last,evidence)===rootScene)?last:root;
  const eligible=rows;
- return sequence(i,eligible,{limit,previous,continuity:c,variety:v,discovery:d,model,trace,radioBalance:(diversitySeeds??[]).filter(t=>t?.id).map(t=>i.info(t).main),radioQueue:queueSeeds,strict:true,linkBetween:(index,x,y)=>{const sx=radioTrackScene(index,x,evidence),sy=radioTrackScene(index,y,evidence),lx=radioLanguage(x.t),ly=radioLanguage(y.t);if(sx&&sy&&sx!==sy||lx&&ly&&lx!==ly)return 0;const style=radioStyle(index,x,y,memo),audio=radioAudio(x,y);return style===null?(sameArtist(x,y)?.65:null):Math.min(1,style.score*.85+(audio.score??style.score)*.15)}});
+ return sequence(i,eligible,{limit,previous,continuity:c,variety:v,discovery:d,model,trace,radioBalance:(diversitySeeds??[]).filter(t=>t?.id).map(t=>i.info(t).main),radioQueue:queueSeeds,strict:true,adaptiveRadio:strictRadio,linkBetween:(index,x,y)=>{const sx=radioTrackScene(index,x,evidence),sy=radioTrackScene(index,y,evidence),lx=radioLanguage(x.t),ly=radioLanguage(y.t);if(sx&&sy&&sx!==sy||lx&&ly&&lx!==ly)return 0;const style=radioStyle(index,x,y,memo),audio=radioAudio(x,y);return style===null?(sameArtist(x,y)?.65:null):Math.min(1,style.score*.85+(audio.score??style.score)*.15)}});
 }
 export function normalizeMusicYear(v){const s=String(v??'').trim();return /^(?:18|19|20)\d{2}$/.test(s)?s:''}
 export function trackReleaseYear(t){for(const value of [t?.year,t?.musicMetadata?.year,t?.release_date,t?.musicMetadata?.release_date]){const y=normalizeMusicYear(String(value??'').slice(0,4));if(y)return y}return ''}
