@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.93',changes:Object.freeze(['Conectar Spotify junto a Reintentar en los avisos de la Tienda integrada.','La conexión manual inicia una autorización nueva, en lugar de reutilizar el token anterior.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.26.94',changes:Object.freeze(['Corregido el límite de consultas de álbumes de Spotify: máximo 10 por página.','Los errores de Spotify identifican la operación y el motivo comunicado por la API.'])});

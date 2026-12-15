@@ -1190,7 +1190,7 @@ async function fetchIntegratedArtist(name,{retry=false,selectedId=null}={}){
   const result=await spotifyGet('/search?type=artist&limit=10&q='+encodeURIComponent('artist:'+name),token,fetch,c.signal);
   const exact=[...new Map((result.artists?.items||[]).filter(x=>integratedId(x.id)&&nameKey(x.name)===key).map(x=>[x.id,x])).values()];
   if(!exact.length){entry.status='error';entry.message='No se encontró el artista en Spotify.';return}
-  const albumPath=artist=>'/artists/'+artist.id+'/albums?include_groups=album,single&limit=20';
+  const albumPath=artist=>'/artists/'+artist.id+'/albums?include_groups=album,single&limit=10';
   let chosen=selectedId?exact.find(x=>x.id===selectedId):exact.length===1?exact[0]:null;
   if(!chosen&&exact.length>1){
    const groups=splitArtistAlbums(collectionTracks('artist',name),name).own;

@@ -43,7 +43,12 @@ export async function spotifyGet(path,token,request=fetch,signal){
  if(r.status===401){clearSpotifyAuthorization();const e=Error('La sesión de Spotify expiró. Vuelve a conectar.');e.code='spotify_expired';throw e}
  if(r.status===403||r.status===404){const e=Error('Spotify rechazó la consulta (HTTP '+r.status+').');e.status=r.status;throw e}
  if(r.status===429)throw Error('Spotify limitó las consultas. Reintenta después de '+(r.headers?.get('Retry-After')||'unos')+' segundos.');
- if(!r.ok)throw Error('Spotify HTTP '+r.status);return r.json();
+ if(!r.ok){
+  // Report the operation and API error without exposing authorization data.
+  let reason='';try{const data=await r.json();if(typeof data?.error?.message==='string')reason=data.error.message.slice(0,500).replace(/https?:\/\/\S+/gi,'[URL]').replace(/\b(?:Bearer|access_token|refresh_token|client_secret)\s*[:=]?\s*[^\s,;]+/gi,'[credencial]').replace(/[\r\n\t]+/g,' ').slice(0,220)}catch{}
+  const endpoint=path.split('?')[0],operation=endpoint==='/search'?'Búsqueda':/^\/artists\/[^/]+\/albums$/.test(endpoint)?'Álbumes del artista':/^\/albums\/[^/]+\/tracks$/.test(endpoint)?'Canciones del álbum':/^\/albums\/[^/]+$/.test(endpoint)?'Datos del álbum':'Consulta';
+  const e=Error(operation+' · Spotify HTTP '+r.status+(reason?' · '+reason:''));e.status=r.status;throw e
+ }return r.json();
 }
 export async function playlistWrite(path,token,method,body,request=fetch,signal){
  const r=await request(API+path,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal});
