@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.9',changes:Object.freeze(['Nøise DNA comparte el motor de líneas y burbujas de Connections, generación vertical progresiva y texto animado del DJ.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.27.10',changes:Object.freeze(['Nøise Data de canciones incluye tres preguntas de seguimiento, respuestas breves y logo animado del DJ.','Preguntas guardadas localmente y reveladas después de la descripción.'])});

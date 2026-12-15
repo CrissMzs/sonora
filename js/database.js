@@ -54,7 +54,7 @@ export async function removeNeuralStem(scope,id,mode){
 // Generated descriptions are private to this browser/account, not synced.
 const noiseDataKey=(scope,kind,id)=>'noise-data:v1:'+JSON.stringify([scope,kind,String(id)]);
 export const getNoiseData=(scope,kind,id)=>tx('state','readonly',s=>s.get(noiseDataKey(scope,kind,id)));
-export const putNoiseData=(scope,kind,id,value)=>tx('state','readwrite',s=>s.put({text:String(value.text).slice(0,12000),provider:value.provider,at:Date.now()},noiseDataKey(scope,kind,id)));
+export const putNoiseData=(scope,kind,id,value)=>tx('state','readwrite',s=>s.put({text:String(value.text).slice(0,12000),provider:value.provider,...(kind==='song'&&Array.isArray(value.questions)?{questions:value.questions.filter(q=>typeof q==='string').slice(0,3).map(q=>q.slice(0,85))}:{}),at:Date.now()},noiseDataKey(scope,kind,id)));
 
 const genreJobKey=scope=>'noise.genre-sync.v1.'+scope;
 export const getGenreJob=scope=>tx('state','readonly',s=>s.get(genreJobKey(scope)));

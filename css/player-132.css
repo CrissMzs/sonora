@@ -1061,3 +1061,14 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 
 /* No transition during the first painted frame: avoids the daylight flash at night. */
 #now-playing[data-moment-period] .moment-player-scenery:not([data-mv-ready=true]) svg g{transition:none!important}
+
+/* Song Data: use the same DJ mark and speech animation, without touching DJ playback. */
+[data-noise-data="song"] .noise-data-mark>.dj-brand-wave{display:block;width:26px;height:28px;color:inherit;overflow:visible}
+[data-noise-data="song"] .noise-data-mark .dj-brand-wave rect{fill:currentColor;stroke:none;transform-box:fill-box;transform-origin:center}
+[data-noise-data="song"] .noise-data-mark .dj-svg-beta{display:none}
+.noise-data-questions{display:flex;flex-direction:column;gap:7px;margin-top:14px}
+.noise-data-questions[hidden]{display:none!important}
+.noise-data-questions>small{font-size:11px;color:var(--muted)}
+.noise-data-questions>button{font-size:12px;line-height:1.35;text-align:left;white-space:normal;overflow-wrap:anywhere;align-self:stretch;padding:9px 12px;border-radius:12px;color:var(--text)}
+.noise-data-questions>button[aria-busy=true]{color:var(--accent);opacity:.7}
+.noise-data-answer{max-width:min(310px,calc(100vw - 24px));white-space:normal}
