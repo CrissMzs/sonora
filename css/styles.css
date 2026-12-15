@@ -1544,3 +1544,6 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 .capsule-cover .capsule-graphic{width:100%;height:auto;display:block}
 @media(min-width:761px){.personal-library{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.personal-library-shortcuts,.personal-playlists,.personal-library>section{grid-column:1/-1}.library-sessions-hero,.library-favorites-hero{min-height:156px}}
 @media(max-width:350px){.library-fav-mosaic{width:66px}.personal-library-shortcuts .hub-row{gap:5px;padding:8px}}
+
+/* Personal playlist ordering. */
+.playlist-pin{flex:none;color:var(--muted);width:36px;height:36px;display:grid;place-items:center;border-radius:12px}.playlist-pin svg{width:19px;height:19px}.playlist-pin.pinned{color:var(--accent);background:var(--accent-soft)}.playlist-pin.pinned svg{fill:var(--accent-soft)}.playlist-pin-count{font-size:11px;color:var(--muted);font-weight:500;white-space:nowrap;letter-spacing:0;margin-left:5px}.playlist-detail-actions .playlist-pin{width:44px;height:44px;background:var(--soft)}.playlist-detail-actions .playlist-pin.pinned{background:var(--accent-soft)}.session-card strong{text-transform:capitalize}

@@ -1,3 +1,4 @@
+import {playlistOrder,mergePlaylistOrder,withPlaylistOrder,normalizePlaylistPins} from './playlist-library-order.js';
 import * as cloud from './cloud.js';import {artistNames,artistText,nameKey,preferredName,canonicalNames,canonicalArtists} from './music-metadata.js';
 import {trackGenres} from './library-index.js';
 import {musicGenreKeys} from './music-discovery.js';
@@ -12,13 +13,18 @@ const list=v=>Array.isArray(v)?v:[];
 const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const index=rows=>new Map(list(rows).filter(p=>p&&typeof p.id==='string').map(p=>[p.id,p]));
-const normalized=v=>({playlists:[...index(v?.playlists).values()],favorites:[...new Set(list(v?.favorites).filter(x=>typeof x==='string'))]});
+const normalized=v=>({playlists:normalizePlaylistPins([...index(v?.playlists).values()]),favorites:[...new Set(list(v?.favorites).filter(x=>typeof x==='string'))]});
 const storageKey=uid=>'sonora.sync.v2.'+uid;
 const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'null')}catch{return null}};
 const safeId=v=>typeof v==='string'&&v.length>0&&v.length<=150;
 function changes(before,after){
  const out=[],a=index(before.playlists),b=index(after.playlists);
- for(const id of new Set([...a.keys(),...b.keys()]))if(!same(a.get(id),b.get(id)))out.push({kind:'p',id,value:b.get(id)||null});
+ for(const id of new Set([...a.keys(),...b.keys()])){
+  const before=a.get(id),after=b.get(id);if(same(before,after))continue;
+  if(before&&after){const {libraryOrder:x,...old}=before,{libraryOrder:y,...next}=after;
+   if(same(old,next)){out.push({kind:'o',id,value:playlistOrder(after)});continue}}
+  out.push({kind:'p',id,value:after||null});
+ }
  const x=new Set(before.favorites),y=new Set(after.favorites);
  for(const id of new Set([...x,...y]))if(x.has(id)!==y.has(id))out.push({kind:'f',id,value:y.has(id)});
  return out;
@@ -26,10 +32,11 @@ function changes(before,after){
 function apply(base,ops){
  const p=index(base.playlists),f=new Set(base.favorites);
  for(const op of ops){
-  if(op.kind==='p'){if(op.seed&&p.has(op.id))continue;if(op.value)p.set(op.id,op.value);else p.delete(op.id)}
+  if(op.kind==='p'){if(op.seed&&p.has(op.id))continue;if(op.value)p.set(op.id,withPlaylistOrder(op.value,mergePlaylistOrder(p.get(op.id),op.value)));else p.delete(op.id)}
+  if(op.kind==='o'&&p.has(op.id)){const old=p.get(op.id);p.set(op.id,withPlaylistOrder(old,mergePlaylistOrder(old,{libraryOrder:op.value})))}
   if(op.kind==='f'){if(op.value)f.add(op.id);else f.delete(op.id)}
  }
- return {playlists:[...p.values()],favorites:[...f]};
+ return {playlists:normalizePlaylistPins([...p.values()]),favorites:[...f]};
 }
 // Each device owns its counters; taking maxima is idempotent on retries.
 export function mergeStats(a,b){
@@ -69,12 +76,12 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
   const upgraded=j.syncProtocol===1&&Array.isArray(j.dirty)&&Object.hasOwn(j,'version');dirty=new Set(upgraded?j.dirty.filter(k=>statIndex.has(k)):[...statIndex.keys()]);j.version=upgraded?j.version:null;j.syncProtocol=1;
   status='pending';applyLibrary(copy(j.view));persist();schedule(0);
  }
- function capture(){
+ function capture({defer=false}={}){
   if(!j||!uid)return true;
   const view=normalized(getLibrary()),ops=changes(j.view,view);if(!ops.length)return lastError==='No hay espacio para guardar los cambios pendientes'?persist():true;
   const pending=new Map(j.pending.map(op=>[op.kind+':'+op.id,op]));
-  for(const op of ops)pending.set(op.kind+':'+op.id,{...op,rev:crypto.randomUUID()});
-  j.pending=[...pending.values()];j.view=copy(view);status='pending';const stored=persist();schedule(900);return stored;
+  for(const op of ops){const key=op.kind+':'+op.id;if(op.kind==='p'&&!op.value)pending.delete('o:'+op.id);if(op.kind==='o'){const prev=pending.get(key);if(prev)op.value=mergePlaylistOrder({libraryOrder:prev.value},{libraryOrder:op.value})}pending.set(key,{...op,rev:crypto.randomUUID()})}
+  j.pending=[...pending.values()];j.view=copy(view);status='pending';const stored=persist();if(!defer)schedule(900);return stored;
  }
  function record(track,seconds,local,plays,day=dayKey(),loopMax=0,signal=null){
   if(!j||!uid||!track||!safeId(track.id))return;
@@ -138,8 +145,8 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
  return {init,capture,record,annotate,flush,leave,stats:()=>j?.stats||[],info:()=>({status,lastError,lastSynced,pending:(j?.pending.length||0)+dirty.size}),device};
 }
 // Measure media advancement, not time spent on the page or jumps on the seek bar.
-export function listenTracker(player,record,{onDecision=()=>{},scope=()=>null}={}){
- let prev=null,session='',listened=0,counted=false,buffer=null,loopId='',loopDay='',loopCount=0;
+export function listenTracker(player,record,{onDecision=()=>{},onListen=()=>{},scope=()=>null}={}){
+ let prev=null,session='',listened=0,counted=false,heard=false,buffer=null,loopId='',loopDay='',loopCount=0;
  let audio=player.audio,decision=null;
  function finishDecision(reason){const d=decision;decision=null;if(!d||d.scope!==scope()||d.failed)return;const duration=d.duration;if(!(duration>0)||d.seconds<1)return;
   const coverage=d.intervals.reduce((n,v)=>n+v[1]-v[0],0)/duration;
@@ -147,11 +154,11 @@ export function listenTracker(player,record,{onDecision=()=>{},scope=()=>null}={
   onDecision(d.track,kind,d.day)
  }
  function cover(from,to){if(!decision||to<=from)return;const ranges=decision.intervals;let a=Math.max(0,from),b=Math.min(decision.duration,to);if(b<=a)return;let i=0;while(i<ranges.length&&ranges[i][1]<a)i++;let j=i;while(j<ranges.length&&ranges[j][0]<=b){a=Math.min(a,ranges[j][0]);b=Math.max(b,ranges[j][1]);j++}ranges.splice(i,j-i,[a,b])}
- function flush(){if(buffer){const b=buffer;buffer=null;record(b.track,b.seconds,b.local,b.plays,b.day,b.loopMax||0,b.slot,b.entryKey)}}
+ function flush(){if(buffer){const b=buffer;buffer=null;if(b.scope!==scope())return;record(b.track,b.seconds,b.local,b.plays,b.day,b.loopMax||0,b.slot,b.entryKey)}}
  function reset(){prev=null}
  function sample(){
   const t=player.track,now=performance.now(),position=audio.currentTime,key=t?player.generation+':'+t.id:'';
-  if(key!==session){flush();finishDecision('switch');if(t?.id!==loopId){loopId=t?.id||'';loopCount=0}session=key;listened=0;counted=false;prev=null}
+  if(key!==session){flush();finishDecision('switch');if(t?.id!==loopId){loopId=t?.id||'';loopCount=0}session=key;listened=0;counted=false;heard=false;prev=null}
   if(!t||audio.paused||audio.seeking||audio.readyState<2||!Number.isFinite(position)){prev=null;return}
   const clock=new Date(),date=dayKey(clock),slot=Math.floor(clock.getHours()/6),local=!!player.url;
   const duration=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:Number(t.duration)||0;if(!decision&&duration>0)decision={track:t,scope:scope(),day:date,duration,seconds:0,intervals:[],failed:false};
@@ -159,10 +166,10 @@ export function listenTracker(player,record,{onDecision=()=>{},scope=()=>null}={
    const wall=(now-prev.now)/1000,delta=position-prev.position,rate=Math.abs(audio.playbackRate)||1;
    // Long background intervals and seeks are bounded by elapsed wall time.
    if(wall>0&&delta>0&&delta<=wall*rate+1.0&&wall<=120){
-    const seconds=Math.min(delta/rate,wall+.15);listened+=seconds;if(decision){decision.seconds+=seconds;cover(prev.position,position)}
+    const seconds=Math.min(delta/rate,wall+.15);listened+=seconds;if(!heard&&listened>=1){heard=true;onListen(t,key)}if(decision){decision.seconds+=seconds;cover(prev.position,position)}
     const play=!counted&&listened>=Math.min(30,Math.max(1,(Number(t.duration)||30)*.8))?1:0;if(play){counted=true;if(loopDay!==date||loopId!==t.id){loopDay=date;loopId=t.id;loopCount=0}loopCount++}
-    if(buffer&&(buffer.track.id!==t.id||buffer.day!==date||buffer.slot!==slot||buffer.local!==local))flush();
-    if(!buffer)buffer={track:t,day:date,slot,local,seconds:0,plays:0,entryKey:key};
+    if(buffer&&(buffer.track.id!==t.id||buffer.day!==date||buffer.slot!==slot||buffer.local!==local||buffer.scope!==scope()))flush();
+    if(!buffer)buffer={track:t,day:date,slot,local,seconds:0,plays:0,entryKey:key,scope:scope()};
     buffer.seconds+=seconds;buffer.plays+=play;if(play)buffer.loopMax=Math.max(buffer.loopMax||0,loopCount);if(buffer.seconds>=5||play)flush();
    }
   }
@@ -171,11 +178,11 @@ export function listenTracker(player,record,{onDecision=()=>{},scope=()=>null}={
  const bound=new WeakSet();function bind(a){
   if(bound.has(a))return;bound.add(a);
   a.addEventListener('timeupdate',()=>{if(a===audio)sample()});
-  for(const event of ['seeking','waiting','pause','emptied','error'])a.addEventListener(event,()=>{if(a===audio){if(event==='error'&&decision)decision.failed=true;flush();reset()}});
+  for(const event of ['seeking','waiting','pause','emptied','error'])a.addEventListener(event,()=>{if(a===audio){if(event==='error'&&decision)decision.failed=true;if(event==='pause')heard=false;flush();reset()}});
   a.addEventListener('playing',()=>{if(a===audio){reset();sample()}});
   a.addEventListener('ended',()=>{if(a===audio){flush();finishDecision('ended');reset();session='';listened=0;counted=false}});
  }
  bind(audio);player.addEventListener('beforeaudiochange',()=>{flush();reset()});player.addEventListener('audiochange',()=>{audio=player.audio;bind(audio);reset()});
  player.addEventListener('track',()=>{flush();finishDecision('switch');reset();if(player.track?.id!==loopId){loopId=player.track?.id||'';loopCount=0}session='';listened=0;counted=false});
- return {flush,reset(){flush();decision=null;prev=null;session='';listened=0;counted=false;loopId='';loopDay='';loopCount=0}};
+ return {flush,reset(){flush();decision=null;prev=null;session='';listened=0;counted=false;heard=false;loopId='';loopDay='';loopCount=0}};
 }
