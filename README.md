@@ -1,8 +1,10 @@
-# Nøise 3.29.1
+# Nøise 3.29.2
+
+- Portadas animadas activadas por defecto para configuraciones nuevas o sin preferencia guardada. Se mantiene cualquier elección anterior. Etiqueta BETA compacta junto al título.
 
 - Portadas animadas privadas por cuenta y dispositivo; la biblioteca, las portadas originales y las demás pantallas no cambian. Durante cada cambio de canción se muestra la carátula estática y se libera el decodificador del vídeo hasta que termina el giro o la mezcla. La animación vuelve desde IndexedDB al terminar. Las entradas BETA anteriores sin cuenta no se reutilizan para evitar compartirlas entre usuarios.
 
-- Portadas animadas BETA (Ajustes > Apariencia, desactivadas inicialmente): integración con [Apple Music Animated Artworks de m8tec](https://github.com/m8tec/apple-music-animated-artworks), API pública de terceros que recibe artista y álbum y mantiene un historial público de consultas. No es un servicio oficial de Apple.
+- Portadas animadas BETA (Ajustes > Apariencia, activadas de forma predeterminada): integración con [Apple Music Animated Artworks de m8tec](https://github.com/m8tec/apple-music-animated-artworks), API pública de terceros que recibe artista y álbum y mantiene un historial público de consultas. No es un servicio oficial de Apple.
 - Solo en el reproductor principal visible, con cancelación al cerrarlo o cambiar de álbum. Se aceptan variantes HLS públicas de vídeo AVC/fMP4 sin audio ni cifrado, hasta 6 MiB y 45 s; sin conversiones, sin guardar en R2 y sin modificar la reproducción. Si no hay coincidencia exacta o el formato no es compatible, se conserva la portada estática.
 - IndexedDB local independiente, máximo 64 MiB y 160 entradas, con caducidad de 30 días para animaciones y 2 días para búsquedas sin resultado. Las portadas guardadas también se pueden mostrar offline. Respeta el ahorro de datos y las preferencias de movimiento.
 
