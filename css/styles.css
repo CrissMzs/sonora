@@ -1505,3 +1505,42 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 .listening-heatmap .heatmap-cell:not([data-level="0"]){background:color-mix(in srgb,var(--accent) var(--heat-intensity,100%),var(--panel))}
 .heatmap-legend{flex-wrap:wrap}
 @media(prefers-reduced-motion:reduce){.artist-portrait>img[data-artist-image]{transition:none}}
+
+/* Personal library, independent of the shared catalog. */
+.personal-library{display:grid;gap:13px;margin-top:14px;min-width:0}
+.library-sessions-hero,.library-favorites-hero{position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:116px;padding:18px;border-radius:23px;overflow:hidden;isolation:isolate}
+.library-sessions-hero{background:linear-gradient(125deg,var(--soft),var(--panel));border:1px solid var(--line)}
+.library-session-copy,.library-favorites-copy{display:grid;gap:6px;flex:1;min-width:0;z-index:1}
+.library-session-copy>small{font-size:10px;font-weight:750;letter-spacing:.13em;color:var(--accent)}
+.library-session-copy>strong,.library-favorites-copy>strong{font-size:clamp(21px,5.4vw,30px);letter-spacing:-.6px;line-height:1.1}
+.library-session-copy>span,.library-favorites-copy>small{font-size:12px;color:var(--muted);line-height:1.4}
+.library-session-symbol{width:65px;height:65px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);border-radius:50%;flex:none}
+.library-session-symbol>svg{width:35px;height:35px}
+.library-sessions-hero>svg,.library-favorites-hero>svg{width:18px;height:18px;flex:none;opacity:.65}
+.library-favorites-hero{background:linear-gradient(130deg,var(--accent-soft),var(--soft));border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line));min-height:155px}
+.library-fav-icon{display:grid;place-items:center;width:32px;height:32px;background:var(--accent);color:var(--on-accent,#fff);border-radius:50%}
+.library-fav-icon svg{width:19px;height:19px;fill:currentColor}
+.library-fav-mosaic{width:88px;flex:none;display:grid;grid-template-columns:1fr 1fr;gap:3px;transform:rotate(-7deg);margin-right:4px}
+.library-fav-mosaic>span{display:block;aspect-ratio:1;border-radius:9px;overflow:hidden;box-shadow:0 3px 8px #0002}
+.personal-library-shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.personal-library-shortcuts .hub-row{min-width:0;gap:8px;padding:10px}
+.personal-library-shortcuts .hub-icon{width:34px;height:34px;border-radius:11px}
+.personal-library-shortcuts .hub-icon svg{width:19px;height:19px}
+.personal-library-shortcuts .hub-copy strong{font-size:13px;overflow-wrap:anywhere}
+.personal-library-shortcuts .hub-copy small{font-size:10px}
+.personal-library-shortcuts .hub-row>svg{display:none}
+.personal-playlists{margin-top:12px}
+.personal-playlists .section-head .icon-btn{background:var(--soft);color:var(--accent);border-radius:50%;width:35px;height:35px;display:grid;place-items:center}
+.session-list{display:grid;gap:10px;margin-top:16px}
+.session-card{display:flex;align-items:center;gap:12px;padding:12px;text-align:left;width:100%;background:var(--soft);border:1px solid var(--line);border-radius:18px}
+.session-card-art{width:58px;height:58px;flex:none;border-radius:12px;overflow:hidden}
+.session-card>span:nth-child(2){flex:1;min-width:0;display:grid;gap:4px}
+.session-card strong{font-size:15px}
+.session-card small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.session-card>svg{width:18px;height:18px;color:var(--muted)}
+.capsule-cover{width:100%;height:100%;aspect-ratio:1;background:#19171f;color:#cbb9e6;display:flex;flex-direction:column;justify-content:space-between;padding:9%;overflow:hidden;border-radius:inherit;text-align:left}
+.capsule-cover>small{font-size:clamp(9px,2vw,14px);letter-spacing:.06em}
+.capsule-cover>strong{color:#fff;font-size:clamp(14px,3vw,24px);line-height:1}
+.capsule-cover .capsule-graphic{width:100%;height:auto;display:block}
+@media(min-width:761px){.personal-library{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.personal-library-shortcuts,.personal-playlists,.personal-library>section{grid-column:1/-1}.library-sessions-hero,.library-favorites-hero{min-height:156px}}
+@media(max-width:350px){.library-fav-mosaic{width:66px}.personal-library-shortcuts .hub-row{gap:5px;padding:8px}}
