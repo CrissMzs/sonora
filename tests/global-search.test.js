@@ -61,3 +61,94 @@ test('global playlist navigation stays in Buscar; Worker whitelist and offline s
  assert.match(app,/data-action="global-start"/);
  assert.match(app,/cancelGlobalSearch\(true\)/);
 });
+
+import {createDirectSearchScheduler,resolveGlobalProvider,GLOBAL_DIRECT_DELAY} from '../js/global-search.js';
+import {spotifyStoreAvailable,STORE_SPOTIFY_SCOPES,saveSpotifyClientId} from '../js/spotify-import.js';
+import {spotifyGet} from '../js/spotify-store.js';
+test('direct search skips the OK prompt regardless of local prediction',()=>{
+ const options={term:'Joji',localCount:0,enabled:true,online:true,account:{id:'member'}};
+ assert.equal(globalPromptAllowed({...options,direct:true}),false);
+ assert.equal(globalPromptAllowed({...options,direct:false}),true);
+});
+test('provider selection obeys fixed settings and Auto knows if Spotify is available or cooling down',()=>{
+ assert.equal(resolveGlobalProvider('deezer',true,0,100),'deezer');
+ assert.equal(resolveGlobalProvider('spotify',false,999,100),'spotify');
+ assert.equal(resolveGlobalProvider('auto',true,0,100),'spotify');
+ assert.equal(resolveGlobalProvider('auto',false,0,100),'deezer');
+ assert.equal(resolveGlobalProvider('auto',true,150,100),'deezer');
+ assert.equal(resolveGlobalProvider('auto',true,150,150),'spotify');
+});
+test('Spotify connection detection accepts only current account, client and complete stored scopes',()=>{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage'),values=new Map();
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)}});
+ try{
+  const client='a'.repeat(32);saveSpotifyClientId(client);
+  assert.equal(spotifyStoreAvailable('member'),false);
+  const key='noise.spotify.authorization.v1.'+encodeURIComponent(JSON.stringify(['member',client]));
+  values.set(key,JSON.stringify({refresh:'test-refresh',scopes:STORE_SPOTIFY_SCOPES.split(' ')}));
+  assert.equal(spotifyStoreAvailable('member'),true);
+  assert.equal(spotifyStoreAvailable('other'),false);
+  values.set(key,JSON.stringify({refresh:'test-refresh',scopes:['user-library-read']}));
+  assert.equal(spotifyStoreAvailable('member'),false);
+  saveSpotifyClientId('b'.repeat(32));assert.equal(spotifyStoreAvailable('member'),false);
+ }finally{if(previous)Object.defineProperty(globalThis,'localStorage',previous);else delete globalThis.localStorage}
+});
+test('direct search debounces, deduplicates pending work, and invalidates stale timers',()=>{
+ const jobs=new Map(),calls=[],removed=[];let sequence=0;
+ const timer=createDirectSearchScheduler((scope,term)=>calls.push([scope,term]),{
+  setTimer:(fn,delay)=>{assert.equal(delay,GLOBAL_DIRECT_DELAY);jobs.set(++sequence,fn);return sequence},
+  clearTimer:id=>removed.push(id)
+ });
+ assert.equal(timer.schedule('a','  J '),true);
+ assert.equal(timer.schedule('a','J'),false);
+ timer.schedule('a','Joji');
+ assert.deepEqual(removed,[1]);jobs.get(1)();assert.deepEqual(calls,[]);
+ jobs.get(2)();assert.deepEqual(calls,[['a','Joji']]);
+ timer.schedule('b','Rihanna');timer.cancel();jobs.get(3)();assert.equal(calls.length,1);
+ timer.schedule('b','x');assert.equal(timer.schedule('b','   '),false);jobs.get(4)();assert.equal(calls.length,1);
+});
+test('canceled Spotify response is never presented, even if request ignored AbortSignal',async()=>{
+ const c=new AbortController();
+ await assert.rejects(lookupGlobalCatalog({query:'test',provider:'spotify',signal:c.signal,spotify:async()=>{c.abort();return {artists:{items:[{id,name:'Old'}]}}}}),/cancelada/);
+});
+test('Spotify rate limit provides Retry-After to prevent repeated requests while typing',async()=>{
+ await assert.rejects(spotifyGet('/search?q=test','token',async()=>({status:429,headers:{get:()=> '42'}})),e=>e.status===429&&e.retryAfter===42);
+});
+test('direct mode does not enter local fuzzy search; switch uses the existing component before clear',()=>{
+ const app=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
+ const source=app.slice(app.indexOf('function searchResults(){'),app.indexOf('function chips('));
+ const render=new Function('query','directSearchScheduler','globalSearchCurrent','globalDirectEnabled','globalSearchScope','globalDirectPendingMarkup','createMusicSearchQuery',source+';return searchResults()');
+ const jobs=[];
+ assert.equal(render('Exact query',{schedule:(...args)=>jobs.push(args)},()=>false,()=>true,()=> 'scope',()=> 'pending',()=>{throw Error('local prediction was run')}),'pending');
+ assert.deepEqual(jobs,[['scope','Exact query']]);
+ const markup=app.slice(app.indexOf('function search(){'),app.indexOf('let pinTutorialDismissed'));
+ assert.ok(markup.indexOf('globalDirectControlMarkup()')<markup.indexOf('data-action="search-clear"'));
+ assert.match(app,/role="switch" id="global-direct-switch" class="playlist-auto-switch"/);
+ assert.match(app,/if\(!direct\)\{rememberSearch\(\);\$\('#search-input'\)\?\.blur\(\)\}/);
+ assert.match(app,/window.addEventListener\('offline',\(\)=>\{globalDirectScope='';cancelGlobalSearch\(\)/);
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.match(html,/id="i-deezer"/);assert.match(html,/id="i-spotify"/);
+});
+test('switch is temporary, keeps the query, and returns to local search when switched off',()=>{
+ const app=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
+ const source=app.slice(app.indexOf('function setGlobalDirectMode(enabled)'),app.indexOf('function globalDirectPendingMarkup'));
+ const simulate=new Function(source+String.raw`
+ let globalDirectScope='',query='Same query',filter='genres',searchLimit=15,globalSearchEntry=null,allowed=true,cancelled=0,refreshed=0;
+ const storeScope=()=> 'account';
+ const globalSearchAllowed=()=>allowed;
+ const globalDirectEnabled=()=>Boolean(globalDirectScope)&&allowed;
+ const globalSearchCurrent=()=>Boolean(globalSearchEntry);
+ const cancelGlobalSearch=()=>{cancelled++;globalSearchEntry=null};
+ const refreshSearch=()=>refreshed++;
+ const updateGlobalDirectUI=()=>{};
+ const $$=()=>[];
+ setGlobalDirectMode(true);
+ const on={scope:globalDirectScope,query,filter,searchLimit,cancelled,refreshed};
+ globalSearchEntry={status:'ready'};
+ setGlobalDirectMode(false);
+ const off={scope:globalDirectScope,query,entry:globalSearchEntry,cancelled,refreshed};
+ allowed=false;setGlobalDirectMode(true);
+ return {on,off,afterOffline:globalDirectScope};
+ `);
+ assert.deepEqual(simulate(),{on:{scope:'account',query:'Same query',filter:'all',searchLimit:40,cancelled:1,refreshed:1},off:{scope:'',query:'Same query',entry:null,cancelled:2,refreshed:2},afterOffline:''});
+});
