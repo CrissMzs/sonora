@@ -32,6 +32,12 @@ function restoreSpotifySession(account){if(!account||!spotifyClientId())return n
 export const STORE_SPOTIFY_SCOPES='playlist-read-private playlist-read-collaborative user-library-read user-top-read playlist-modify-private playlist-modify-public';
 export function clearSpotifyAuthorization(account=cached?.account){if(account)try{localStorage.removeItem(spotifySessionKey(account))}catch{}cached=null}
 export function spotifyStoreAuthorization(account){return cached?.account===account&&cached.clientId===spotifyClientId()&&cached.expires>Date.now()+60000&&STORE_SPOTIFY_SCOPES.split(' ').every(s=>cached.scopes?.includes(s))?cached.token:null}
+// Read-only indication that Spotify can be used without asking the user to connect.
+// An expired access token can still be renewed with the persisted store scopes.
+export function spotifyStoreAvailable(account){
+ if(!account||!spotifyClientId())return false;
+ return !!spotifyStoreAuthorization(account)||!!(cached?.account===account&&cached.clientId===spotifyClientId()&&cached.refresh&&STORE_SPOTIFY_SCOPES.split(' ').every(s=>cached.scopes?.includes(s)))||!!restoreSpotifySession(account);
+}
 export function spotifyCallbackPayload(url){
  const u=new URL(url),state=u.searchParams.get('state'),code=u.searchParams.get('code'),error=u.searchParams.get('error');
  return /^sonora-popup-[a-f0-9]{64}$/.test(state||'')&&(code||error)?{type:'sonora-spotify-callback',state,code,error}:null;

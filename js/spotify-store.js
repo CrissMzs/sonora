@@ -42,7 +42,7 @@ export async function spotifyGet(path,token,request=fetch,signal){
  const r=await request(API+path,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal});
  if(r.status===401){clearSpotifyAuthorization();const e=Error('La sesión de Spotify expiró. Vuelve a conectar.');e.code='spotify_expired';throw e}
  if(r.status===403||r.status===404){const e=Error('Spotify rechazó la consulta (HTTP '+r.status+').');e.status=r.status;throw e}
- if(r.status===429)throw Error('Spotify limitó las consultas. Reintenta después de '+(r.headers?.get('Retry-After')||'unos')+' segundos.');
+ if(r.status===429){const retryAfter=Number(r.headers?.get('Retry-After'))||60;throw Object.assign(Error('Spotify limitó las consultas. Reintenta después de '+(r.headers?.get('Retry-After')||'unos')+' segundos.'),{status:429,retryAfter})}
  if(!r.ok){
   // Report the operation and API error without exposing authorization data.
   let reason='';try{const data=await r.json();if(typeof data?.error?.message==='string')reason=data.error.message.slice(0,500).replace(/https?:\/\/\S+/gi,'[URL]').replace(/\b(?:Bearer|access_token|refresh_token|client_secret)\s*[:=]?\s*[^\s,;]+/gi,'[credencial]').replace(/[\r\n\t]+/g,' ').slice(0,220)}catch{}

@@ -1,4 +1,10 @@
-# Nøise 3.32.0
+# Nøise 3.32.1
+
+- Interruptor temporal de búsqueda global directa junto a la X de Buscar, visible con Tienda integrada y sesión. Al apagarlo vuelve la búsqueda normal y su confirmación.
+- Logo del proveedor efectivo y búsqueda con espera breve, cancelación de consultas antiguas y respeto a los límites de Spotify.
+- La búsqueda vuelve al modo local cuando no hay conexión; no modifica biblioteca ni descargas.
+
+## Nøise 3.32.0
 
 - Búsqueda global opcional en Buscar cuando no hay coincidencias y Tienda integrada está activa. Consulta canciones, artistas, álbumes y playlists según el proveedor; no importa nada automáticamente.
 - Almacenamiento de invitado se oculta con sesión, incluso al regresar a una ruta antigua.
