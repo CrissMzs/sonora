@@ -1,4 +1,10 @@
-# Nøise 3.31.0
+# Nøise 3.32.0
+
+- Búsqueda global opcional en Buscar cuando no hay coincidencias y Tienda integrada está activa. Consulta canciones, artistas, álbumes y playlists según el proveedor; no importa nada automáticamente.
+- Almacenamiento de invitado se oculta con sesión, incluso al regresar a una ruta antigua.
+- Para playlists de Deezer, vuelve a desplegar el Worker de catálogo actualizado (permite búsqueda y lectura de playlists). Las demás categorías usan las rutas ya existentes.
+
+## Nøise 3.31.0
 
 - Sin sesión, abre Almacenamiento desde Biblioteca o Ajustes y elige una carpeta o varios audios.
 - Busca y reproduce archivos del dispositivo sin subirlos ni guardarlos en Nøise.

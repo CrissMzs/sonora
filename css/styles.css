@@ -1992,3 +1992,20 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 .folder-song .track-text span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .folder-song.current .track-title{color:var(--accent)}
 body.local-folder-playing :is([data-action="like-current"],[data-action="download-current"]){visibility:hidden;pointer-events:none}
+
+/* Búsqueda global: use existing accent, cards, rows and section typography. */
+.global-search-prompt{min-height:clamp(245px,45vh,440px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:24px 18px;color:var(--text)}
+.global-search-prompt>svg{width:42px;height:42px;color:var(--accent)}
+.global-search-prompt h3{font-size:1.25rem;margin:0}
+.global-search-prompt p{color:var(--muted);max-width:32ch;margin:0;line-height:1.5}
+.global-search-prompt .primary{min-width:110px;margin-top:4px}
+.global-search-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0}
+.global-search-header>div{min-width:0}
+.global-search-header h2{font-size:1.15rem;margin:0 0 4px}
+.global-search-header small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.global-search-header .secondary{flex:none}
+.global-artist-card .card-art{border-radius:50%;overflow:hidden}
+.global-result-art{overflow:hidden;flex:none}
+.global-result-art img,.global-artist-portrait img{width:100%;height:100%;object-fit:cover}
+.global-result-track .track-main{min-width:0}
+.global-result-track .track-main>svg:last-child{flex:none;width:18px;height:18px;color:var(--muted)}
