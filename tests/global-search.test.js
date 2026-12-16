@@ -154,10 +154,11 @@ test('switch is temporary, keeps the query, and returns to local search when swi
 });
 
 import {spotifyExisting} from '../js/spotify-store.js';
+import {deezerPreviewURL} from '../js/deezer-preview.js';
 const appSource=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
 const globalTrackSource=appSource.slice(appSource.indexOf('function globalVisibleTracks(){'),appSource.indexOf('function globalResultCard'));
 const downloadSource=appSource.slice(appSource.indexOf('async function integratedDownload(el){'),appSource.indexOf('function showIntegratedSummary'));
-const globalImportHarness=new Function('spotifyExisting','options',globalTrackSource+downloadSource+String.raw`
+const makeGlobalImportHarness=new Function('spotifyExisting','options','deezerPreviewURL',globalTrackSource+downloadSource+String.raw`
  const {song,local=[],pending=[],online=true,auth=true,credentials=true,stale=false,route='search',failSave=false,albumEntry=null}=options;
  const cloud={account:()=>({id:'member'}),sessionNeedsLogin:()=>!auth};
  const approvalState={uid:'member',tracks:pending},catalog=local;
@@ -184,6 +185,7 @@ const globalImportHarness=new Function('spotifyExisting','options',globalTrackSo
  const refreshIntegratedQueue=()=>painted++,restoreIntegratedStore=()=>restored++;
  return {markup:()=>globalTrackRow(song),click:(patch={})=>integratedDownload({dataset:{kind:'track',id:song.id,album:song.album.id,...patch}}),result:()=>({tasks:integratedPending,notices,restored,painted})};
  `);
+const globalImportHarness=(existing,options)=>makeGlobalImportHarness(existing,options,deezerPreviewURL);
 const dzSong={id:'d1',name:'Song',artists:[{name:'Artist'}],album:{id:'d2',name:'Album'}};
 const spSong={...dzSong,id:'a'.repeat(22),album:{...dzSong.album,id:'b'.repeat(22)}};
 test('global remote tracks have independent import action and keep album navigation, for both providers',async()=>{

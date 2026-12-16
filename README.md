@@ -1,4 +1,7 @@
-# Nøise 3.33.1
+# Nøise 3.34.0
+
+- Previews públicas de Deezer desde las portadas de canciones externas en búsqueda global, álbumes y playlists: audio independiente y toast con progreso real. No se añaden a la cola ni a la biblioteca.
+- Las canciones que están reproduciéndose tienen una carátula oscurecida con el logo animado de Nøise, sin alterar la portada del reproductor principal.
 
 - Las nuevas subidas manuales y de Tienda de un moderador activo se almacenan en R2 como visibles, sin pasar por aprobación, independientemente del permiso para aprobar a otros. Se mantienen las restricciones de los moderadores sobre reemplazo de audio y los demás permisos.
 - Las solicitudes ya pendientes conservan su revisión. Actualizar el Worker de Cloudflare conservando sus secretos y bindings. El rol se valida en Supabase antes de cada subida.

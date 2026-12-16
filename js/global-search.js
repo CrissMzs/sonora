@@ -1,3 +1,4 @@
+import {deezerPreviewURL} from './deezer-preview.js';
 // Global discovery is opt-in and only returns metadata; never writes the library.
 export const GLOBAL_TYPES=['songs','artists','albums','playlists'];
 export const GLOBAL_DIRECT_DELAY=550;
@@ -29,7 +30,7 @@ const dzArtist=x=>({id:dzId(x?.id),name:safeName(x?.name),images:image(x?.pictur
 const dzAlbum=(x,artist)=>({id:dzId(x?.id),name:safeName(x?.title),artists:[x?.artist?dzArtist(x.artist):artist].filter(Boolean),images:image(x?.cover_big||x?.cover_medium||x?.cover),release_date:x?.release_date||'',total_tracks:Number(x?.nb_tracks)||0,record_type:x?.record_type||''});
 export function globalDeezerSong(x){
  const artist=dzArtist(x?.artist);
- return {id:dzId(x?.id),name:safeName(x?.title),artists:[artist],album:dzAlbum(x?.album,artist),explicit:!!x?.explicit_lyrics,duration_ms:(Number(x?.duration)||0)*1000};
+ return {id:dzId(x?.id),name:safeName(x?.title),artists:[artist],album:dzAlbum(x?.album,artist),explicit:!!x?.explicit_lyrics,preview:deezerPreviewURL(x?.preview),duration_ms:(Number(x?.duration)||0)*1000};
 }
 function dzPlaylist(x){return {id:dzId(x?.id),name:safeName(x?.title),images:image(x?.picture_big||x?.picture_medium||x?.picture),owner:{display_name:safeName(x?.user?.name||x?.creator?.name)},tracks:{total:Number(x?.nb_tracks)||0}}}
 export function globalRows(rows,limit=20){
