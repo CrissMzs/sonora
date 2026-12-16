@@ -438,7 +438,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',largeUploadVersion:1,artistPhotoVersion:11,approvalVersion:1,streamVersion:3,userManagementVersion:2,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',largeUploadVersion:1,artistPhotoVersion:11,approvalVersion:1,moderatorDirectUploadVersion:1,streamVersion:3,userManagementVersion:2,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/admin-adn'&&req.method==='GET'){
  const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -1078,7 +1078,7 @@ if(u.pathname==='/submission'&&req.method==='GET'){
  const o=await env.MUSIC.head(pendingKey(a.id,id)),t=o&&trackFrom(o);
  if(t)return json(t);
  const decision=await readDecision(env,a.id,id);
- if(decision?.action==='approve'){
+ if(!decision||decision.action==='approve'){
   const approved=await env.MUSIC.head('music/uploads/'+id+'.mp3'),track=approved&&trackFrom(approved);
   if(track?.uploadedBy===a.id&&track.visible)return json(await decorate(track));
  }
@@ -1222,18 +1222,25 @@ if(u.pathname==='/delete'&&req.method==='DELETE'){
 }
 if(u.pathname==='/upload'&&req.method==='PUT'){
   stage='upload authorization';const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
+  const publishDirect=actor.admin||actor.role==='moderator';
   const ext=u.searchParams.get('ext')||'',id=u.searchParams.get('id')||'',duration=Number(u.searchParams.get('duration'));
   const quality=u.searchParams.get('quality')||'original',replaceKey=u.searchParams.get('replace')||'';
   if(!Object.hasOwn(TYPES,ext)||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id)||!Number.isFinite(duration)||duration<=0||duration>86400||!['original','128'].includes(quality)||(quality==='128'&&ext!=='mp3'))return reply('Invalid audio metadata',400);
   if(!actor.admin&&(replaceKey||ext!=='mp3'||quality!=='128'))return reply('Contributor uploads must be new compressed MP3s',403);
-  const key=actor.admin?'music/uploads/'+id+'.'+ext:pendingKey(actor.id,id);
+  const key=publishDirect?'music/uploads/'+id+'.'+ext:pendingKey(actor.id,id);
   if(!actor.admin){
    if(await readDecision(env,actor.id,id))return reply('Submission already reviewed',409);
-   for(const type of Object.keys(TYPES))if(await env.MUSIC.head('music/uploads/'+id+'.'+type))return reply('Track ID already exists',409);
+   // Moderators can publish new compressed tracks, not overwrite another
+   // user's object or silently promote a submission already awaiting review.
+   if(publishDirect&&await env.MUSIC.head(pendingKey(actor.id,id)))return reply('Submission already awaiting approval',409);
+   for(const type of Object.keys(TYPES)){
+    const publicKey='music/uploads/'+id+'.'+type,existing=await env.MUSIC.head(publicKey);
+    if(existing){const t=trackFrom(existing);if(!publishDirect||publicKey!==key||!t?.visible||t.uploadedBy!==actor.id)return reply('Track ID already exists',409)}
+   }
   }
   if(replaceKey&&!Object.keys(TYPES).some(e=>replaceKey==='music/uploads/'+id+'.'+e))return reply('Invalid replacement',400);
   stage='R2 lookup';const previous=await env.MUSIC.head(key);const prior=previous&&trackFrom(previous);
-  if(previous&&(!replaceKey||prior?.quality==='128')){if(!prior)return reply('Object already exists',409);const g=legacyUploadGenre(u.searchParams,id);if(g)try{await mergeGenreIndex(env.MUSIC,[[id,genreRecord(g,!actor.admin)]],{onlyMissing:true})}catch(e){return reply(e.message,e.status||503)}return json(actor.admin?await decorate(prior):prior)}
+  if(previous&&(!replaceKey||prior?.quality==='128')){if(!prior||!actor.admin&&publishDirect&&(!prior.visible||prior.uploadedBy!==actor.id))return reply('Object already exists',409);const g=legacyUploadGenre(u.searchParams,id);if(g)try{await mergeGenreIndex(env.MUSIC,[[id,genreRecord(g,!publishDirect)]],{onlyMissing:true})}catch(e){return reply(e.message,e.status||503)}return json(publishDirect?await decorate(prior):prior)}
   const old=replaceKey?(replaceKey===key?previous:await env.MUSIC.head(replaceKey)):null;
   const oldTrack=old&&trackFrom(old);
   if(replaceKey&&(!oldTrack||oldTrack.id!==id||oldTrack.quality==='128'))return reply('Original track not found or already optimized',409);
@@ -1273,18 +1280,21 @@ if(u.pathname==='/upload'&&req.method==='PUT'){
     }else return reply('Invalid cover reference',400);
   }
   let structured;try{const raw=u.searchParams.get('artists');structured=metadata({artist:u.searchParams.get('artist')||undefined,artists:raw?JSON.parse(raw):undefined,albumArtist:u.searchParams.get('albumArtist')??undefined,trackNumber:u.searchParams.get('trackNumber')??undefined,discNumber:u.searchParams.get('discNumber')??undefined},oldTrack||{})}catch{return reply('Invalid structured metadata',400)}
-  const track={id,title:clean(u.searchParams.get('title'),'Sin título'),...structured,album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',coverKey,color:'#44533d',tags:['importada'],quality,bitrate:Math.round(dataSize*8/duration/1000),size:dataSize,createdAt:oldTrack?.createdAt||new Date().toISOString(),visible:actor.admin,uploadedBy:oldTrack?.uploadedBy||actor.id};
+  const track={id,title:clean(u.searchParams.get('title'),'Sin título'),...structured,album:clean(u.searchParams.get('album'),'Sencillos'),duration:Math.round(duration),cover:'',coverKey,color:'#44533d',tags:['importada'],quality,bitrate:Math.round(dataSize*8/duration/1000),size:dataSize,createdAt:oldTrack?.createdAt||new Date().toISOString(),visible:publishDirect,uploadedBy:oldTrack?.uploadedBy||actor.id};
   if(new TextEncoder().encode(JSON.stringify(track)).length>1800)return reply('Track metadata too large',400);
   stage='R2 write';const writeOptions={httpMetadata:{contentType:TYPES[ext]},customMetadata:{sonora:JSON.stringify(track)},onlyIf:previous?{etagMatches:previous.etag}:{etagDoesNotMatch:'*'}};
   let obj;try{obj=streaming?await putSizedStream(env.MUSIC,key,req.body,dataSize,writeOptions,{validate:bytes=>validAudio(bytes,ext)}):await env.MUSIC.put(key,data,writeOptions)}catch(e){if(streaming&&e instanceof TypeError&&e.message==='Invalid audio')return reply('Invalid or unsupported audio',415);if(streaming&&e instanceof RangeError)return reply('Incomplete or invalid audio length',400);throw e}
-  if(!obj){const existing=await env.MUSIC.head(key);const t=existing&&trackFrom(existing);if(!t)return reply('Upload conflict',409);const g=legacyUploadGenre(u.searchParams,id);if(g)try{await mergeGenreIndex(env.MUSIC,[[id,genreRecord(g,!actor.admin)]],{onlyMissing:true})}catch(e){return reply(e.message,e.status||503)}return json(actor.admin?await decorate(t):t)}
-  const legacyGenre=legacyUploadGenre(u.searchParams,id);if(legacyGenre)try{await mergeGenreIndex(env.MUSIC,[[id,genreRecord(legacyGenre,!actor.admin)]],{onlyMissing:true})}catch(e){return reply(e.message,e.status||503)}
+  if(!obj){const existing=await env.MUSIC.head(key);const t=existing&&trackFrom(existing);if(!t||!actor.admin&&publishDirect&&(!t.visible||t.uploadedBy!==actor.id))return reply('Upload conflict',409);const g=legacyUploadGenre(u.searchParams,id);if(g)try{await mergeGenreIndex(env.MUSIC,[[id,genreRecord(g,!publishDirect)]],{onlyMissing:true})}catch(e){return reply(e.message,e.status||503)}return json(publishDirect?await decorate(t):t)}
+  const legacyGenre=legacyUploadGenre(u.searchParams,id);if(legacyGenre)try{await mergeGenreIndex(env.MUSIC,[[id,genreRecord(legacyGenre,!publishDirect)]],{onlyMissing:true})}catch(e){return reply(e.message,e.status||503)}
   if(old&&replaceKey!==key){stage='R2 remove original';await env.MUSIC.delete(replaceKey)}
-  if(!actor.admin){
+  if(!publishDirect){
    const decision=await readDecision(env,actor.id,id);
    if(decision?.action==='reject'){await env.MUSIC.delete(key);return reply('Submission already reviewed',409)}
    return json(trackFrom(obj)||{...track,sources:{'128':'r2:'+key}},201);
   }
+  // Notify other signed-in members of a newly published moderator track
+  // using the same private catalog signal as an approved submission.
+  if(!actor.admin){const signal=approvedCatalogSignal(env,id).catch(()=>false);if(ctx?.waitUntil)ctx.waitUntil(signal);else await signal}
   return json(await decorate(trackFrom(obj)||{...track,sources:{[quality==='128'?'128':'original']:'r2:'+key}}),201);
 }
 if(!['GET','HEAD'].includes(req.method))return reply('Method not allowed',405);const key=u.searchParams.get('key')||'';if(!key.startsWith('music/')||key.includes('..')||key.length>500)return reply('Invalid object',400);

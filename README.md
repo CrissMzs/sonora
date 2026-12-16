@@ -1,4 +1,9 @@
-# Nøise 3.33.0
+# Nøise 3.33.1
+
+- Las nuevas subidas manuales y de Tienda de un moderador activo se almacenan en R2 como visibles, sin pasar por aprobación, independientemente del permiso para aprobar a otros. Se mantienen las restricciones de los moderadores sobre reemplazo de audio y los demás permisos.
+- Las solicitudes ya pendientes conservan su revisión. Actualizar el Worker de Cloudflare conservando sus secretos y bindings. El rol se valida en Supabase antes de cada subida.
+
+## Nøise 3.33.0
 
 - Cabecera inmersiva de playlists externas, respetando el diseño anterior de Apariencia.
 - Importación de todas las canciones faltantes con una sola nube: consulta paginada, deduplicación, cola persistente y progreso; no crea una copia personal de la playlist.
