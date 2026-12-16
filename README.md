@@ -1,4 +1,7 @@
-# Nøise 3.34.0
+# Nøise 3.35.0
+
+- Letras integradas en el reproductor inmersivo móvil: portada compacta, sincronización de palabras y ondas detrás del título. Restauración opcional del diseño anterior en Ajustes > Apariencia > Diseños.
+- Degradado superior extendido y transición continua hacia el negro inferior.
 
 - Previews públicas de Deezer desde las portadas de canciones externas en búsqueda global, álbumes y playlists: audio independiente y toast con progreso real. No se añaden a la cola ni a la biblioteca.
 - Las canciones que están reproduciéndose tienen una carátula oscurecida con el logo animado de Nøise, sin alterar la portada del reproductor principal.

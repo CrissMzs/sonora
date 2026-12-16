@@ -1091,12 +1091,12 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
    remain stable; the compact header simply replaces the hidden canvas. */
 @media(max-width:760px) and (orientation:portrait) and (min-height:540px){
  :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) .now-inner{max-width:none}
- :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) .now-primary{--immersive-pad:27px;--immersive-compact-snap:1;--immersive-badge-top:calc(env(safe-area-inset-top,0px) + 105px);--immersive-bleed-top:calc(env(safe-area-inset-top,0px) + 86px);--immersive-bleed-bottom:clamp(100px,14dvh,135px);--immersive-bg:#080808;--text:#fff;--muted:#e3ddd8;--line:#ffffff27;--soft:#ffffff1a;--accent-soft:#ffffff22;color:#fff;background:var(--immersive-bg);isolation:isolate}
+ :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) .now-primary{--immersive-pad:27px;--immersive-compact-snap:1;--immersive-badge-top:calc(env(safe-area-inset-top,0px) + 105px);--immersive-bleed-top:calc(env(safe-area-inset-top,0px) + 86px);--immersive-bleed-bottom:clamp(100px,14dvh,135px);--immersive-bg:#080808;--text:#fff;--muted:#e3ddd8;--line:#ffffff27;--soft:#ffffff1a;--accent-soft:#ffffff22;color:#fff;background:var(--immersive-bg);background:linear-gradient(180deg,var(--immersive-bg) 0%,var(--immersive-bg) 76%,#000 100%);isolation:isolate}
  :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) .now-art-space{position:relative;display:block;overflow:visible;isolation:auto;container-type:normal;width:calc(100% + 2 * var(--immersive-pad));height:100%;min-height:0;margin-inline:calc(-1 * var(--immersive-pad));z-index:0}
  :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) .now-art-space #full-art{position:absolute;display:block;top:calc(-1 * var(--immersive-bleed-top));left:0;right:0;bottom:auto;width:100%;height:calc(100% + var(--immersive-bleed-top) + var(--immersive-bleed-bottom));min-height:1px;align-self:stretch;justify-self:stretch;aspect-ratio:auto;max-width:none;max-height:none;margin:0;border-radius:0;box-shadow:none;transform:none;overflow:hidden}
  :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) #full-art-image{position:absolute;inset:0;display:block;width:100%;height:100%;border-radius:0}
  :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) #full-art-image img{object-fit:cover;object-position:center 36%;border-radius:0}
- :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) #full-art::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:linear-gradient(180deg,#0002 0%,transparent 17%,transparent 54%,#08080838 69%,color-mix(in srgb,var(--art-glow-a,#28201d) 28%,var(--immersive-bg)) 89%,var(--immersive-bg) 100%)}
+ :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) #full-art::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:linear-gradient(180deg,#0009 0%,#0007 12%,#0005 23%,#0002 33%,transparent 43%,transparent 54%,#08080838 69%,color-mix(in srgb,var(--art-glow-a,#28201d) 28%,var(--immersive-bg)) 89%,var(--immersive-bg) 100%)}
  :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) #full-art .noise-cover-controls:not(.noise-cover-bookmark){top:var(--immersive-badge-top);right:var(--immersive-pad);left:auto;bottom:auto;min-height:30px;flex-direction:row;align-items:center}
  :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) #full-art .noise-cover-bookmark{left:var(--immersive-pad);right:auto;top:var(--immersive-badge-top);bottom:auto}
  :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) :is(.sheet-handle,.now-header,.now-meta,.full-timeline,.full-controls,.now-tools,.now-quality){position:relative;z-index:5}
@@ -1122,3 +1122,60 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
  :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])),
  :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) .now-primary{height:100vh;height:var(--phone-height,100lvh)}
 }
+
+/* Blend the immersive player's lower surface into the content below, even
+   when the transport snaps into the compact header. */
+@media(max-width:760px) and (orientation:portrait) and (min-height:540px){
+ :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])){background:#000}
+ :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) .now-extras{background:transparent;color:#fff;--text:#fff;--muted:#c9c6c9;--soft:#ffffff14;--line:#ffffff25}
+ :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) .now-heading{text-shadow:0 1px 5px #0008}
+}
+
+/* Lyrics: reuse the existing panel in the reserved artwork row. The artwork itself (including its video layer) contracts in place. */
+#now-playing :is(.now-lyrics-album,.now-lyrics-backdrop,.now-lyrics-share)[hidden]{display:none!important}
+#now-playing.lyrics-layout .now-extras #lyrics-panel{display:none!important}
+#now-playing.lyrics-open{overflow-y:hidden;background:#000;--text:#fff;--muted:#d6cdd4;--line:#ffffff28;--soft:#ffffff18;--accent-soft:#ffffff24;color:#fff}
+:root #now-playing.lyrics-layout.lyrics-open .now-primary{position:relative;isolation:isolate;--lyrics-thumb:clamp(42px,11.5vw,51px);--lyrics-pad:27px;background:#080808;color:#fff}
+#now-playing.lyrics-open .now-lyrics-backdrop{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse at 24% 24%,var(--flow-color-a,#483243),transparent 72%),radial-gradient(ellipse at 80% 38%,var(--flow-color-b,#393758),transparent 65%),#110c14;animation:noise-lyrics-appear .35s ease both}
+#now-playing.lyrics-open .now-lyrics-backdrop::before{content:"";position:absolute;inset:-30px;background-image:var(--lyrics-cover,none);background-size:cover;background-position:center;filter:blur(32px);transform:scale(1.12);opacity:.86}
+#now-playing.lyrics-open .now-lyrics-backdrop::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0005 0%,#0002 25%,#130b1660 48%,#09070bc2 68%,#080808 87%,#000 100%)}
+:root #now-playing.lyrics-layout.lyrics-open .now-art-space{position:relative;display:block;container-type:inline-size;isolation:initial;width:100%;height:100%;margin:0;min-height:0;overflow:visible;z-index:2}
+:root #now-playing.lyrics-layout.lyrics-open .now-art-space #full-art{position:absolute;display:block;z-index:4;inset:0 auto auto 0;width:var(--lyrics-thumb);height:var(--lyrics-thumb);min-height:0;max-width:none;max-height:none;aspect-ratio:1;margin:0;overflow:visible;border-radius:9px;box-shadow:0 2px 10px #0003;transform:none;transition:none;transform-origin:top left}
+:root #now-playing.lyrics-layout.lyrics-open #full-art::after{display:none}
+:root #now-playing.lyrics-layout.lyrics-open #full-art-image,:root #now-playing.lyrics-layout.lyrics-open #full-art-image img,:root #now-playing.lyrics-layout.lyrics-open #full-art>.noise-animated-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;border-radius:9px;overflow:hidden}
+:root #now-playing.lyrics-layout.lyrics-open #full-art .noise-cover-bookmark{display:none}
+:root #now-playing.lyrics-layout.lyrics-open #full-art .noise-cover-controls:not(.noise-cover-bookmark){display:none}
+:root #now-playing.lyrics-layout.lyrics-open #full-art .noise-k-tooltip{bottom:auto;top:calc(100% + 6px)}
+#now-playing.lyrics-open .now-lyrics-album{position:absolute;top:0;left:calc(var(--lyrics-thumb) + 11px);right:50px;height:var(--lyrics-thumb);min-width:0;z-index:3;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;background:transparent;color:#fff;padding:0;text-align:left;animation:noise-lyrics-appear .35s ease both}
+#now-playing.lyrics-open .now-lyrics-share{position:absolute;top:0;right:0;width:var(--lyrics-thumb);height:var(--lyrics-thumb);display:grid;place-items:center;z-index:4;background:#ffffff23;color:#fff;border:1px solid #ffffff30;border-radius:50%}
+#now-playing.lyrics-open .now-lyrics-share svg{width:21px;height:21px}
+#now-playing.lyrics-open .now-lyrics-share:disabled{opacity:.4}
+#now-playing.lyrics-open .now-lyrics-album span{font-size:12px;color:#ffffffa0}
+#now-playing.lyrics-open .now-lyrics-album strong{display:block;max-width:100%;font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#now-playing.lyrics-open .now-art-space #lyrics-panel{position:absolute;top:calc(var(--lyrics-thumb) + 13px);bottom:0;left:0;right:0;width:100%;height:auto;min-height:0;max-height:none;aspect-ratio:auto;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;cursor:auto;z-index:2;overflow:hidden;animation:noise-lyrics-appear .38s ease both}
+#now-playing.lyrics-open #lyrics-panel .lyrics-lines{position:absolute;inset:0 0 28px;overflow-x:hidden;overflow-y:auto;padding:var(--lyric-scroll-pad,12vh) 0;box-sizing:border-box;scrollbar-width:none;overflow-anchor:none;overscroll-behavior:contain;touch-action:pan-y;mask-image:linear-gradient(transparent,#000 8%,#000 89%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 8%,#000 89%,transparent)}
+#now-playing.lyrics-open #lyrics-panel .lyrics-lines p{position:relative;inset:auto;width:auto;margin:0 0 clamp(13px,2.4dvh,22px);padding:0;font-size:clamp(21px,5.6vw,30px);line-height:1.23;letter-spacing:-.55px;font-weight:650;color:#fff;opacity:.40;transform:none;transition:opacity .35s ease,color .35s ease;cursor:pointer}
+#now-playing.lyrics-open #lyrics-panel .lyrics-lines p.near{opacity:.61}
+#now-playing.lyrics-open #lyrics-panel .lyrics-lines p.sung{opacity:.51}
+#now-playing.lyrics-open #lyrics-panel .lyrics-lines p.current{color:color-mix(in srgb,#fff 87%,var(--flow-color-b,#fff));font-size:clamp(28px,7.8vw,39px);font-weight:830;line-height:1.16;opacity:1}
+#now-playing.lyrics-open #lyrics-panel .lyrics-lines p.current::before,#now-playing.lyrics-open #lyrics-panel .lyrics-full-marker{display:none}
+#now-playing.lyrics-open #lyrics-panel .lyrics-lines p[data-vocal-side=right]{inset:auto;text-align:right;transform-origin:right center}
+#now-playing.lyrics-open #lyrics-panel .lyrics-lines p.lyric-interlude{font-size:21px;font-weight:500}
+#now-playing.lyrics-open #lyrics-panel.plain-lyrics .lyrics-lines{inset:22px 0 28px;padding:0 0 8px;mask-image:linear-gradient(#000 94%,transparent);-webkit-mask-image:linear-gradient(#000 94%,transparent)}
+#now-playing.lyrics-open #lyrics-panel .lyrics-lines p.lyrics-plain{font-size:clamp(18px,4.9vw,23px);line-height:1.55;opacity:.93;cursor:auto}
+#now-playing.lyrics-open #lyrics-panel .lyrics-status{font-size:13px;inset:45% 0 auto;transform:none}
+#now-playing.lyrics-open #lyrics-panel.plain-lyrics .lyrics-status{inset:0 0 auto;text-align:left;color:#ffffffa3;font-size:11px}
+#now-playing.lyrics-open #lyrics-panel .lyric-card-badge{top:auto;bottom:0;left:0;opacity:.7;transform:scale(.78);transform-origin:left bottom}
+#now-playing.lyrics-open #lyrics-panel .lyrics-source{bottom:4px;right:0;opacity:.65}
+#now-playing.lyrics-open #lyrics-panel .lyric-k-card{display:none!important}
+#now-playing.lyrics-open .now-meta{position:relative;isolation:isolate;color:#fff}
+#now-playing.lyrics-open .now-meta>.lyric-waves{--wave-light:color-mix(in srgb,var(--flow-color-b,#b186a6) 60%,#fff);--wave-line:color-mix(in srgb,var(--wave-light) 75%,#fff);z-index:-1;inset:50% -10px auto;width:calc(100% + 20px);height:clamp(62px,10dvh,92px);transform:translateY(-50%);opacity:.36;mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+#now-playing.lyrics-open :is(.now-header,.now-meta,.full-timeline,.full-controls,.now-tools,.now-quality,.sheet-handle){position:relative;z-index:5}
+#now-playing.lyrics-open :is(.now-title-wrap,.now-meta-actions){position:relative;z-index:1}
+#now-playing.lyrics-open :is(.now-brand,.now-origin,.now-artist,.now-meta h1,.now-quality){color:#fff}
+#now-playing.lyrics-open .now-tools>button[data-lyrics-toggle][aria-pressed=true]{color:color-mix(in srgb,var(--flow-color-b,#caa8bc) 45%,#fff);border:1px solid currentColor;background:color-mix(in srgb,var(--flow-color-a,#caa8bc) 20%,#1c191d);box-shadow:0 0 10px #ffffff10}
+#now-playing [data-lyrics-toggle] svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+@keyframes noise-lyrics-appear{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+@media(max-width:370px){:root #now-playing.lyrics-layout.lyrics-open .now-primary{--lyrics-pad:18px}#now-playing.lyrics-open .now-lyrics-album{right:46px}}
+@media(prefers-reduced-motion:reduce){#now-playing.lyrics-open :is(.now-lyrics-album,.now-lyrics-backdrop,#lyrics-panel,.lyrics-lines p){animation:none!important;transition:none!important}}
+:root[data-disable-general-motion=true] #now-playing.lyrics-open :is(.now-lyrics-album,.now-lyrics-backdrop,#lyrics-panel,.lyrics-lines p){animation:none!important;transition:none!important}
