@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.30.7',changes:Object.freeze(['Degradado superior más tenue y reproductor inmersivo hasta el borde inferior en iPhone.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.30.8',changes:Object.freeze(['Las fotos de artistas guardadas en R2 se muestran en otros dispositivos.', 'Al abrir un artista sin foto, Nøise busca y guarda su retrato de Deezer automáticamente.'])});
