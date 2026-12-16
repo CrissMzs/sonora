@@ -1,4 +1,8 @@
-# Nøise 3.30.2
+# Nøise 3.30.3
+
+- En el reproductor inmersivo, Nøise Connections se abre pulsando el planeta junto al progreso de Tienda (si está activo) y Favorito. Respeta la preferencia de Connections y las restricciones de los modos especiales. El gesto de mantener presionada la carátula queda reservado al diseño anterior.
+
+## Nøise 3.30.2
 
 - El reproductor inmersivo conserva la misma geometría de carátula durante el modo compacto; usa el umbral discreto existente y evita escalados FLIP y transiciones de transporte al cruzarlo. Los diseños anteriores conservan su comportamiento.
 - Nøise EQ, K y las conversiones se alinean a la derecha de la misma fila que los marcadores. El menú de conversiones se abre hacia abajo.
