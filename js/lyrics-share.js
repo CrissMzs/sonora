@@ -147,5 +147,5 @@ export function createLyricShare({dialog,button,getSnapshot}){
  $('[data-share-close]').addEventListener('click',()=>dialog.close());
  dialog.addEventListener('close',()=>{if(!dialog.open)dispose()});
  button.addEventListener('click',open);
- return {available(value){button.disabled=!value},close(){if(dialog.open)dialog.close();dispose()}};
+ return {open,available(value){button.disabled=!value},close(){if(dialog.open)dialog.close();dispose()}};
 }
