@@ -2007,7 +2007,9 @@ body.local-folder-playing :is([data-action="like-current"],[data-action="downloa
 .global-artist-card .card-art{border-radius:50%;overflow:hidden}
 .global-result-art{overflow:hidden;flex:none}
 .global-result-art img,.global-artist-portrait img{width:100%;height:100%;object-fit:cover}
-.global-result-track .track-main{min-width:0}
+.global-result-track .track-main{min-width:0;flex:1}
+.global-result-track .track-text{min-width:0;flex:1}
+.global-result-track>.integrated-spotify-link,.global-result-track>.integrated-pending{flex:none}
 .global-result-track .track-main>svg:last-child{flex:none;width:18px;height:18px;color:var(--muted)}
 
 /* Direct catalog search: existing switch colors and shape, compact enough for iPhone. */
