@@ -62,3 +62,21 @@ test('installed iOS app extends artwork behind status icons and offsets controls
  assert.match(css,/#now-playing \.now-primary\s*\{[^}]*padding:calc\(env\(safe-area-inset-top,0px\) \+ /);
  assert.match(styles,/@media \(display-mode:standalone\)\s*\{\s*html::after\{[^}]*pointer-events:none[^}]*env\(safe-area-inset-top,0px\)/);
 });
+
+test('iPhone instalado cubre la pantalla desde el inicio y descarta la altura vertical al girar',()=>{
+ const source=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
+ const setup=source.slice(source.indexOf('function installPhoneViewport'),source.indexOf('// iOS moves/resizes'));
+ const invoke=new Function('navigator','document','window','screen','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','matchMedia','size',
+  'let {innerWidth,innerHeight}=size;'+setup+';return (w,h)=>{innerWidth=w;innerHeight=h;window.resize()}');
+ const props={},root={dataset:{},style:{setProperty:(k,v)=>props[k]=v,removeProperty:k=>delete props[k]}};
+ const window={addEventListener(k,fn){this[k]=fn}};
+ const run=standalone=>invoke({standalone,userAgent:'iPhone'},{documentElement:root,addEventListener(){}},window,{width:430,height:932},fn=>fn(),()=>{},()=>{},()=>{},()=>({matches:false}),{innerWidth:430,innerHeight:873});
+ run(false);
+ assert.equal(props['--phone-height'],undefined);
+ const resize=run(true);
+ assert.equal(props['--phone-height'],'932px');
+ resize(932,430);
+ assert.equal(props['--phone-height'],undefined);
+ resize(430,932);
+ assert.equal(props['--phone-height'],'932px');
+});

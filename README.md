@@ -1,4 +1,10 @@
-# Nøise 3.30.8
+# Nøise 3.30.9
+
+- Fotos de artistas sincronizadas con R2 y revisión automática de Deezer cada 24 horas al entrar.
+- Nuevo icono blanco con ondas negras, sin marco.
+- Ajuste de altura al abrir Nøise en iPhone para cubrir el borde inferior.
+
+## Nøise 3.30.8
 
 - Las fotos de artistas guardadas en R2 se muestran en otros dispositivos.
 - Al abrir un artista sin foto, Nøise busca y guarda su retrato de Deezer automáticamente.

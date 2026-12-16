@@ -6,19 +6,27 @@ import {readFile} from 'node:fs/promises';
 test('Dos cuentas comparten la foto de Deezer y respetan el reemplazo manual',async t=>{
  const owner='11111111-1111-1111-1111-111111111111',viewer='22222222-2222-2222-2222-222222222222';
  const jpeg=new Uint8Array(32);jpeg.set([255,216,255]);
- let stored,searches=0,writes=0;
+ let stored,lease,searches=0,writes=0,now=Date.now();
+ t.mock.method(Date,'now',()=>now);
  const MUSIC={
-  get:async key=>stored?.key===key?stored:null,
+  head:async()=>lease,
+  get:async key=>stored?.key===key?{...stored,body:new Blob([stored.body]).stream()}:null,
   list:async()=>({objects:[stored]}),
   put:async(key,body,options)=>{
+   if(key.startsWith('music/artist-checks/')){
+    if(lease&&options.onlyIf.etagMatches!==lease.etag)return null;
+    return lease={etag:body,uploaded:new Date(now)};
+   }
    if(stored&&options.onlyIf?.etagDoesNotMatch==='*')return null;
+   if(options.onlyIf?.etagMatches&&options.onlyIf.etagMatches!==stored.etag)return null;
    writes++;
-   return stored={key,body,customMetadata:options.customMetadata,etag:String(writes),httpEtag:'"'+writes+'"'};
+   return stored={key,body,uploaded:new Date(now),customMetadata:options.customMetadata,etag:String(writes),httpEtag:'"'+writes+'"'};
   }
  };
  const env={APP_ORIGIN:'https://example.org',SUPABASE_URL:'https://auth.example.org',SUPABASE_KEY:'test',OWNER_USER_ID:owner,SIGNING_SECRET:'test',MUSIC};
  t.mock.method(globalThis,'fetch',async(url,init)=>{
   if(url.endsWith('/auth/v1/user'))return Response.json({id:init.headers.Authorization.split(' ')[1],app_metadata:{sonora_access:'active'}});
+  if(url.includes('/artist/12?')||url.endsWith('/artist/12')){searches++;return Response.json({id:12,name:'José',picture_big:'https://cdn.dzcdn.net/images/artist/ab/photo.jpg'})}
   if(url.includes('search/artist')){searches++;return Response.json({data:[{id:12,name:'José',picture_big:'https://cdn.dzcdn.net/images/artist/ab/photo.jpg'}]})}
   if(url.includes('cdn.dzcdn.net'))return new Response(jpeg,{headers:{'Content-Type':'image/jpeg'}});
   throw Error('Unexpected request');
@@ -29,13 +37,29 @@ test('Dos cuentas comparten la foto de Deezer y respetan el reemplazo manual',as
  const responses=await Promise.all([call('POST','name=José'),call('POST','name=JOSE',owner)]);
  for(const r of responses){assert.equal(r.status,200);assert.equal(r.headers.get('ETag'),'"1"')}
  assert.equal(writes,1);
+ assert.equal(searches,1);
+ now+=86400000-1;
+ await call('POST','name=José');
+ assert.equal(searches,1);
+ now++;
+ await call('POST','name=José');
+ assert.equal(searches,2);
+ assert.equal(writes,1);
+ await call('POST','name=José',owner);
+ assert.equal(searches,2);
+ now+=86400000;
+ jpeg[4]=9;
+ await call('POST','name=José');
+ assert.equal(searches,3);
+ assert.equal(writes,2);
  const count=searches;
- assert.equal((await (await call('GET','index=1')).json()).photos[0].version,'1');
+ assert.equal((await (await call('GET','index=1')).json()).photos[0].version,'2');
  assert.equal((await call('GET','name=jose&cachedOnly=1')).status,200);
  assert.equal((await call('PUT','name=José&source=user-upload&replace=1',owner)).status,200);
+ now+=86400000;
  assert.equal((await call('POST','name=jose')).headers.get('X-Sonora-Photo-Source'),'user-upload');
  assert.equal(searches,count);
- assert.equal(writes,2);
+ assert.equal(writes,3);
 });
 
 test('El escaneo recorre todas las fotos y tolera una vista vacía',async()=>{
@@ -71,5 +95,9 @@ test('Sin conexión usa la copia local y al reconectar consulta la ficha aunque 
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(calls,1);
  assert.equal(await photos.info('A').blob.text(),'new');
+ photos.observeShared([],'');
+ photos.observeShared(['a'],'A');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls,1);
  photos.dispose();
 });

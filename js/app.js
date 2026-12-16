@@ -178,6 +178,30 @@ const liquidGlassOptics=createLiquidGlassOptics();
 import {createFlowCoverWaves,createDJHeroWaves} from './lyric-waves.js';
 const flowCoverWaves=createFlowCoverWaves($('#now-playing'),player);
 const djHeroWaves=createDJHeroWaves(player);
+// On standalone iPhones the first viewport can still exclude the status bar.
+function installPhoneViewport(){
+ if(!navigator.standalone&&!matchMedia('(display-mode: standalone)').matches)return;
+ if(!/iPhone|iPod/.test(navigator.userAgent))return;
+ const root=document.documentElement;
+ let frame,timer;
+ function measure(){
+  const portrait=innerHeight>innerWidth;
+  const width=Math.min(screen.width,screen.height),height=Math.max(screen.width,screen.height);
+  if(!portrait||Math.abs(innerWidth-width)>2||height-innerHeight>110||height<innerHeight){
+   delete root.dataset.phoneHeight;root.style.removeProperty('--phone-height');return;
+  }
+  root.dataset.phoneHeight='true';root.style.setProperty('--phone-height',height+'px');
+ }
+ function settle(){
+  cancelAnimationFrame(frame);clearTimeout(timer);
+  frame=requestAnimationFrame(measure);timer=setTimeout(measure,400);
+ }
+ measure();settle();
+ for(const type of ['pageshow','resize','orientationchange','load'])window.addEventListener(type,settle);
+ window.visualViewport?.addEventListener('resize',settle);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)settle()});
+}
+installPhoneViewport();
 // iOS moves/resizes the visual viewport rather than consistently resizing dvh.
 // Both conversation composers share this temporary layout; normal navigation is untouched.
 let djKeyboardBase=0,djKeyboardWidth=0,djKeyboardFrame=0,djKeyboardOpen=false;

@@ -22,7 +22,7 @@ async function resized(blob){
 export function createArtistPhotos({canRun,onChange,onStatus}){
  const rows=new Map(),hydrating=new Map();let names=new Map(),accountId='',epoch=0,job=null,replacing=false,shared=new Map(),sharedAt=0,sharedFlight=null,sharedController=null;const pending=new Map(),activeReads=new Map(),visibleKeys=new Set(),failed=new Map();
  const idle=()=>({running:false,phase:'idle',total:0,done:0,downloaded:0,cached:0,missing:0,failed:0,current:'',lastError:''});
- let status=idle(),profile='',checkedAt=0;
+ let status=idle(),profile='';const attempts=new Map();
  function publish(next){status={...next};try{onStatus?.({...status})}catch{}}
  function info(name){return rows.get(nameKey(name))||null}
  function install(key,row){
@@ -37,7 +37,7 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
  function reset(uid){
   uid=uid||'local';if(uid===accountId)return;
   if(job){job.cancelled=true;job.controller?.abort();job=null}
-  profile='';checkedAt=0;epoch++;for(const r of rows.values())if(r.url)URL.revokeObjectURL(r.url);
+  profile='';attempts.clear();epoch++;for(const r of rows.values())if(r.url)URL.revokeObjectURL(r.url);
   rows.clear();hydrating.clear();names.clear();shared.clear();pending.clear();visibleKeys.clear();failed.clear();sharedAt=0;sharedController?.abort();sharedController=null;sharedFlight=null;for(const controller of activeReads.values())controller.abort();activeReads.clear();accountId=uid;publish(idle());
  }
  function discover(tracks,uid){
@@ -56,7 +56,10 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
    hydrating.set(key,load);
   }
  }
- function needsProfile(key){return profile&&nameKey(profile)===key&&Date.now()-checkedAt>60000}
+ function needsProfile(key){
+  const row=rows.get(key);
+  return profile&&nameKey(profile)===key&&Date.now()-(row?.checkedAt||0)>=86400000&&Date.now()-(attempts.get(key)||0)>=60000;
+ }
  function needsShared(key){const entry=shared.get(key),row=rows.get(key);return needsProfile(key)||!!entry&&(!row?.blob||row.cloudVersion!==entry.version)&&Date.now()-(failed.get(key)||0)>300000}
  function pumpShared(){
   if(job||replacing||!canRun())return;
@@ -65,23 +68,29 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
    if(activeReads.has(key)||!visibleKeys.has(key)||!needsShared(key))continue;
    const uid=accountId,g=epoch,controller=new AbortController();activeReads.set(key,controller);const timer=setTimeout(()=>controller.abort(),18000);
    void (async()=>{try{
-    await hydrating.get(key);if(!needsShared(key)||!canRun())return;
+    await hydrating.get(key);if(g!==epoch||controller.signal.aborted||!needsShared(key)||!canRun())return;
     const automatic=!!needsProfile(key);
     const result=await cloud.artistPhoto(entry.name,controller.signal,!automatic,automatic);
     if(g!==epoch||controller.signal.aborted||cloud.account()?.id!==uid||replacing)return;
-    if(automatic&&nameKey(profile)===key)checkedAt=Date.now();
+    const previous=rows.get(key),checkedAt=automatic?Date.now():previous?.checkedAt;
+    if(automatic&&(!result||result.version&&previous?.blob&&previous.cloudVersion===result.version)){
+     const {url,...stored}=previous||{id:uid+'|'+key,name:entry.name};
+     rows.set(key,{...previous,...stored,checkedAt});
+     await putEnrichment('artists',{...stored,checkedAt}).catch(()=>{});
+     return;
+    }
     if(!result?.cached){failed.set(key,Date.now());return}
     const version=result.version||entry.version;
     if(version)shared.set(key,{name:entry.name,version});
     failed.delete(key);
     if(version&&rows.get(key)?.cloudVersion===version&&rows.get(key)?.blob)return;
-    const row={id:uid+'|'+key,name:entry.name,blob:result.blob,source:result.source,credit:result.credit,cloudSaved:true,cloudVersion:version,fetchedAt:Date.now()};
+    const row={id:uid+'|'+key,name:entry.name,blob:result.blob,source:result.source,credit:result.credit,cloudSaved:true,cloudVersion:version,checkedAt,fetchedAt:Date.now()};
     await putEnrichment('artists',row).catch(()=>{});if(g===epoch&&!controller.signal.aborted&&!replacing&&cloud.account()?.id===uid)install(key,row)
-   }catch{if(g===epoch){failed.set(key,Date.now());if(nameKey(profile)===key)checkedAt=Date.now()}}finally{clearTimeout(timer);if(activeReads.get(key)===controller)activeReads.delete(key);pumpShared()}})()
+   }catch{if(g===epoch){failed.set(key,Date.now());attempts.set(key,Date.now())}}finally{clearTimeout(timer);if(activeReads.get(key)===controller)activeReads.delete(key);pumpShared()}})()
   }
  }
  function observeShared(keys,current=''){
-  if(profile!==current){profile=current;checkedAt=0}
+  profile=current;
   visibleKeys.clear();pending.clear();
   if(profile)visibleKeys.add(nameKey(profile));
   for(const key of keys)visibleKeys.add(key);
