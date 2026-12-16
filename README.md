@@ -1,4 +1,9 @@
-# Nøise 3.32.1
+# Nøise 3.32.2
+
+- Nube de descarga en canciones externas de búsqueda global y playlists externas: permite encolar desde el resultado, sin abrir álbum.
+- Reutiliza la cola persistente, el indicador de progreso y la detección de canciones existentes o pendientes de aprobación de Tienda.
+
+## Nøise 3.32.1
 
 - Interruptor temporal de búsqueda global directa junto a la X de Buscar, visible con Tienda integrada y sesión. Al apagarlo vuelve la búsqueda normal y su confirmación.
 - Logo del proveedor efectivo y búsqueda con espera breve, cancelación de consultas antiguas y respeto a los límites de Spotify.

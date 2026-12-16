@@ -152,3 +152,73 @@ test('switch is temporary, keeps the query, and returns to local search when swi
  `);
  assert.deepEqual(simulate(),{on:{scope:'account',query:'Same query',filter:'all',searchLimit:40,cancelled:1,refreshed:1},off:{scope:'',query:'Same query',entry:null,cancelled:2,refreshed:2},afterOffline:''});
 });
+
+import {spotifyExisting} from '../js/spotify-store.js';
+const appSource=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
+const globalTrackSource=appSource.slice(appSource.indexOf('function globalVisibleTracks(){'),appSource.indexOf('function globalResultCard'));
+const downloadSource=appSource.slice(appSource.indexOf('async function integratedDownload(el){'),appSource.indexOf('function showIntegratedSummary'));
+const globalImportHarness=new Function('spotifyExisting','options',globalTrackSource+downloadSource+String.raw`
+ const {song,local=[],pending=[],online=true,auth=true,credentials=true,stale=false,route='search',failSave=false,albumEntry=null}=options;
+ const cloud={account:()=>({id:'member'}),sessionNeedsLogin:()=>!auth};
+ const approvalState={uid:'member',tracks:pending},catalog=local;
+ const integratedAllowed=()=>online,globalSearchAllowed=()=>online&&auth;
+ const globalSearchCurrent=()=>!stale,globalSearchEntry={status:'ready',rows:{songs:[song]}};
+ const parseGlobalPlaylist=r=>r.startsWith('store-playlist:')?r.split(':')[1]:null;
+ const globalPlaylists=new Map([['d88',{rows:[song]}]]);
+ const integratedId=v=>/^(?:[A-Za-z0-9]{22}|d\d{1,20})$/.test(String(v||''));
+ const integratedDeezer=v=>/^d\d{1,20}$/.test(String(v||''));
+ const esc=String,icon=x=>'<svg>'+x+'</svg>',integratedImage=()=>'<img>',globalAlbumRoute=a=>'store-album:'+a.id;
+ const integratedSpotifyLink=(kind,id)=>'<a>'+id+'</a>',trackRow=t=>'<div class="track local">'+t.title+'</div>';
+ const integratedCloudButton=(kind,id,album)=>'<button data-action="integrated-download" data-kind="'+kind+'" data-id="'+id+'" data-album="'+album+'">cloud</button>';
+ const integratedScopeCheck=()=>{},storeScope=()=> 'member',telegramCredentials=()=>credentials;
+ const integratedTask=null,integratedPending=[],integratedJournal={deferred:[]},notices=[];
+ const integratedButtonActive=()=>false,integratedQueued=(kind,id,album)=>integratedPending.some(t=>t.kind===kind&&t.id===id&&t.album===album);
+ const integratedLocked=()=>integratedPending.length>0,notify=t=>notices.push(t);
+ const parseIntegratedRoute=r=>r.startsWith('store-album:')?{id:r.split(':')[1],local:''}:null;
+ const integratedAlbums=new Map(albumEntry?[[song.album.id,albumEntry]]:[]),integratedLocalAlbum=()=>'',collectionTracks=()=>[];
+ const integratedAlbumRows=e=>e.tracks.map(remote=>({remote,local:null,pending:false}));
+ const albumImportPlan=(rows,album)=>({id:album,kind:'album',album});
+ const crypto={randomUUID:()=> 'queue-id'};
+ const persistIntegratedTask=(active,rows)=>{if(failSave)return false;integratedPending.splice(0,integratedPending.length,...rows);return true};
+ let restored=0,painted=0;
+ const refreshIntegratedQueue=()=>painted++,restoreIntegratedStore=()=>restored++;
+ return {markup:()=>globalTrackRow(song),click:(patch={})=>integratedDownload({dataset:{kind:'track',id:song.id,album:song.album.id,...patch}}),result:()=>({tasks:integratedPending,notices,restored,painted})};
+ `);
+const dzSong={id:'d1',name:'Song',artists:[{name:'Artist'}],album:{id:'d2',name:'Album'}};
+const spSong={...dzSong,id:'a'.repeat(22),album:{...dzSong.album,id:'b'.repeat(22)}};
+test('global remote tracks have independent import action and keep album navigation, for both providers',async()=>{
+ for(const song of [dzSong,spSong]){
+  const h=globalImportHarness(spotifyExisting,{song});
+  assert.match(h.markup(),/data-nav="store-album:/);
+  assert.ok(h.markup().includes('data-action="integrated-download" data-kind="track" data-id="'+song.id+'" data-album="'+song.album.id+'"'));
+  await h.click();await h.click();
+  assert.deepEqual(h.result(),{tasks:[{id:song.id,kind:'track',album:song.album.id,title:'Song',artist:'Artist',trackTitles:{[song.id]:'Song'},expected:1,queueKey:'queue-id',phase:'preparing',needsUser:false}],notices:[],restored:1,painted:1});
+ }
+});
+test('local and approval-pending results retain the correct row without a duplicate import',async()=>{
+ const existing={id:'local',title:'Song',artist:'Artist'};
+ for(const [key,pattern] of [['local',/class="track local"/],['pending',/Pendiente de aprobación/]]){
+  const h=globalImportHarness(spotifyExisting,{song:dzSong,[key]:[existing]});
+  assert.match(h.markup(),pattern);assert.doesNotMatch(h.markup(),/data-action="integrated-download"/);
+  await h.click();assert.equal(h.result().tasks.length,0);
+ }
+});
+test('global import is rejected for missing album, mixed providers, stale results, signed-out/offline state and invalid action',async()=>{
+ for(const patch of [{song:{...dzSong,album:{id:''}}},{song:{...dzSong,album:spSong.album}},{stale:true},{auth:false},{online:false},{route:'home'}]){
+  const h=globalImportHarness(spotifyExisting,{song:dzSong,...patch});
+  await h.click();assert.equal(h.result().tasks.length,0);
+ }
+ const h=globalImportHarness(spotifyExisting,{song:dzSong});
+ for(const patch of [{id:'d99'},{album:'d99'},{kind:'album'}])await h.click(patch);
+ assert.equal(h.result().tasks.length,0);
+});
+test('global playlist tracks and normal album imports share the persistent queue; refused writes do not start work',async()=>{
+ const playlist=globalImportHarness(spotifyExisting,{song:dzSong,route:'store-playlist:d88'});
+ await playlist.click();assert.equal(playlist.result().tasks.length,1);
+ const album=globalImportHarness(spotifyExisting,{song:dzSong,route:'store-album:d2',albumEntry:{status:'ready',album:{name:'Album',artists:[{name:'Artist'}]},tracks:[dzSong]}});
+ await album.click();assert.equal(album.result().tasks.length,1);
+ for(const patch of [{credentials:false},{failSave:true}]){
+  const h=globalImportHarness(spotifyExisting,{song:dzSong,...patch});
+  await h.click();assert.equal(h.result().tasks.length,0);assert.equal(h.result().restored,0);assert.equal(h.result().notices.length,1);
+ }
+});

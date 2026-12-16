@@ -794,7 +794,7 @@ async function refreshApprovals(){
  try{
   const result=await cloud.approvalQueue();
   if(request!==approvalRequest||cloud.account()?.id!==uid)return;
-  const old=p.tracks.length,loaded=p.loaded,previous=p.tracks.map(x=>x.id).join('|');const beforeRole=JSON.stringify([p.admin,p.role,p.permissions]);p.admin=result.admin;p.role=result.role||'collaborator';p.permissions=Array.isArray(result.permissions)?result.permissions.filter(k=>Object.hasOwn(moderationLabels,k)):[];p.tracks=result.tracks;p.loaded=true;if(initialized&&beforeRole!==JSON.stringify([p.admin,p.role,p.permissions])&&route==='settings')queueMicrotask(()=>render());if(initialized&&route.startsWith('store-album:')&&previous!==p.tracks.map(x=>x.id).join('|'))queueMicrotask(()=>render());if(p.admin&&!genreSyncState)void restoreGenreSync();
+  const old=p.tracks.length,loaded=p.loaded,previous=p.tracks.map(x=>x.id).join('|');const beforeRole=JSON.stringify([p.admin,p.role,p.permissions]);p.admin=result.admin;p.role=result.role||'collaborator';p.permissions=Array.isArray(result.permissions)?result.permissions.filter(k=>Object.hasOwn(moderationLabels,k)):[];p.tracks=result.tracks;p.loaded=true;if(initialized&&beforeRole!==JSON.stringify([p.admin,p.role,p.permissions])&&route==='settings')queueMicrotask(()=>render());if(initialized&&previous!==p.tracks.map(x=>x.id).join('|')){if(route==='search'&&globalSearchCurrent())queueMicrotask(refreshSearch);else if(route.startsWith('store-album:')||route.startsWith('store-playlist:'))queueMicrotask(()=>render())}if(p.admin&&!genreSyncState)void restoreGenreSync();
   if(hasPermission('approve')&&p.tracks.length>old&&loaded&&!$('#approval-dialog').open)notifications.send('notifyApprovals','Nøise · Aprobaciones','Nuevas canciones pendientes de aprobación','settings');
  }catch(e){if(request===approvalRequest)p.error=e.message||'No se pudieron consultar las solicitudes.'}
  finally{if(request===approvalRequest){p.loading=false;paintApprovals()}}
@@ -1095,7 +1095,7 @@ function ghostRows(){return '<div class="ghost-list" role="status" aria-label="C
  function reuseSearch(term){const input=$('#search-input');if(!input)return;cancelGlobalSearch();searchQueryScope=recentSearchKey();query=String(term||'').slice(0,150);input.value=query;filter='all';searchLimit=40;rememberSearch();updateSearchClear();for(const b of document.querySelectorAll('#view .chips [data-action="filter"]'))b.classList.toggle('active',b.dataset.id==='all');refreshSearch()}
  function updateSearchClear(){const button=$('.main-search-box .search-clear');if(button)button.hidden=!query}
 function clearMainSearch(){const input=$('#search-input');if(!input)return;rememberSearch();cancelGlobalSearch();query='';input.value='';searchLimit=40;clearTimeout(searchTimer);updateSearchClear();refreshSearch();input.focus({preventScroll:true})}
-function refreshSearch(){clearTimeout(searchTimer);searchTimer=0;const el=$('#search-results');if(!el||route!=='search')return;updateGlobalDirectUI();patchMarkup(el,searchResults());selection.refresh()}
+function refreshSearch(){clearTimeout(searchTimer);searchTimer=0;const el=$('#search-results');if(!el||route!=='search')return;updateGlobalDirectUI();patchMarkup(el,searchResults());selection.refresh();if(globalSearchCurrent())integratedStatusPaint()}
 const temporarySelections=new Map();let selectionScope='';
 function selectionCache(){const scope=JSON.stringify([config.supabaseUrl,config.workerUrl,cloud.account()?.id||'local']);if(scope!==selectionScope){temporarySelections.clear();selectionScope=scope}return temporarySelections}
 function selectionCover(name,t){return '<span class="noise-selection-cover">'+artistArt(name,t)+'<span class="noise-selection-brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i></span><strong>Nøise</strong></span><span class="noise-selection-cover-label">Selection</span></span>'}
@@ -1389,12 +1389,27 @@ function globalAlbumRoute(album){
  const artist=album?.artists?.[0]?.name||'';
  return integratedRoute(album.id,'',artist,album.name);
 }
+// Only the current, account-scoped result list can authorize a direct import.
+function globalVisibleTracks(){
+ if(!globalSearchAllowed())return [];
+ if(route==='search'&&globalSearchCurrent()&&globalSearchEntry.status==='ready')return globalSearchEntry.rows.songs||[];
+ const playlistId=parseGlobalPlaylist(route);
+ return route.startsWith('store-playlist:')&&playlistId?globalPlaylists.get(playlistId)?.rows||[]:[];
+}
+function globalTrackPending(t){
+ const pendingRows=approvalState.uid===cloud.account()?.id?approvalState.tracks:[];
+ return !!spotifyExisting(t,pendingRows);
+}
+function globalTrackCanImport(t){
+ return integratedId(t?.id)&&integratedId(t?.album?.id)&&integratedDeezer(t.id)===integratedDeezer(t.album.id);
+}
 function globalTrackRow(t){
  const found=spotifyExisting(t,catalog);
- if(found)return trackRow(found,'search');
- const artists=(t.artists||[]).map(x=>x.name).filter(Boolean).join(', '),album=t.album;
- const copy='<span class="track-art global-result-art">'+integratedImage(album)+'</span><span class="track-text"><span class="track-title">'+esc(t.name)+(t.explicit?' <span class="explicit-badge">E</span>':'')+'</span><span class="track-sub">'+esc([artists,album?.name].filter(Boolean).join(' · '))+'</span></span>';
- return '<div class="track integrated-remote-track global-result-track">'+(integratedId(album?.id)?'<button class="track-main" type="button" data-nav="'+esc(globalAlbumRoute({...album,artists:album.artists?.length?album.artists:t.artists}))+'">'+copy+icon('chevron')+'</button>':'<div class="track-main">'+copy+'</div>')+integratedSpotifyLink('track',t.id)+'</div>';
+ if(found)return trackRow(found,'search').replace('<div class="track ','<div data-integrated-row="'+esc(t.id)+'" class="track ');
+ const artists=(t.artists||[]).map(x=>x.name).filter(Boolean).join(', '),album=t.album,pending=globalTrackPending(t);
+ const copy='<span class="track-art global-result-art">'+integratedImage(album)+'</span><span class="track-text"><span class="track-title">'+esc(t.name)+(t.explicit?' <span class="explicit-badge">E</span>':'')+'</span><span class="track-sub">'+esc([artists,album?.name].filter(Boolean).join(' · '))+(pending?' · Pendiente de aprobación':'')+'</span><small class="integrated-row-stage" hidden></small></span>';
+ const download=pending?'<span class="integrated-pending" title="Pendiente de aprobación" aria-label="Pendiente de aprobación">'+icon('clock')+'</span>':globalTrackCanImport(t)?integratedCloudButton('track',t.id,album.id):'';
+ return '<div data-integrated-row="'+esc(t.id)+'" class="track integrated-remote-track global-result-track">'+(integratedId(album?.id)?'<button class="track-main" type="button" data-nav="'+esc(globalAlbumRoute({...album,artists:album.artists?.length?album.artists:t.artists}))+'">'+copy+icon('chevron')+'</button>':'<div class="track-main">'+copy+'</div>')+integratedSpotifyLink('track',t.id)+download+'</div>';
 }
 function globalResultCard(item,type){
  const artist=type==='artists',album=type==='albums',desc=artist?'Artista':album?(item.artists||[]).map(x=>x.name).filter(Boolean).join(', '):item.owner?.display_name||'Playlist';
@@ -1444,6 +1459,7 @@ async function fetchGlobalPlaylist(id,{more=false}={}){
  finally{clearTimeout(timer);if(c.signal.aborted&&entry.status==='loading')entry.status=entry.rows.length?'ready':'idle';if(integratedFetchController===c){integratedFetchController=null;integratedFetchRoute=''}if(current())render()}
 }
 function globalPlaylistPage(){
+ queueMicrotask(integratedStatusPaint);
  const id=parseGlobalPlaylist(route),back=backTo('search','Buscar');
  if(!id||!integratedAllowed())return back+empty('cloud-off','Playlist no disponible','Activa Tienda integrada y conéctate a internet.');
  const entry=globalPlaylists.get(id),p=entry?.playlist;
@@ -1512,8 +1528,9 @@ function integratedOneProgress(row){
 }
 function integratedAlbumTelemetry(task,album){
  const s=integratedLastStore,entry=integratedAlbums.get(album);
- if(!task||task.album!==album||!entry||s?.link?.id!==task.id||s.link.kind!==task.kind)return new Map();
- return integratedTrackProgress(entry.tracks,s.tracks,spotifyIdentityMatch)
+ if(!task||task.album!==album||s?.link?.id!==task.id||s.link.kind!==task.kind)return new Map();
+ const remoteTracks=entry?.status==='ready'?entry.tracks:globalVisibleTracks().filter(t=>t.album?.id===album);
+ return integratedTrackProgress(remoteTracks,s.tracks,spotifyIdentityMatch)
 }
 function integratedCurrentProgress(task){const s=integratedLastStore;return task&&s?.link?.id===task.id&&s.link.kind===task.kind&&s.progress?s.progress:{phase:'bot',percent:null,completed:0,total:null}}
 function integratedProgressFor(task){const current=integratedCurrentProgress(task);return task?.queue?albumQueueProgress(task,current):current}
@@ -1562,7 +1579,7 @@ async function integratedSelectBotChoice(el){
 }
 function integratedStatusPaint(){
  if(integratedFrame)return;integratedFrame=requestAnimationFrame(()=>{integratedFrame=0;if(!initialized||!integratedRelevant())return;const task=integratedTask,allowed=integratedAllowed();
-  patchIntegratedAlbumRows();const info=parseIntegratedRoute(route),perTrack=integratedAlbumTelemetry(task,info?.id);
+  patchIntegratedAlbumRows();const perTrack=integratedAlbumTelemetry(task,task?.album);
   for(const el of $$('[data-integrated-download]')){const active=integratedButtonActive(task,el.dataset.kind,el.dataset.id,el.dataset.album),queued=integratedQueued(el.dataset.kind,el.dataset.id,el.dataset.album);const p=active?integratedButtonProgress(task,el.dataset.kind,el.dataset.id,perTrack):queued?{phase:'bot',percent:0,queued:true}:null;el.disabled=active||queued||!allowed||el.dataset.blocked==='1';el.classList.toggle('integrated-busy',active||queued);el.classList.toggle('integrated-stage-failed',!!p?.failed);el.setAttribute('aria-busy',String(active&&!p?.failed));paintIntegratedRing(el,p);const label=p?.queued?'En cola':p?.failed?'Error · revisar en Tienda':p?.confirmed?'Confirmada · actualizando':p?(integratedPhaseLabels[p.phase]||'Importando')+(Number.isFinite(p.percent)?' · '+Math.round(p.percent)+'%':''):'';if(active||queued)el.title=label;else el.removeAttribute('title');const status=el.closest('.integrated-remote-track')?.querySelector('.integrated-row-stage');if(status){status.hidden=!active&&!queued;status.textContent=label;status.classList.toggle('integrated-stage-failed',!!p?.failed)}}
   const host=$('[data-integrated-status]');if(host){const album=host.dataset.integratedStatus;const same=task?.album===album;const user=same&&task?.needsUser;const paused=same&&integratedLastStore?.paused;const phase=integratedProgressFor(task);const message=same?(user?(integratedLastStore?.choices?.options?.length?'El bot necesita que elijas una opción.':integratedLastStore?.choosing?'Enviando selección…':'El bot necesita tu respuesta en Telegram.'):offlineSearch()?'Esperando conexión…':task.phase==='retry'?'No se confirmó el envío. Reintentar o revisar Tienda.':paused?'Importación en pausa. Reanúdala en Tienda.':integratedLastStore?.partial?(integratedLastStore.recoveryExhausted?'Álbum incompleto. Revisa los conflictos en Tienda.':'Álbum incompleto. Recuperando las respuestas pendientes.'):task.phase==='preparing'?'Conectando a Telegram…':integratedLastStore&&!integratedLastStore.ready?'Revisa la conexión de Telegram en Tienda.':(task.queue?'Canción '+(task.index+1)+' de '+task.queue.length+' · ':'')+(integratedPhaseLabels[phase.phase]||'Importando desde Telegram')+'…'):integratedPending.some(t=>t.album===album)?'En cola':integratedLocked()?'Puedes agregar más descargas a la cola.':'';patchMarkup(host,message?'<div class="integrated-task-tip">'+(same&&!user?integratedRing(phase):icon(user?'info':'cloud'))+'<span class="integrated-status-copy"><strong>'+esc(message)+'</strong>'+(same&&Number.isFinite(phase.percent)?'<small>'+Math.round(phase.percent)+'%'+(phase.total>0?' · '+phase.completed+' de '+phase.total:'')+'</small>':'')+'</span>'+(user?'<a href="https://t.me/DeezLoadApp" target="_blank" rel="noopener noreferrer">Abrir Telegram</a>':(same&&task.phase==='retry'?'<button type="button" data-action="integrated-resume-queue">Reintentar</button>':'<button type="button" data-action="transfer-store">Ver tarea</button>'))+'</div>'+integratedChoicesMarkup(task,album):'')}
  });
@@ -1760,15 +1777,27 @@ async function integratedConnect(){
 }
 function integratedRetry(){if(integratedArtistRoute(route)){void fetchIntegratedArtist(artistRouteName(route),{retry:true});render()}else if(route.startsWith('store-album:')){void fetchIntegratedAlbum(parseIntegratedRoute(route),{retry:true});render()}}
 async function integratedDownload(el){
- const {id,kind,album}=el.dataset;integratedScopeCheck();if(!integratedAllowed()||!integratedId(id)||!integratedId(album)||!['track','album'].includes(kind)||parseIntegratedRoute(route)?.id!==album||integratedButtonActive(integratedTask,kind,id,album)||integratedQueued(kind,id,album))return;
+ const {id,kind,album}=el.dataset;integratedScopeCheck();if(!integratedAllowed()||cloud.sessionNeedsLogin()||!integratedId(id)||!integratedId(album)||!['track','album'].includes(kind)||integratedButtonActive(integratedTask,kind,id,album)||integratedQueued(kind,id,album))return;
+ const info=parseIntegratedRoute(route);
+ let task;
+ if(info?.id===album&&route.startsWith('store-album:')){
+  const entry=integratedAlbums.get(album);if(entry?.status!=='ready')return;
+  info.local=integratedLocalAlbum(info,entry.album)||info.local;const local=info.local?collectionTracks('album',info.local):[],rows=integratedAlbumRows(entry,local);
+  const tasks=[integratedTask,...integratedPending,...integratedJournal.deferred].filter(Boolean);
+  const available=rows.filter(r=>!tasks.some(t=>integratedButtonActive(t,'track',r.remote.id,album)));
+  const plan=kind==='album'?albumImportPlan(available,album):available.some(x=>x.remote.id===id&&!x.local&&!x.pending)?{id,kind,album}:null;
+  if(!plan)return;
+  task={...plan,title:kind==='album'?entry.album.name:entry.tracks.find(x=>x.id===id)?.name||id,artist:(entry.album.artists||[]).map(x=>x.name).join(', '),trackTitles:Object.fromEntries(entry.tracks.map(x=>[x.id,x.name||x.id])),expected:kind==='album'?entry.tracks.length:1};
+ }else{
+  // Search results already contain the exact track and album IDs. No album
+  // fetch or navigation is needed, and stale/forged rows cannot enqueue.
+  if(kind!=='track')return;
+  const t=globalVisibleTracks().find(t=>t.id===id&&t.album?.id===album);
+  if(!globalTrackCanImport(t)||spotifyExisting(t,catalog)||globalTrackPending(t))return;
+  task={id,kind,album,title:t.name,artist:(t.artists||[]).map(x=>x.name).filter(Boolean).join(', '),trackTitles:{[id]:t.name},expected:1};
+ }
  if(!telegramCredentials(storeScope())){notify('Conecta Telegram desde Servicios antes de importar.');return}
- const entry=integratedAlbums.get(album);if(entry?.status!=='ready')return;
- const info=parseIntegratedRoute(route);info.local=integratedLocalAlbum(info,entry.album)||info.local;const local=info.local?collectionTracks('album',info.local):[],rows=integratedAlbumRows(entry,local);
- const tasks=[integratedTask,...integratedPending,...integratedJournal.deferred].filter(Boolean);
- const available=rows.filter(r=>!tasks.some(t=>integratedButtonActive(t,'track',r.remote.id,album)));
- const plan=kind==='album'?albumImportPlan(available,album):available.some(x=>x.remote.id===id&&!x.local&&!x.pending)?{id,kind,album}:null;
- if(!plan)return;
- const task={...plan,title:kind==='album'?entry.album.name:entry.tracks.find(x=>x.id===id)?.name||id,artist:(entry.album.artists||[]).map(x=>x.name).join(', '),trackTitles:Object.fromEntries(entry.tracks.map(x=>[x.id,x.name||x.id])),expected:kind==='album'?entry.tracks.length:1,queueKey:crypto.randomUUID(),phase:'preparing',needsUser:false};
+ task={...task,queueKey:crypto.randomUUID(),phase:'preparing',needsUser:false};
  const waiting=integratedLocked();
  if(!persistIntegratedTask(integratedTask,[...integratedPending,task])){notify('No se pudo guardar la cola.');return}
  if(waiting)notify('En cola');refreshIntegratedQueue();restoreIntegratedStore();
@@ -4824,7 +4853,7 @@ const importer=createImporter({
   if(t.visible===false){importApprovalPending=true;if(approvalState.uid===uid&&!approvalState.tracks.some(x=>x.id===t.id))approvalState.tracks=[...approvalState.tracks,t]}else importedTracks.set(t.id,t);
   // cloud.uploadAudio already confirmed this recording. Make it playable immediately,
   // while keeping the normal batched cache persistence and genre flush intact.
-  if(initialized&&route.startsWith('store-album:')&&integratedTask&&$('.integrated-tracks')){if(t.visible!==false){++catalogRequest;catalog=[t,...catalog.filter(x=>x.id!==t.id)];catalogLoading=false}integratedStatusPaint()}
+  if(initialized&&integratedTask&&(route.startsWith('store-album:')&&$('.integrated-tracks')||route==='search'&&globalSearchCurrent()||route.startsWith('store-playlist:'))){if(t.visible!==false){++catalogRequest;catalog=[t,...catalog.filter(x=>x.id!==t.id)];catalogLoading=false}if(route==='search')refreshSearch();else if(route.startsWith('store-playlist:'))render();else integratedStatusPaint()}
  }
 });
 $('#dialog').addEventListener('cancel',e=>{if(albumEditor&&!albumEditor.saving&&!albumEditor.loading)return;if(uploadBusy||deleting||maintenance){e.preventDefault();notify('Espera a que termine la operación')}});
