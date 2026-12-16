@@ -2278,3 +2278,14 @@ body.local-folder-playing :is([data-action="like-current"],[data-action="downloa
  .new-home-route .featured:not(.recap-hero) .featured-play{width:34px;height:34px}
  .new-home-route .featured-wave{height:27px}
 }
+
+/* Keep the heart centered on the switch thumb in both positions. */
+.main-search-box .global-direct-switch-wrap{position:relative;display:flex;align-items:center;flex:none}
+.main-search-box .global-direct-heart{position:absolute;top:50%;left:6px;width:13px;height:13px;transform:translateY(-50%);color:#111;display:grid;place-items:center;pointer-events:none;transition:transform .2s,color .2s}
+.main-search-box .global-direct-heart svg{width:13px;height:13px;fill:currentColor;stroke:currentColor}
+.main-search-box .playlist-auto-switch:checked+.global-direct-heart{transform:translate(16px,-50%);color:#9254da}
+.main-search-box .global-direct-control:has(.playlist-auto-switch:not(:checked)) .global-provider-mark{display:none}
+@media(prefers-reduced-motion:reduce){.main-search-box .global-direct-heart{transition:none}}
+/* Featured titles and artists never wrap into the decorative wave/play row. */
+body .shell .home-carousel>.featured:not(.recap-hero) .featured-copy h2,
+body .shell .home-carousel>.featured:not(.recap-hero) .featured-copy p{display:block;max-width:100%;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;overflow-wrap:normal;-webkit-line-clamp:1}

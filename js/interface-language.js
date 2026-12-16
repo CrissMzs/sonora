@@ -1185,6 +1185,7 @@ Tu colección está vacía|Your collection is empty
 Tu historial de reproducción|Your playback history
 Tu sesión musical, a tu manera|Your music session, your way`.split('\n').map(line=>line.split('|')));
 pairs.push(['Explorar categorías','Explore categories'],['Sin leer','Unread']);
+pairs.push(['También puedes invitar a alguien a escuchar solo esta canción durante 24 horas, sin cuenta.','You can also invite someone to listen to this song only for 24 hours, without an account.'],['Crear enlace de invitado (24 h)','Create guest link (24 h)'],['Cualquiera que tenga este enlace puede escuchar solamente esta canción durante 24 horas. El enlace puede reenviarse y caduca automáticamente.','Anyone with this link can listen only to this song for 24 hours. The link can be forwarded and expires automatically.'],['Enlace de invitado','Guest link'],['No se pudo crear el enlace de invitado','Could not create guest link'],['Enlace de invitado inválido','Invalid guest link']);
 const en=new Map(pairs);
 let language='es';
 export function interfaceLocale(value){return value==='en'?'en':'es'}

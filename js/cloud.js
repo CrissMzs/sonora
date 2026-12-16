@@ -133,6 +133,17 @@ export async function audioURL(source){
 
 
 function workerEndpoint(path){if(!config.workerUrl)throw Error('Configura el Worker de R2');return new URL(config.workerUrl.replace(/\/$/,'')+path)}
+export async function createGuestSongLink(id,signal=AbortSignal.timeout(15000)){
+ const uid=account()?.id,endpoint=workerEndpoint('/guest-song-link'),scope=sessionKey();
+ if(!uid||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id))throw Error('Canción no disponible');
+ const same=()=>account()?.id===uid&&sessionKey()===scope;
+ const send=access=>{if(!same())throw Error('La sesión cambió');return fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({id}),cache:'no-store',signal})};
+ const access=await token();let r=await send(access);if(r.status===401)r=await send(await token(access));
+ if(!r.ok)throw await workerFailure(r);
+ const data=await r.json(),url=new URL(data.url);
+ if(!same()||url.origin!==endpoint.origin||url.protocol!=='https:'||url.pathname!=='/guest-song'||!url.searchParams.get('token')?.startsWith(id+'.')||!Number.isSafeInteger(data.expires)||data.expires<=Date.now()/1000||data.expires>Date.now()/1000+86460)throw Error('Enlace de invitado inválido');
+ return {url:url.href,expires:data.expires}
+}
 async function workerFailure(r){let detail='';try{detail=(await r.text()).slice(0,180)}catch{};return Error('Cloudflare: HTTP '+r.status+(detail?' · '+detail:''))}
 export async function remoteCatalog(signal=AbortSignal.timeout(120000),ids=null){
   const result=[];let cursor=null,genreIndex=null,metadataIndex=null;const seen=new Set();

@@ -1,3 +1,7 @@
+import {guestPlayerCSS,guestFullMarkup,guestPlayerScript} from './guest-player.js';
+import {fetchMotionArtwork,motionAlbum} from '../js/animated-artwork.js';
+import {selectLyrics} from '../js/lyric-match.js';
+import {hasWords,wordRequest,copyLine} from '../js/word-lyrics.js';
 // Optional private R2 streaming. Configure the allowed user ID and origin before deploying.
 const enc=new TextEncoder();
 async function signature(secret,key,expires){const k=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);const v=await crypto.subtle.sign('HMAC',k,enc.encode(JSON.stringify([key,expires])));return [...new Uint8Array(v)].map(b=>b.toString(16).padStart(2,'0')).join('')}
@@ -102,6 +106,65 @@ function trackFrom(o){
   return {...t,visible:pending?false:t.visible!==false,sources:{[t.quality==='128'?'128':'original']:'r2:'+o.key}};
  }catch{return null}
 }
+// Separate, time-limited capability. Never accept it as a member credential,
+// an ordinary /audio signature, or a caller-supplied R2 object key.
+const GUEST_SONG_TTL=24*60*60;
+const guestSongPaths=new Set(['/guest-song','/guest-song-audio','/guest-song-cover','/guest-song-lyrics','/guest-song-motion']);
+const guestSongKey=id=>'guest-song:v1:'+id;
+async function guestSongToken(secret,id,expires){return id+'.'+expires+'.'+await signature(secret,guestSongKey(id),expires)}
+async function verifyGuestSong(secret,raw,now=Math.floor(Date.now()/1000)){
+ if(typeof raw!=='string'||raw.length>120)return null;
+ const match=/^([a-f0-9-]{36})\.(\d{10})\.([a-f0-9]{64})$/.exec(raw);
+ if(!match||!validId(match[1]))return null;
+ const id=match[1],expires=Number(match[2]);if(!Number.isSafeInteger(expires)||expires<=now||expires>now+GUEST_SONG_TTL)return null;
+ return safeEqual(match[3],await signature(secret,guestSongKey(id),expires))?{id,expires}:null
+}
+async function guestSongTrack(env,id){
+ if(!validId(id))return null;
+ for(const ext of ['mp3','m4a','wav']){
+  const key='music/uploads/'+id+'.'+ext,info=await env.MUSIC.head(key);
+  if(!info)continue;const track=trackFrom(info);
+  // A corrupt or hidden row fails closed, even if an obsolete format exists.
+  return track?.id===id&&track.visible===true?{key,info,track}:null
+ }
+ return null
+}
+async function guestLyrics(track){
+ if(!Number.isFinite(Number(track.duration))||Number(track.duration)<1)return null;
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),18000),params=(url,search=false)=>{url.searchParams.set('track_name',track.title);url.searchParams.set('artist_name',track.artist);if(!search){url.searchParams.set('album_name',track.album||'');url.searchParams.set('duration',String(Math.round(track.duration)))}return url.href};
+ const select=(rows,source)=>{const match=selectLyrics(track,(Array.isArray(rows)?rows:[rows]).filter(r=>r&&typeof r==='object'),true,true);return match&&{...match,source}};
+ try{
+  const karaoke=wordRequest(params(new URL('https://www.karalyr.com/api/get')),c.signal,4500).then(r=>select(r,'karalyr')).catch(()=>null);
+  let standard=select(await wordRequest(params(new URL('https://lrclib.net/api/get-cached')),c.signal,5000),'lrclib');
+  if(!standard?.lines?.length&&!standard?.instrumental)standard=select(await wordRequest(params(new URL('https://lrclib.net/api/search'),true),c.signal,5000),'lrclib')||standard;
+  if(standard&&!hasWords(standard.lines)&&/^\d+$/.test(String(standard.id||''))){const full=select(await wordRequest('https://lrclib.net/api/get/'+standard.id,c.signal,4000),'lrclib');if(full&&hasWords(full.lines))standard=full}
+  const kar=await karaoke,rank=r=>!r?0:hasWords(r.lines)?4:r.lines?.length?3:r.plainLyrics?2:r.instrumental?1:0,best=rank(kar)>rank(standard)?kar:standard;
+  return best?{lines:(best.lines||[]).map(copyLine),plainLyrics:typeof best.plainLyrics==='string'?best.plainLyrics.slice(0,65000):'',instrumental:!!best.instrumental,source:best.source}:null
+ }finally{clearTimeout(timer);c.abort()}
+}
+const guestEscape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const guestLanguage=req=>/^en(?:[-,;]|$)/i.test(req.headers.get('Accept-Language')||'')?'en':'es';
+function guestStrings(req){
+ return guestLanguage(req)==='en'?{guest:'Guest access',song:'1 song',play:'Play',pause:'Pause',position:'Playback position',expired:'This invitation has expired.',invalid:'This invitation is invalid or the song is unavailable.',until:'Access until',unavailable:'Playback is unavailable. Check your connection or reopen the link.',album:'Album',loading:'Loading audio…',unknown:'Unknown artist',now:'Now playing',closePlayer:'Minimize player',lyrics:'Lyrics',noLyrics:'Lyrics unavailable',loadingLyrics:'Loading lyrics…',instrumental:'Instrumental',repeat:'Repeat song',restart:'Restart song',shuffle:'Shuffle unavailable',next:'Next unavailable',queue:'Queue unavailable',share:'Sharing unavailable',openPlayer:'Open player'}:{guest:'Acceso de invitado',song:'1 canción',play:'Reproducir',pause:'Pausar',position:'Posición de reproducción',expired:'Esta invitación ha caducado.',invalid:'Esta invitación no es válida o la canción no está disponible.',until:'Acceso hasta',unavailable:'No se puede reproducir. Comprueba tu conexión o vuelve a abrir el enlace.',album:'Álbum',loading:'Cargando audio…',unknown:'Artista desconocido',now:'Reproduciendo ahora',closePlayer:'Minimizar reproductor',lyrics:'Letras',noLyrics:'Letras no disponibles',loadingLyrics:'Cargando letras…',instrumental:'Instrumental',repeat:'Repetir canción',restart:'Reiniciar canción',shuffle:'Aleatorio no disponible',next:'Siguiente no disponible',queue:'Cola no disponible',share:'Compartir no disponible',openPlayer:'Abrir reproductor'}
+}
+function guestPage(req,grant=null,track=null,raw='',status=200){
+ const lang=guestLanguage(req),labels=guestStrings(req),nonce=crypto.randomUUID().replace(/-/g,''),e=guestEscape;
+ const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store, max-age=0','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self'; media-src 'self' blob:; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"};
+ const valid=!!(grant&&track),title=valid?clean(track.title,'Nøise'):labels.guest,album=valid?clean(track.album,title):'',artist=valid?clean(track.albumArtist||track.artist,labels.unknown):'';
+ const cover=valid&&(sharedCover(track.coverKey)||track.coverKey==='music/covers/'+grant.id+'.jpg');
+ const media=valid?'/guest-song-audio?token='+encodeURIComponent(raw):'',coverUrl=cover?'/guest-song-cover?token='+encodeURIComponent(raw):'';
+ const coverMarkup=cover?'<img class="cover-image" src="'+e(coverUrl)+'" alt="" decoding="async">':'<span class="cover-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
+ const initialSeconds=valid?Math.max(0,grant.expires-Math.floor(Date.now()/1000)):0;
+ const data=valid?JSON.stringify({remaining:initialSeconds,expires:grant.expires,labels,lyrics:'/guest-song-lyrics?token='+encodeURIComponent(raw),motion:'/guest-song-motion?token='+encodeURIComponent(raw)}).replace(/</g,'\\u003c'):'';
+ const html=`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#0c0b0e"><title>${e(title)} · Nøise</title><style nonce="${nonce}">
+ *{box-sizing:border-box}html{color-scheme:dark;background:#0c0b0e;color:#f5f3f7;font:16px system-ui,-apple-system,BlinkMacSystemFont,sans-serif}body{margin:0;min-height:100dvh;background:radial-gradient(ellipse at 50% -5%,#49345566,transparent 65%),#0c0b0e}button,input{font:inherit}button{color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible,input:focus-visible{outline:2px solid #c1a0ff;outline-offset:4px}button:disabled,input:disabled{opacity:.45;cursor:default}.shell{width:min(100%,640px);margin:auto;padding:calc(22px + env(safe-area-inset-top)) 22px calc(168px + env(safe-area-inset-bottom))}.brand{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:24px}.brand strong{font-size:24px;letter-spacing:-.055em}.guest{color:#c6b4dc;font-size:12px;font-weight:650;letter-spacing:.02em}.album-cover{position:relative;display:grid;place-items:center;aspect-ratio:1;max-width:360px;width:100%;margin:auto;border-radius:19px;background:linear-gradient(145deg,#58416c,#282132);overflow:hidden;box-shadow:0 18px 50px #0007}.cover-image{width:100%;height:100%;object-fit:cover;display:block}.cover-mark{display:flex;gap:6px;align-items:center;height:62px}.cover-mark i{width:5px;height:38%;background:#dfcaff;border-radius:99px}.cover-mark i:nth-child(2),.cover-mark i:nth-child(4){height:70%}.cover-mark i:nth-child(3){height:100%}.album-info{margin-top:22px;overflow-wrap:anywhere}.album-info small{display:block;color:#c6b4dc;text-transform:uppercase;letter-spacing:.1em;font-size:11px;font-weight:700}h1{font-size:clamp(25px,6vw,39px);line-height:1.08;letter-spacing:-.04em;margin:7px 0}.artist{color:#b9b6c0;margin:6px 0}.count{margin-top:12px;color:#aba6b4;font-size:13px}.track{margin:20px 0;width:100%;display:flex;align-items:center;gap:14px;padding:15px 14px;border:1px solid #ffffff16;border-radius:17px;background:#ffffff09;text-align:left}.track-num{color:#b9a7d5;width:19px;flex:none}.track-text{flex:1;min-width:0;overflow-wrap:anywhere}.track-text strong,.track-text small{display:block}.track-text small{color:#b8b3c1;font-size:13px;margin-top:4px}.track-action{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#d4b7ff;color:#20132f;font-size:17px;flex:none}.expiry{color:#aaa4b2;font-size:12px;margin:18px 0;line-height:1.5}.dock{position:fixed;bottom:0;inset-inline:0;padding:14px max(20px,calc((100vw - 600px)/2)) calc(15px + env(safe-area-inset-bottom));background:#151218f5;border-top:1px solid #ffffff19;backdrop-filter:blur(18px)}.now{display:flex;align-items:center;gap:13px}.mini-art{width:46px;height:46px;border-radius:10px;overflow:hidden;display:grid;place-items:center;background:#483454;flex:none}.mini-art .cover-mark{height:30px}.now-title{flex:1;min-width:0}.now-title strong,.now-title small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.now-title small{color:#b9b3c1;font-size:12px;margin-top:3px}.play{width:48px;height:48px;border:0;background:#d4b7ff;color:#20132f;border-radius:50%;font-size:20px;display:grid;place-items:center;flex:none}.seek{width:100%;margin:12px 0 0;accent-color:#d4b7ff;touch-action:pan-y}.times{display:flex;justify-content:space-between;font-size:12px;color:#b9b3c1;font-variant-numeric:tabular-nums}.message{margin:16px 0;color:#c8b6e3;font-size:14px;line-height:1.45}.expired{max-width:440px;margin:18vh auto;text-align:center}.expired h1{font-size:26px}@media(orientation:landscape) and (max-height:560px){.shell{display:grid;grid-template-columns:minmax(140px,32%) minmax(0,1fr);gap:10px 20px;align-items:start;padding-bottom:155px}.brand{grid-column:1/-1;margin:0}.album-cover{grid-row:2/5;max-width:230px}.album-info{margin:0}.track{margin:0}.expiry{margin:0;grid-column:2}.message{grid-column:2}.dock{padding-top:8px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+ ${guestPlayerCSS}
+ </style></head><body><main class="shell"><header class="brand"><strong>Nøise</strong><span class="guest">${e(labels.guest)}</span></header>${valid?`<div class="album-cover">${coverMarkup}</div><section class="album-info"><small>${e(labels.album)}</small><h1>${e(album)}</h1><p class="artist">${e(artist)}</p><p class="count">${e(labels.song)}</p></section><button type="button" class="track" id="guest-track"><span class="track-num">1</span><span class="track-text"><strong>${e(title)}</strong><small>${e(track.artist||artist)}</small></span><span class="track-action" id="row-play" aria-hidden="true">▶</span></button><p class="expiry">${e(labels.until)} <time id="guest-expiry" datetime="${new Date(grant.expires*1000).toISOString()}"></time></p><p class="message" id="guest-status" role="status"></p></main><footer class="dock"><div class="now"><button type="button" class="mini-open" id="guest-open" aria-label="${e(labels.openPlayer)}"><div class="mini-art">${coverMarkup}</div><div class="now-title"><strong>${e(title)}</strong><small>${e(track.artist||artist)}</small></div></button><button type="button" id="guest-play" class="play" aria-label="${e(labels.play)}">▶</button></div><input id="guest-seek" class="seek" type="range" aria-label="${e(labels.position)}" min="0" max="1" step=".1" value="0" disabled><div class="times"><span id="guest-elapsed">0:00</span><span id="guest-duration">0:00</span></div></footer>${guestFullMarkup({labels,e,coverMarkup,title,album,artist:track.artist||artist})}<audio id="guest-audio" preload="none" src="${e(media)}" controlslist="nodownload noremoteplayback" disableremoteplayback disablepictureinpicture></audio><script nonce="${nonce}">
+ ${guestPlayerScript(data)}
+ </script>`:`<section class="expired"><h1>${e(labels.invalid)}</h1></section></main>`}</body></html>`;
+ return new Response(req.method==='HEAD'?null:html,{status,headers})
+}
+
 async function readDecision(env,uid,id){const o=await env.MUSIC.get(decisionKey(uid,id));return o?JSON.parse(await o.text()):null}
 async function boundedBody(req,limit=MAX_UPLOAD){
   const declared=Number(req.headers.get('Content-Length')||0);
@@ -435,11 +498,51 @@ const decorate=async t=>t?{...t,cover:(sharedCover(t.coverKey)||t.coverKey===('m
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{...cors,'Content-Type':'application/json; charset=utf-8'}});
 let stage='configuration';
 try{
-if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
+const guestPath=guestSongPaths.has(u.pathname);
+if(origin&&origin!==appOrigin&&!(guestPath&&origin===u.origin&&['GET','HEAD'].includes(req.method)))return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',largeUploadVersion:1,artistPhotoVersion:11,approvalVersion:1,moderatorDirectUploadVersion:1,streamVersion:3,userManagementVersion:2,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',largeUploadVersion:1,artistPhotoVersion:11,approvalVersion:1,moderatorDirectUploadVersion:1,streamVersion:3,userManagementVersion:2,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,guestSongShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
+let guestAsset=null,guestGrant=null;
+if(u.pathname==='/guest-song-link'&&req.method==='POST'){
+ stage='guest song issuance';const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
+ let input;try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await boundedBody(req,1024)))}catch{return reply('Invalid song',400)}
+ if(!input||!validId(input.id))return reply('Invalid song',400);
+ const found=await guestSongTrack(env,input.id);if(!found)return reply('Song unavailable',404);
+ const expires=Math.floor(Date.now()/1000)+GUEST_SONG_TTL,raw=await guestSongToken(env.SIGNING_SECRET,input.id,expires);
+ const link=new URL('/guest-song',u.origin);link.searchParams.set('token',raw);return json({url:link.href,expires},201)
+}
+if(guestPath){
+ stage='guest song access';if(!['GET','HEAD'].includes(req.method))return reply('Method not allowed',405);
+ const raw=u.searchParams.get('token'),grant=await verifyGuestSong(env.SIGNING_SECRET,raw);
+ if(!grant)return u.pathname==='/guest-song'?guestPage(req,null,null,'',403):reply('Expired or invalid invitation',403);
+ const found=await guestSongTrack(env,grant.id);
+ if(!found)return u.pathname==='/guest-song'?guestPage(req,null,null,'',404):reply('Song unavailable',404);
+ if(u.pathname==='/guest-song')return guestPage(req,grant,found.track,raw);
+ if(u.pathname==='/guest-song-lyrics'){
+  if(req.method!=='GET')return reply('Method not allowed',405);
+  const lyrics=await guestLyrics(found.track);
+  if(grant.expires<=Math.floor(Date.now()/1000))return reply('Expired invitation',403);
+  return json(lyrics||{lines:[],plainLyrics:'',instrumental:false})
+ }
+ if(u.pathname==='/guest-song-motion'){
+  if(req.method!=='GET')return reply('Method not allowed',405);
+  const album=motionAlbum(found.track.albumArtist||found.track.artist,found.track.album,'guest');if(!album)return reply('Motion unavailable',404);
+  let blob;try{blob=await fetchMotionArtwork(album,{signal:AbortSignal.timeout(18000)})}catch{return reply('Motion unavailable',404)}
+  if(!blob||grant.expires<=Math.floor(Date.now()/1000))return reply('Motion unavailable',404);
+  return new Response(blob,{headers:{...cors,'Content-Type':'video/mp4','Content-Length':String(blob.size),'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}})
+ }
+
+ guestGrant=grant;
+ if(u.pathname==='/guest-song-audio')guestAsset={key:found.key,info:found.info};
+ else{
+  const coverKey=found.track.coverKey;
+  if(!sharedCover(coverKey)&&coverKey!=='music/covers/'+grant.id+'.jpg')return reply('Cover unavailable',404);
+  const info=await env.MUSIC.head(coverKey);if(!info)return reply('Cover unavailable',404);guestAsset={key:coverKey,info}
+ }
+ // Only the guest media paths reach the existing range streamer without membership.
+}
 if(u.pathname==='/admin-adn'&&req.method==='GET'){
  const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
  const uid=u.searchParams.get('user')||'';if(!validId(uid))return reply('Invalid user',400);
@@ -1297,7 +1400,7 @@ if(u.pathname==='/upload'&&req.method==='PUT'){
   if(!actor.admin){const signal=approvedCatalogSignal(env,id).catch(()=>false);if(ctx?.waitUntil)ctx.waitUntil(signal);else await signal}
   return json(await decorate(trackFrom(obj)||{...track,sources:{[quality==='128'?'128':'original']:'r2:'+key}}),201);
 }
-if(!['GET','HEAD'].includes(req.method))return reply('Method not allowed',405);const key=u.searchParams.get('key')||'';if(!key.startsWith('music/')||key.includes('..')||key.length>500)return reply('Invalid object',400);
+if(!['GET','HEAD'].includes(req.method))return reply('Method not allowed',405);const key=guestAsset?.key||u.searchParams.get('key')||'';if(!key.startsWith('music/')||key.includes('..')||key.length>500)return reply('Invalid object',400);
 if(u.pathname==='/sign'){
  stage='audio authorization';const a=await member(req,env);if(a.status!==200)return reply(a.status===401?'audio:session':a.status===403?'audio:forbidden':'audio:auth-unavailable',a.status);
  if(publicAudio(key)){
@@ -1319,12 +1422,12 @@ if(u.pathname==='/sign'){
  if(!sharedCover(key)&&!legacyCover(key))return reply('audio:forbidden',403);
  return json({url:await signed(key)});
 }
-if(u.pathname!=='/audio')return reply('Not found',404);if(!publicAudio(key)&&!sharedCover(key)&&!legacyCover(key))return reply('Forbidden',403);const expires=Number(u.searchParams.get('expires')),sig=u.searchParams.get('sig')||'';if(!Number.isSafeInteger(expires)||expires<Math.floor(Date.now()/1000)||expires>Math.floor(Date.now()/1000)+3600||!safeEqual(sig,await signature(env.SIGNING_SECRET,key,expires)))return reply('Expired or invalid URL',403);
+if(u.pathname!=='/audio'&&!guestAsset)return reply('Not found',404);if(!publicAudio(key)&&!sharedCover(key)&&!legacyCover(key))return reply('Forbidden',403);if(!guestAsset){const expires=Number(u.searchParams.get('expires')),sig=u.searchParams.get('sig')||'';if(!Number.isSafeInteger(expires)||expires<Math.floor(Date.now()/1000)||expires>Math.floor(Date.now()/1000)+3600||!safeEqual(sig,await signature(env.SIGNING_SECRET,key,expires)))return reply('Expired or invalid URL',403)}else if(guestGrant.expires<=Math.floor(Date.now()/1000))return reply('Expired invitation',403);
 // Resolve byte ranges explicitly so Safari/Android get an accurate 206 even for
 // the initial bytes=0-1 probe, open-ended seeks, and suffix requests.
 stage='R2 audio stream';
 const rangeHeader=req.method==='GET'?req.headers.get('Range'):null;
-const info=await env.MUSIC.head(key);
+const info=guestAsset?.info||await env.MUSIC.head(key);
 if(!info||publicAudio(key)&&trackFrom(info)?.visible!==true)return reply('Not found',404);
 const unsatisfied=()=>new Response(null,{status:416,headers:{...cors,'Accept-Ranges':'bytes','Content-Range':'bytes */'+info.size}});
 let range=null;
@@ -1343,6 +1446,7 @@ if(!object)return reply('Not found',404);
 if(req.method==='GET'&&!object.body)return reply('Audio changed; retry request',409);
 if(publicAudio(key)&&trackFrom(object)?.visible!==true){if(object.body)await object.body.cancel().catch(()=>{});return reply('Not found',404)}
 const h=new Headers(cors);object.writeHttpMetadata(h);h.set('Cache-Control','private, no-store');h.set('Content-Type',object.httpMetadata?.contentType||(key.endsWith('.mp3')?'audio/mpeg':key.endsWith('.wav')?'audio/wav':key.endsWith('.jpg')?'image/jpeg':'audio/mp4'));h.set('Accept-Ranges','bytes');h.set('ETag',object.httpEtag);
+if(guestAsset){h.set('Cross-Origin-Resource-Policy','same-origin');h.set('Referrer-Policy','no-referrer');h.set('X-Content-Type-Options','nosniff');h.set('X-Robots-Tag','noindex, nofollow, noarchive');h.delete('Content-Disposition');h.set('Content-Type',key.endsWith('.jpg')?'image/jpeg':TYPES[key.split('.').pop()]);if(guestGrant.expires<=Math.floor(Date.now()/1000)){await object.body?.cancel().catch(()=>{});return reply('Expired invitation',403)}}
 h.set('Content-Length',String(range?range.length:object.size));
 if(range)h.set('Content-Range','bytes '+range.offset+'-'+(range.offset+range.length-1)+'/'+object.size);
 return new Response(req.method==='HEAD'?null:object.body,{status:range?206:200,headers:h})}catch(e){console.error('Sonora request failed',stage,e?.name||'Error');return reply('Internal error at '+stage,500)}}};
