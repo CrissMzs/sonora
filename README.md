@@ -1,4 +1,6 @@
-# Nøise 3.35.0
+# Nøise 3.36.0
+
+- En Apariencia > Diseños, el estilo de carátula permite elegir Anterior, Nuevo o Híbrido. Híbrido vuelve al estilo anterior cuando no se reproduce una portada animada.
 
 - Letras integradas en el reproductor inmersivo móvil: portada compacta, sincronización de palabras y ondas detrás del título. Restauración opcional del diseño anterior en Ajustes > Apariencia > Diseños.
 - Degradado superior extendido y transición continua hacia el negro inferior.

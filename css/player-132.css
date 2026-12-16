@@ -1179,3 +1179,8 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
 @media(max-width:370px){:root #now-playing.lyrics-layout.lyrics-open .now-primary{--lyrics-pad:18px}#now-playing.lyrics-open .now-lyrics-album{right:46px}}
 @media(prefers-reduced-motion:reduce){#now-playing.lyrics-open :is(.now-lyrics-album,.now-lyrics-backdrop,#lyrics-panel,.lyrics-lines p){animation:none!important;transition:none!important}}
 :root[data-disable-general-motion=true] #now-playing.lyrics-open :is(.now-lyrics-album,.now-lyrics-backdrop,#lyrics-panel,.lyrics-lines p){animation:none!important;transition:none!important}
+
+#player-connections-map .universe-inline{position:absolute;inset:0;width:100%;height:100%;max-height:none;overflow:hidden;border-radius:inherit}
+#player-connections-map .universe-inline .universe-header{padding:9px 12px}
+#player-connections-map .universe-inline .universe-controls{padding:10px 12px;gap:5px}
+#player-connections-map .lab-space-world{transform-origin:0 0}

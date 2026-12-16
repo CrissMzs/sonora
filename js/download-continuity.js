@@ -9,7 +9,7 @@ export function createDownloadContinuity({downloads,storage,scope,track,isOwner,
  function status(){const count=downloads.active.size,waiting=pending.size;return {enabled,permission:typeof Notification==='undefined'?'unsupported':Notification.permission,count,waiting,hiddenCompleted,lastHidden,error,backgroundFetch:typeof ServiceWorkerRegistration!=='undefined'&&'backgroundFetch'in ServiceWorkerRegistration.prototype}}
  function emit(){notifyStatus(status())}
  function switchScope(){const s=scope();if(s===loadedScope)return;loadedScope=s;ready=false;pending=new Map();lastSaved='';hiddenCompleted=0;lastCount=downloads.items.size}
- function load(){switchScope();enabled=read(pref,false)===true&&isOwner();if(!enabled)return;const rows=read(key(),[]);pending=new Map((Array.isArray(rows)?rows:[]).filter(v=>v&&typeof v.id==='string'&&['48','96','128'].includes(v.quality)).map(v=>[v.id,v]));ready=true}
+ function load(){switchScope();enabled=read(pref,true)===true&&isOwner();if(!enabled)return;const rows=read(key(),[]);pending=new Map((Array.isArray(rows)?rows:[]).filter(v=>v&&typeof v.id==='string'&&['48','96','128'].includes(v.quality)).map(v=>[v.id,v]));ready=true}
  function persist(){
   if(!enabled||!ready||loadedScope!==scope()||!isOwner())return;
   const rows=new Map(pending);
