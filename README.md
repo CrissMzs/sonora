@@ -1,4 +1,10 @@
-# Nøise 3.36.0
+# Nøise 4.0.0
+
+- Ajustes funcionales por secciones, Artifacts y selector Español/English; Búsqueda renovada e Inicio nuevo opcional, apagado por defecto.
+- Notificaciones desde Inicio con mensajes agrupados, likes de solo lectura y aprobaciones separadas; Worker actualizado para validar permisos de subida.
+- Universe ajustado al teclado móvil y progreso oculto al completar; instalación de Nøise K sin inicializar inferencia durante la descarga.
+
+## Nøise 3.36.0
 
 - En Apariencia > Diseños, el estilo de carátula permite elegir Anterior, Nuevo o Híbrido. Híbrido vuelve al estilo anterior cuando no se reproduce una portada animada.
 

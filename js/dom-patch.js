@@ -1,3 +1,4 @@
+import {originalInterfaceText} from './interface-language.js';
 // Reconcile the small mounted DOM, not the full catalog. Stable elements (and
 // especially decoded images) stay connected when metadata or list rows change.
 const identityAttrs=['id','data-social-user','data-friend-id','data-integrated-row','data-track-row','data-car-track','data-job-id','data-queue-row','data-hero','data-nav','data-car-group','data-artist-photo','data-artist-photo-credit'];
@@ -7,7 +8,7 @@ export function nodeIdentity(node){
  for(const name of identityAttrs){const value=node.getAttribute(name);if(value!==null&&value!=='')return tag+'|'+name+'='+value}
  const action=node.getAttribute('data-action');
  if(action)return tag+'|action='+action+'|'+(node.getAttribute('data-id')||'');
- if(node.localName==='section'){const title=node.querySelector('.section-head h2');if(title)return tag+'|section='+title.textContent}
+ if(node.localName==='section'){const title=node.querySelector('.section-head h2');if(title)return tag+'|section='+originalInterfaceText(title)}
  return tag+'|'+(node.getAttribute('class')||'').trim().split(/\s+/)[0];
 }
 const virtualHosts=new Set(['virtual-music','virtual-downloads','virtual-detail']);

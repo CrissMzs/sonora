@@ -3,7 +3,7 @@ const CDN='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';let ort,se
 self.onmessage=async({data})=>{
  if(busy)return;busy=true;
  try{
-  if(data.type==='init'){ort=await import(CDN+'ort.wasm.min.mjs');ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;ort.env.wasm.wasmPaths=CDN;session=await ort.InferenceSession.create(data.bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});self.postMessage({ready:true});return}
+  if(data.type==='init'){ort=await import(CDN+'ort.wasm.min.mjs');ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;ort.env.wasm.wasmPaths=CDN;session=await ort.InferenceSession.create(data.bytes,{executionProviders:['wasm'],graphOptimizationLevel:'basic',enableCpuMemArena:false,enableMemPattern:false});self.postMessage({ready:true});return}
   if(!session||data.type!=='chunk')throw Error('MDX-Net no está inicializado');
   const result=await separatePCM(data.channels,'mdx',async(input,shape)=>{
    const t=new ort.Tensor('float32',input,shape);let outputs;

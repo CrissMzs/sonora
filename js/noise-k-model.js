@@ -3,16 +3,42 @@ export const MODEL_BYTES=29700000;
 const CACHE='noise-k-neural-models-v1',RUNTIME='noise-k-runtime-v1',URL='https://huggingface.co/Politrees/UVR_resources/resolve/main/models/MDXNet/UVR_MDXNET_9482.onnx',SHA='f4f365207c56deb115bceedff3ad8fe98a751c745f9e370cecec6226b8b47184';
 const key=()=>new globalThis.URL('./noise-k-model-mdx',location.href).href;
 export function normalizeNeuralSettings(v){return {engine:'mdx',enabled:v?.enabled===true,realtime:false,mode:v?.engine==='mdx'&&v?.enabled===true&&v.mode==='vocals-off'?'vocals-off':'off'}}
-export async function modelInstalled(){try{return !!(await (await caches.open(CACHE)).match(key()))}catch{return false}}
-export async function readModel(){const r=await (await caches.open(CACHE)).match(key());if(!r)throw Error('Instala MDX-Net en Ajustes > Ecualizador > Beta.');return r.arrayBuffer()}
+export const RUNTIME_FILES=Object.freeze(['ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm']);
+const RUNTIME_URL='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
+const MAX_MODEL_BYTES=32000000;
+const checkAbort=signal=>{if(signal?.aborted)throw new DOMException('Cancelado','AbortError')};
+export async function modelInstalled(){try{const cache=await caches.open(CACHE);if(!await cache.match(key()))return false;const runtime=await caches.open(RUNTIME);for(const name of RUNTIME_FILES)if(!await runtime.match(RUNTIME_URL+name))return false;return true}catch{return false}}
+export async function readModel(){const r=await (await caches.open(CACHE)).match(key());if(!r)throw Error('Instala MDX-Net en Ajustes > Nøise Artifacts.');return r.arrayBuffer()}
+// Keep only one bounded buffer during verification, not a list of chunks plus a
+// Blob plus a second ArrayBuffer. Release it before downloading the ONNX assets.
+export async function downloadVerifiedModel(cache,url,cacheKey,signal,progress,expectedHash=SHA){
+ const r=await fetch(url,{signal,credentials:'omit'});if(!r.ok)throw Error('No se pudo descargar MDX-Net.');
+ const declared=Number(r.headers.get('content-length'));if(declared>MAX_MODEL_BYTES)throw Error('Modelo demasiado grande');
+ const reader=r.body?.getReader();let bytes;
+ if(reader){const buffer=new Uint8Array(declared>0?declared:MAX_MODEL_BYTES);let n=0;
+  try{for(;;){checkAbort(signal);const {done,value}=await reader.read();if(done)break;if(n+value.byteLength>buffer.byteLength)throw Error('Modelo demasiado grande');buffer.set(value,n);n+=value.byteLength;progress(Math.min(1,n/(declared||MODEL_BYTES)))}bytes=buffer.subarray(0,n)}
+  catch(e){await reader.cancel().catch(()=>{});throw e}finally{reader.releaseLock()}
+ }else{bytes=new Uint8Array(await r.arrayBuffer());if(bytes.byteLength>MAX_MODEL_BYTES)throw Error('Modelo demasiado grande')}
+ checkAbort(signal);const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');if(hash!==expectedHash)throw Error('El modelo no coincide con su checksum.');
+ checkAbort(signal);await cache.put(cacheKey,new Response(bytes,{headers:{'Content-Type':'application/octet-stream','Content-Length':String(bytes.byteLength)}}));checkAbort(signal);progress(1)
+}
+// Installing means the validated model and all runtime files are on disk. Do
+// not instantiate a full WASM inference session just to test installation: on
+// phones that creates the peak memory usage before any conversion is requested.
 export async function installModel(signal,progress=()=>{}){
- const c=await caches.open(CACHE);if(await c.match(key()))return readModel();
- const r=await fetch(URL,{signal,credentials:'omit'});if(!r.ok)throw Error('No se pudo descargar MDX-Net.');
- const chunks=[];let n=0;const reader=r.body?.getReader();if(reader){try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>32e6)throw Error('Modelo demasiado grande');chunks.push(value);progress(Math.min(.95,n/MODEL_BYTES))}}catch(e){await reader.cancel().catch(()=>{});throw e}finally{reader.releaseLock()}}
- const b=reader?await new Blob(chunks).arrayBuffer():await r.arrayBuffer();
- if(signal?.aborted)throw Error('Cancelado');if(b.byteLength>32e6)throw Error('Modelo demasiado grande');
- const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');if(hash!==SHA)throw Error('El modelo no coincide con su checksum.');
- if(signal?.aborted)throw Error('Cancelado');await c.put(key(),new Response(b,{headers:{'Content-Type':'application/octet-stream','Content-Length':String(b.byteLength)}}));progress(1);return b
+ checkAbort(signal);const c=await caches.open(CACHE);
+ if(!await c.match(key()))await downloadVerifiedModel(c,URL,key(),signal,p=>progress(p*.65));
+ progress(.65);const runtime=await caches.open(RUNTIME);
+ for(let i=0;i<RUNTIME_FILES.length;i++){
+  checkAbort(signal);const url=RUNTIME_URL+RUNTIME_FILES[i];
+  if(!await runtime.match(url)){
+   const response=await fetch(url+'?noise-runtime-install=1',{signal,credentials:'omit'});
+   if(!response.ok||response.type==='opaque')throw Error('No se pudo descargar el motor ONNX.');
+   await runtime.put(url,response);checkAbort(signal)
+  }
+  progress(.65+.35*(i+1)/RUNTIME_FILES.length)
+ }
+ return true
 }
 export async function removeModel(){await caches.delete(CACHE);await caches.delete(RUNTIME)}
 function requestWorker(path,options){
