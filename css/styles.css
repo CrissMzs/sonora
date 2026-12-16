@@ -1886,3 +1886,48 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
 .side-owned-playlist>.icon-btn{display:grid;place-items:center;flex:0 0 30px;width:30px;height:32px;color:var(--muted)}
 .side-owned-playlist>.icon-btn svg{width:18px;height:18px}
 @media(max-width:350px){#dialog:has(.owned-playlist-menu){padding-inline:15px}.owned-playlist-action{font-size:11px}.owned-playlist-editor{gap:9px}.owned-playlist-cover-trigger{font-size:9px}.owned-playlist-cover-trigger span{overflow:hidden;text-overflow:ellipsis}.owned-playlist-cover-trigger svg{width:11px;height:11px}}
+
+/* Immersive collection headers and independent appearance preferences. */
+.appearance-tabs{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;padding:5px;margin:16px 0 22px;border:1px solid var(--line);border-radius:18px;background:var(--panel)}
+.appearance-tabs button{flex:1 0 auto;padding:10px 12px;border-radius:13px;color:var(--muted);font-size:13px;font-weight:650;white-space:nowrap}
+.appearance-tabs button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
+.album-motion-host{position:relative;isolation:isolate}
+.detail-static-art,.album-motion-slot{position:absolute;inset:0;width:100%;height:100%;display:grid;place-items:center;border-radius:inherit;overflow:hidden}
+.detail-static-art img,.detail-static-art .noise-cover{width:100%;height:100%;object-fit:cover}
+.album-motion-slot{pointer-events:none}
+.album-motion-host:has(.album-motion-slot.motion-cover-playing)>.detail-static-art{opacity:0}
+.detail-head.immersive-collection{position:relative;isolation:isolate;display:flex;align-items:flex-end;box-sizing:border-box;min-height:clamp(330px,52dvh,520px);padding:24px;gap:0;margin:0 0 14px;border-radius:22px;overflow:hidden;background:var(--bg)}
+.detail-head.immersive-collection:has(.album-admin-actions,.artist-photo-edit){padding-right:82px}
+.detail-head.immersive-collection>.detail-art{position:absolute;inset:0;width:100%;height:100%;max-width:none;aspect-ratio:auto;border-radius:0;z-index:0;background:var(--panel)}
+.detail-head.immersive-collection>.detail-art img{width:100%;height:100%;object-fit:cover;object-position:center 36%}
+.detail-head.immersive-collection>.detail-art::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:linear-gradient(180deg,#0005 0%,transparent 22%,transparent 45%,color-mix(in srgb,var(--bg) 70%,transparent) 76%,var(--bg) 100%)}
+.detail-head.immersive-collection>.detail-copy{position:relative;z-index:2;min-width:0;max-width:100%;padding-top:130px}
+.detail-head.immersive-collection .page-title{font-size:clamp(32px,7vw,52px);line-height:1.06;letter-spacing:-1.4px;text-shadow:0 1px 9px #0002}
+.detail-head.immersive-collection .eyebrow{margin-bottom:8px;letter-spacing:.12em}
+.detail-head.immersive-collection .album-metadata-tags{gap:6px;margin-top:5px}
+.detail-head.immersive-collection .album-metadata-tags span{background:none;border:0;padding:0;font-size:13px;font-weight:500}
+.detail-head.immersive-collection .album-metadata-tags span+span::before{content:" · ";margin-right:3px}
+.detail-head.immersive-collection>.album-admin-actions,.detail-head.immersive-collection>.artist-photo-edit{top:auto;bottom:22px;right:24px;z-index:3}
+.detail-head.immersive-collection>.album-admin-actions .icon-btn,.detail-head.immersive-collection>.artist-photo-edit{width:42px;height:42px;border-radius:50%}
+.immersive-back{position:absolute;z-index:5;top:17px;left:20px;max-width:50%}
+.immersive-back button,.immersive-back .back-link{display:inline-flex;align-items:center;gap:7px;border-radius:999px;background:#171315a8;color:#fff;border:1px solid #ffffff29;min-height:42px;padding:9px 15px;max-width:100%;white-space:nowrap;overflow:hidden}
+.immersive-collection+.detail-actions{display:flex;flex-wrap:nowrap;gap:9px;align-items:stretch}
+.immersive-collection+.detail-actions>.primary{flex:1 1 auto;min-width:0;width:auto;min-height:52px;border-radius:16px}
+.immersive-collection+.detail-actions>.icon-btn{flex:none;min-width:50px;min-height:52px;border-radius:16px;background:var(--panel)}
+@media(max-width:760px) and (orientation:portrait){
+ .main:has(.immersive-collection){position:relative;padding-top:0}
+ .main:has(.immersive-collection)>.topbar{position:absolute;inset:0 0 auto;z-index:5;padding-top:calc(env(safe-area-inset-top,0px) + 15px);pointer-events:none;justify-content:flex-end;background:transparent}
+ .main:has(.immersive-collection)>.topbar .header-brand{visibility:hidden}
+ .main:has(.immersive-collection)>.topbar .top-actions{pointer-events:auto}
+ .main:has(.immersive-collection)>#view{padding-top:0}
+ .shell .detail-head.immersive-collection{min-height:clamp(355px,58dvh,560px);margin:0 calc(50% - 50vw) 12px;width:100vw;padding:18px 18px 12px;align-items:flex-end;border-radius:0}
+ .shell .detail-head.immersive-collection:has(.album-admin-actions,.artist-photo-edit){padding-right:72px}
+ .shell .detail-head.immersive-collection>.detail-art{width:100%;height:100%;border-radius:0}
+ .shell .detail-head.immersive-collection .page-title{font-size:clamp(32px,7.5vw,46px)}
+ .detail-head.immersive-collection>.album-admin-actions,.detail-head.immersive-collection>.artist-photo-edit{right:16px;bottom:15px}
+ .immersive-back{top:calc(env(safe-area-inset-top,0px) + 15px);left:18px}
+}
+
+.detail-head.immersive-collection>.detail-art>.artist-portrait{width:100%;height:100%;border-radius:0}
+
+.detail-head.immersive-collection .album-motion-slot>.noise-animated-cover{object-position:center 36%}

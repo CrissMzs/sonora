@@ -1,4 +1,11 @@
-# Nøise 3.29.3
+# Nøise 3.30.0
+
+- Inicio registra el contexto real de escucha localmente por cuenta y agrupa Recientes en álbumes o playlists; al tocar la colección abre su vista sin modificar la reproducción. Las escuchas anteriores sin origen conocido conservan su canción.
+- Reproductor móvil inmersivo, cabeceras de álbum y artista con imagen de fondo y degradado, manteniendo los modos especiales y los controles existentes.
+- Apariencia divide los ajustes en General, Diseños, Animaciones y Reproducción, y permite recuperar cada uno de los tres diseños anteriores.
+- Una sola portada animada visible a la vez: reproductor, modo carro o álbum; se mantiene el fade, la caché privada y la prioridad del audio.
+
+## Nøise 3.29.3
 
 - Menú de tres puntos unificado para playlists propias en todas las superficies: título, duración, fijar/desfijar, compartir mediante el código y enlace existentes, eliminar, portada, nombre, descripción y guardar. El control de portada abre un submenú con eliminar y seleccionar archivo. Las playlists compartidas conservan sus propios controles.
 - Portadas animadas: entrada con fade de 320 ms sobre la carátula estática, variantes AVC de mayor resolución (hasta 720 px y 6 MiB por vídeo) y revalidación local diaria al abrir el reproductor. La versión se identifica mediante el hash de URL y manifiesto HLS. No se descargan fragmentos si la versión es igual; una consulta fallida conserva la animación anterior.

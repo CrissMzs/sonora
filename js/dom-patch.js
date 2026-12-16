@@ -27,6 +27,8 @@ function syncAttributes(node,next){
 function patchNode(node,next,options){
  if(node.nodeType!==1){if(node.nodeValue!==next.nodeValue)node.nodeValue=next.nodeValue;return}
  if(isMountedVirtual(node,next,options.preserveVirtual))return;
+ // Animated artwork owns its video in a dedicated slot; keep it mounted across unrelated metadata refreshes.
+ if(node.hasAttribute('data-noise-motion-slot')&&next.hasAttribute('data-noise-motion-slot')&&node.dataset.motionArtist===next.dataset.motionArtist&&node.dataset.motionAlbum===next.dataset.motionAlbum)return;
  syncAttributes(node,next);
  patchChildren(node,next,options);
 }
