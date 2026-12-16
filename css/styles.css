@@ -1968,7 +1968,7 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
   html::after{
    content:"";position:fixed;inset:0 0 auto;pointer-events:none;z-index:2147483646;
    height:calc(1.45 * env(safe-area-inset-top,0px));
-   background:linear-gradient(to bottom,#0005 0%,#0004 52%,transparent 100%);
+   background:linear-gradient(to bottom,#0002 0%,#0001 52%,transparent 100%);
   }
  }
 }

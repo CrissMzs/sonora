@@ -1,4 +1,8 @@
-# Nøise 3.30.6
+# Nøise 3.30.7
+
+- Degradado superior más tenue y reproductor inmersivo hasta el borde inferior en iPhone.
+
+## Nøise 3.30.6
 
 - Degradado más tenue detrás de la barra de estado del iPhone.
 

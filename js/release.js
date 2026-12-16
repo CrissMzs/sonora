@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.30.6',changes:Object.freeze(['Degradado más suave detrás de la barra de estado del iPhone.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.30.7',changes:Object.freeze(['Degradado superior más tenue y reproductor inmersivo hasta el borde inferior en iPhone.'])});
