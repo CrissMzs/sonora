@@ -1,4 +1,8 @@
-# Nøise 3.30.0
+# Nøise 3.30.1
+
+- Fix del reproductor inmersivo: el contenedor de carátula tenía altura intrínseca cero en WebKit porque sus capas de imagen y video son absolutas. Ahora tiene una altura explícita basada en la fila real de carátula y las extensiones superior e inferior; conserva el fade de la portada animada y el degradado continuo detrás del título.
+
+## Nøise 3.30.0
 
 - Inicio registra el contexto real de escucha localmente por cuenta y agrupa Recientes en álbumes o playlists; al tocar la colección abre su vista sin modificar la reproducción. Las escuchas anteriores sin origen conocido conservan su canción.
 - Reproductor móvil inmersivo, cabeceras de álbum y artista con imagen de fondo y degradado, manteniendo los modos especiales y los controles existentes.
