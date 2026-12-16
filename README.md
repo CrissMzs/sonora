@@ -1,4 +1,9 @@
-# Nøise 3.30.1
+# Nøise 3.30.2
+
+- El reproductor inmersivo conserva la misma geometría de carátula durante el modo compacto; usa el umbral discreto existente y evita escalados FLIP y transiciones de transporte al cruzarlo. Los diseños anteriores conservan su comportamiento.
+- Nøise EQ, K y las conversiones se alinean a la derecha de la misma fila que los marcadores. El menú de conversiones se abre hacia abajo.
+
+## Nøise 3.30.1
 
 - Fix del reproductor inmersivo: el contenedor de carátula tenía altura intrínseca cero en WebKit porque sus capas de imagen y video son absolutas. Ahora tiene una altura explícita basada en la fila real de carátula y las extensiones superior e inferior; conserva el fade de la portada animada y el degradado continuo detrás del título.
 

@@ -20,11 +20,17 @@ export function createPlayerSheet(sheet){
  }
  function setCompact(next,animate=true){
   if(compact===next)return;
-  const fromArt=(compact?compactArt:fullArt)?.getBoundingClientRect(),fromCopy=(compact?compactCopy:fullCopy)?.getBoundingClientRect();
+  // The immersive canvas is a tall rectangle, while the compact cover is
+  // square. Scaling between them distorts the cover and lets an enormous
+  // transformed sticky header cover the transport. This skin snaps once at
+  // the existing threshold; legacy and special skins keep their animations.
+  const snap=artSpace&&getComputedStyle(artSpace).getPropertyValue('--immersive-compact-snap').trim()==='1';
+  const animateSwitch=animate&&!reduced()&&!snap;
+  const fromArt=animateSwitch?(compact?compactArt:fullArt)?.getBoundingClientRect():null,fromCopy=animateSwitch?(compact?compactCopy:fullCopy)?.getBoundingClientRect():null;
   cancelAnimations();compact=next;sheet.classList.toggle('now-compact',next);
   for(const el of [artSpace,meta,header,handle])if(el){el.inert=next;el.setAttribute('aria-hidden',String(next))}
   if(compactHeader){compactHeader.inert=!next;compactHeader.setAttribute('aria-hidden',String(!next))}
-  if(animate&&!reduced()){animateFrom(next?compactArt:fullArt,fromArt,true);animateFrom(next?compactCopy:fullCopy,fromCopy)}
+  if(animateSwitch){animateFrom(next?compactArt:fullArt,fromArt,true);animateFrom(next?compactCopy:fullCopy,fromCopy)}
  }
  function paintCompact(){
   scrollFrame=0;if(sheet.hidden||sheet.classList.contains('car-active')||sheet.classList.contains('connections-entering')||sheet.classList.contains('connections-active')||!threshold)return;
@@ -113,3 +119,4 @@ export function createPlayerSheet(sheet){
  sheet.addEventListener('click',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
  return {open,close};
 }
+

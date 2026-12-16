@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.30.1',changes:Object.freeze(['Corregida la carátula invisible del reproductor inmersivo en WebKit.','La carátula estática y la animada comparten toda la superficie, con fade y degradado hasta los controles.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.30.2',changes:Object.freeze(['El reproductor inmersivo cambia al modo compacto de golpe en el umbral original, sin deformar la portada ni los controles.','Nøise EQ y K quedan a la altura de los marcadores, del lado derecho, solo en el diseño inmersivo.'])});

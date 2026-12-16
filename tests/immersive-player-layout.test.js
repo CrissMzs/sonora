@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {compactPlayerThreshold,compactPlayerMode} from '../js/player-compact.js';
 const css=readFileSync(new URL('../css/player-132.css',import.meta.url),'utf8');
 const immersive=css.slice(css.indexOf('/* Edge-to-edge artwork;'));
 function rule(selector){
@@ -28,5 +29,26 @@ test('image and video fill the same canvas with identical crop and a shared grad
 });
 test('legacy player and special layouts are excluded from immersive overrides',()=>{
  assert.match(immersive,/:root:not\(\[data-legacy-player-design=true\]\)/);
- assert.match(immersive,/#now-playing:not\(:is\(\.car-active,\.now-compact,\.manual-flow,\.connections-entering,\.connections-active,\[data-moment-period\]\)\)/);
+ assert.match(immersive,/#now-playing:not\(:is\(\.car-active,\.manual-flow,\.connections-entering,\.connections-active,\[data-moment-period\]\)\)/);
+});
+
+test('compact threshold switches once; the immersive measuring geometry is unchanged in both states',()=>{
+ const t=compactPlayerThreshold(636,932,111);
+ assert.equal(compactPlayerMode(t.enter-1,t,false),false);
+ assert.equal(compactPlayerMode(t.enter,t,false),true);
+ assert.equal(compactPlayerMode(t.enter-1,t,true),true);
+ assert.equal(compactPlayerMode(t.exit,t,true),false);
+ assert.match(rule('.now-primary'),/--immersive-compact-snap:1/);
+ assert.doesNotMatch(immersive,/not\(:is\([^)]*\.now-compact/);
+ const sheet=readFileSync(new URL('../js/player-sheet.js',import.meta.url),'utf8');
+ assert.match(sheet,/const animateSwitch=animate&&!reduced\(\)&&!snap/);
+ assert.match(sheet,/if\(animateSwitch\)\{animateFrom/);
+ assert.match(immersive,/.now-extras\{transition:none\}/);
+});
+test('EQ and K share the bookmark height, with conversion details opening downward',()=>{
+ const bookmark=rule('#full-art .noise-cover-bookmark'),badges=rule('#full-art .noise-cover-controls:not(.noise-cover-bookmark)');
+ assert.match(bookmark,/left:var\(--immersive-pad\);right:auto;top:var\(--immersive-badge-top\)/);
+ assert.match(badges,/top:var\(--immersive-badge-top\);right:var\(--immersive-pad\)/);
+ assert.match(badges,/bottom:auto;min-height:30px;flex-direction:row;align-items:center/);
+ assert.match(rule('#full-art .noise-cover-controls:not(.noise-cover-bookmark) .noise-k-tooltip'),/top:calc\(100% \+ 6px\);bottom:auto/);
 });
