@@ -38,7 +38,7 @@ self.addEventListener('fetch',e=>{
  const r=e.request,u=new URL(r.url);
  if(r.method!=='GET'||r.headers.has('range'))return;
  if(u.origin!==self.location.origin){
-  if(u.origin==='https://cdn.jsdelivr.net'&&/^\/npm\/onnxruntime-web@1\.22\.0\/dist\/(?:ort\.wasm\.min\.mjs|ort-wasm-simd-threaded\.(?:mjs|wasm))$/.test(u.pathname)&&r.credentials!=='include'){e.respondWith((async()=>{const c=await caches.open('noise-k-runtime-v1'),hit=await c.match(r);if(hit)return hit;const v=await fetch(r);if(v.ok&&v.type!=='opaque')try{await c.put(r,v.clone())}catch{}return v})());return}
+  if(u.origin==='https://cdn.jsdelivr.net'&&!u.searchParams.has('noise-runtime-install')&&/^\/npm\/onnxruntime-web@1\.22\.0\/dist\/(?:ort\.wasm\.min\.mjs|ort-wasm-simd-threaded\.(?:mjs|wasm))$/.test(u.pathname)&&r.credentials!=='include'){e.respondWith((async()=>{const c=await caches.open('noise-k-runtime-v1'),hit=await c.match(r);if(hit)return hit;const v=await fetch(r);if(v.ok&&v.type!=='opaque')try{await c.put(r,v.clone())}catch{}return v})());return}
   if(/^(?:[a-z0-9-]+\.)*(?:scdn\.co|spotifycdn\.com)$/i.test(u.hostname))return;
   if(r.destination==='image'||(r.mode==='cors'&&r.destination===''&&signedCoverExpiry(u)>0)){if(r.headers.has('authorization')||r.credentials==='include'&&!signedCoverExpiry(u)){e.respondWith(fetch(r));return}const entry=sharedImage(r,u);e.respondWith(entry.response.then(v=>v.clone()));e.waitUntil(entry.done)}
   return
