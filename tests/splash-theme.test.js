@@ -18,3 +18,10 @@ test('splash restores mode and accent before CSS loads',()=>{
  assert.equal(boot({mode:'system',dark:true},false).props['--splash-bg'],'#ffffff');
  assert.equal(boot({mode:'oled',dark:true}).props['--splash-accent'],'#abc123');
 });
+
+test('La pantalla de carga aplica el fondo y el acento del tema a las ondas',()=>{
+ const splash=html.match(/#noise-splash\{([^}]+)\}/)[1];
+ assert.match(splash,/background:var\(--splash-bg,/);
+ assert.match(splash,/color:var\(--splash-accent,/);
+ assert.match(html,/#noise-splash i\{[^}]*background:currentColor/);
+});

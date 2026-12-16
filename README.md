@@ -1,4 +1,8 @@
-# Nøise 3.30.10
+# Nøise 3.30.11
+
+- La pantalla de carga vuelve a usar el fondo del tema y el logo en el color de acento. El icono de la página sigue en blanco y negro.
+
+## Nøise 3.30.10
 
 - Solo al entrar al artista se revisa su foto, como máximo una vez al día. Si falta, se busca en Deezer.
 

@@ -1973,9 +1973,6 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
  }
 }
 
-.brand .logo,.mobile-brand .logo,.now-brand .logo,.noise-selection-brand .logo{
- background:#fff;color:#000;border:0;box-shadow:none;border-radius:0
-}
 @media (orientation:portrait) and (max-width:760px){
  :root[data-phone-height] body:not(.dj-keyboard-open):not(.chat-keyboard-open)>.shell{
   height:var(--phone-height);
