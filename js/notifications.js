@@ -7,7 +7,7 @@ export function createNotifications({settings,owner,nav,doc,toast,chime,scope=()
  const allowed=key=>notificationEnabled(settings(),key,owner());
  async function system(key,title,body,route,force=false){
   const start=scope();if(!force&&(!allowed(key)||!allowed('notifySystem'))||permission()!=='granted')return false;
-  try{const r=await nav.serviceWorker?.getRegistration();if(!r?.showNotification||scope()!==start||!force&&(!allowed(key)||!allowed('notifySystem')))return false;await r.showNotification(title,{body,tag:key==='notifyMessages'?tags[key]+':'+route:tags[key]||'noise-notification-test',icon:'./assets/icons/icon-192.png',requireInteraction:key!=='notifyMessages',renotify:key==='notifyMessages',data:{noiseRoute:route}});return true}catch{return false}
+  try{const r=await nav.serviceWorker?.getRegistration();if(!r?.showNotification||scope()!==start||!force&&(!allowed(key)||!allowed('notifySystem')))return false;await r.showNotification(title,{body,tag:key==='notifyMessages'?tags[key]+':'+route:tags[key]||'noise-notification-test',icon:'./assets/icons/icon-192.png?v=mono1',requireInteraction:key!=='notifyMessages',renotify:key==='notifyMessages',data:{noiseRoute:route}});return true}catch{return false}
  }
  function send(key,title,body,route){
   if(!allowed(key))return false;

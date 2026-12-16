@@ -1120,5 +1120,5 @@ body:has(#now-playing:not([hidden])) .noise-party-card{bottom:calc(8px + env(saf
    Keep the sheet and its first page aligned with the full screen. */
 @media (display-mode:standalone) and (max-width:760px) and (orientation:portrait) and (min-height:540px){
  :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])),
- :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) .now-primary{height:100vh;height:100lvh}
+ :root:not([data-legacy-player-design=true]) #now-playing:not(:is(.car-active,.manual-flow,.connections-entering,.connections-active,[data-moment-period])) .now-primary{height:100vh;height:var(--phone-height,100lvh)}
 }

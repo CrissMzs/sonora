@@ -311,13 +311,15 @@ export async function publicLyrics(params,signal){
  if(!r.ok)throw await workerFailure(r);return r.json();
 }
 const header=(r,k)=>{try{return decodeURIComponent(r.headers.get(k)||'')}catch{return ''}};
-export async function artistPhoto(name,signal,cachedOnly=false){
+export async function artistPhoto(name,signal,cachedOnly=false,automatic=false,version=''){
  const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);if(cachedOnly)u.searchParams.set('cachedOnly','1');
- const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
+ if(automatic&&version)u.searchParams.set('version',version);
+ const r=await fetch(u,{method:automatic?'POST':'GET',headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
+ if(automatic&&version&&r.status===204)return {version,cached:true};
  if(r.status===404){const reason=await r.text();if(reason==='artist-photo:not-found')return null;throw Error('Worker de fotos desactualizado: despliega cloud/worker.js');}
  if(!r.ok)throw await workerFailure(r);
  const blob=await r.blob();if(!blob.type.startsWith('image/')||blob.size>2*1024*1024||!blob.size)throw Error('Foto no válida');
- return {blob,source:header(r,'X-Sonora-Photo-Source'),credit:header(r,'X-Sonora-Photo-Credit'),cached:r.headers.get('X-Sonora-Photo-Cached')==='1'};
+ return {blob,version:r.headers.get('ETag')?.replaceAll('"',''),source:header(r,'X-Sonora-Photo-Source'),credit:header(r,'X-Sonora-Photo-Credit'),cached:r.headers.get('X-Sonora-Photo-Cached')==='1'};
 }
 export async function sharedArtistPhotoIndex(signal=AbortSignal.timeout(25000)){
  const uid=account()?.id,scope=config.workerUrl,access=await token(),photos=[],seen=new Set();let cursor=null;

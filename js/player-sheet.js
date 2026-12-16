@@ -65,7 +65,7 @@ export function createPlayerSheet(sheet){
   if(sheet.hidden)return;
   const vv=window.visualViewport;
   const height=vv&&Math.abs(vv.scale-1)<.01?vv.height:window.innerHeight;
-  if(Number.isFinite(height)&&height>0)sheet.style.setProperty('--player-viewport',Math.floor(height)+'px');
+  if(Number.isFinite(height)&&height>0)sheet.style.setProperty('--player-viewport','var(--phone-height,'+Math.floor(height)+'px)');
   sizeCover();
  }
  window.addEventListener('resize',syncViewport);
