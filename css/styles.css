@@ -1982,3 +1982,13 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
   background:inherit;pointer-events:none;
  }
 }
+
+.guest-storage h2{overflow-wrap:anywhere}
+.folder-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0}
+.guest-storage .folder-actions{margin-bottom:0}
+.track.folder-song{display:grid;width:100%;grid-template-columns:44px minmax(0,1fr) 24px;gap:12px;align-items:center;text-align:left;height:64px}
+.folder-song .track-art{display:grid;place-items:center;background:var(--soft);border-radius:10px}
+.folder-song .track-text{min-width:0}
+.folder-song .track-text span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.folder-song.current .track-title{color:var(--accent)}
+body.local-folder-playing :is([data-action="like-current"],[data-action="download-current"]){visibility:hidden;pointer-events:none}

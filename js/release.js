@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.30.11',changes:Object.freeze(['La pantalla de carga vuelve a usar el fondo del tema y el logo en el color de acento. El icono de la página sigue en blanco y negro.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.31.0',changes:Object.freeze(['Sin sesión, abre Almacenamiento desde Biblioteca o Ajustes y elige una carpeta o varios audios.', 'Busca y reproduce archivos del dispositivo sin subirlos ni guardarlos en Nøise.'])});
