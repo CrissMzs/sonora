@@ -222,3 +222,62 @@ test('global playlist tracks and normal album imports share the persistent queue
   await h.click();assert.equal(h.result().tasks.length,0);assert.equal(h.result().restored,0);assert.equal(h.result().notices.length,1);
  }
 });
+
+import {collectGlobalPlaylistPages,globalPlaylistPageData,planGlobalPlaylistImports} from '../js/global-search.js';
+const dzPageSong=i=>({id:i,title:'Song '+i,artist:{id:1,name:'Artist'},album:{id:i+10000,title:'Album'}});
+test('full playlist follows every Deezer page past the previous 1000-row display cap',async()=>{
+ const offsets=[],total=1213;
+ const result=await collectGlobalPlaylistPages({provider:'deezer',all:true,readPage:async offset=>{
+  offsets.push(offset);return {total,data:Array.from({length:Math.min(100,total-offset)},(_,j)=>dzPageSong(offset+j+1)),next:offset+100<total?'next':null};
+ }});
+ assert.equal(result.rows.length,total);assert.equal(result.offset,total);assert.equal(result.more,false);assert.equal(offsets.length,13);
+ assert.equal(result.rows.at(-1).id,'d1213');
+});
+test('pagination supports Spotify, already-loaded pages, duplicate IDs and unavailable items',async()=>{
+ const first={...spSong,type:'track',is_local:false};
+ const second={...first,id:'c'.repeat(22),name:'Other'};
+ const result=await collectGlobalPlaylistPages({provider:'spotify',rows:[first],offset:1,all:true,readPage:async offset=>{
+  assert.equal(offset,1);return {total:4,items:[{item:first},{track:second},null]};
+ }});
+ assert.deepEqual(result.rows.map(t=>t.id),[first.id,second.id]);assert.equal(result.skipped,1);assert.equal(result.offset,4);assert.equal(result.more,false);
+ assert.equal(globalPlaylistPageData({data:[dzPageSong(1)],total:2},'deezer',0).more,true);
+});
+test('full import never treats incomplete, aborted, or beyond-Worker pages as complete',async()=>{
+ await assert.rejects(collectGlobalPlaylistPages({provider:'deezer',all:true,readPage:async()=>({data:[],total:5})}),/no avanzó/);
+ await assert.rejects(collectGlobalPlaylistPages({provider:'deezer',offset:5000,all:true,readPage:async()=>({data:[dzPageSong(5001)],next:'next'})}),/toda la playlist/);
+ const c=new AbortController();
+ await assert.rejects(collectGlobalPlaylistPages({provider:'deezer',all:true,signal:c.signal,readPage:async()=>{c.abort();return {data:[dzPageSong(1)]}}}),/cancelada/);
+});
+test('whole playlist plan skips duplicates, local, approval and already-covered jobs',()=>{
+ const rows=Array.from({length:5},(_,i)=>globalDeezerSong(dzPageSong(i+1)));
+ const result=planGlobalPlaylistImports([...rows,rows[0],rows[4]],{existing:t=>t.id==='d1',pending:t=>t.id==='d2',covered:t=>t.id==='d3',canImport:t=>t.id!=='d4'});
+ assert.deepEqual(result.missing.map(t=>t.id),['d5']);assert.equal(result.available,1);assert.equal(result.waiting,2);assert.equal(result.unavailable,1);
+});
+const playlistDownloadSource=appSource.slice(appSource.indexOf('async function downloadGlobalPlaylist(id)'),appSource.indexOf('async function globalDiscoveryAction'));
+const playlistImportHarness=new Function('options',playlistDownloadSource+String.raw`
+ const id='d88',entry={playlist:{name:'Playlist',owner:{display_name:'Owner'},tracks:{total:4}},rows:options.rows||[],status:'ready',more:options.more??true,offset:1,provider:'deezer'};
+ const globalPlaylists=new Map([[id,entry]]),route='store-playlist:'+id,scope='member',state={settings:{legacyPlaylistDesign:!!options.legacy}};
+ const globalSearchAllowed=()=>true,integratedScopeCheck=()=>scope,integratedAccountScope=()=>scope,storeScope=()=>scope,telegramCredentials=()=>true,globalPlaylistJobs=()=>[],integratedTask=null,integratedPending=[];
+ let writes=0,restores=0,fetches=[],notifications=[];
+ const globalPlaylistPlan=e=>({missing:e.rows,unavailable:0});
+ const persistIntegratedTask=(active,jobs)=>{writes++;integratedPending.push(...jobs);return !options.failSave};
+ const crypto={randomUUID:()=> 'key'+Math.random()},notify=x=>notifications.push(x),refreshIntegratedQueue=()=>{},restoreIntegratedStore=()=>restores++,render=()=>{};
+ const fetchGlobalPlaylist=async (id,opts)=>{fetches.push(opts);return options.complete===false?null:Object.assign(entry,{rows:options.rows||[],more:false})};
+ const queueMicrotask=()=>{},integratedStatusPaint=()=>{},parseGlobalPlaylist=()=>id,backTo=()=>'<button>Back</button>',esc=String,integratedProviderLabel=()=> 'Deezer',integratedImage=()=>'<img>',icon=x=>'<svg>'+x+'</svg>',integratedSpotifyLink=()=>'<a>Deezer</a>',globalPlaylistDownloadMarkup=()=>'<button data-action="global-playlist-download">Cloud</button>',secondary=()=>'',empty=()=>'',section=(label,markup)=>markup,globalTrackRow=t=>'<div>'+t.id+'</div>';
+ return {page:()=>globalPlaylistPage(),run:()=>downloadGlobalPlaylist(id),result:()=>({writes,restores,fetches,notifications,jobs:integratedPending})};
+ `);
+test('external playlist header uses the new immersive layout and honors the legacy setting',()=>{
+ const modern=playlistImportHarness({rows:[dzSong]}).page(),legacy=playlistImportHarness({rows:[dzSong],legacy:true}).page();
+ assert.match(modern,/immersive-collection immersive-playlist immersive-external-playlist/);
+ assert.match(modern,/immersive-back/);assert.match(modern,/global-playlist-download/);assert.match(modern,/d1/);
+ assert.doesNotMatch(legacy,/immersive-collection/);assert.match(legacy,/global-playlist-download/);
+});
+test('playlist cloud enqueues only after complete pagination, in one persistent write',async()=>{
+ const h=playlistImportHarness({rows:[dzSong,globalDeezerSong(dzPageSong(2))]});
+ await h.run();const r=h.result();
+ assert.deepEqual(r.fetches,[{more:true,all:true}]);assert.equal(r.writes,1);assert.equal(r.restores,1);assert.equal(r.jobs.length,2);
+ assert(r.jobs.every(t=>t.kind==='track'&&t.playlistId==='d88'&&t.playlistTotal===2&&t.expected===1));
+ const failed=playlistImportHarness({complete:false,rows:[dzSong]});await failed.run();assert.equal(failed.result().writes,0);
+ const alreadyComplete=playlistImportHarness({more:false,rows:[dzSong]});await alreadyComplete.run();assert.equal(alreadyComplete.result().fetches.length,0);
+ const failedWrite=playlistImportHarness({failSave:true,rows:[dzSong]});await failedWrite.run();assert.equal(failedWrite.result().restores,0);
+});

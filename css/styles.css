@@ -2026,3 +2026,13 @@ body.local-folder-playing :is([data-action="like-current"],[data-action="downloa
 .main-search-box .global-direct-control .playlist-auto-switch:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .main-search-box .global-direct-control .playlist-auto-switch:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:350px){.main-search-box{gap:6px;padding-inline:10px}.main-search-box .global-direct-control{gap:5px}.global-provider-mark,.global-provider-mark svg{width:18px;height:18px}.global-provider-mark{flex-basis:18px}}
+
+/* External playlist hero uses the same immersive collection layout and theme. */
+.detail-head.immersive-external-playlist .playlist-owner-link{display:flex;align-items:center;gap:6px;min-width:0}
+.detail-head.immersive-external-playlist .playlist-owner-link svg{width:16px;height:16px;flex:none}
+.detail-head.immersive-external-playlist .integrated-spotify-link{margin-top:8px;color:var(--text)}
+.global-playlist-actions{display:flex;flex-direction:column;gap:8px;margin:0 0 20px}
+.global-playlist-actions>.global-playlist-cloud{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:52px;border-radius:16px}
+.global-playlist-actions>.global-playlist-cloud>svg{flex:none;width:21px;height:21px}
+.global-playlist-cloud[aria-busy="true"],.global-playlist-cloud:disabled{background:var(--soft);color:var(--text);opacity:1}
+.global-playlist-progress{text-align:center;font-variant-numeric:tabular-nums}
