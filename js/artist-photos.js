@@ -22,7 +22,7 @@ async function resized(blob){
 export function createArtistPhotos({canRun,onChange,onStatus}){
  const rows=new Map(),hydrating=new Map();let names=new Map(),accountId='',epoch=0,job=null,replacing=false,shared=new Map(),sharedAt=0,sharedFlight=null,sharedController=null;const pending=new Map(),activeReads=new Map(),visibleKeys=new Set(),failed=new Map();
  const idle=()=>({running:false,phase:'idle',total:0,done:0,downloaded:0,cached:0,missing:0,failed:0,current:'',lastError:''});
- let status=idle(),profile='';const attempts=new Map();
+ let status=idle(),profile='';
  function publish(next){status={...next};try{onStatus?.({...status})}catch{}}
  function info(name){return rows.get(nameKey(name))||null}
  function install(key,row){
@@ -37,7 +37,7 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
  function reset(uid){
   uid=uid||'local';if(uid===accountId)return;
   if(job){job.cancelled=true;job.controller?.abort();job=null}
-  profile='';attempts.clear();epoch++;for(const r of rows.values())if(r.url)URL.revokeObjectURL(r.url);
+  profile='';epoch++;for(const r of rows.values())if(r.url)URL.revokeObjectURL(r.url);
   rows.clear();hydrating.clear();names.clear();shared.clear();pending.clear();visibleKeys.clear();failed.clear();sharedAt=0;sharedController?.abort();sharedController=null;sharedFlight=null;for(const controller of activeReads.values())controller.abort();activeReads.clear();accountId=uid;publish(idle());
  }
  function discover(tracks,uid){
@@ -58,7 +58,7 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
  }
  function needsProfile(key){
   const row=rows.get(key);
-  return profile&&nameKey(profile)===key&&Date.now()-(row?.checkedAt||0)>=86400000&&Date.now()-(attempts.get(key)||0)>=60000;
+  return profile&&nameKey(profile)===key&&Date.now()-(row?.checkedAt||0)>=86400000;
  }
  function needsShared(key){const entry=shared.get(key),row=rows.get(key);return needsProfile(key)||!!entry&&(!row?.blob||row.cloudVersion!==entry.version)&&Date.now()-(failed.get(key)||0)>300000}
  function pumpShared(){
@@ -68,9 +68,13 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
    if(activeReads.has(key)||!visibleKeys.has(key)||!needsShared(key))continue;
    const uid=accountId,g=epoch,controller=new AbortController();activeReads.set(key,controller);const timer=setTimeout(()=>controller.abort(),18000);
    void (async()=>{try{
-    await hydrating.get(key);if(g!==epoch||controller.signal.aborted||!needsShared(key)||!canRun())return;
+    await hydrating.get(key);if(g!==epoch||controller.signal.aborted)return;
+    if(nameKey(profile)===key&&(!needsProfile(key)||!canRun()))profile='';
+    if(!needsShared(key)||!canRun())return;
     const automatic=!!needsProfile(key);
-    const result=await cloud.artistPhoto(entry.name,controller.signal,!automatic,automatic);
+    if(automatic)profile='';
+    const local=rows.get(key);
+    const result=await cloud.artistPhoto(entry.name,controller.signal,!automatic,automatic,local?.blob?local.cloudVersion:'');
     if(g!==epoch||controller.signal.aborted||cloud.account()?.id!==uid||replacing)return;
     const previous=rows.get(key),checkedAt=automatic?Date.now():previous?.checkedAt;
     if(automatic&&(!result||result.version&&previous?.blob&&previous.cloudVersion===result.version)){
@@ -86,11 +90,20 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
     if(version&&rows.get(key)?.cloudVersion===version&&rows.get(key)?.blob)return;
     const row={id:uid+'|'+key,name:entry.name,blob:result.blob,source:result.source,credit:result.credit,cloudSaved:true,cloudVersion:version,checkedAt,fetchedAt:Date.now()};
     await putEnrichment('artists',row).catch(()=>{});if(g===epoch&&!controller.signal.aborted&&!replacing&&cloud.account()?.id===uid)install(key,row)
-   }catch{if(g===epoch){failed.set(key,Date.now());attempts.set(key,Date.now())}}finally{clearTimeout(timer);if(activeReads.get(key)===controller)activeReads.delete(key);pumpShared()}})()
+   }catch{if(g===epoch){failed.set(key,Date.now());}}finally{clearTimeout(timer);if(activeReads.get(key)===controller)activeReads.delete(key);if(g===epoch&&nameKey(profile)===key){if(needsProfile(key))pending.set(key,{name:profile});else profile=''}pumpShared()}})()
   }
  }
- function observeShared(keys,current=''){
-  profile=current;
+ // Only navigation can arm a single provider check. Passive scans read R2.
+ function enterProfile(name){
+  profile='';
+  if(!name||!canRun()||accountId!==cloud.account()?.id)return;
+  const key=nameKey(name);
+  if(!key||['desconocido','various artists','varios artistas'].includes(key))return;
+  profile=names.get(key)||name;
+  if(!needsProfile(key)){profile='';return}
+  observeShared([...visibleKeys]);
+ }
+ function observeShared(keys){
   visibleKeys.clear();pending.clear();
   if(profile)visibleKeys.add(nameKey(profile));
   for(const key of keys)visibleKeys.add(key);
@@ -104,7 +117,7 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
   if(sharedFlight)return sharedFlight;if(!force&&Date.now()-sharedAt<5*60*1000)return true;
   const g=epoch,uid=accountId,controller=new AbortController();sharedController=controller;sharedAt=Date.now()-5*60*1000+30000;const timer=setTimeout(()=>controller.abort(),25000);
   const task=(async()=>{try{const list=await cloud.sharedArtistPhotoIndex(controller.signal);if(g!==epoch||uid!==accountId)return false;
-   shared=new Map(list.map(row=>[nameKey(row.name),row]));sharedAt=Date.now();observeShared([...visibleKeys],profile);return true
+   shared=new Map(list.map(row=>[nameKey(row.name),row]));sharedAt=Date.now();observeShared([...visibleKeys]);return true
   }catch{return false}finally{clearTimeout(timer);if(sharedController===controller)sharedController=null}})();
   sharedFlight=task;try{return await task}finally{if(sharedFlight===task)sharedFlight=null}
  }
@@ -171,6 +184,7 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
   if(job||replacing)throw Error('Espera a que termine la sincronización general.');
   const uid=cloud.account()?.id,key=nameKey(name),g=epoch;
   if(!uid||uid!==accountId||!key||!canRun())throw Error('Conéctate e inicia sesión para cambiar la fotografía.');
+  if(nameKey(profile)===key)profile='';
   replacing=true;activeReads.get(key)?.abort();pending.delete(key);sharedController?.abort();
   try{
    await hydrating.get(key);onProgress(35,'Preparando fotografía…');
@@ -184,5 +198,5 @@ export function createArtistPhotos({canRun,onChange,onStatus}){
   }finally{replacing=false;pumpShared()}
  }
  function dispose(){reset('local')}
- return {discover,info,start,cancel,priority,dispose,forgetAccount,replace,refreshShared,observeShared,status:()=>({...status})};
+ return {discover,info,start,cancel,priority,dispose,forgetAccount,replace,refreshShared,observeShared,enterProfile,status:()=>({...status})};
 }

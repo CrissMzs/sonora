@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 test('Dos cuentas comparten la foto de Deezer y respetan el reemplazo manual',async t=>{
  const owner='11111111-1111-1111-1111-111111111111',viewer='22222222-2222-2222-2222-222222222222';
  const jpeg=new Uint8Array(32);jpeg.set([255,216,255]);
- let stored,lease,searches=0,writes=0,now=Date.now();
+ let images=0,stored,lease,searches=0,writes=0,now=Date.now();
  t.mock.method(Date,'now',()=>now);
  const MUSIC={
   head:async()=>lease,
@@ -26,9 +26,9 @@ test('Dos cuentas comparten la foto de Deezer y respetan el reemplazo manual',as
  const env={APP_ORIGIN:'https://example.org',SUPABASE_URL:'https://auth.example.org',SUPABASE_KEY:'test',OWNER_USER_ID:owner,SIGNING_SECRET:'test',MUSIC};
  t.mock.method(globalThis,'fetch',async(url,init)=>{
   if(url.endsWith('/auth/v1/user'))return Response.json({id:init.headers.Authorization.split(' ')[1],app_metadata:{sonora_access:'active'}});
-  if(url.includes('/artist/12?')||url.endsWith('/artist/12')){searches++;return Response.json({id:12,name:'José',picture_big:'https://cdn.dzcdn.net/images/artist/ab/photo.jpg'})}
-  if(url.includes('search/artist')){searches++;return Response.json({data:[{id:12,name:'José',picture_big:'https://cdn.dzcdn.net/images/artist/ab/photo.jpg'}]})}
-  if(url.includes('cdn.dzcdn.net'))return new Response(jpeg,{headers:{'Content-Type':'image/jpeg'}});
+  if(url.includes('/artist/12?')||url.endsWith('/artist/12')){searches++;return Response.json({id:12,name:'José',picture_big:'https://cdn.dzcdn.net/images/artist/'+(jpeg[4]?'b':'a').repeat(32)+'/photo.jpg'})}
+  if(url.includes('search/artist')){searches++;return Response.json({data:[{id:12,name:'José',picture_big:'https://cdn.dzcdn.net/images/artist/'+(jpeg[4]?'b':'a').repeat(32)+'/photo.jpg'}]})}
+  if(url.includes('cdn.dzcdn.net')){images++;return new Response(jpeg,{headers:{'Content-Type':'image/jpeg'}})}
   throw Error('Unexpected request');
  });
  const call=(method,query,id=viewer)=>worker.fetch(new Request('https://music.example.org/artist-photo?'+query,{method,headers:{Authorization:'Bearer '+id},body:method==='PUT'?jpeg:undefined}),env);
@@ -42,8 +42,9 @@ test('Dos cuentas comparten la foto de Deezer y respetan el reemplazo manual',as
  await call('POST','name=José');
  assert.equal(searches,1);
  now++;
- await call('POST','name=José');
+ assert.equal((await call('POST','name=José&version=1')).status,204);
  assert.equal(searches,2);
+ assert.equal(images,1);
  assert.equal(writes,1);
  await call('POST','name=José',owner);
  assert.equal(searches,2);
@@ -51,6 +52,7 @@ test('Dos cuentas comparten la foto de Deezer y respetan el reemplazo manual',as
  jpeg[4]=9;
  await call('POST','name=José');
  assert.equal(searches,3);
+ assert.equal(images,2);
  assert.equal(writes,2);
  const count=searches;
  assert.equal((await (await call('GET','index=1')).json()).photos[0].version,'2');
@@ -73,7 +75,8 @@ test('El escaneo recorre todas las fotos y tolera una vista vacía',async()=>{
  assert.deepEqual(seen,[[],['uno','dos']]);
 });
 
-test('Sin conexión usa la copia local y al reconectar consulta la ficha aunque falle el índice',async()=>{
+test('Solo entrar a la ficha dispara la revisión, incluso tras reconectar o vencer las 24 horas',async t=>{
+ let now=Date.now();t.mock.method(Date,'now',()=>now);
  const src=await readFile(new URL('../js/artist-photos.js',import.meta.url),'utf8');
  const create=new Function('cloud','getEnrichment','putEnrichment','nameKey','artistNames','preferredName',
   src.slice(src.indexOf('export function createArtistPhotos')).replace('export function','function')+';return createArtistPhotos');
@@ -85,19 +88,32 @@ test('Sin conexión usa la copia local y al reconectar consulta la ficha aunque 
   }};
  const photos=create(cloud,async()=>({blob:new Blob(['local'])}),async()=>{},s=>s.toLowerCase(),t=>[t.artist],(_,n)=>n)({canRun:()=>online});
  photos.discover([{artist:'A'}],'user');
- photos.observeShared(['a'],'A');
+ photos.observeShared(['a']);
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(await photos.info('A').blob.text(),'local');
  assert.equal(calls,0);
  online=true;
- photos.observeShared(['a'],'A');
+ photos.observeShared(['a']);
  await photos.refreshShared();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls,0);
+ photos.enterProfile('A');
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(calls,1);
  assert.equal(await photos.info('A').blob.text(),'new');
- photos.observeShared([],'');
- photos.observeShared(['a'],'A');
+ photos.enterProfile('');
+ photos.enterProfile('A');
+ photos.observeShared(['a']);
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(calls,1);
+ now+=86400001;
+ photos.observeShared(['a']);
+ await photos.refreshShared(true);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls,1);
+ photos.enterProfile('');
+ photos.enterProfile('A');
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls,2);
  photos.dispose();
 });

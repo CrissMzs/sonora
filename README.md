@@ -1,4 +1,8 @@
-# Nøise 3.30.9
+# Nøise 3.30.10
+
+- Solo al entrar al artista se revisa su foto, como máximo una vez al día. Si falta, se busca en Deezer.
+
+## Nøise 3.30.9
 
 - Fotos de artistas sincronizadas con R2 y revisión automática de Deezer cada 24 horas al entrar.
 - Nuevo icono blanco con ondas negras, sin marco.

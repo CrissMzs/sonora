@@ -438,7 +438,7 @@ try{
 if(origin&&origin!==appOrigin)return reply('Origin forbidden',403);
 if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
 const missing=['APP_ORIGIN','SUPABASE_URL','SUPABASE_KEY','OWNER_USER_ID','SIGNING_SECRET','MUSIC'].filter(k=>!env[k]);
-if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',largeUploadVersion:1,artistPhotoVersion:10,approvalVersion:1,streamVersion:3,userManagementVersion:2,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
+if(u.pathname==='/health'&&req.method==='GET')return json({version:'sonora-upload-v10',largeUploadVersion:1,artistPhotoVersion:11,approvalVersion:1,streamVersion:3,userManagementVersion:2,albumEditVersion:1,storageUsageVersion:1,spotifyArtworkVersion:1,playlistShareVersion:1,chatVersion:env.CHAT?1:0,karaokeShareVersion:env.KARAOKE?3:0,userManagementReady:!!adminKey(env),ready:missing.length===0,missing,origin:appOrigin},missing.length?503:200);
 if(missing.length)return reply('Worker not configured: '+missing.join(', '),503);
 if(u.pathname==='/admin-adn'&&req.method==='GET'){
  const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);
@@ -615,7 +615,7 @@ if(u.pathname==='/lyrics'&&req.method==='GET'){
 if(u.pathname==='/artist-photo'&&['GET','PUT','POST'].includes(req.method)){
  stage='artist photo authorization';const photoActor=await member(req,env);if(photoActor.status!==200)return reply('Unauthorized',photoActor.status);
  const automatic=req.method==='POST';
- if(automatic&&[...u.searchParams.keys()].some(k=>k!=='name'))return reply('Invalid automatic photo request',400);
+ if(automatic&&[...u.searchParams.keys()].some(k=>k!=='name'&&k!=='version'))return reply('Invalid automatic photo request',400);
  if(!automatic&&!photoActor.admin&&(req.method!=='GET'||u.searchParams.has('choices')||u.searchParams.has('file')||u.searchParams.has('artwork')))return reply('Unauthorized',403);
  if(req.method==='GET'&&u.searchParams.get('index')==='1'){
   const page=await env.MUSIC.list({prefix:'music/artists/',limit:1000,include:['customMetadata'],...(u.searchParams.get('cursor')?{cursor:u.searchParams.get('cursor')}:{})});
@@ -651,7 +651,13 @@ if(u.pathname==='/artist-photo'&&['GET','PUT','POST'].includes(req.method)){
   galleryBytes+=bytes.length;seen.add(source);choices.push({source,credit,type:response.headers.get('Content-Type'),data:btoa(binary),current:response.headers.get('X-Sonora-Photo-Cached')==='1'});return null;
  };
  const existing=!selectedFile&&!selectedArtwork&&page===0?await env.MUSIC.get(key):null;
- const cachedPortrait=o=>new Response(o.body,{headers:{...photoHeaders(o.customMetadata?.source,o.customMetadata?.credit,true),ETag:o.httpEtag}});
+ const cachedPortrait=o=>{
+  if(automatic&&o.etag&&u.searchParams.get('version')===o.etag){
+   void o.body.cancel().catch(()=>{});
+   return new Response(null,{status:204,headers:cors});
+  }
+  return new Response(o.body,{headers:{...photoHeaders(o.customMetadata?.source,o.customMetadata?.credit,true),ETag:o.httpEtag}});
+ };
  const meta=existing?.customMetadata;
  const deezerId=meta?.source?.match(/^https:\/\/(?:www\.)?deezer\.com\/artist\/(\d+)$/)?.[1];
  const day=86400000;
@@ -735,6 +741,8 @@ if(u.pathname==='/artist-photo'&&['GET','PUT','POST'].includes(req.method)){
  const deezerImage=async artist=>{
   const source='https://www.deezer.com/artist/'+artist.id;
   if(automatic&&existing&&String(artist.id)!==deezerId)return cachedPortrait(existing);
+  const pictureId=String(artist.picture_big||artist.picture_medium||'').match(/\/images\/artist\/([a-f0-9]{32})\//i)?.[1]||'';
+  if(automatic&&existing&&pictureId&&meta.pictureId===pictureId)return cachedPortrait(existing);
   for(const candidate of [...new Set([artist.picture_big,artist.picture_medium,artist.picture_xl,artist.picture_small,artist.picture,'https://api.deezer.com/artist/'+artist.id+'/image?size=big'].filter(Boolean))]){
    const result=await attempt('Deezer image',()=>imageResponse(candidate,source,'Perfil público de Deezer',img=>deezerHost(img,artist.id)));
    if(!result)continue;
@@ -745,7 +753,7 @@ if(u.pathname==='/artist-photo'&&['GET','PUT','POST'].includes(req.method)){
    const credit='Perfil público de Deezer';
    const digest=await coverHash(bytes);
    if(existing&&meta.digest===digest)return cachedPortrait(existing);
-   const saved=await env.MUSIC.put(key,bytes,{httpMetadata:{contentType:'image/jpeg'},customMetadata:{source,credit,name,digest},onlyIf:existing?{etagMatches:existing.etag}:{etagDoesNotMatch:'*'}});
+   const saved=await env.MUSIC.put(key,bytes,{httpMetadata:{contentType:'image/jpeg'},customMetadata:{source,credit,name,digest,pictureId},onlyIf:existing?{etagMatches:existing.etag}:{etagDoesNotMatch:'*'}});
    if(existing)await existing.body.cancel().catch(()=>{});
    if(saved)return new Response(bytes,{headers:{...photoHeaders(source,credit,true),ETag:saved.httpEtag}});
    const winner=await env.MUSIC.get(key);
