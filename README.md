@@ -1,4 +1,4 @@
-# Nøise 4.1.0
+# Nøise 4.1.1
 
 - Ajustes funcionales por secciones, Artifacts y selector Español/English; Búsqueda renovada e Inicio nuevo opcional, apagado por defecto.
 - Notificaciones desde Inicio con mensajes agrupados, likes de solo lectura y aprobaciones separadas; Worker actualizado para validar permisos de subida.

@@ -18,19 +18,73 @@ export function matchSpotify(rows,catalog){
  });
 }
 // Public Spotify application identifier; never put a Client Secret here.
-const clientKey='noise.spotify.client-id.v1';
-export function spotifyClientId(){try{return localStorage.getItem(clientKey)||''}catch{return ''}}
-export function saveSpotifyClientId(value){const id=String(value||'').trim();if(id&&!/^[a-f0-9]{32}$/i.test(id))throw Error('Client ID de Spotify inválido');localStorage.setItem(clientKey,id);if(cached?.clientId!==id)cached=null;return id}
-const redirect=()=>location.origin+location.pathname;
+const clientKey='noise.spotify.client-id.v1',clientRecordKey=clientKey+'.record';
+const validClientId=id=>typeof id==='string'&&/^[a-f0-9]{32}$/i.test(id);
+const readLocal=key=>{try{return localStorage.getItem(key)}catch{return null}};
+const writeLocal=(key,value)=>{try{localStorage.setItem(key,value);return localStorage.getItem(key)===value}catch{return false}};
+const readBackup=async key=>{if(typeof indexedDB==='undefined')return null;try{const db=await import('./database.js');return await db.readStartupLocal(db.getRecovery(key),500)}catch{return null}};
+const backupWrites=new Map();
+function writeBackup(key,value){
+ if(typeof indexedDB==='undefined')return Promise.resolve(false);
+ const task=(backupWrites.get(key)||Promise.resolve()).catch(()=>{}).then(async()=>{const db=await import('./database.js');await db.putRecovery(key,value);return true}).catch(()=>false);
+ backupWrites.set(key,task);void task.finally(()=>{if(backupWrites.get(key)===task)backupWrites.delete(key)});
+ // A blocked browser database must never leave OAuth or the Save button spinning.
+ return new Promise(resolve=>{const timer=setTimeout(()=>resolve(false),1200);task.then(value=>{clearTimeout(timer);resolve(value)})})
+}
+let clientMemory=null,clientRevision=0,clientAt=0,clientWrite=Promise.resolve(true);
+const validRecord=r=>r&&Number.isFinite(r.at)&&(r.id===''||validClientId(r.id));
+function localClientRecord(){try{const record=JSON.parse(readLocal(clientRecordKey)||'null');if(validRecord(record))return record}catch{}const id=readLocal(clientKey);return id===''||validClientId(id)?{id,at:0}:null}
+export function spotifyClientId(){return clientMemory??localClientRecord()?.id??''}
+function writeClientLocal(record){const metadata=writeLocal(clientRecordKey,JSON.stringify(record)),raw=writeLocal(clientKey,record.id);if(!metadata&&raw)try{localStorage.removeItem(clientRecordKey)}catch{}return metadata||raw&&localClientRecord()?.id===record.id}
+export function saveSpotifyClientId(value){
+ const id=String(value||'').trim();if(id&&!validClientId(id))throw Error('Client ID de Spotify inválido');
+ clientMemory=id;clientRevision++;clientAt=Math.max(Date.now(),clientAt+1,Number(localClientRecord()?.at||0)+1);
+ const record={id,at:clientAt},local=writeClientLocal(record);
+ // A deliberate empty value is retained in both stores; it must not restore an older identifier.
+ clientWrite=clientWrite.catch(()=>false).then(async()=>await writeBackup(clientKey,record)||local);
+ if(cached?.clientId!==id)cached=null;return id
+}
+export const spotifyClientSaveResult=()=>clientWrite;
+export async function restoreSpotifyClientId(){
+ const revision=clientRevision,local=localClientRecord(),backup=await readBackup(clientKey);
+ if(revision!==clientRevision)return spotifyClientId();
+ // The newer valid copy wins, including after a quota error or deliberate clear.
+ const recovered=validRecord(backup)?backup:backup&&(backup.id===''||validClientId(backup.id))?{id:backup.id,at:0}:null;
+ const record=recovered&&(!local||recovered.at>local.at)?recovered:local;
+ if(!record)return spotifyClientId();
+ clientMemory=record.id;clientAt=record.at;const saved=writeClientLocal(record);clientWrite=writeBackup(clientKey,record).then(ok=>ok||saved||!!local&&local.id===record.id);
+ return record.id
+}
+export const spotifyRedirectURI=()=>location.origin+location.pathname;
+const redirect=spotifyRedirectURI;
 const pendingKey='sonora.spotify.pending.v1';
+function readPending(){for(const storage of [()=>sessionStorage,()=>localStorage])try{const p=JSON.parse(storage().getItem(pendingKey)||'null');if(p&&typeof p.state==='string')return p}catch{}return null}
+function savePending(p){const json=JSON.stringify(p);let saved=writeLocal(pendingKey,json);try{sessionStorage.setItem(pendingKey,json);saved=sessionStorage.getItem(pendingKey)===json||saved}catch{}return saved}
+function clearPending(state){for(const storage of [()=>sessionStorage,()=>localStorage])try{const store=storage();if(JSON.parse(store.getItem(pendingKey)||'null')?.state===state)store.removeItem(pendingKey)}catch{}}
+const justCallback=u=>{const state=u.searchParams.get('state'),code=u.searchParams.get('code'),error=u.searchParams.get('error');return /^(?:sonora-popup-)?[a-f0-9]{64}$/.test(state||'')&&(code||error)?{state,code,error}:null};
+function cleanCallbackURL(u){for(const k of ['state','code','error','error_description'])u.searchParams.delete(k);history.replaceState(history.state,'',u.href)}
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 let cached=null;
 const spotifySessionKey=(account,clientId=spotifyClientId())=>'noise.spotify.authorization.v1.'+encodeURIComponent(JSON.stringify([account,clientId]));
-function persistSpotifySession(value){if(!value?.account||!value.refresh||!STORE_SPOTIFY_SCOPES.split(' ').every(s=>value.scopes?.includes(s)))return;try{localStorage.setItem(spotifySessionKey(value.account,value.clientId),JSON.stringify({refresh:value.refresh,scopes:value.scopes}))}catch{}}
-function restoreSpotifySession(account){if(!account||!spotifyClientId())return null;try{const v=JSON.parse(localStorage.getItem(spotifySessionKey(account))||'null');if(typeof v?.refresh==='string'&&v.refresh&&Array.isArray(v.scopes)&&STORE_SPOTIFY_SCOPES.split(' ').every(s=>v.scopes.includes(s)))return {account,clientId:spotifyClientId(),token:null,expires:0,refresh:v.refresh,scopes:v.scopes}}catch{}return null}
+let authorizationRevision=0,authorizationAt=0;const revokedSessions=new Set();
+const readAuthorizationRecord=key=>{try{return JSON.parse(readLocal(key)||'null')}catch{return null}};
+const authorizationTime=key=>authorizationAt=Math.max(Date.now(),authorizationAt+1,Number(readAuthorizationRecord(key)?.at||0)+1);
+function persistSpotifySession(value){
+ if(!value?.account||!value.refresh||!STORE_SPOTIFY_SCOPES.split(' ').every(s=>value.scopes?.includes(s)))return Promise.resolve(false);
+ const key=spotifySessionKey(value.account,value.clientId),record={refresh:value.refresh,scopes:value.scopes,at:authorizationTime(key)},local=writeLocal(key,JSON.stringify(record));authorizationRevision++;revokedSessions.delete(key);return writeBackup(key,record).then(saved=>saved||local)
+}
+function savedSpotifySession(v,account,clientId){return !v?.revoked&&typeof v?.refresh==='string'&&v.refresh&&Array.isArray(v.scopes)&&STORE_SPOTIFY_SCOPES.split(' ').every(s=>v.scopes.includes(s))?{account,clientId,token:null,expires:0,refresh:v.refresh,scopes:v.scopes}:null}
+function restoreSpotifySession(account){const id=spotifyClientId();if(!account||!id)return null;const key=spotifySessionKey(account,id);return revokedSessions.has(key)?null:savedSpotifySession(readAuthorizationRecord(key),account,id)}
+export async function restoreSpotifyConnection(account){
+ const id=spotifyClientId();if(!account||!id)return;const key=spotifySessionKey(account,id),revision=authorizationRevision,local=readAuthorizationRecord(key),backup=await readBackup(key);
+ if(id!==spotifyClientId()||revision!==authorizationRevision)return;
+ const record=backup&&(!local||Number(backup.at||0)>Number(local.at||0))?backup:local;if(!record)return;authorizationAt=Math.max(authorizationAt,Number(record.at)||0);
+ if(record.revoked){revokedSessions.add(key);if(cached?.account===account&&cached.clientId===id)cached=null}else{revokedSessions.delete(key);const saved=savedSpotifySession(record,account,id);if(saved)cached=saved}
+ writeLocal(key,JSON.stringify(record));void writeBackup(key,record)
+}
 export const STORE_SPOTIFY_SCOPES='playlist-read-private playlist-read-collaborative user-library-read user-top-read playlist-modify-private playlist-modify-public';
-export function clearSpotifyAuthorization(account=cached?.account){if(account)try{localStorage.removeItem(spotifySessionKey(account))}catch{}cached=null}
+export function clearSpotifyAuthorization(account=cached?.account){if(account){const key=spotifySessionKey(account),record={revoked:true,at:authorizationTime(key)};authorizationRevision++;revokedSessions.add(key);writeLocal(key,JSON.stringify(record));void writeBackup(key,record)}cached=null}
 export function spotifyStoreAuthorization(account){return cached?.account===account&&cached.clientId===spotifyClientId()&&cached.expires>Date.now()+60000&&STORE_SPOTIFY_SCOPES.split(' ').every(s=>cached.scopes?.includes(s))?cached.token:null}
 // Read-only indication that Spotify can be used without asking the user to connect.
 // An expired access token can still be renewed with the persisted store scopes.
@@ -43,26 +97,37 @@ export function spotifyCallbackPayload(url){
  return /^sonora-popup-[a-f0-9]{64}$/.test(state||'')&&(code||error)?{type:'sonora-spotify-callback',state,code,error}:null;
 }
 export function relaySpotifyPopup(){
- const message=spotifyCallbackPayload(location.href);if(!message)return false;
- let channel;try{channel=new BroadcastChannel(message.state)}catch{}
+ const u=new URL(location.href),callback=justCallback(u);if(!callback)return false;
+ const popup=callback.state.startsWith('sonora-popup-');if(!popup&&readPending()?.state===callback.state)return false;
+ const message={type:'sonora-spotify-callback',...callback},callbackURL=u.href,english=/^en(?:-|$)/i.test(navigator.language||''),tr=(es,en)=>english?en:es;
+ let channel;try{if(popup)channel=new BroadcastChannel(message.state)}catch{}
+ let retry,timer,acknowledged=false;
  const send=()=>{try{window.opener?.postMessage(message,location.origin)}catch{}try{channel?.postMessage(message)}catch{}};
- let retry,timer;const finish=()=>{clearInterval(retry);clearTimeout(timer);channel?.close();window.close()};
+ const finish=()=>{acknowledged=true;clearInterval(retry);clearTimeout(timer);channel?.close();document.body.textContent=tr('Respuesta recibida. Puedes regresar a Nøise.','Response received. You can return to Nøise.');try{window.close()}catch{}};
  if(channel)channel.onmessage=e=>{if(e.data?.type==='sonora-spotify-ack'&&e.data.state===message.state)finish()};
  window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data?.type==='sonora-spotify-ack'&&e.data.state===message.state)finish()});
- const u=new URL(location.href);for(const k of ['state','code','error','error_description'])u.searchParams.delete(k);history.replaceState(null,'',u.href);
- document.title='Spotify · Nøise';document.body.textContent='Autorización recibida. Puedes regresar a Nøise.';
- send();retry=setInterval(send,300);timer=setTimeout(finish,3000);
+ cleanCallbackURL(u);
+ document.title='Spotify · Nøise';document.body.replaceChildren();const main=document.createElement('main');main.style.cssText='max-width:520px;margin:10vh auto;padding:24px;font:16px system-ui;color:inherit';const title=document.createElement('h1');title.textContent='Spotify · Nøise';const text=document.createElement('p');text.textContent=tr('Regresa a Nøise para completar la conexión.','Return to Nøise to finish connecting.');const fallback=document.createElement('section');fallback.hidden=true;const help=document.createElement('p');help.textContent=tr('Si Nøise no recibe la respuesta automáticamente, copia este enlace y pégalo en Ajustes > Servicios > Spotify > Completar autorización.','If Nøise does not receive the response automatically, copy this link and paste it in Settings > Services > Spotify > Complete authorization.');const field=document.createElement('input');field.type='text';field.readOnly=true;field.value=callbackURL;field.style.width='100%';const copy=document.createElement('button');copy.type='button';copy.textContent=tr('Copiar respuesta de Spotify','Copy Spotify response');copy.onclick=async()=>{try{await navigator.clipboard.writeText(callbackURL);copy.textContent=tr('Respuesta copiada','Response copied')}catch{field.focus();field.select()}};fallback.append(help,field,copy);main.append(title,text,fallback);document.body.append(main);
+ send();retry=setInterval(send,300);timer=setTimeout(()=>{if(!acknowledged){clearInterval(retry);fallback.hidden=false}},2500);
  return true;
 }
-function authorization(p,token){return {token,id:p.playlistId,account:p.account,targetPlaylist:p.targetPlaylist||null,saveArtwork:p.saveArtwork===true,purpose:p.purpose||'playlist'}}
+function authorization(p,token){return {token,id:p.playlistId,account:p.account,targetPlaylist:p.targetPlaylist||null,saveArtwork:p.saveArtwork===true,purpose:p.purpose||'playlist',returnTo:p.returnTo||''}}
 async function exchange(pending,code,error,signal){
  if(error)throw Error('Spotify no autorizó el acceso.');
- const res=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:redirect(),client_id:pending.clientId,code_verifier:pending.verifier}),signal});
- if(!res.ok)throw Error('No se pudo autorizar Spotify: HTTP '+res.status);
- const token=await res.json();if(!token.access_token)throw Error('Spotify no devolvió autorización');
- if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
- cached={account:pending.account,clientId:pending.clientId,token:token.access_token,scopes:String(token.scope||pending.scopes||'').split(/\s+/),refresh:token.refresh_token||null,expires:Date.now()+Math.max(0,Number(token.expires_in)||0)*1000};
- persistSpotifySession(cached);return authorization(pending,token.access_token);
+ if(!code||typeof code!=='string')throw Error('Spotify no devolvió un código de autorización.');
+ const controller=new AbortController(),abort=()=>controller.abort(signal?.reason),timer=setTimeout(()=>controller.abort(new DOMException('Tiempo de espera agotado','TimeoutError')),18000);
+ if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
+ try{
+  const res=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,redirect_uri:pending.redirectUri||redirect(),client_id:pending.clientId,code_verifier:pending.verifier}),signal:controller.signal});
+  if(!res.ok)throw Error('No se pudo autorizar Spotify: HTTP '+res.status);
+  const token=await res.json();if(!token.access_token)throw Error('Spotify no devolvió autorización');
+  if(controller.signal.aborted)throw controller.signal.reason;
+  const scopes=String(token.scope||pending.scopes||'').split(/\s+/);
+  if(pending.purpose==='store'&&!STORE_SPOTIFY_SCOPES.split(' ').every(s=>scopes.includes(s)))throw Error('Spotify no concedió todos los permisos necesarios. Vuelve a conectar.');
+  if(pending.clientId!==spotifyClientId())throw Error('El Client ID cambió durante la autorización.');
+  cached={account:pending.account,clientId:pending.clientId,token:token.access_token,scopes,refresh:token.refresh_token||null,expires:Date.now()+Math.max(0,Number(token.expires_in)||0)*1000};
+  await persistSpotifySession(cached);return authorization(pending,token.access_token)
+ }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
 function waitForPopup(popup,state,signal,{popupOnly=false}={}){
  return new Promise((resolve,reject)=>{
@@ -81,13 +146,13 @@ function waitForPopup(popup,state,signal,{popupOnly=false}={}){
   if(signal?.aborted)abort();
  });
 }
-export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false,{forceRedirect=false,signal,purpose='playlist',reauthorize=false}={}){
+export async function authorizeSpotify(clientId,playlistId,account,targetPlaylist=null,saveArtwork=false,{forceRedirect=false,signal,purpose='playlist',reauthorize=false,allowRedirect=false,returnTo=''}={}){
  if(purpose==='genres')return null;
- const popupOnly=purpose==='store';if(popupOnly)forceRedirect=false;
+ const popupOnly=purpose==='store'&&!allowRedirect;if(popupOnly)forceRedirect=false;
  if(!/^[a-f0-9]{32}$/i.test(clientId))throw Error('Configura el Client ID en Ajustes > Servicios');
  if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');
  const scopes=purpose==='store'?STORE_SPOTIFY_SCOPES:'playlist-read-private playlist-read-collaborative';
- const request={clientId,playlistId,account,targetPlaylist,saveArtwork:saveArtwork===true,purpose,scopes};
+ const request={clientId,playlistId,account,targetPlaylist,saveArtwork:saveArtwork===true,purpose,scopes,returnTo,redirectUri:redirect()};
  if(!reauthorize&&!forceRedirect&&cached?.account===account&&cached.clientId===clientId&&cached.expires>Date.now()+60000&&scopes.split(' ').every(s=>cached.scopes?.includes(s)))return authorization(request,cached.token);
  cached=null;
  let popup=null;if(!forceRedirect)try{popup=popupOnly?window.open('about:blank','_blank'):window.open('about:blank','_blank','popup,width=480,height=720')}catch{}
@@ -99,24 +164,30 @@ export async function authorizeSpotify(clientId,playlistId,account,targetPlaylis
  if(signal?.aborted){try{popup?.close()}catch{}throw new DOMException('Autorización cancelada','AbortError')}
  const pending={...request,state,verifier,at:Date.now()};
  const u=new URL('https://accounts.spotify.com/authorize');
- for(const [k,v] of Object.entries({client_id:clientId,response_type:'code',redirect_uri:redirect(),state,code_challenge_method:'S256',code_challenge:challenge,scope:scopes}))u.searchParams.set(k,v);
+ for(const [k,v] of Object.entries({client_id:clientId,response_type:'code',redirect_uri:pending.redirectUri,state,code_challenge_method:'S256',code_challenge:challenge,scope:scopes}))u.searchParams.set(k,v);
  if(popup){
+  savePending(pending);
   try{popup.location.replace(u.href)}catch{try{popup.close()}catch{}popup=null}
-  if(popup){const result=await waitForPopup(popup,state,signal,{popupOnly});return exchange(pending,result.code,result.error,signal)}
+  if(popup){const result=await waitForPopup(popup,state,signal,{popupOnly});validatePending(pending,result,account);clearPending(pending.state);return exchange(pending,result.code,result.error,signal)}
  }
  if(popupOnly)throw popupBlocked();
- pending.state=random();u.searchParams.set('state',pending.state);
- sessionStorage.setItem(pendingKey,JSON.stringify(pending));location.assign(u.href);return null;
+ clearPending(pending.state);pending.state=random();u.searchParams.set('state',pending.state);
+ if(!savePending(pending))throw Error('No se pudo guardar la autorización. Comprueba el almacenamiento del navegador.');if(!await spotifyClientSaveResult()){clearPending(pending.state);throw Error('No se pudo guardar el Client ID en este dispositivo.')}if(signal?.aborted)throw new DOMException('Autorización cancelada','AbortError');location.assign(u.href);return null;
+}
+function validatePending(pending,callback,account){
+ if(!pending||!callback||callback.state!==pending.state||account!==pending.account||!validClientId(pending.clientId)||pending.clientId!==spotifyClientId()||!Number.isFinite(pending.at)||Date.now()-pending.at<0||Date.now()-pending.at>600000)throw Error('La autorización expiró o cambió la cuenta. Intenta nuevamente.')
+}
+export async function completeSpotifyCallback(value,account){
+ let u;try{u=new URL(String(value||'').trim())}catch{throw Error('Pega la respuesta completa de Spotify.')}
+ const pending=readPending(),callback=justCallback(u),expected=new URL(pending?.redirectUri||redirect());
+ if(u.origin!==expected.origin||u.pathname!==expected.pathname||u.username||u.password||!callback)throw Error('Respuesta de Spotify inválida.');
+ validatePending(pending,callback,account);if(pending.purpose!=='store')throw Error('Esta respuesta no corresponde a una conexión de Spotify.');clearPending(pending.state);return exchange(pending,callback.code,callback.error)
 }
 export async function resumeSpotify(account){
- const u=new URL(location.href),state=u.searchParams.get('state'),code=u.searchParams.get('code'),error=u.searchParams.get('error');
- let pending;try{pending=JSON.parse(sessionStorage.getItem(pendingKey)||'null')}catch{}
- if(pending?.purpose==='genres'){sessionStorage.removeItem(pendingKey);if(state===pending.state){for(const k of ['state','code','error','error_description'])u.searchParams.delete(k);history.replaceState(history.state,'',u.href)}return null}
- if(!pending||(!code&&!error))return null;
- sessionStorage.removeItem(pendingKey);
- for(const k of ['state','code','error','error_description'])u.searchParams.delete(k);history.replaceState(history.state,'',u.href);
- if(state!==pending.state||account!==pending.account||Date.now()-pending.at>600000)throw Error('La autorización expiró o cambió la cuenta. Intenta nuevamente.');
- return exchange(pending,code,error);
+ const u=new URL(location.href),callback=justCallback(u);if(!callback)return null;
+ const pending=readPending();cleanCallbackURL(u);
+ if(pending?.purpose==='genres'){clearPending(pending.state);return null}
+ try{validatePending(pending,callback,account);clearPending(pending.state);return await exchange(pending,callback.code,callback.error)}catch(e){if(pending?.returnTo==='services-spotify')e.spotifyReturnTo=pending.returnTo;throw e}
 }
 export async function readSpotifyPlaylist(id,token,onProgress=()=>{},request=fetch){
  if(!/^[A-Za-z0-9]{22}$/.test(id))throw Error('Enlace inválido');
