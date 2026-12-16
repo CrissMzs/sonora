@@ -1960,3 +1960,15 @@ img[data-profile-photo]:not([data-cover-ready]){opacity:0!important}
  .shell .detail-head.immersive-playlist .page-title{font-size:clamp(28px,7.5vw,46px)}
  .detail-head.immersive-playlist.playlist-share-head>.icon-btn{right:18px;bottom:42px}
 }
+
+/* White system icons float over the installed iOS app. Leave touch targets
+   and the existing safe-area padding in their original positions. */
+@supports (-webkit-touch-callout:none){
+ @media (display-mode:standalone){
+  html::after{
+   content:"";position:fixed;inset:0 0 auto;pointer-events:none;z-index:2147483646;
+   height:calc(1.45 * env(safe-area-inset-top,0px));
+   background:linear-gradient(to bottom,#0008 0%,#0007 52%,transparent 100%);
+  }
+ }
+}

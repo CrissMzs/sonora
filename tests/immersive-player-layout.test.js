@@ -52,3 +52,13 @@ test('EQ and K share the bookmark height, with conversion details opening downwa
  assert.match(badges,/bottom:auto;min-height:30px;flex-direction:row;align-items:center/);
  assert.match(rule('#full-art .noise-cover-controls:not(.noise-cover-bookmark) .noise-k-tooltip'),/top:calc\(100% \+ 6px\);bottom:auto/);
 });
+test('installed iOS app extends artwork behind status icons and offsets controls separately',()=>{
+ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ const styles=readFileSync(new URL('../css/styles.css',import.meta.url),'utf8');
+ assert.match(html,/name="viewport"[^>]*viewport-fit=cover/);
+ assert.match(html,/name="apple-mobile-web-app-capable" content="yes"/);
+ assert.match(html,/name="apple-mobile-web-app-status-bar-style" content="black-translucent"/);
+ assert.match(rule('.now-primary'),/--immersive-bleed-top:calc\(env\(safe-area-inset-top,0px\) \+ /);
+ assert.match(css,/#now-playing \.now-primary\s*\{[^}]*padding:calc\(env\(safe-area-inset-top,0px\) \+ /);
+ assert.match(styles,/@media \(display-mode:standalone\)\s*\{\s*html::after\{[^}]*pointer-events:none[^}]*env\(safe-area-inset-top,0px\)/);
+});

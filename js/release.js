@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.30.4',changes:Object.freeze(['Nuevo diseño inmersivo de playlists con mosaico de carátulas y degradado.','Las portadas personalizadas y las acciones de playlist se conservan.','Activa el diseño anterior de playlist desde Apariencia > Diseños.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.30.5',changes:Object.freeze(['En iPhone, las portadas y los fondos de la app instalada se extienden detrás de la barra de estado.','Un degradado suave mejora la lectura de la hora y la batería.'])});

@@ -1,4 +1,8 @@
-# Nøise 3.30.4
+# Nøise 3.30.5
+
+- En la app instalada en iPhone, los fondos y las portadas se extienden detrás de la barra de estado. Los controles mantienen el margen de seguridad.
+
+## Nøise 3.30.4
 
 - Nuevo diseño de playlists propias y compartidas: cabecera inmersiva con mosaico de hasta cuatro portadas, degradado, identidad y acciones existentes. Si hay una portada personalizada, se conserva.
 - Opción independiente para recuperar el diseño anterior desde Apariencia > Diseños.
