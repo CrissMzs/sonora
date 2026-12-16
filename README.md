@@ -1,4 +1,8 @@
-# Nøise 3.30.5
+# Nøise 3.30.6
+
+- Degradado más tenue detrás de la barra de estado del iPhone.
+
+## Nøise 3.30.5
 
 - En la app instalada en iPhone, los fondos y las portadas se extienden detrás de la barra de estado. Los controles mantienen el margen de seguridad.
 

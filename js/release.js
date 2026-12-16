@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'3.30.5',changes:Object.freeze(['En iPhone, las portadas y los fondos de la app instalada se extienden detrás de la barra de estado.','Un degradado suave mejora la lectura de la hora y la batería.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'3.30.6',changes:Object.freeze(['Degradado más suave detrás de la barra de estado del iPhone.'])});
