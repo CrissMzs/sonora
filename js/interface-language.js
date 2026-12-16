@@ -1184,6 +1184,7 @@ Todavía no hay géneros|No genres yet
 Tu colección está vacía|Your collection is empty
 Tu historial de reproducción|Your playback history
 Tu sesión musical, a tu manera|Your music session, your way`.split('\n').map(line=>line.split('|')));
+pairs.push(['Explorar categorías','Explore categories'],['Sin leer','Unread']);
 const en=new Map(pairs);
 let language='es';
 export function interfaceLocale(value){return value==='en'?'en':'es'}
