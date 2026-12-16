@@ -185,3 +185,7 @@ body.dj-playback #car-mode .car-player .car-transport{grid-template-columns:minm
 #car-mode #car-art{position:relative;isolation:isolate}
 #car-mode #car-art.motion-cover-playing>#car-art-image:not(.cover-spinning){opacity:0}
 #car-mode #car-art-image.cover-spinning~.noise-animated-cover{opacity:0!important}
+
+.car-brand{display:flex;align-items:center;gap:10px}
+.car-battery:not([hidden]){display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:650;white-space:nowrap}
+.car-battery:not([hidden])::before{content:"";display:block;width:20px;height:10px;border-radius:3px;border:1px solid currentColor;background:linear-gradient(90deg,currentColor var(--battery-level,0%),transparent var(--battery-level,0%));opacity:.85}

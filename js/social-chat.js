@@ -76,7 +76,8 @@ export function createChatStore({scope,account,allowed,friend,history,send,onCha
  function setDraft(peer,ref){resetScope();if(validPeer(peer)&&parseReference(ref))drafts.set(peer,ref)}
  function clearDraft(peer){resetScope();drafts.delete(peer);notify(peer)}
  function draft(peer){resetScope();return drafts.get(peer)||''}
+ function markRead(peer){resetScope();unread.delete(peer);notify(peer)}
  function unreadCount(peer){resetScope();return peer?unread.get(peer)||0:[...unread.values()].reduce((a,b)=>a+b,0)}
  function removeUnfriends(){resetScope();for(const peer of chats.keys())if(!validPeer(peer)){chats.get(peer).controller?.abort();chats.delete(peer);drafts.delete(peer);unread.delete(peer);if(active===peer)active=null}}
- return {route,receive,connection,load,submit,info,setDraft,clearDraft,draft,unreadCount,removeUnfriends}
+ return {route,receive,connection,load,submit,info,setDraft,clearDraft,draft,unreadCount,markRead,removeUnfriends}
 }

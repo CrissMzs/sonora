@@ -29,7 +29,7 @@ function metadata(input,old={}){
 const legacyContributor=(uid,env)=>String(env.CONTRIBUTOR_USER_IDS||'').split(/[\s,]+/).filter(validId).includes(uid);
 const contributor=(user,env)=>user.app_metadata?.sonora_access==='active'||(user.app_metadata?.sonora_access!=='suspended'&&legacyContributor(user.id,env));
 const managedUser=(user,env)=>user?.id===env.OWNER_USER_ID||user?.app_metadata?.sonora_access==='active'||user?.app_metadata?.sonora_access==='suspended'||legacyContributor(user?.id,env);
-const MODERATOR_PERMISSIONS=Object.freeze(['approve','delete_tracks','add_users','delete_users']);
+const MODERATOR_PERMISSIONS=Object.freeze(['approve','delete_tracks','add_users','delete_users','manual_upload']);
 const normalizedPermissions=value=>Array.isArray(value)?MODERATOR_PERMISSIONS.filter(p=>value.includes(p)):[];
 const roleOf=(user,env)=>user.id===env.OWNER_USER_ID?'admin':user.app_metadata?.sonora_role==='moderator'?'moderator':'collaborator';
 const permissionsOf=(user,env)=>roleOf(user,env)==='admin'?[...MODERATOR_PERMISSIONS]:roleOf(user,env)==='moderator'?normalizedPermissions(user.app_metadata?.sonora_permissions):[];

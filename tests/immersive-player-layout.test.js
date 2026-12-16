@@ -80,3 +80,25 @@ test('iPhone instalado cubre la pantalla desde el inicio y descarta la altura ve
  resize(430,932);
  assert.equal(props['--phone-height'],'932px');
 });
+
+test('cover selector migrates the old switch and keeps explicit choices',async()=>{
+ const {playerCoverStyle,createCoverStyleResolver}=await import('../js/player-compact.js');
+ assert.equal(playerCoverStyle({legacyPlayerDesign:true}),'previous');
+ assert.equal(playerCoverStyle({legacyPlayerDesign:false}),'new');
+ assert.equal(playerCoverStyle({legacyPlayerDesign:true,playerCoverStyle:'hybrid'}),'hybrid');
+ const resolve=createCoverStyleResolver();
+ assert.equal(resolve({playerCoverStyle:'previous'},{trackKey:'a',playing:true}),true);
+ assert.equal(resolve({playerCoverStyle:'new'},{trackKey:'a',playing:false}),false);
+});
+test('hybrid uses a verified playing cover and falls back on misses, rotation/compaction and disabled animation',async()=>{
+ const {createCoverStyleResolver}=await import('../js/player-compact.js');
+ const resolve=createCoverStyleResolver(),settings={playerCoverStyle:'hybrid'};
+ assert.equal(resolve(settings,{trackKey:'a'}),true);
+ assert.equal(resolve(settings,{trackKey:'a',playing:true}),false);
+ assert.equal(resolve(settings,{trackKey:'a',compact:true}),false,'hold layout while decoder is suspended');
+ assert.equal(resolve(settings,{trackKey:'b',compact:true}),true,'never inherit another song’s layout');
+ assert.equal(resolve(settings,{trackKey:'b',playing:true}),false);
+ assert.equal(resolve(settings,{trackKey:'b',enabled:false,playing:true}),true);
+ assert.equal(resolve(settings,{trackKey:'b',playing:true}),false);
+ assert.equal(resolve(settings,{trackKey:'b'}),true,'error or missing animation');
+});

@@ -16,3 +16,21 @@ export function artistLibraryCounts(rows,playlists,artistKey,{artists,key,albumI
  let lists=0;for(const p of playlists)if(Array.isArray(p.tracks)&&p.tracks.some(id=>ids.has(id)))lists++;
  return {songs:ids.size,albums:albums.size,playlists:lists};
 }
+
+// Migrate the former boolean without changing the user's established design.
+export function playerCoverStyle(settings){
+ return ['previous','new','hybrid'].includes(settings.playerCoverStyle)?settings.playerCoverStyle:settings.legacyPlayerDesign===true?'previous':'new';
+}
+// Only a video that actually plays counts as animated. Keep the decision while
+// the same song has a compact header (the decoder is intentionally suspended).
+export function createCoverStyleResolver(){
+ let track='',animated=false;
+ return (settings,{trackKey='',playing=false,enabled=true,compact=false}={})=>{
+  if(track!==trackKey){track=trackKey;animated=false}
+  if(!enabled||!trackKey)animated=false;
+  else if(playing)animated=true;
+  else if(!compact)animated=false;
+  const style=playerCoverStyle(settings);
+  return style==='previous'||(style==='hybrid'&&!animated);
+ };
+}

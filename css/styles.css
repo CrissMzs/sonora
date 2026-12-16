@@ -2072,3 +2072,42 @@ body.local-folder-playing :is([data-action="like-current"],[data-action="downloa
 .song-playing-mark .dj-brand-wave rect:nth-child(4){animation-delay:-.12s}
 .song-playing-mark .dj-brand-wave rect:nth-child(5){animation-delay:-.34s}
 @media(prefers-reduced-motion:reduce){.song-playing-mark .dj-brand-wave rect{animation:none!important}.deezer-preview-ring .preview-ring-progress{transition:none}}
+
+/* Settings and notification surfaces share the current artwork palette. */
+.settings-group{margin:22px 0}
+.settings-group>h2{font-size:1.14rem;font-weight:750;margin:0 0 11px 12px}
+.settings-group>.settings-hub,.settings-card.noise-k-beta,.settings-quick-grid .wrapped-entry{border:1px solid color-mix(in srgb,var(--settings-cover-a,var(--accent)) 18%,var(--line));background:linear-gradient(135deg,color-mix(in srgb,var(--settings-cover-a,var(--accent)) 12%,var(--soft)),color-mix(in srgb,var(--settings-cover-b,var(--accent)) 8%,var(--soft)));border-radius:24px;overflow:hidden;backdrop-filter:blur(16px)}
+.settings-group .hub-row{background:transparent;min-height:70px;border:0;padding:14px 17px}
+.settings-group .hub-row+.hub-row{border-top:1px solid color-mix(in srgb,var(--line) 50%,transparent)}
+.profile-banner{position:relative;padding-top:42px!important}
+.profile-view-link{position:absolute;right:15px;top:12px;display:flex;align-items:center;gap:4px;font-size:12px;font-weight:650}
+.profile-view-link svg{width:15px;height:15px}
+.profile-quick-links.settings-quick-grid,#settings-drawer .profile-quick-links.settings-quick-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.settings-quick-grid .wrapped-entry,#settings-drawer .settings-quick-grid .wrapped-entry{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:12px 5px;min-width:0;min-height:110px}
+.settings-quick-grid .wrapped-entry strong{font-size:clamp(11px,2.8vw,16px);line-height:1.15;overflow-wrap:anywhere}
+.settings-quick-grid .wrapped-entry small{font-size:11px;line-height:1.2}
+#approval-count{background:#e93647}
+.notification-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.notification-row{display:flex;align-items:center;gap:8px;padding:12px 13px;border-bottom:1px solid var(--line)}
+.notification-row:last-child{border-bottom:0}.notification-row details,.notification-row .notice-main{flex:1;min-width:0}
+.notification-row summary,.notice-main{display:flex;align-items:center;gap:10px;text-align:left;min-width:0}
+.notification-row summary{cursor:pointer;list-style:none}
+.notification-row summary img,.notice-main img,.notification-row summary .person-avatar{width:42px;height:42px;object-fit:cover;border-radius:12px;flex-shrink:0}
+.notice-main{background:transparent;border:0;color:inherit;padding:0}
+.notice-main span{min-width:0}.notice-main small{display:block;color:var(--muted);margin-top:4px}
+.notification-row .icon-btn{flex:none;font-size:22px}.notification-pill{margin-left:auto;background:#e93647;color:white;padding:3px 8px;border-radius:12px;font-size:12px}.notification-empty{padding:15px}
+@media (max-width:1100px) and (pointer:coarse){
+ .new-home-route .home-custom-layout{display:grid;gap:16px}
+ .new-home-route .home-custom-layout .section{margin:0;padding:14px;border-radius:24px;background:linear-gradient(145deg,color-mix(in srgb,var(--settings-cover-a,var(--accent)) 10%,var(--soft)),var(--soft));border:1px solid var(--line);min-width:0}
+ .new-home-route .home-carousel{border-radius:26px;overflow-x:auto}
+ .search-route .main-search-box{border-radius:22px;padding:12px;background:color-mix(in srgb,var(--settings-cover-a,var(--accent)) 9%,var(--soft));border:1px solid var(--line)}
+ .search-route #search-results .section{margin-top:20px}
+}
+@media (orientation:landscape) and (pointer:coarse) and (max-width:1100px){
+ .new-home-route .home-custom-layout{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ .new-home-route .home-custom-layout>*:first-child{grid-column:1/-1}
+ .settings-group .hub-row{min-height:58px}
+ .profile-quick-links.settings-quick-grid .wrapped-entry{min-height:84px}
+}
+
+.artifact-row{min-height:72px}.upload-button[hidden]{display:none!important}.settings-group .notification-row{background:transparent}
