@@ -55,3 +55,26 @@ test('Nøise K verifies streamed model before cache, rejects integrity mismatch 
  const installer=app.slice(app.indexOf('async function installNoiseK'),app.indexOf('async function requestKConversion'));
  assert.doesNotMatch(installer,/createModelWorker|\.init\(bytes\)/);
 });
+test('US is documented as a silent update preserving the previous changelog',()=>{
+ assert.match(read('AGENTS.md'),/US \/ actualización silenciosa/);
+ assert.match(read('AGENTS.md'),/conservar exactamente el arreglo de novedades/);
+});
+test('search overview has real genre navigation and recent listening without whole library dump',()=>{
+ const overview=app.slice(app.indexOf('function searchOverviewMarkup('),app.indexOf('function chips('));
+ assert.match(overview,/groups\('genre',available\(\)\)/);
+ assert.match(overview,/searchRecentListening\(rec\)/);
+ assert.match(overview,/searchGenreCategories\(genreRows\)/);
+ assert.doesNotMatch(overview,/Explorar biblioteca|Todas las canciones/);
+ assert.match(app,/data-nav="genre:'\+esc\(encodeURIComponent\(name\)\)/);
+ assert.equal(interfaceText('Explorar categorías','en'),'Explore categories');
+});
+test('reference cards keep functional controls and static decorative waveform in the opt-in Home',()=>{
+ const hero=app.slice(app.indexOf('function heroDecorativeWave('),app.indexOf('function currentHeroTrack('));
+ assert.match(hero,/state\.settings\.newHome!==true/);
+ assert.match(hero,/class="featured-wave" aria-hidden="true"/);
+ assert.doesNotMatch(hero,/AudioContext|Analyser|requestAnimationFrame/);
+ assert.match(hero,/now\?'toggle':'play-track'/);
+ assert.match(app,/notice-unread-heart/);assert.match(app,/data-action="notice-dismiss"/);
+ assert.match(read('index.html'),/notification-home-back/);
+ const css=read('css/styles.css');assert.match(css,/\.new-home-route \.featured-wave/);assert.match(css,/\.search-genre-rail/);
+});
