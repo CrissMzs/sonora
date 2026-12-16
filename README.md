@@ -1,4 +1,9 @@
-# Nøise 3.30.3
+# Nøise 3.30.4
+
+- Nuevo diseño de playlists propias y compartidas: cabecera inmersiva con mosaico de hasta cuatro portadas, degradado, identidad y acciones existentes. Si hay una portada personalizada, se conserva.
+- Opción independiente para recuperar el diseño anterior desde Apariencia > Diseños.
+
+## Nøise 3.30.3
 
 - En el reproductor inmersivo, Nøise Connections se abre pulsando el planeta junto al progreso de Tienda (si está activo) y Favorito. Respeta la preferencia de Connections y las restricciones de los modos especiales. El gesto de mantener presionada la carátula queda reservado al diseño anterior.
 
