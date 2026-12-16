@@ -1,6 +1,8 @@
 import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio,iosReverseSeekLead,iosStablePCM,iosVerifiedHandoffPlan,iosTrackSeekLead,iosPrecisePCM,iosPreciseReversePCM} from './audio-preferences.js';
 import {normalizeMix,scheduleMixCurve,mixWindow,mixRemaining,mixSourceElapsed,scheduleMixRate,MIX_RATE_RETURN,finishMixGain,MIX_EDGE_RAMP} from './playlist-mix.js';
-import {getAudio} from './database.js';
+import {getAudio as storedAudio} from './database.js';
+import {guestStorage} from './guest-storage.js';
+const getAudio=track=>track.localFolder?Promise.resolve(guestStorage.audio(track.id)):storedAudio(track.id);
 import {audioURL} from './cloud.js';
 import {defaultEQ,normalizeEQ,createEQBus,applyEQ} from './equalizer.js';
 import {normalizeNeuralSettings} from './noise-k-model.js';
@@ -165,9 +167,9 @@ export class Player extends EventTarget{
   const item={key,track,mix,generation:this.generation,from:this.audio,audio:null,url:null,ready:false,starting:false,abort:new AbortController()};this.fadePending=item;
   const valid=()=>this.fadePending===item&&this.generation===item.generation&&this.audio===item.from;
   try{
-   const local=await getAudio(track.id);if(!valid())return;
+   const local=await getAudio(track);if(!valid())return;
    let src,quality;
-   if(local){item.blob=local.blob;item.url=URL.createObjectURL(local.blob);src=item.url;quality=(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado'}
+   if(local){item.blob=local.blob;item.url=URL.createObjectURL(local.blob);src=item.url;quality=local.localFolder?'Original · Dispositivo':(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado'}
    else{if(this.offline||!navigator.onLine)throw Error('No local audio');const sources=track.sources||{},q=sources['128']?'128':sources.original?'original':Object.keys(sources)[0];if(!q)throw Error('No source');src=await audioURL(sources[q]);if(!valid())return;quality=(q==='original'?'Original':q+' kbps')+' · Streaming'}
    src=await this.cacheMixIncoming(item,src,valid);if(!valid())return;
    if(this.fadePrime)this.fadePrime.cleanup();
@@ -250,8 +252,8 @@ export class Player extends EventTarget{
   try{
    const current=this.track,ctx=this.context,source=this.audio.getAttribute('src');
    if(!ctx||!source||!current||(!mix&&this.duration>480))throw Error('Tail unavailable');
-   const local=await getAudio(track.id);if(!valid())return;
-   if(local){item.blob=local.blob;item.url=URL.createObjectURL(local.blob);item.src=item.url;item.quality=(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado';item.metadata=local.track||track}
+   const local=await getAudio(track);if(!valid())return;
+   if(local){item.blob=local.blob;item.url=URL.createObjectURL(local.blob);item.src=item.url;item.quality=local.localFolder?'Original · Dispositivo':(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado';item.metadata=local.track||track}
    else{if(this.offline||!navigator.onLine)throw Error('No local audio');const variants=track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('No source');item.src=await audioURL(variants[q]);if(!valid())return;item.quality=(q==='original'?'Original':q+' kbps')+' · Streaming';item.metadata=track}
    item.src=await this.cacheMixIncoming(item,item.src,valid);if(!valid())return;
    let blob=this.sourceBlob;
@@ -623,8 +625,8 @@ export class Player extends EventTarget{
  async prepareGapless(item){
   const valid=()=>this.gaplessPending===item&&this.generation===item.generation&&this.gaplessAllowed();
   try{
-   const local=await getAudio(item.track.id);if(!valid())return;let src;
-   if(local){item.blob=local.blob;item.url=URL.createObjectURL(local.blob);src=item.url;item.quality=(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado';item.metadata=local.track||item.track}
+   const local=await getAudio(item.track);if(!valid())return;let src;
+   if(local){item.blob=local.blob;item.url=URL.createObjectURL(local.blob);src=item.url;item.quality=local.localFolder?'Original · Dispositivo':(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado';item.metadata=local.track||item.track}
    else{if(this.offline||!navigator.onLine)throw Error('Offline');const variants=item.track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('No source');src=await audioURL(variants[q]);if(!valid())return;if(this.offline||!navigator.onLine)throw Error('Offline');item.quality=(q==='original'?'Original':q+' kbps')+' · Streaming'}
    if(!valid())return;const a=this.gaplessSpare||new Audio();this.gaplessSpare=null;item.audio=a;a.preload='auto';a.crossOrigin='anonymous';a.volume=this.volume;a.src=src;a.load();
   }catch{if(this.gaplessPending===item){this.gaplessFailed=item.key;this.cancelGapless()}}
@@ -672,10 +674,10 @@ export class Player extends EventTarget{
   this.sourceQuality='Preparando audio…';
   try{
    if(prepared){const old=this.audio;this.emit('beforeaudiochange');this.release();this.gaplessSpare=old;this.audio=prepared.audio;this.url=prepared.url;this.sourceBlob=prepared.blob;this.sourceQuality=prepared.quality;this.pendingPosition=null;this.loading=false;this.bindAudio(this.audio);this.emit('audiochange');this.media(prepared.metadata);this.bindMediaActions(true);this.syncMediaState();if(record)this.emit('track',this.track);this.emit('update');return}
-   const localRead=getAudio(track.id);
+   const localRead=getAudio(track);
    this.release();if(autoplay)this.primeCrossfade();this.media(track);this.syncMediaState();if(record)this.emit('track',track);this.emit('update');
    const local=await localRead;if(gen!==this.generation)return;let src;
-   if(local){this.url=URL.createObjectURL(local.blob);src=this.url;this.sourceQuality=(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado'}
+   if(local){this.url=URL.createObjectURL(local.blob);src=this.url;this.sourceQuality=local.localFolder?'Original · Dispositivo':(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado'}
    else{if(this.offline||!navigator.onLine)throw Error('Esta canción no está descargada');const variants=track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('Audio no disponible');src=await audioURL(variants[q]);if(gen!==this.generation)return;this.sourceQuality=(q==='original'?'Original':q+' kbps')+' · Streaming'}
    if(gen!==this.generation)return;this.fadePrime?.cleanup();this.sourceBlob=local?.blob||null;this.audio.crossOrigin='anonymous';this.audio.src=src;
    // Setting currentTime before metadata is supported on many browsers; loadedmetadata retries it on Safari.

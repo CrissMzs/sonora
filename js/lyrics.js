@@ -450,6 +450,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   }
  }
  function update(track,_visible){
+  if(track?.localFolder)track=null;
   const next=track?keyFor(track):'';
   if(next!==key){
    key=next;song=track;seq++;controller?.abort();controller=null;job=null;record=null;displayLines=[];timedWords=false;attemptAfter=0;
