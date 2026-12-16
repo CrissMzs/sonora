@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'4.1.1',changes:Object.freeze(['Conexión de Spotify corregida desde Ajustes, con alternativa de autorización y mensajes de estado.','Client ID y sesión de Spotify conservados con respaldo local y recuperación al abrir Nøise.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'4.2.0',changes:Object.freeze(['Playlists privadas por defecto; publica o retira las tuyas desde sus tres puntos y tu perfil.','Nøise Blend desde el chat: une el ADN de dos amigos con una animación y crea una playlist privada en común.'])});

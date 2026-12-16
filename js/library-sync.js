@@ -1,3 +1,4 @@
+import {mergePlaylistVisibility} from './playlist-visibility.js';
 import {playlistOrder,mergePlaylistOrder,withPlaylistOrder,normalizePlaylistPins} from './playlist-library-order.js';
 import * as cloud from './cloud.js';import {artistNames,artistText,nameKey,preferredName,canonicalNames,canonicalArtists} from './music-metadata.js';
 import {trackGenres} from './library-index.js';
@@ -35,7 +36,7 @@ function changes(before,after){
 function apply(base,ops){
  const p=index(base.playlists),f=new Set(base.favorites),b=index(base.bookmarks);
  for(const op of ops){
-  if(op.kind==='p'){if(op.seed&&p.has(op.id))continue;if(op.value)p.set(op.id,withPlaylistOrder(op.value,mergePlaylistOrder(p.get(op.id),op.value)));else p.delete(op.id)}
+  if(op.kind==='p'){if(op.seed&&p.has(op.id))continue;if(op.value)p.set(op.id,withPlaylistOrder(mergePlaylistVisibility(p.get(op.id),op.value),mergePlaylistOrder(p.get(op.id),op.value)));else p.delete(op.id)}
   if(op.kind==='o'&&p.has(op.id)){const old=p.get(op.id);p.set(op.id,withPlaylistOrder(old,mergePlaylistOrder(old,{libraryOrder:op.value})))}
   if(op.kind==='f'){if(op.value)f.add(op.id);else f.delete(op.id)}
   if(op.kind==='b'){if(op.seed&&b.has(op.id))continue;if(op.value)b.set(op.id,op.value);else b.delete(op.id)}

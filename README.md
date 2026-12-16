@@ -1,4 +1,10 @@
-# Nøise 4.1.1
+# Nøise 4.2.0
+
+- Las playlists son privadas por defecto. Publícalas desde los tres puntos para mostrarlas a otros miembros de Nøise, o vuelve a hacerlas privadas para revocar los enlaces vivos. Las copias históricas ya compartidas no son revocables.
+- Nøise Blend se inicia exclusivamente desde el chat; ambos amigos aceptan y se genera una selección privada de hasta 30 canciones, sin publicar sus historiales. Cada participante puede abrir su propia copia en su biblioteca.
+- Instalaciones propias: ejecutar en orden `cloud/playlist-privacy-blend.sql` y `cloud/playlist-blend-r2-adn.sql` después de las migraciones sociales y de artwork. Las estadísticas e imágenes permanecen en R2.
+
+## Nøise 4.1.1
 
 - Ajustes funcionales por secciones, Artifacts y selector Español/English; Búsqueda renovada e Inicio nuevo opcional, apagado por defecto.
 - Notificaciones desde Inicio con mensajes agrupados, likes de solo lectura y aprobaciones separadas; Worker actualizado para validar permisos de subida.

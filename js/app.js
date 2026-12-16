@@ -1,3 +1,5 @@
+import {blendCandidates} from './noise-blend.js';
+import {setPlaylistVisibility} from './playlist-visibility.js';
 import {installInterfaceLanguage,interfaceText,setInterfaceLanguage,interfaceLocale} from './interface-language.js';
 import {createDeezerPreview,deezerPreviewURL} from './deezer-preview.js';
 import {guestStorage} from './guest-storage.js';
@@ -677,6 +679,7 @@ function navigate(r,{tab=false,back=false,owner}={}){
 }
 function go(r){navigate(r)}
 function setRoute(){
+ if(chatBlend?.dialog.open&&location.hash!=='#chat:'+chatBlend.peer)chatBlend.dialog.close();
  const ref=incomingReference(location.href,APP_BASE);if(ref){const raw=new URL(location.href).searchParams.get('noise-at'),at=raw!==null&&/^\d{1,7}(?:\.\d{1,2})?$/.test(raw)?Number(raw):null;const target=new URL('#'+referenceRoute(ref)+(ref.kind==='song'&&at!==null?':'+at:''),APP_BASE);history.replaceState(null,'',target.href)}
  if(location.hash==='#settings'){history.replaceState(null,'','#home');drawerReturn=null;setRoute();settingsDrawer.open();return}
  if(settingsDrawer.opened())settingsDrawer.close({focus:false});
@@ -1191,7 +1194,20 @@ function playlistRowOptions(p){
  return '<div class="playlist-options-anchor">'+(fixed?'<span class="playlist-pin-indicator" aria-label="Fijada">'+icon('pin')+'</span>':'')+btn('more','playlist-options','Opciones de playlist',p.id)+(teach?'<div class="playlist-pin-tutorial" role="note"><strong>Presiona para fijar</strong><small>Fija hasta cuatro playlists desde los tres puntos.</small><button type="button" data-action="playlist-pin-tutorial-dismiss">Entendido</button></div>':'')+'</div>'
 }
 function playlistOptions(id){if(!playlist(id))return notify('La playlist ya no existe');editPlaylist(id)}
+function playlistVisibilityAction(p){const visible=p.isPublic===true;return '<button type="button" class="owned-playlist-action playlist-visibility-action" data-action="playlist-visibility" data-id="'+esc(p.id)+'" aria-pressed="'+visible+'">'+icon(visible?'globe':'lock')+'<span>'+(visible?'Hacer privada':'Hacer pública')+'</span><small>'+(visible?'Pública':'Privada')+'</small></button>'}
 function playlistPinAction(p){const fixed=playlistOrder(p).pinned;return '<button type="button" class="owned-playlist-action" data-action="playlist-pin" data-id="'+esc(p.id)+'" aria-pressed="'+fixed+'">'+icon('pin')+'<span>'+(fixed?'Desfijar playlist':'Fijar playlist')+'</span></button>'}
+async function changePlaylistVisibility(id,el){
+ const p=playlist(id),scope=profileScope();if(!p||el.disabled)return;
+ if(!cloud.account()&&!p.isPublic)return notify('Inicia sesión para publicar una playlist.');
+ const next=p.isPublic!==true;setPlaylistVisibility(p,next);el.disabled=true;
+ try{
+  const saved=await save();if(scope!==profileScope())return;
+  if(!saved){notify('No se pudo confirmar el guardado local');return}
+  const synced=!offlineSearch()&&await librarySync.flush({force:true});if(scope!==profileScope())return;
+  const current=playlist(id);if(current&&el.isConnected){el.outerHTML=playlistVisibilityAction(current)}
+  render();notify(synced?(next?'Playlist pública · visible en tu perfil':'Playlist privada'):(next?'Guardado local · publicación pendiente de sincronizar':'Privada en este dispositivo · sigue pública en otros hasta sincronizar'));
+ }finally{el.disabled=false}
+}
 async function changePlaylistPin(id,el){if(el.disabled)return;const result=togglePlaylistPin(state.playlists,id);if(result==='limit')return notify('Puedes fijar hasta 4 playlists');if(result==='missing')return;el.disabled=true;try{const ok=await save(),p=playlist(id);if(el.closest('.owned-playlist-menu')&&p&&el.isConnected){const fixed=playlistOrder(p).pinned;el.setAttribute('aria-pressed',String(fixed));el.querySelector('span').textContent=fixed?'Desfijar playlist':'Fijar playlist'}else if(el.closest('#dialog'))close();render();notify(ok?(result==='pinned'?'Playlist fijada':'Playlist desfijada'):'No se pudo confirmar el guardado')}finally{el.disabled=false}}
 function hubRow(r,i,title,sub){return `<button class="hub-row" data-nav="${r}"><span class="hub-icon">${icon(i)}</span><span class="hub-copy"><strong>${esc(title)}</strong><small>${esc(sub)}</small></span>${icon('chevron')}</button>`}
 const capsuleViews=new Map();let capsuleScope='';
@@ -2866,7 +2882,7 @@ function ownDisplayName(){
 }
 
 let linkedScope='',linkedItems=[],linkedAt=0,linkedFlight=null;
-function linkedRows(){const scope=profileScope();if(linkedScope!==scope){linkedScope=scope;linkedItems=[];linkedAt=0;linkedFlight=null}return social.info().friendsReady?linkedItems.filter(p=>social.info().people.some(x=>x.user_id===p.owner_id&&x.is_friend)):linkedItems}
+function linkedRows(){const scope=profileScope();if(linkedScope!==scope){linkedScope=scope;linkedItems=[];linkedAt=0;linkedFlight=null}return linkedItems}
 function spotifyMark(p){return spotifyCoverSource(p?.spotifyCover)?'<span class="playlist-row-spotify" aria-label="Importado desde Spotify">'+icon('spotify-mono')+'</span>':''}
 function linkedMarkup(){const rows=linkedRows();return rows.length?section('Playlists guardadas','<div class="library-list">'+rows.map(p=>'<div class="list-line playlist-row"><button class="playlist-main" data-nav="person-playlist:'+esc(p.owner_id)+':'+esc(encodeURIComponent(p.id))+'"><div class="cover">'+playlistArt({...p,tracks:[]})+'</div><div><span class="playlist-row-title"><strong>'+esc(p.name)+'</strong>'+spotifyMark(p)+'</span><small>'+esc(p.owner_name)+' · '+p.count+' canciones</small></div></button></div>').join('')+'</div>'):''}
 async function refreshLinked(force=false,action='list',owner=null,id=null){linkedRows();const scope=linkedScope,g=linkedGeneration;if(!cloud.account()||offlineSearch())return;if(linkedFlight)return linkedFlight;if(!force&&Date.now()-linkedAt<60000)return;const task=(async()=>{try{const rows=await cloud.followPlaylists(action,owner,id);if(scope!==profileScope())return;linkedItems=Array.isArray(rows)?rows:[];linkedAt=g===linkedGeneration?Date.now():0;if(['library','playlists','settings'].includes(route)||/^(person-playlist|shared-playlist):/.test(route))render();return true}catch(e){if(action!=='list')notify(e.message);return false}finally{if(linkedFlight===task)linkedFlight=null}})();linkedFlight=task;return task}
@@ -2890,7 +2906,7 @@ function playlistSignal(message){
  clearTimeout(playlistRefreshTimer);const scope=profileScope();
  playlistRefreshTimer=setTimeout(()=>{if(scope!==profileScope()||offlineSearch())return;if(['library','playlists','settings'].includes(route)||/^(person-playlist|shared-playlist):/.test(route)){if(linkedFlight)void linkedFlight.then(()=>{if(scope===profileScope()&&!linkedAt)void refreshLinked(true)});else void refreshLinked(true)}if(route.startsWith('person:')||route.startsWith('person-playlist:')||route.startsWith('shared-playlist:')){if(profileFlight?.route===route){const current=route;profileRouteController?.abort();profileRouteController=null;profileFlight=null;void loadProfileRoute(current,true)}else void loadProfileRoute(route,true)}if(route.startsWith('chat:'))paintChat(route.slice(5))},450)
 }
-function playlistReconnect(){linkedAt=0;previewCache().clear();if(!initialized||offlineSearch())return;if(['library','playlists','settings'].includes(route)||/^(person-playlist|shared-playlist):/.test(route))void refreshLinked();if(/^(person-playlist|shared-playlist):/.test(route))void loadProfileRoute(route,true)}
+function playlistReconnect(){linkedAt=0;previewCache().clear();if(!initialized||offlineSearch())return;if(['library','playlists','settings'].includes(route)||/^(person-playlist|shared-playlist):/.test(route))void refreshLinked();if(/^(person|person-playlist|shared-playlist):/.test(route))void loadProfileRoute(route,true)}
 
 function playlistOwnerMarkup(){return '<button type="button" class="album-owner-link playlist-owner-link" data-nav="my-profile">'+icon('user')+' '+esc(ownDisplayName())+'</button>'}
 
@@ -2915,10 +2931,78 @@ function chatPage(){
  const peer=route.slice(5),p=social.info().people.find(p=>p.user_id===peer&&p.is_friend);
  if(!p)return backTo('my-profile','Perfil')+heading('','Mensajes',social.info().friendsReady?'Solo puedes conversar con amigos autorizados.':'Consultando tus amistades…')+secondary('user','open-chats','Ver amigos');
  const c=chatStore.info(peer);
- return backTo('inbox','Mensajes')+heading('',p.display_name||'Amigo','')+'<div class="noise-chat"><div class="inline-buttons">'+secondary('user','profile-open-chat-peer','Ver perfil',peer)+secondary('sync','chat-refresh','Actualizar',peer)+'</div><div id="chat-messages" class="noise-chat-messages">'+chatRows(peer)+'</div><p id="chat-status" class="sub" role="status">'+esc(c.error||c.notice||(offlineSearch()?'Sin conexión.':''))+'</p><form id="chat-form" data-peer="'+esc(peer)+'"><div id="chat-ref">'+chatDraft(peer)+'</div><label class="chat-input-label" for="chat-text">Mensaje</label><textarea id="chat-text" class="field" name="message" maxlength="600" rows="2" placeholder="Escribe un mensaje"></textarea><button class="primary" type="submit" '+(c.sending?'disabled':'')+'>'+ (c.sending?'Enviando…':'Enviar')+'</button></form></div>';
+ return backTo('inbox','Mensajes')+'<div class="chat-blend-heading">'+heading('',p.display_name||'Amigo','')+'<button type="button" class="chat-blend-trigger" data-action="blend-open" data-id="'+esc(peer)+'" aria-label="Nøise Blend">'+icon('blend')+'<span>Blend</span></button></div><div class="noise-chat"><div class="inline-buttons">'+secondary('user','profile-open-chat-peer','Ver perfil',peer)+secondary('sync','chat-refresh','Actualizar',peer)+'</div><div id="chat-messages" class="noise-chat-messages">'+chatRows(peer)+'</div><p id="chat-status" class="sub" role="status">'+esc(c.error||c.notice||(offlineSearch()?'Sin conexión.':''))+'</p><form id="chat-form" data-peer="'+esc(peer)+'"><div id="chat-ref">'+chatDraft(peer)+'</div><label class="chat-input-label" for="chat-text">Mensaje</label><textarea id="chat-text" class="field" name="message" maxlength="600" rows="2" placeholder="Escribe un mensaje"></textarea><button class="primary" type="submit" '+(c.sending?'disabled':'')+'>'+ (c.sending?'Enviando…':'Enviar')+'</button></form></div>';
+}
+let chatBlend=null;
+function openChatBlend(peer){
+ if(route!=='chat:'+peer||!social.info().people.some(p=>p.user_id===peer&&p.is_friend))return;
+ if(offlineSearch()||!cloud.account())return notify('Conéctate para crear un Blend.');
+ if(chatBlend?.dialog.open)return;
+ const person=social.info().people.find(p=>p.user_id===peer),scope=profileScope(),own=ownDisplayName();
+ const modal=document.createElement('dialog');modal.className='noise-blend-dialog';
+ modal.setAttribute('aria-labelledby','blend-title');
+ const particles=Array.from({length:16},(_,i)=>'<i style="--n:'+i+';--angle:'+i*22.5+'deg"></i>').join('');
+ modal.innerHTML='<div class="blend-shell" data-phase="idle"><button class="icon-btn blend-close" type="button" aria-label="Cerrar">'+icon('close')+'</button><div class="blend-brand">'+icon('blend')+' Nøise Blend</div><div class="blend-visual" aria-hidden="true"><div class="blend-orbit blend-orbit-a"><span class="blend-ring">'+particles+'</span><div class="blend-avatar">'+profilePhoto({user_id:cloud.account().id})+'</div></div><div class="blend-orbit blend-orbit-b"><span class="blend-ring">'+particles+'</span><div class="blend-avatar">'+profilePhoto(person)+'</div></div><div class="blend-core">'+icon('blend')+'</div></div><div class="blend-names"><span>'+esc(own)+'</span><span>'+esc(person.display_name||'Amigo')+'</span></div><div class="blend-result-art" hidden></div><h2 id="blend-title">Dos gustos. Una playlist.</h2><p class="blend-status" role="status" aria-live="polite">Consultando el Blend…</p><div class="blend-controls"></div></div>';
+ const job={dialog:modal,scope,peer,controller:null,busy:false,timers:new Set(),phase:'idle',person};
+ chatBlend=job;document.body.append(modal);modal.showModal();
+ for(const img of modal.querySelectorAll('img[data-personal-image]'))void loadPersonalImage(img);
+ modal.querySelector('.blend-close').onclick=()=>modal.close();
+ modal.addEventListener('close',()=>{job.controller?.abort();for(const timer of job.timers)clearTimeout(timer);modal.remove();if(chatBlend===job)chatBlend=null},{once:true});
+ void requestChatBlend(job,'status');
+}
+function currentChatBlend(job){return chatBlend===job&&job.dialog.open&&job.scope===profileScope()&&route==='chat:'+job.peer&&social.info().people.some(p=>p.user_id===job.peer&&p.is_friend)}
+function blendPhase(job,phase,title,message,buttons=[]){
+ if(!currentChatBlend(job))return;
+ job.phase=phase;const d=job.dialog,shell=d.querySelector('.blend-shell');shell.dataset.phase=phase;
+ d.querySelector('#blend-title').textContent=title;d.querySelector('.blend-status').textContent=message;
+ const host=d.querySelector('.blend-controls');host.replaceChildren();
+ for(const [label,callback,secondary] of buttons){const b=document.createElement('button');b.type='button';b.className=secondary?'secondary':'primary';b.textContent=label;b.onclick=callback;host.append(b)}
+}
+function blendDelay(job,ms){return new Promise(resolve=>{const timer=setTimeout(()=>{job.timers.delete(timer);resolve()},ms);job.timers.add(timer)})}
+function blendWaitMessage(job,message){blendPhase(job,'waiting','Esperando a '+(job.person.display_name||'tu amigo'),message,[['Consultar Blend',()=>requestChatBlend(job,'status')],['Cancelar solicitud',()=>requestChatBlend(job,'cancel'),true]])}
+async function requestChatBlend(job,action){
+ if(!currentChatBlend(job)||job.busy)return;
+ if(offlineSearch()){blendPhase(job,'idle','Sin conexión','Conéctate para continuar.',[['Reintentar',()=>requestChatBlend(job,action)]]);return}
+ job.busy=true;job.controller=new AbortController();const signal=job.controller.signal;
+ const timeout=setTimeout(()=>job.controller?.abort(),20000);job.timers.add(timeout);
+ try{
+  if(action==='join'){blendPhase(job,'analyzing','Conectando sus ADN','Buscando las afinidades de ambos…');await librarySync.flush({force:true});if(!currentChatBlend(job))return;if(signal.aborted)throw Error('Tiempo de espera agotado')}
+  const candidates=action==='join'?blendCandidates(djGraphRows(available()).filter(t=>isCloudTrack(track(t.id))&&track(t.id).visible!==false),librarySync.stats(),state.favorites):[];
+  const result=await cloud.blendChat(job.peer,action,signal,candidates);if(!currentChatBlend(job))return;if(signal.aborted)throw Error('Tiempo de espera agotado');
+  if(result.status==='new'||result.status==='invited'||result.status==='cancelled'){
+   blendPhase(job,'idle','Dos gustos. Una playlist.',result.status==='invited'?'Tu amigo quiere unir sus gustos contigo. Solo se compartirá la selección final, no sus historiales.':'Combina los gustos de ambos en una playlist privada. Los dos deben aceptar.',[[result.status==='invited'?'Aceptar y crear Blend':'Crear Blend',()=>requestChatBlend(job,'join')]]);return;
+  }
+  if(result.status==='waiting'){
+   let sent=true;
+   if(result.invite){try{if(chatStore.draft(job.peer))throw Error('Borrador existente');sent=await chatStore.submit(job.peer,'¿Creamos un Nøise Blend? Abre Blend en la parte superior de este chat para unir nuestros gustos.')}catch{sent=false}}
+   if(!currentChatBlend(job))return;
+   blendWaitMessage(job,sent?'Cuando acepte, podrán abrir su playlist combinada.':'Solicitud creada. Pide a tu amigo que abra Blend en este chat.');return;
+  }
+  if(result.status==='insufficient'){
+   blendPhase(job,'idle','Aún estamos aprendiendo','Ambos necesitan escuchar música o guardar favoritos para obtener una selección.',[['Volver a consultar',()=>requestChatBlend(job,'join')]]);return;
+  }
+  if(result.status!=='ready'||!referenceCode('profile',result.id)||!Array.isArray(result.tracks)||result.tracks.length>30)throw Error('Respuesta de Blend inválida.');
+  const ids=[...new Set(result.tracks)].filter(id=>typeof id==='string'&&isCloudTrack(track(id))&&track(id).visible!==false);
+  if(!ids.length)throw Error('No hay canciones disponibles en el catálogo para este Blend.');
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches||state.settings.disableGeneralMotion===true;
+  blendPhase(job,'analyzing','Conectando sus ADN','Encontrando afinidades y equilibrando gustos…');
+  if(!reduce)await blendDelay(job,1500);if(!currentChatBlend(job))return;
+  blendPhase(job,'merging','Uniendo sus universos','Formando una selección musical en común.');
+  if(!reduce)await blendDelay(job,1350);if(!currentChatBlend(job))return;
+  let p=playlist(result.id);
+  if(!p){p={id:result.id,name:('Blend · '+ownDisplayName()+' × '+(job.person.display_name||'Amigo')).slice(0,70),description:'Dos ADN, una playlist.',tracks:ids,auto:false,isPublic:false};state.playlists.push(p);
+   if(!await save()){if(currentChatBlend(job))throw Error('No se pudo confirmar el guardado de la playlist.');return}}
+  if(!currentChatBlend(job))return;
+  if(result.joined&&!chatStore.draft(job.peer))try{await chatStore.submit(job.peer,'¡Nuestro Nøise Blend está listo! Abre Blend en este chat para ver nuestra playlist.')}catch{}
+  if(!currentChatBlend(job))return;
+  const artHost=job.dialog.querySelector('.blend-result-art');artHost.innerHTML='<div class="blend-cover-grid">'+ids.slice(0,4).map(id=>'<div>'+art(track(id))+'</div>').join('')+'<span>'+icon('blend')+'</span></div>';artHost.hidden=false;
+  blendPhase(job,'ready','Su Blend está listo',p.tracks.length+' canciones · guardada en tu biblioteca.',[['Abrir playlist',()=>{if(currentChatBlend(job)){job.dialog.close();go('playlist:'+p.id)}}]]);
+  render();
+ }catch(e){if(currentChatBlend(job))blendPhase(job,'idle','No se pudo crear el Blend',signal.aborted?'La consulta tardó demasiado. Intenta nuevamente.':e.message||'Intenta nuevamente.',[['Reintentar',()=>requestChatBlend(job,action)]])}
+ finally{clearTimeout(timeout);job.timers.delete(timeout);job.busy=false}
 }
 function paintChat(peer){
- if(!initialized)return;paintTopProfile();paintNotificationCenter();if(route==='inbox'&&$('#inbox-list'))patchMarkup($('#inbox-list'),inboxRows());if(route==='settings'||settingsDrawer.opened()){const b=$('[data-nav="inbox"] strong');if(b)b.textContent=chatStore.unreadCount()}if(route!=='chat:'+peer)return;
+ if(!initialized)return;const blend=chatBlend;if(blend?.peer===peer&&blend.phase==='waiting'&&!blend.busy&&currentChatBlend(blend)){const last=chatStore.info(peer).rows.at(-1);if(last?.from===peer&&last.text==='¡Nuestro Nøise Blend está listo! Abre Blend en este chat para ver nuestra playlist.'&&blend.acceptedMessage!==last.id){blend.acceptedMessage=last.id;void requestChatBlend(blend,'status')}}paintTopProfile();paintNotificationCenter();if(route==='inbox'&&$('#inbox-list'))patchMarkup($('#inbox-list'),inboxRows());if(route==='settings'||settingsDrawer.opened()){const b=$('[data-nav="inbox"] strong');if(b)b.textContent=chatStore.unreadCount()}if(route!=='chat:'+peer)return;
  const el=$('#chat-messages'),c=chatStore.info(peer);if(!el)return;loadChatPreviews(peer);
  const bottom=el.scrollHeight-el.scrollTop-el.clientHeight<80;el.innerHTML=chatRows(peer);if(bottom)el.scrollTop=el.scrollHeight;
  const status=$('#chat-status');if(status)status.textContent=c.error||c.notice||(c.loading?'Cargando…':'');
@@ -2978,8 +3062,8 @@ function ownProfilePage(){
  return backTo('settings','Ajustes')+heading('',ownDisplayName(),'')+
  '<div class="person-hero">'+profileIdentityMarkup()+'</div>'+
  (uid?'<div class="inline-buttons">'+secondary('link','share-profile-reference','Compartir perfil',uid)+secondary('user','friends-open','Amigos')+'<button class="secondary" data-nav="inbox">'+icon('user')+' Mensajes</button>'+'</div>':'')+
- '<p class="sub">Tus playlists son visibles para tus amigos de Nøise. Los enlaces no agregan amigos ni conceden acceso al catálogo.</p>'+
- profileMusicActivity(uid,true)+'<div class="person-playlists">'+section('Mis playlists',state.playlists.length?playlistRows(state.playlists):empty('queue','Sin playlists','Crea una playlist para empezar.'))+'</div>';
+ '<p class="sub">Solo las playlists públicas aparecen en tu perfil. Las privadas permanecen en tu biblioteca.</p>'+
+ profileMusicActivity(uid,true)+'<div class="person-playlists">'+section('Playlists públicas',state.playlists.some(p=>p.isPublic===true)?playlistRows(state.playlists.filter(p=>p.isPublic===true)):empty('queue','Sin playlists públicas','Puedes publicar una playlist desde sus tres puntos.'))+'</div>';
 }
 function referenceFromInput(value){const raw=parseReference(value);if(raw)return raw;try{return incomingReference(value,APP_BASE)}catch{return null}}
 function showReferenceDialog(kind,id,title){
@@ -3029,10 +3113,10 @@ async function loadProfileRoute(r,force=false,more=false){
  if(profileFlight&&profileFlight.route!==r){profileRouteController?.abort();profileFlight=null}
  if(!info||info.kind==='shared-song'||!uid||offlineSearch()||info.kind==='person'&&info.id===uid)return;
  if(profileFlight?.route===r)return profileFlight.promise;
- const old=profileViews.get(r);if(!force&&old?.data&&Date.now()-old.at<(info.kind==='person'?120000:60000))return;
+ const old=profileViews.get(r);if(!force&&old?.data&&Date.now()-old.at<1000)return;
  if(more&&!old?.data?.more)return;
  const controller=new AbortController();profileRouteController=controller;const offset=more?(old.data.playlists||[]).length:0;
- profileViews.set(r,{...old,loading:true,error:''});if(route===r)render();
+ profileViews.set(r,{...(more?old:{}),loading:true,error:''});if(route===r)render();
  const timer=setTimeout(()=>controller.abort(),15000);
  const task=(async()=>{try{
   const result=info.kind==='shared-playlist'?await resolveShared(info.id,controller.signal):await cloud.socialProfile(info.id,info.playlistId||null,offset,controller.signal);
@@ -3040,7 +3124,7 @@ async function loadProfileRoute(r,force=false,more=false){
   if(info.kind==='shared-playlist'){profileViews.set(r,{data:result,at:Date.now()})}
   else if(result?.profile?.user_id===info.id&&Array.isArray(result.playlists)){const data=more?{...result,playlists:[...(old.data.playlists||[]),...result.playlists]}:result;profileViews.set(r,{data,at:Date.now()})}
   else throw Error('Perfil no disponible');
- }catch(e){if(!controller.signal.aborted&&scope===profileScope())profileViews.set(r,{...old,loading:false,error:e.message||'No se pudo abrir el contenido'});else if(scope===profileScope()&&profileViews.get(r)?.loading)profileViews.set(r,{...old,loading:false,error:'No se pudo completar la consulta'})}
+ }catch(e){if(!controller.signal.aborted&&scope===profileScope())profileViews.set(r,{...(more?old:{}),loading:false,error:e.message||'No se pudo abrir el contenido'});else if(scope===profileScope()&&profileViews.get(r)?.loading)profileViews.set(r,{...(more?old:{}),loading:false,error:'No se pudo completar la consulta'})}
  finally{clearTimeout(timer);if(profileRouteController===controller){profileRouteController=null;profileFlight=null;if(route===r&&scope===profileScope())render()}
   while(profileViews.size>20)profileViews.delete(profileViews.keys().next().value)
  }})();
@@ -3058,13 +3142,13 @@ function referencePage(){
  if(info.kind==='shared-song'){
   const t=track(info.id);return back+heading('','Canción compartida','')+(t&&isCloudTrack(t)&&t.visible!==false?'<div class="detail-head"><div class="detail-art">'+songArt(t)+'</div><div><h1 class="page-title">'+songTitleMarkup(t)+'</h1><p class="sub">'+esc(displayArtists(t))+'</p></div></div>'+primary('play','play-shared',info.position!=null?'Reproducir desde '+fmt(info.position):'Reproducir',t.id)+secondary('link','share-song-reference','Compartir',t.id):empty('music','Canción no disponible','Actualiza tu catálogo o verifica que tienes acceso.'));
  }
- const e=profileEntry(),d=e?.data;
+ const e=profileEntry(),d=offlineSearch()?null:e?.data;
  if(!d)return back+heading('','Contenido compartido','')+(offlineSearch()?empty('cloud-off','Modo local','Este contenido no está guardado en el dispositivo.'):'<p class="sub">'+esc(e?.error||'Consultando…')+'</p>'+(!e?.loading?secondary('sync','profile-refresh','Consultar'):''));
  if(info.kind==='person'){
   const p=d.profile;
   return back+heading('',p.display_name||'Perfil','')+'<div class="person-hero"><div class="profile-avatar-wrap"><div class="profile-avatar">'+profilePhoto(p)+'</div></div><div class="profile-name"><h2>'+esc(p.display_name||'Colaborador')+'</h2><span class="owner-pill">'+icon('user')+esc(p.is_friend?'Amigo':'Colaborador')+'</span></div></div>'+
    '<div class="inline-buttons">'+secondary('link','share-profile-reference','Compartir perfil',p.user_id)+secondary('sync','profile-refresh','Actualizar')+(p.is_friend?secondary('user','open-chat','Mensaje',p.user_id):'')+'</div>'+
-   (p.is_friend?profileMusicActivity(p.user_id)+section('Playlists',d.playlists.length?remotePlaylistRows(d.playlists,p.user_id):'<p class="sub">No tiene playlists.</p>')+(d.more?secondary('plus','profile-more','Mostrar más'):''):'<p class="sub">Agrega a esta persona como amigo para ver sus playlists.</p>')+(e.error?'<p class="sub">'+esc(e.error)+'</p>':'')
+   (p.is_friend?profileMusicActivity(p.user_id):'')+section('Playlists públicas',d.playlists.length?remotePlaylistRows(d.playlists,p.user_id):'<p class="sub">No tiene playlists públicas.</p>')+(d.more?secondary('plus','profile-more','Mostrar más'):'')+(e.error?'<p class="sub">'+esc(e.error)+'</p>':'')
  }
  const p=info.kind==='shared-playlist'?d.playlist:d.playlists[0];
  if(!p)return back+empty('music','Playlist no disponible','La playlist ya no existe o no tienes permiso.');
@@ -4316,6 +4400,7 @@ async function pastePlaylistCode(){
 }
 async function openPlaylistCodeShare(id){
  const p=playlist(id);if(!p)return notify('La playlist ya no existe');
+ if(p.isPublic!==true)return notify('Haz pública la playlist desde sus opciones para compartirla.');
  const uid=cloud.account()?.id;if(!uid)return notify('Inicia sesión para compartir una playlist.');
  if(!navigator.onLine)return notify('Necesitas conexión a internet para generar el código.');
  const snapshot=playlistSnapshot(p);
@@ -4425,7 +4510,7 @@ async function saveAlbumEditor(form,name){
 }
 function editPlaylist(id){
  const p=playlist(id);if(id&&!p)return notify('La playlist ya no existe');
- const quick=p?'<div class="owned-playlist-intro"><strong>Opciones de playlist</strong><small>'+esc(playlistSummary(p))+'</small></div><div class="owned-playlist-actions">'+playlistPinAction(p)+'<button class="owned-playlist-action" type="button" data-action="playlist-code-share" data-id="'+esc(id)+'">'+icon('share')+'<span>Compartir</span></button><button class="owned-playlist-action destructive" type="button" data-action="delete-playlist" data-id="'+esc(id)+'">'+icon('trash')+'<span>Eliminar</span></button></div>':'';
+ const quick=p?'<div class="owned-playlist-intro"><strong>Opciones de playlist</strong><small>'+esc(playlistSummary(p))+'</small></div><div class="owned-playlist-actions">'+playlistPinAction(p)+playlistVisibilityAction(p)+'<button class="owned-playlist-action" type="button" data-action="playlist-code-share" data-id="'+esc(id)+'">'+icon('share')+'<span>Compartir</span></button><button class="owned-playlist-action destructive" type="button" data-action="delete-playlist" data-id="'+esc(id)+'">'+icon('trash')+'<span>Eliminar</span></button></div>':'';
  const renew=p?.spotifyCover?.id&&!validPlaylistCover(p.cover)?'<button type="button" data-action="playlist-cover-renew" data-id="'+esc(id)+'">'+icon('spotify')+' Guardar portada de Spotify</button>':'';
  dialog(p?p.name:'Nueva playlist',`<form id="playlist-form" class="owned-playlist-menu" data-id="${esc(id)}">${quick}<div class="owned-playlist-editor"><div class="owned-playlist-cover"><div id="playlist-cover-preview" class="playlist-cover-preview">${playlistArt(p||{tracks:[]})}</div><div class="owned-playlist-cover-anchor"><button type="button" class="owned-playlist-cover-trigger" data-action="playlist-cover-menu" aria-expanded="false" aria-controls="playlist-cover-submenu">${icon('photo')} <span>Subir portada</span></button><div id="playlist-cover-submenu" class="owned-playlist-cover-submenu" hidden><button type="button" class="destructive" data-action="playlist-cover-remove">${icon('trash')} Eliminar portada</button><button type="button" data-action="playlist-cover-choose">${icon('photo')} Seleccionar archivo</button>${renew}</div></div><input type="file" id="playlist-cover-file" accept="image/*" hidden></div><div class="owned-playlist-fields">${p?spotifyAttribution(p):''}<label for="playlist-edit-name">Nombre<span class="owned-playlist-input"><input id="playlist-edit-name" class="field" name="name" required maxlength="70" value="${esc(p?.name||'')}" placeholder="Mi playlist">${icon('edit')}</span></label><label for="playlist-edit-description">Descripción<input id="playlist-edit-description" class="field" name="description" maxlength="200" value="${esc(p?.description||'')}" placeholder="Opcional"></label></div></div><p id="playlist-cover-status" class="sub" role="status"></p><button class="primary owned-playlist-save" type="submit">Guardar</button></form>`);
  const form=$('#playlist-form');if(!form)return;form._coverAccount=cloud.account()?.id||'local';form._coverChange=null;
@@ -4765,7 +4850,7 @@ async function downloadContext(id,q=state.settings.download){
  finally{progress='';render()}
 }
 function syncData(){return {favorites:state.favorites,playlists:state.playlists,recent:state.recent,counts:state.counts}}
-function acceptData(v){if(!v||!Array.isArray(v.favorites)||!Array.isArray(v.playlists))throw Error('Formato de biblioteca inválido');const validIds=a=>Array.isArray(a)?a.filter(x=>typeof x==='string').slice(0,50000):[];state.favorites=[...new Set(validIds(v.favorites))];state.playlists=v.playlists.filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string').slice(0,500).map(p=>({id:p.id,name:p.name.slice(0,70),description:String(p.description||'').slice(0,200),tracks:[...new Set(validIds(p.tracks))],...(p.mix?{mix:normalizePlaylistMix(p.mix,p.tracks)}:{}),auto:!!p.auto}));state.recent=validIds(v.recent).slice(0,50);state.counts={};for(const [k,x] of Object.entries(v.counts||{}))if(typeof x==='number'&&Number.isFinite(x))Object.defineProperty(state.counts,k,{value:x,writable:true,enumerable:true,configurable:true});save();render()}
+function acceptData(v){if(!v||!Array.isArray(v.favorites)||!Array.isArray(v.playlists))throw Error('Formato de biblioteca inválido');const validIds=a=>Array.isArray(a)?a.filter(x=>typeof x==='string').slice(0,50000):[];state.favorites=[...new Set(validIds(v.favorites))];state.playlists=v.playlists.filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string').slice(0,500).map(p=>({id:p.id,name:p.name.slice(0,70),description:String(p.description||'').slice(0,200),isPublic:p.isPublic===true,...(Number.isSafeInteger(p.visibilityUpdatedAt)?{visibilityUpdatedAt:p.visibilityUpdatedAt}:{}),tracks:[...new Set(validIds(p.tracks))],...(p.mix?{mix:normalizePlaylistMix(p.mix,p.tracks)}:{}),auto:!!p.auto}));state.recent=validIds(v.recent).slice(0,50);state.counts={};for(const [k,x] of Object.entries(v.counts||{}))if(typeof x==='number'&&Number.isFinite(x))Object.defineProperty(state.counts,k,{value:x,writable:true,enumerable:true,configurable:true});save();render()}
 const selectionBar=$('#track-selection-bar'),selectionMenu=selectionBar.querySelector('.selection-menu'),selectionMore=selectionBar.querySelector('[data-select-options]');
 function hideSelectionMenu(){selectionMenu.hidden=true;selectionMore.setAttribute('aria-expanded','false')}
 function selectedTracks(ids){return [...new Set(ids)].map(track).filter(Boolean)}
@@ -4875,6 +4960,8 @@ async function selectionAction(a,id,el){
 }
 const onlineOnlyActions=new Set(["check-app-update","control-refresh","follow-playlist","chat-refresh","profile-refresh","profile-more","social-retry","social-like","users-open","users-more","users-toggle","users-password","users-promote","users-demote","users-save-permissions","users-delete","approval-refresh","approval-approve","approval-album-approve","approval-reject","approval-migrate","artist-picker-retry","artist-picker-more","artist-photo-sync","refresh-r2-storage","refresh-db-storage","album-editor-search","manage-r2","migrate-metadata","sync-album-order","apply-album-order","normalize-artists","clean-r2","clean-r2-step2","clean-r2-step3","clean-r2-confirm","delete-r2","confirm-delete-r2","optimize-r2","confirm-optimize-r2","spotify-import","playlist-code-share","playlist-cover-renew","login","sync-push","sync-pull","sync-now","refresh-catalog"]);
 async function action(a,id,el){
+ if(a==='playlist-visibility')return changePlaylistVisibility(id,el);
+ if(a==='blend-open')return openChatBlend(id);
  if(a==='deezer-preview')return startDeezerPreview(id);
  if(a==='preview-close')return stopDeezerPreview();
  if(deezerPreview.active&&['toggle','play-track','play-context','play-shared','prev','next','folder-play','social-play','friend-listening'].includes(a))stopDeezerPreview(false);

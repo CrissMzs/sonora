@@ -2289,3 +2289,58 @@ body.local-folder-playing :is([data-action="like-current"],[data-action="downloa
 /* Featured titles and artists never wrap into the decorative wave/play row. */
 body .shell .home-carousel>.featured:not(.recap-hero) .featured-copy h2,
 body .shell .home-carousel>.featured:not(.recap-hero) .featured-copy p{display:block;max-width:100%;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;overflow-wrap:normal;-webkit-line-clamp:1}
+
+/* Playlist visibility and a lightweight, isolated Blend experience. */
+.owned-playlist-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.playlist-visibility-action small{font-size:10px;color:var(--muted);font-weight:500}
+.playlist-visibility-action[aria-pressed="true"] svg{fill:none}
+.chat-blend-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.chat-blend-heading .page-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}
+.chat-blend-trigger{display:flex;align-items:center;gap:7px;flex:none;padding:9px 13px;border:1px solid var(--line);border-radius:100px;background:var(--soft);font-size:13px;font-weight:650;color:var(--text)}
+.chat-blend-trigger svg{width:22px;height:22px;color:var(--accent)}
+.noise-blend-dialog{width:min(92vw,430px);max-height:88dvh;padding:0;border:1px solid var(--line);border-radius:30px;overflow:auto;background:var(--raised,var(--panel));color:var(--text);box-shadow:0 20px 80px #0005}
+.noise-blend-dialog::backdrop{background:#0008;backdrop-filter:blur(7px)}
+.blend-shell{position:relative;display:grid;text-align:center;justify-items:center;gap:12px;padding:28px 22px 23px;isolation:isolate;overflow:hidden}
+.blend-shell::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 22% 35%,#9d69ff22,transparent 52%),radial-gradient(ellipse at 82% 35%,#46c4d822,transparent 52%);pointer-events:none}
+.blend-close{position:absolute;right:12px;top:12px}
+.blend-brand{display:flex;align-items:center;gap:7px;font-weight:650;letter-spacing:.025em;font-size:14px}
+.blend-brand svg{width:25px;height:25px;color:var(--accent)}
+.blend-visual{position:relative;width:min(100%,310px);height:205px;margin-top:9px;display:grid;place-items:center}
+.blend-orbit{--tone:#ae83f4;position:absolute;width:124px;height:124px;top:40px;display:grid;place-items:center;transition:transform .9s cubic-bezier(.22,.8,.3,1),opacity .6s;will-change:transform}
+.blend-orbit-a{left:calc(50% - 136px);color:#ae83f4}
+.blend-orbit-b{--tone:#58c9dd;right:calc(50% - 136px);color:#58c9dd}
+.blend-ring{position:absolute;inset:0;border:1px solid color-mix(in srgb,var(--tone) 58%,transparent);border-radius:50%;box-shadow:0 0 34px color-mix(in srgb,var(--tone) 25%,transparent),inset 0 0 22px color-mix(in srgb,var(--tone) 13%,transparent)}
+.blend-ring::before,.blend-ring::after{content:"";position:absolute;inset:9px;border-radius:50%;border:1px dashed color-mix(in srgb,var(--tone) 45%,transparent)}
+.blend-ring::after{inset:-9px;border-style:solid;opacity:.28}
+.blend-ring i{position:absolute;top:50%;left:50%;width:4px;height:4px;border-radius:50%;background:var(--tone);box-shadow:0 0 8px var(--tone);transform:rotate(var(--angle)) translateX(62px);opacity:.75}
+.blend-avatar{width:67px;height:67px;border:2px solid color-mix(in srgb,var(--tone) 75%,transparent);border-radius:50%;background:var(--panel);overflow:hidden;display:grid;place-items:center;color:var(--tone);box-shadow:0 0 16px color-mix(in srgb,var(--tone) 30%,transparent)}
+.blend-avatar>svg{width:35px;height:35px}
+.blend-avatar .profile-photo-content{width:100%;height:100%;border-radius:50%;overflow:hidden;display:grid;place-items:center;position:relative}
+.blend-avatar img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.blend-core{position:absolute;display:grid;place-items:center;width:92px;height:92px;opacity:0;scale:.6;border-radius:50%;background:linear-gradient(130deg,#ad81f6,#59c9db);box-shadow:0 0 50px #9b9aef80;transition:opacity .5s,scale .7s cubic-bezier(.15,.9,.25,1.2)}
+.blend-core svg{width:50px;height:50px;color:#fff}
+.blend-shell[data-phase="analyzing"] .blend-ring{animation:blend-spin 3s linear infinite}
+.blend-shell[data-phase="analyzing"] .blend-orbit-b .blend-ring{animation-direction:reverse}
+.blend-shell[data-phase="merging"] .blend-orbit-a{transform:translateX(64px) scale(.83);opacity:.05}
+.blend-shell[data-phase="merging"] .blend-orbit-b{transform:translateX(-64px) scale(.83);opacity:.05}
+.blend-shell[data-phase="merging"] .blend-core{opacity:1;scale:1}
+.blend-shell[data-phase="waiting"] .blend-orbit-a{transform:translateX(8px)}
+.blend-shell[data-phase="waiting"] .blend-orbit-b{transform:translateX(-8px)}
+.blend-names{display:flex;justify-content:space-between;width:min(100%,280px);gap:14px;font-size:13px;color:var(--muted);margin-top:-20px}
+.blend-names span{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blend-shell h2{margin:4px 0 0;font-size:23px;line-height:1.1;font-weight:730;letter-spacing:-.04em}
+.blend-status{font-size:13px;line-height:1.5;color:var(--muted);margin:0;max-width:330px}
+.blend-controls{display:grid;width:100%;gap:8px;margin-top:8px}
+.blend-controls button{width:100%;justify-content:center;min-height:44px;border-radius:14px}
+.blend-shell[data-phase="ready"] .blend-visual,.blend-shell[data-phase="ready"] .blend-names{display:none}
+.blend-result-art[hidden]{display:none}
+.blend-result-art{width:168px;aspect-ratio:1;animation:blend-reveal .55s both}
+.blend-cover-grid{position:relative;width:100%;height:100%;display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr);border-radius:22px;overflow:hidden;background:linear-gradient(145deg,#9d6bf0,#4ebfcd);box-shadow:0 12px 32px #0004}
+.blend-cover-grid>div{min-width:0;min-height:0;overflow:hidden}
+.blend-cover-grid img{width:100%;height:100%;object-fit:cover}
+.blend-cover-grid>span{position:absolute;inset:0;display:grid;place-items:center;background:#1115;color:#fff}
+.blend-cover-grid>span svg{width:56px;height:56px;filter:drop-shadow(0 3px 10px #0008)}
+@keyframes blend-spin{to{transform:rotate(360deg)}}
+@keyframes blend-reveal{from{opacity:0;transform:scale(.8) translateY(8px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.blend-orbit,.blend-ring,.blend-core,.blend-result-art{transition:none!important;animation:none!important}}
+:root[data-disable-general-motion="true"] :is(.blend-orbit,.blend-ring,.blend-core,.blend-result-art){transition:none!important;animation:none!important}
