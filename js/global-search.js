@@ -66,3 +66,42 @@ export async function lookupGlobalCatalog({query,provider,spotify,deezer,signal}
 export function globalPromptAllowed({term,localCount,enabled,online,account,loading=false,direct=false}){
  return !direct&&!!safeName(term)&&!localCount&&!!enabled&&!!online&&!!account&&!loading;
 }
+
+// Read provider pages sequentially, without truncating to the visible list.
+// A premature empty page or a provider limit must not look like a full import.
+export function globalPlaylistPageData(page,provider,offset){
+ const raw=provider==='deezer'?page?.data:page?.items;
+ if(!Array.isArray(raw))throw Error('No se pudieron leer las canciones de esta playlist.');
+ const nextOffset=offset+raw.length,total=page.total==null?NaN:Number(page.total);
+ const more=!!page.next||Number.isFinite(total)&&total>nextOffset;
+ if(more&&!raw.length)throw Error('La playlist no avanzó. Vuelve a intentarlo.');
+ const items=provider==='deezer'?raw.map(globalDeezerSong):raw.map(x=>x?.item??x?.track).filter(x=>x?.type==='track'&&!x.is_local);
+ const valid=items.filter(x=>idOK(x?.id)&&safeName(x?.name));
+ return {rows:globalRows(valid,Infinity),skipped:raw.length-valid.length,offset:nextOffset,more,total:Number.isFinite(total)&&total>=0?Math.max(total,nextOffset):null};
+}
+export async function collectGlobalPlaylistPages({readPage,provider,rows=[],offset=0,skipped=0,all=false,signal,current=()=>true,onProgress=()=>{}}){
+ let result={rows,offset,skipped,more:true,total:null},pages=0;
+ do{
+  if(signal?.aborted||!current())throw Error('Consulta cancelada.');
+  // The existing catalog Worker accepts offsets through 5000. Never enqueue
+  // a silently truncated playlist if the provider cannot return its tail.
+  if(result.offset>5000||++pages>102)throw Error('El proveedor no permite consultar toda la playlist.');
+  const page=globalPlaylistPageData(await readPage(result.offset),provider,result.offset);
+  if(signal?.aborted||!current())throw Error('Consulta cancelada.');
+  result={...page,skipped:result.skipped+page.skipped,rows:globalRows([...result.rows,...page.rows],Infinity)};
+  onProgress(result);
+ }while(all&&result.more);
+ return result;
+}
+// Existing/awaiting approval/covered by an album or track job are never added twice.
+export function planGlobalPlaylistImports(rows,{canImport,existing,pending,covered}){
+ const seen=new Set(),missing=[];let unavailable=0,available=0,waiting=0;
+ for(const t of rows){
+  if(!t?.id||seen.has(t.id))continue;seen.add(t.id);
+  if(existing(t)){available++;continue}
+  if(pending(t)||covered(t)){waiting++;continue}
+  if(!canImport(t)){unavailable++;continue}
+  missing.push(t);
+ }
+ return {missing,unavailable,available,waiting};
+}

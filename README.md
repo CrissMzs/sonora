@@ -1,4 +1,10 @@
-# Nøise 3.32.2
+# Nøise 3.33.0
+
+- Cabecera inmersiva de playlists externas, respetando el diseño anterior de Apariencia.
+- Importación de todas las canciones faltantes con una sola nube: consulta paginada, deduplicación, cola persistente y progreso; no crea una copia personal de la playlist.
+- Si el proveedor no permite consultar todas las páginas, no se encola una importación incompleta.
+
+## Nøise 3.32.2
 
 - Nube de descarga en canciones externas de búsqueda global y playlists externas: permite encolar desde el resultado, sin abrir álbum.
 - Reutiliza la cola persistente, el indicador de progreso y la detección de canciones existentes o pendientes de aprobación de Tienda.
