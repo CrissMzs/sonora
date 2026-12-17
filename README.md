@@ -1,4 +1,8 @@
-# Nøise 4.2.5
+# Nøise 4.2.6
+
+- En Tienda, sin Client ID de Spotify, los enlaces pegados se envían completos al bot de Telegram, sin consultar Spotify ni preparar playlists. Se conserva la cola y el tratamiento de las respuestas del bot.
+
+## Nøise 4.2.5
 
 - Búsqueda de portadas y fotos exclusivamente en Deezer. Administradores y moderadores pueden publicar y reemplazar imágenes; solo el propietario cambia nombres de álbumes. Actualiza el Worker (`artworkEditVersion:1`).
 

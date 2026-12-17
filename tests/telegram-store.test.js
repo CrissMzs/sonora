@@ -237,3 +237,32 @@ test('GET ALL recognizes emoji and download variants, never ZIP or password',()=
 import {botCallbackData,storeBotChoices as callbackChoices} from '../js/telegram-store.js';
 test('Teleproto nested inline callback payload is recognized and sent unchanged',()=>{const data=new Uint8Array([0,42,255]),button={text:'⬇️ GET ALL',type:{data,requiresPassword:false}},message={message:'💿 Album: OASIS\n🎧 Total tracks: 8',replyMarkup:{rows:[{buttons:[button]}]}};assert.equal(getAllButton(message),button);assert.equal(botCallbackData(getAllButton(message)),data);assert.equal(getAllButton({...message,replyMarkup:{rows:[{buttons:[{...button,type:{data,requiresPassword:true}}]}]}}),null);assert.equal(botCallbackData({text:'GET ALL',type:{url:'https://example.com'}}),null);assert.equal(botCallbackData({text:'GET ALL',type:{data:'not bytes'}}),null)});
 test('nested callback on one-track album and manual choice',()=>{const data=new Uint8Array([1,2]),button={text:'0:04:11 | Keyblade - Yūgen',type:{data}},m={message:'💿 Album: Yūgen\n🎧 Total tracks: 1',replyMarkup:{rows:[{buttons:[button]},{buttons:[{text:'BACK',type:{data}}]}]}};assert.equal(singleAlbumButton(m),button);assert.equal(botCallbackData(singleAlbumButton(m)),data);assert.equal(callbackChoices(m).length,1)});
+
+import {pastedStoreRequest,unknownLinkReplyTimedOut,collectionJob} from '../js/telegram-store.js';
+test('with no Client ID the store passes the entire pasted link without playlist preparation or URL restrictions',()=>{
+ const spotify='https://open.spotify.com/intl-es/playlist/'+id+'?si=xyz&pt=abc#fragment';
+ assert.deepEqual(pastedStoreRequest(spotify,''),{link:{kind:'playlist',id,url:spotify},preparePlaylist:false});
+ for(const value of ['https://spotify.link/abc123?si=x','https://link.deezer.com/s/xyz','https://www.deezer.com/es/album/123?utm_source=x','spotify:album:'+id]){
+  const request=pastedStoreRequest(value,null);assert.equal(request.link.url,value);assert.equal(request.preparePlaylist,false);
+ }
+ assert.equal(pastedStoreRequest('https://spotify.link/abc','').link.kind,'link');
+ assert.equal(pastedStoreRequest('  ','') ,null);
+});
+test('configured Spotify flow still prepares Spotify playlists and preserves the existing handling of songs and Deezer',()=>{
+ const client='a'.repeat(32),url='https://open.spotify.com/intl-es/playlist/'+id+'?si=xyz';
+ assert.deepEqual(pastedStoreRequest(url,client),{link:{kind:'playlist',id,url:'https://open.spotify.com/playlist/'+id},preparePlaylist:true});
+ assert.equal(pastedStoreRequest('https://open.spotify.com/track/'+id,client).preparePlaylist,false);
+ assert.equal(pastedStoreRequest('https://www.deezer.com/playlist/123',client).preparePlaylist,false);
+ assert.equal(pastedStoreRequest('https://spotify.link/unknown',client),null);
+});
+test('unknown direct links accept collection responses and only settle unknown totals after the idle window',()=>{
+ const job={kind:'link',expected:null,results:new Map([[1,'audio']]),clicked:false};
+ assert.equal(collectionJob(job.kind),true);
+ assert.equal(storeJobOutcome(job).done,false);
+ assert.equal(unknownLinkReplyTimedOut(job,ALBUM_REPLY_IDLE_MS-1),false);
+ assert.equal(unknownLinkReplyTimedOut(job,ALBUM_REPLY_IDLE_MS),true);
+ assert.equal(unknownLinkReplyTimedOut({...job,needsUser:true},ALBUM_REPLY_IDLE_MS),false);
+ assert.equal(unknownLinkReplyTimedOut({...job,expected:2,clicked:true},ALBUM_REPLY_IDLE_MS),false);
+ assert.equal(storeJobOutcome({...job,expected:2,results:new Map([[1,'audio'],[2,'audio']])}).done,true);
+ assert.equal(storeJobOutcome({...job,albumTimedOut:true}).done,true);
+});

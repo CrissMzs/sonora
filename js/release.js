@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'4.2.5',changes:Object.freeze(['Búsqueda de portadas y fotografías corregida, exclusivamente en Deezer.','Los moderadores pueden buscar, subir y reemplazar imágenes de álbumes y artistas en R2.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'4.2.6',changes:Object.freeze(['Tienda: envío directo del enlace completo a Telegram cuando no hay Client ID de Spotify, sin comprobaciones previas de Spotify.'])});
