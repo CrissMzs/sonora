@@ -68,3 +68,17 @@ test('consecutive iOS deliveries recalibrate different startup and seek delays i
   assert.ok(plan?.verified);assert.ok(Math.abs(plan.error)<.003);assert.ok(Math.abs(targets[0]-4.15)<1e-9);
  }
 });
+
+test('iOS failed delivery pauses the unverified lane and waits for exactly one settled seek',async()=>{
+ const p=fixture(),events=[],ctx={currentTime:20};let pos=5;
+ const audio={paused:false,seeking:false,readyState:4,pause(){this.paused=true;events.push('pause')},get currentTime(){return pos},set currentTime(value){assert.equal(this.paused,true);events.push('seek');this.seeking=true;pos=value}};
+ const param={cancelScheduledValues(){},setValueAtTime(value){events.push('gain:'+value)},linearRampToValueAtTime(){}};
+ const tail={gen:7,trackId:'a',duration:180,position:()=>30+ctx.currentTime-20,incoming:{gain:{gain:param}},nodes:[]};
+ Object.assign(p,{audio,context:ctx,bufferTail:tail,generation:7,wantPlay:true,pendingPosition:5,
+  waitMixClock:async(t,valid)=>{ctx.currentTime=t;if(audio.seeking){audio.seeking=false;events.push('seeked')}return valid()},
+  stopBufferTail(){assert.equal(audio.paused,true);assert.equal(audio.seeking,false);this.bufferTail=null;events.push('stop')},
+  playSource:async()=>{assert.equal(audio.seeking,false);assert.ok(pos>=30);events.push('play')},syncMediaState(){},emit(){}});
+ await p.recoverReverseIOS(tail,{fade:{gain:param}},()=>p.bufferTail===tail&&p.wantPlay);
+ assert.deepEqual(events.filter(e=>!e.startsWith('gain:')),['pause','seek','seeked','stop','play']);
+ assert.equal(p.pendingPosition,null);assert.equal(tail.nativeCommitted,true);
+});

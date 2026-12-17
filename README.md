@@ -1,4 +1,10 @@
-# Nøise 4.2.8
+# Nøise 4.2.9
+
+- Media Session actualiza la carátula cuando está lista, al reconectar y al renovar su enlace. Se reparan portadas faltantes de canciones descargadas sin volver a descargar el audio.
+- Las mezclas de iOS buscan una entrega nativa temprana, estable y por muestras; ante una entrega fallida, se busca la posición correcta con el canal nativo pausado.
+- Animación de mezcla con carátulas completas de proporciones independientes, adaptación a diseños Anterior, Nuevo e Híbrido y haces de luz alrededor de las portadas.
+
+## Nøise 4.2.8
 
 - Chat compacto: acciones circulares en la cabecera, mensajes y tarjetas musicales sin burbuja exterior, compositor adaptable al teclado y cierre del reproductor al compartir una canción por chat.
 

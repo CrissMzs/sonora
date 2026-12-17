@@ -2413,3 +2413,14 @@ body.chat-route .main,body.chat-route #view{min-height:0;overscroll-behavior:non
  body.chat-route.chat-keyboard-open #view{padding-top:0}
  body.chat-route.chat-keyboard-open #chat-form textarea{max-height:min(96px,calc(var(--dj-viewport-height,100dvh) * .22))}
 }
+
+/* The mix faces own their aspect ratios; the full-screen cover's crop
+   rules must never bleed into the temporary two-cover stage. */
+.cover-mix-overlay{overflow:visible;isolation:isolate;--mix-light-angle:0deg;--mix-light-opacity:0}
+.cover-mix-overlay .cover-spin-face{inset:auto;left:50%;top:50%;overflow:visible;transform-origin:center;z-index:1}
+.cover-mix-overlay .cover-spin-content{overflow:hidden;border-radius:inherit;display:grid;place-items:center}
+.cover-mix-overlay .cover-spin-content>img,.cover-mix-overlay .cover-spin-content>canvas{width:100%;height:100%;display:block;object-fit:contain!important;object-position:center!important;border-radius:inherit!important}
+#full-art-image .cover-mix-overlay .cover-spin-face{box-shadow:0 0 1px 1px #ffffff26,0 0 14px color-mix(in srgb,var(--art-glow-a,#fff) 38%,transparent),0 0 35px color-mix(in srgb,var(--art-glow-b,#fff) 22%,transparent)}
+.cover-mix-rays{position:absolute;z-index:0;pointer-events:none;inset:-35%;opacity:calc(var(--mix-light-opacity) * .8);background:conic-gradient(from 10deg at 50% 50%,transparent 0deg,#fff0 17deg,#fff3 27deg,#fff0 36deg,transparent 59deg,#fff2 70deg,transparent 84deg,transparent 128deg,#fff3 140deg,transparent 151deg,transparent 198deg,#fff2 210deg,transparent 222deg,transparent 260deg,#fff3 271deg,transparent 287deg,transparent 320deg,#fff2 333deg,transparent 347deg);mask-image:radial-gradient(ellipse,#000 0%,#000 30%,transparent 68%);transform:rotate(var(--mix-light-angle));will-change:transform,opacity;filter:blur(4px)}
+:root[data-disable-general-motion=true] .cover-mix-rays{display:none}
+@media(prefers-reduced-motion:reduce){.cover-mix-rays{display:none}}

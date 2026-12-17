@@ -130,3 +130,14 @@ test('frame-resolution PCM correlation handles arbitrary offsets and wide native
  assert.ok(m);assert.ok(Math.abs(m.error+12001/sr)<1/sr);
  assert.equal(iosPrecisePCM(ref,10,new Float32Array(2048),sr),null);
 });
+
+test('non-overlapping forward splice is allowed only after stable, recent, slightly forward PCM',async()=>{
+ const {iosForwardHandoffPlan}=await import('../js/audio-preferences.js');
+ const rows=[10,10.05,10.1].map(clock=>({clock,rendered:clock+.017,decoded:clock,error:.017}));
+ const plan=iosForwardHandoffPlan(rows,10.11,9,48000);
+ assert.ok(plan);assert.equal(plan.verified,false);assert.ok(plan.at>10.11);
+ assert.equal(iosForwardHandoffPlan(rows,10.11,10,48000),null);
+ assert.equal(iosForwardHandoffPlan(rows,10.3,9,48000),null);
+ assert.equal(iosForwardHandoffPlan(rows.map(x=>({...x,error:-.01})),10.11,9,48000),null);
+ assert.equal(iosForwardHandoffPlan(rows.map(x=>({...x,error:.18})),10.11,9,48000),null);
+});

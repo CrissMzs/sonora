@@ -61,11 +61,35 @@ export function normalizeCoverDuration(value){
  if(!Number.isFinite(n)||n===360)return DEFAULT_COVER_DURATION;
  return Math.max(MIN_COVER_DURATION,Math.min(MAX_COVER_DURATION,Math.round(n/20)*20))
 }
+// Fit each artwork independently. A portrait motion frame and a square
+// static cover can share the same stage without stretching or cropping.
+export function mixCoverGeometry(width,height,aspects=[1,1],full=false){
+ const w=Math.max(1,width),h=Math.max(1,height),gap=Math.min(full?18:4,w*.06),padding=w*(full?.045:.025);
+ const available=Math.max(1,w-padding*2-gap);
+ const ratios=aspects.map(v=>Math.max(.35,Math.min(2.8,Number(v)||1)));
+ const pairHeight=Math.min(h*(full?.64:.80),available/(ratios[0]+ratios[1]));
+ const pairWidths=ratios.map(v=>v*pairHeight);
+ return ratios.map((r,i)=>{
+  const height=Math.min(h,w/r),width=height*r;
+  return {width,height,scale:pairHeight/height,x:(i===0?-1:1)*(pairWidths[1-i]+gap)/2};
+ });
+}
+// Only snapshot an already-playing video. Never start an extra decoder
+// during an audio handoff, and never keep the video/GPU texture alive.
+export function motionCoverFrame(host){
+ const video=host?.querySelector('video.noise-animated-cover');
+ if(!video||video.readyState<2||!video.videoWidth||!video.videoHeight)return null;
+ try{
+  const canvas=host.ownerDocument.createElement('canvas'),scale=Math.min(1,720/Math.max(video.videoWidth,video.videoHeight));
+  canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);
+  canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);return canvas;
+ }catch{return null}
+}
 export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion:reduce)').matches,duration=()=>DEFAULT_COVER_DURATION}={}){
  let current=null,flight=null;
  function finish(){
   if(!flight)return;const f=flight;flight=null;
-  clearTimeout(f.timer);if(f.frame)cancelAnimationFrame(f.frame);for(const effect of f.effects)effect.cancel();
+  clearTimeout(f.timer);f.observer?.disconnect();f.removeListeners?.();if(f.frame)cancelAnimationFrame(f.frame);for(const effect of f.effects)effect.cancel();
   // Move the actual decoded incoming artwork, rather than swapping a clone
   // for another image at the last frame.
   const nodes=[...f.fresh.content.childNodes];f.overlay.remove();f.host.append(...nodes);
@@ -157,22 +181,52 @@ export function createCoverSpin({reduced=()=>matchMedia('(prefers-reduced-motion
   }else start(f,ms,direction)
  };
  // Custom mix artwork follows the same AudioContext clock as the two sources.
- spin.mix=(host,id,patch,{start,duration,clock}={})=>{
+ spin.mix=(host,id,patch,transition={})=>{
+  const {start,duration,clock,frame:motionFrame,fromLegacy}=transition;
   finish();const previous=current;current=id;
   if(!previous||!id||host.ownerDocument.documentElement.dataset.disableCoverMotion==='true'||reduced()||!host.animate||!host.clientWidth||!clock||!(duration>0)){patch();return}
   const old=face(host,'cover-spin-old',[...host.childNodes]);patch();
   const fresh=face(host,'cover-spin-new',[...host.childNodes]);
-  const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay cover-mix-overlay';overlay.setAttribute('aria-hidden','true');overlay.append(old.el,fresh.el);host.append(overlay);host.classList.add('cover-spinning');
+  const full=host.id==='full-art-image';
+  // A valid motion snapshot keeps the outgoing ratio; compact and mini
+  // artwork remain square. The incoming image always stays fully visible.
+  const aspect=face=>{const img=face.content.querySelector('img');return img?.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:1};
+  const useFrame=full&&motionFrame&&fromLegacy===false;
+  if(useFrame){old.content.replaceChildren(motionFrame)}
+  const overlay=host.ownerDocument.createElement('span');overlay.className='cover-spin-overlay cover-mix-overlay';overlay.setAttribute('aria-hidden','true');
+  if(full){const rays=host.ownerDocument.createElement('span');rays.className='cover-mix-rays';overlay.append(rays)}
+  overlay.append(old.el,fresh.el);host.append(overlay);host.classList.add('cover-spinning');
   const f={host,overlay,old,fresh,effects:[],timer:null,frame:0};flight=f;
   host.ownerDocument.dispatchEvent(new Event('noise:cover-spin'));
   const ms=duration*1000,edge=Math.min(.24,.65/duration),ease='cubic-bezier(.25,.7,.3,1)';
-  const frame=(offset,x,scale,opacity,easing='linear')=>({offset,transform:'translateX('+x+'%) scale('+scale+')',opacity,easing});
+  const keyframe=(offset,x,scale,opacity,easing='linear')=>({offset,transform:'translate(-50%,-50%) translateX('+x+'px) scale('+scale+')',opacity,easing});
+  let layoutKey='';
+  function layout(){
+   const w=host.clientWidth,h=host.clientHeight;
+   const ratios=[full?(useFrame?motionFrame.width/motionFrame.height:aspect(old)):1,full?aspect(fresh):1];
+   const key=[w,h,...ratios,transition.toLegacy].join('|');if(layoutKey===key)return;layoutKey=key;
+   for(const effect of f.effects)effect.cancel();f.effects=[];
+   const geometry=mixCoverGeometry(w,h,ratios,full),options={duration:ms,fill:'both',easing:'linear'};
+   for(const [i,face] of [old,fresh].entries()){
+    const g=geometry[i];
+    face.el.style.width=g.width+'px';face.el.style.height=g.height+'px';
+    // A square legacy face lands on the same fit as the previous layout;
+    // portrait video keeps its own ratio instead of inheriting the host.
+    face.el.style.borderRadius=full&&((i===0?fromLegacy:transition.toLegacy)===false)?'9px':'inherit';
+    const frames=i===0?[keyframe(0,0,1,1,ease),keyframe(edge,g.x,g.scale,1),keyframe(1-edge,g.x,g.scale,1,ease),keyframe(1,-w*.72,g.scale,0)]:[keyframe(0,w*.72,g.scale,0,ease),keyframe(edge,g.x,g.scale,1),keyframe(1-edge,g.x,g.scale,1,ease),keyframe(1,0,1,1)];
+    const effect=face.el.animate(frames,options);effect.pause();f.effects.push(effect);
+   }
+  }
   try{
-   const options={duration:ms,fill:'both',easing:'linear'};
-   f.effects.push(old.el.animate([frame(0,0,1,1,ease),frame(edge,-26,.46,1),frame(1-edge,-26,.46,1,ease),frame(1,-80,.46,0)],options));
-   f.effects.push(fresh.el.animate([frame(0,80,.46,0,ease),frame(edge,26,.46,1),frame(1-edge,26,.46,1,ease),frame(1,0,1,1)],options));
-   for(const effect of f.effects)effect.pause();
-   const tick=()=>{if(flight!==f)return;const elapsed=Math.max(0,(clock.currentTime-start)*1000);if(elapsed>=ms){finish();return}for(const effect of f.effects)effect.currentTime=elapsed;f.frame=requestAnimationFrame(tick)};tick();
+   // Layout is only recalculated when the stage or decoded image changes,
+   // not on each audio-clock frame. This avoids forced layout on iOS.
+   layout();
+   if(typeof ResizeObserver==='function'){f.observer=new ResizeObserver(()=>{if(flight===f)layout()});f.observer.observe(host)}
+   const images=[...overlay.querySelectorAll('img')],relayout=()=>{if(flight===f)layout()};
+   for(const img of images)img.addEventListener('load',relayout);
+   f.removeListeners=()=>{for(const img of images)img.removeEventListener('load',relayout)};
+   let lastLegacy=transition.toLegacy;
+   const tick=()=>{if(flight!==f)return;const elapsed=Math.max(0,(clock.currentTime-start)*1000);if(elapsed>=ms){finish();return}if(lastLegacy!==transition.toLegacy){lastLegacy=transition.toLegacy;layout()}for(const effect of f.effects)effect.currentTime=elapsed;overlay.style.setProperty('--mix-light-angle',((elapsed/1000)*24)+'deg');overlay.style.setProperty('--mix-light-opacity',String(Math.min(1,elapsed/(edge*ms),(ms-elapsed)/(edge*ms))));f.frame=requestAnimationFrame(tick)};tick();
   }catch{finish()}
  };
  spin.cancel=finish;return spin;

@@ -188,6 +188,16 @@ export function iosVerifiedHandoffPlan(history,now,earliest,rate=48000){
  if(rows.some(x=>!Number.isFinite(x.error)||Math.abs(x.error)>.003))return null;
  return iosReverseHandoffPlan(rows[1],rows[2],now,earliest,rate);
 }
+// A tiny forward-only, non-overlapping splice is safer than another native
+// seek when WebKit cannot match within a few samples. No stale or lagging PCM.
+export function iosForwardHandoffPlan(history,now,earliest,rate=48000){
+ if(now<earliest+.8||!iosStablePCM(history))return null;
+ const rows=history.slice(-3),last=rows.at(-1),at=now+Math.max(.025,6*128/(rate||48000)),ramp=.008;
+ if(now-last.clock>.05||now<last.clock||rows.some(x=>!Number.isFinite(x.error)||x.error<0||x.error>.045))return null;
+ const drift=(last.error-rows[0].error)/(last.clock-rows[0].clock),predicted=last.error+drift*(at+ramp-last.clock);
+ if(Math.abs(drift)>.015||predicted<0||predicted>.045)return null;
+ return {at,ramp,verified:false,error:predicted};
+}
 // Every seek calibration is scoped to the current transport, not inherited
 // from another song. Compute the offset from the actual write timestamp.
 export function iosTrackSeekLead(attempt,sample){

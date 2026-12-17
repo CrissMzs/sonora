@@ -4,6 +4,7 @@ import {getAudio,putAudio,removeAudio,allAudioMetadata,clearAudio} from './datab
 import {audioURL} from './cloud.js';
 import {compressAudio,blobDataURL,QUALITIES} from './audio-processing.js';
 const OFFLINE_SOFT_BYTES=30*1024*1024;
+export const needsDownloadedCover=(track,saved)=>!!track?.coverKey&&(saved?.coverKey!==track.coverKey||!/^data:image\/[^;,]+;base64,[a-z0-9+/]/i.test(saved?.cover||''));
 export function offlineHeavy(track,quality){const s=track.sources||{},q=s[quality]?quality:s['128']?'128':s.original?'original':Object.keys(s)[0];return needsDiskAudio(track.size,track.duration)||q!==quality&&(!(Number(track.duration)>0)||Number(track.duration)>400)}
 export class Downloads extends EventTarget{
  constructor(){super();this.transferLedger=new DownloadTransferLedger();this.items=new Map();this.metadataRevision=0;this.active=new Map();this.jobs=new Map();this.clearing=false;this.paused=false;this.offline=false;this.wifiOnly=false;this.running=0;this.limit=2;this.timer=0}
@@ -97,13 +98,13 @@ export class Downloads extends EventTarget{
   if(signal?.aborted||!current())return;
   const item=this.items.get(track.id);if(!item||this.active.has(track.id))return;
   const fields=['artists','albumArtist','trackNumber','discNumber','metadataVersion','artist','album','title','musicMetadata','read','genre','genres','year','release_date','bpm','energy','intensity','gain','rank','explicit_lyrics','explicit_content_lyrics'];
-  const coverChanged=!!track.coverKey&&item.track.coverKey!==track.coverKey;
+  const coverChanged=needsDownloadedCover(track,item.track);
   if(!coverChanged&&fields.every(k=>JSON.stringify(item.track[k])===JSON.stringify(track[k])))return;
   const stored=await getAudio(track.id);if(!stored||signal?.aborted||!current())return;
   const updated={...stored.track};for(const k of fields)if(track[k]!==undefined)updated[k]=track[k];
   let coverError=null;
   if(coverChanged){
-   try{let blob=coverBlob;if(!blob){const r=await fetch(track.cover,{cache:'no-store',signal:signal&&AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(8000)]):AbortSignal.timeout(8000)});if(!r.ok)throw Error('Portada no disponible');blob=await r.blob()}if(!blob.type.startsWith('image/')||!blob.size||blob.size>256*1024)throw Error('Portada no válida');updated.cover=await blobDataURL(blob);updated.coverKey=track.coverKey}catch(e){coverError=e; /* Keep old key so the next catalog sync retries. */ }
+   try{let blob=coverBlob;if(!blob){if(!track.cover)throw Error('Portada no disponible');const r=await fetch(track.cover,{cache:'no-store',signal:signal&&AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(8000)]):AbortSignal.timeout(8000)});if(!r.ok)throw Error('Portada no disponible');blob=await r.blob()}if(!blob.type.startsWith('image/')||!blob.size||blob.size>256*1024)throw Error('Portada no válida');updated.cover=await blobDataURL(blob);updated.coverKey=track.coverKey}catch(e){coverError=e; /* Keep old key so the next catalog sync retries. */ }
   }
   if(signal?.aborted||!current()||!this.items.has(track.id)||this.active.has(track.id))return;
   await putAudio({...stored,track:updated});this.items.set(track.id,{id:stored.id,size:stored.size,quality:stored.quality,track:updated});this.metadataRevision++;this.changed();if(coverError)throw coverError;

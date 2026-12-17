@@ -1201,3 +1201,11 @@ body.universe-search-open #now-playing{overscroll-behavior:none}
 
 body.home-route .shell .home-carousel>.featured:not(.recap-hero) .featured-copy h2,
 body.home-route .shell .home-carousel>.featured:not(.recap-hero) .featured-copy p{display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;-webkit-line-clamp:1}
+
+/* Immersive artwork normally bleeds behind the controls. During a mix it
+   becomes an unclipped stage, with its glow/rays behind both artwork faces. */
+#now-playing .now-art-space:has(.cover-mix-overlay){overflow:visible}
+#now-playing #full-art:has(.cover-mix-overlay){overflow:visible!important;isolation:isolate}
+#now-playing #full-art:has(.cover-mix-overlay)::after{display:none!important}
+#now-playing #full-art-image:has(.cover-mix-overlay){overflow:visible!important}
+#now-playing #full-art-image .cover-mix-overlay img{object-fit:contain!important;object-position:center!important}

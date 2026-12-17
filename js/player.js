@@ -1,4 +1,4 @@
-import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio,iosReverseSeekLead,iosStablePCM,iosVerifiedHandoffPlan,iosTrackSeekLead,iosPrecisePCM,iosPreciseReversePCM} from './audio-preferences.js';
+import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio,iosReverseSeekLead,iosStablePCM,iosVerifiedHandoffPlan,iosForwardHandoffPlan,iosTrackSeekLead,iosPrecisePCM,iosPreciseReversePCM} from './audio-preferences.js';
 import {normalizeMix,scheduleMixCurve,mixWindow,mixRemaining,mixSourceElapsed,scheduleMixRate,MIX_RATE_RETURN,finishMixGain,MIX_EDGE_RAMP} from './playlist-mix.js';
 import {getAudio as storedAudio} from './database.js';
 import {guestStorage} from './guest-storage.js';
@@ -7,13 +7,20 @@ import {audioURL} from './cloud.js';
 import {defaultEQ,normalizeEQ,createEQBus,applyEQ} from './equalizer.js';
 import {normalizeNeuralSettings} from './noise-k-model.js';
 import {createNeuralPlayback} from './noise-k-playback.js';
+import {createMediaArtwork} from './media-artwork.js';
 
 export class Player extends EventTarget{
  constructor(){
   super();this.audio=new Audio();this.audio.preload='metadata';this.track=null;this.coverDirection=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.noiseK=normalizeNeuralSettings();this.voiceMix=1;this.neural=createNeuralPlayback(this);this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';this.normalization=false;this.crossfade=0;this.fadePending=null;this.fadeTail=null;this.fadeFailed='';this.fadeStandby=null;this.fadePrime=null;this.boundAudio=new WeakSet();this.mediaActionsSession=null;this.singleMedia=singleMediaPlatform(navigator);this.iosHandoffEstimate=null;this.sourceBlob=null;this.bufferTail=null;this.seekHoldUntil=0;this.nativeSeekUntil=0;this.nativeSeekTimer=0;this.mediaPositionValue=null;this.gapless=false;this.gaplessPending=null;this.gaplessFailed='';this.gaplessSpare=null;this.pauseFade=null;this.pauseGain=null;
+  this.mediaArtwork=createMediaArtwork({read:()=>this.mediaArtworkSnapshot(),publish:metadata=>{
+   const session=navigator.mediaSession;if(!session||!window.MediaMetadata)return false;
+   try{session.metadata=metadata?new MediaMetadata(metadata):null;return true}catch{return false}
+  }});
   this.audioSession();this.bindAudio(this.audio);this.bindMediaActions();
-  document.addEventListener('visibilitychange',()=>{this.audioSession();this.bindMediaActions(true);this.syncMediaState();if(!this.audio.paused){this.resumeEQ();this.tickEffects()}});
-  window.addEventListener('pageshow',()=>{this.audioSession();this.bindMediaActions(true);this.syncMediaState();if(this.track)this.media(this.track)});
+  document.addEventListener('visibilitychange',()=>{this.audioSession();this.bindMediaActions(true);this.syncMediaState();if(!document.hidden)this.refreshMediaArtwork({wake:true,republish:true});if(!this.audio.paused){this.resumeEQ();this.tickEffects()}});
+  window.addEventListener('pageshow',()=>{this.audioSession();this.bindMediaActions(true);this.syncMediaState();if(this.track)this.refreshMediaArtwork({wake:true,republish:true})});
+  window.addEventListener('online',()=>this.refreshMediaArtwork({wake:true,republish:true}));
+  window.addEventListener('offline',()=>this.refreshMediaArtwork());
  }
  mixActive(){return this.mixEnabled?.()===true}
  // Android custom mixes use the same sample-clock scheduling as iOS;
@@ -368,7 +375,7 @@ export class Player extends EventTarget{
  }
  async alignReverseIOS(item,tail,g,end,active){
   const ctx=this.context,audio=this.audio,reference=item.incoming;
-  const deadline=Math.min(end+24,ctx.currentTime+Math.max(0,reference.start+reference.buffer.duration-tail.position()-.7));
+  const deadline=Math.min(end+8,ctx.currentTime+Math.max(0,reference.start+reference.buffer.duration-tail.position()-2.5));
   let lead=.15,history=[],retries=0,nextRetry=0,last=null;
   const projected=()=>ctx.currentTime<end&&tail.recovery?tail.positionAt(end)-(end-ctx.currentTime):tail.position();
   const seek=async()=>{
@@ -377,7 +384,7 @@ export class Player extends EventTarget{
    // Evaluate the desired absolute position at the actual native write,
    // after metadata readiness; never reuse a stale target.
    if(!await this.seekMutedMixIOS(tail,audio,()=>projected()+lead,active))return false;
-   nextRetry=ctx.currentTime+.24;return active()&&!audio.paused;
+   nextRetry=ctx.currentTime+.32;return active()&&!audio.paused;
   };
   try{
    if(!await seek())return null;
@@ -388,9 +395,9 @@ export class Player extends EventTarget{
     if(!active())return null;
     if(!sample){history=[];continue}
     last=sample;tail.measuredLag=sample.lag;history.push(sample);if(history.length>4)history.shift();
-    const plan=iosVerifiedHandoffPlan(history,ctx.currentTime,end,ctx.sampleRate);
+    const plan=iosVerifiedHandoffPlan(history,ctx.currentTime,end,ctx.sampleRate)||iosForwardHandoffPlan(history,ctx.currentTime,end,ctx.sampleRate);
     if(plan){tail.verifiedPCM=sample;return plan}
-    if(iosStablePCM(history)&&Math.abs(sample.error)>.003&&ctx.currentTime>=nextRetry&&deadline-ctx.currentTime>1.1&&retries<10){
+    if(iosStablePCM(history)&&Math.abs(sample.error)>.003&&ctx.currentTime>=nextRetry&&deadline-ctx.currentTime>1.1&&retries<5){
      // The seek target comes from measured transport latency on this
      // attempt, not a cumulative correction from another transition.
      retries++;const measured=iosTrackSeekLead(tail.seekAttempt,sample);
@@ -405,6 +412,42 @@ export class Player extends EventTarget{
    // Do not label any approximate exit as a successful handoff.
    tail.lastUnverifiedPCM=last;return null;
   }finally{if(active()&&this.audio===audio&&this.generation===tail.gen)this.pendingPosition=null}
+ }
+ // Exceptional recovery: stop the decoded lane first, then seek while the
+ // native element is PAUSED. Never expose the samples from a failed probe.
+ async recoverReverseIOS(tail,g,active){
+  const ctx=this.context,audio=this.audio;
+  if(!active())return;
+  g.fade.gain.cancelScheduledValues(ctx.currentTime);g.fade.gain.setValueAtTime(0,ctx.currentTime);
+  audio.pause();this.pendingPosition=null;
+  const at=ctx.currentTime,until=at+.018;
+  tail.incoming.gain.gain.cancelScheduledValues(at);
+  tail.incoming.gain.gain.setValueAtTime(1,at);
+  tail.incoming.gain.gain.linearRampToValueAtTime(0,until);
+  await this.waitMixClock(until,active);
+  if(!active())return;
+  const target=Math.min(tail.duration-.025,tail.position());
+  // Keep the same generation and guard all deferred metadata/seek callbacks.
+  const valid=()=>active()&&this.audio===audio&&!tail.nativeCommitted;
+  let ready=false;
+  try{
+   const deadline=ctx.currentTime+2.5;
+   while(valid()&&audio.readyState<1&&ctx.currentTime<deadline){if(!await this.waitMixClock(Math.min(deadline,ctx.currentTime+.035),valid))break}
+   if(valid()&&audio.readyState>=1){
+    audio.currentTime=Math.max(0,target);
+    while(valid()&&(audio.seeking||audio.readyState<2||Math.abs(audio.currentTime-target)>.06)&&ctx.currentTime<deadline){if(!await this.waitMixClock(Math.min(deadline,ctx.currentTime+.035),valid))break}
+    ready=valid()&&!audio.seeking&&audio.readyState>=2&&Math.abs(audio.currentTime-target)<=.06;
+   }
+  }catch{}
+  if(!valid())return;
+  tail.completed=true;tail.nativeCommitted=true;this.pendingPosition=null;
+  this.stopBufferTail();
+  if(!ready){this.wantPlay=false;this.pendingPosition=Math.max(0,target);this.syncMediaState();this.emit('update');return}
+  // The native source is paused at the correct absolute position. Fade its
+  // first samples in only after the seek has settled; never retry audibly.
+  const now=ctx.currentTime;g.fade.gain.cancelScheduledValues(now);g.fade.gain.setValueAtTime(0,now);
+  await this.playSource(tail.gen);
+  if(this.audio===audio&&this.generation===tail.gen){const t=ctx.currentTime;g.fade.gain.cancelScheduledValues(t);g.fade.gain.setValueAtTime(0,t);g.fade.gain.linearRampToValueAtTime(1,t+.02);this.syncMediaState();this.emit('update')}
  }
  // Confirm the outgoing native stream for the current generation using
  // advancing PCM, before either of the decoded sources becomes audible.
@@ -508,28 +551,10 @@ export class Player extends EventTarget{
       if(await this.waitMixClock(until,active)){tail.completed=true;this.pendingPosition=null;audio.pause();this.stopBufferTail();if(this.wantPlay)void this.next(true)}
       return;
      }
-     // Bounded recovery when the device cannot produce matchable PCM.
-     // Remain on the decoded lane until a fresh attempt has been made;
-     // report it as degraded, never as a verified transition.
+     // A mismatched native candidate is never unmuted by generic cleanup.
      this.iosLastMixVerification={generation:gen,trackId:next.id,verified:false,error:tail.lastUnverifiedPCM?.error??null,recovery:true};
-     const last=tail.lastUnverifiedPCM;
-     const measured=last?iosTrackSeekLead(tail.seekAttempt,last):null;
-     const reserve=referenceEnd-tail.position();
-     if(reserve>.85&&await this.seekMutedMixIOS(tail,audio,()=>tail.position()+(measured??.15)+.06,active)){
-      if(!await this.waitMixClock(ctx.currentTime+.25,active))return;
-      let sample=null;try{sample=this.readReverseIOS(item,tail,g)}catch{}
-      if(sample&&sample.error>=0&&sample.error<=.12){
-       // Last-resort forward-only transfer, with no repeat or overlap.
-       const at=ctx.currentTime+.035,finish=at+.016;
-       tail.nativeScheduled=true;tail.nativeAudibleAt=at+.008;this.pendingPosition=null;
-       inc.gain.gain.cancelScheduledValues(at);inc.gain.gain.setValueAtTime(1,at);inc.gain.gain.linearRampToValueAtTime(0,at+.008);
-       g.fade.gain.cancelScheduledValues(at);g.fade.gain.setValueAtTime(0,at+.008);g.fade.gain.linearRampToValueAtTime(1,finish);
-       if(await this.waitMixClock(finish,active)){tail.nativeCommitted=true;tail.completed=true;this.stopBufferTail();this.syncMediaState();this.emit('update')}
-       return;
-      }
-     }
-     if(!active())return;
-     throw Error('Native mix handoff unavailable');
+     await this.recoverReverseIOS(tail,g,active);
+     return;
     }
     // Both sides are scheduled together, not sequentially by JS callbacks.
     const handoff=swap.at,ramp=swap.ramp,finished=handoff+(swap.verified?ramp:2*ramp);
@@ -549,7 +574,7 @@ export class Player extends EventTarget{
       if(sample){checks.push(sample);tail.measuredLag=sample.lag}
      }
      if(active()){
-      this.iosLastMixVerification={generation:gen,trackId:next.id,verified:iosStablePCM(checks)&&checks.slice(-3).every(x=>Math.abs(x.error)<=.004),error:checks.at(-1)?.error??null};
+      this.iosLastMixVerification={generation:gen,trackId:next.id,verified:swap.verified&&iosStablePCM(checks)&&checks.slice(-3).every(x=>Math.abs(x.error)<=.004),error:checks.at(-1)?.error??null};
       this.stopBufferTail();this.mediaPositionKey='';this.syncMediaState();this.emit('update');
      }
     }else if(active())throw Error('Audio clock suspended');
@@ -567,7 +592,7 @@ export class Player extends EventTarget{
    g.fade.gain.cancelScheduledValues(handoff);g.fade.gain.setValueAtTime(0,handoff);if(!aligned)g.fade.gain.setValueAtTime(0,handoff+ramp);
    const finished=handoff+(aligned?ramp:2*ramp);g.fade.gain.linearRampToValueAtTime(1,finished);
    if(await this.waitMixClock(finished+.003,active)){tail.completed=true;this.stopBufferTail();this.syncMediaState();this.emit('update')}else if(active())throw Error('Audio clock suspended');
-  }catch{if(this.bufferTail===tail&&tail){this.emit('mixcovercancel');this.stopBufferTail();this.syncMediaState();this.emit('update')}else{for(const n of [...nodes,master]){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}if(this.fadePending===item){this.emit('mixcovercancel');this.fadePending=null;this.fadeFailed=item.key;this.clearFadeAudio(item);if(this.audio===audio){g.fade.gain.cancelScheduledValues(ctx.currentTime);g.fade.gain.setValueAtTime(1,ctx.currentTime);if(audio.ended&&this.wantPlay)void this.next(true)}}}}
+  }catch{if(this.bufferTail===tail&&tail){this.emit('mixcovercancel');if(this.singleMedia&&!tail.nativeScheduled&&this.wantPlay){await this.recoverReverseIOS(tail,g,()=>this.bufferTail===tail&&tail.gen===this.generation&&this.wantPlay)}else{this.stopBufferTail();this.syncMediaState();this.emit('update')}}else{for(const n of [...nodes,master]){try{n.stop?.()}catch{}try{n.disconnect()}catch{}}if(this.fadePending===item){this.emit('mixcovercancel');this.fadePending=null;this.fadeFailed=item.key;this.clearFadeAudio(item);if(this.audio===audio){g.fade.gain.cancelScheduledValues(ctx.currentTime);g.fade.gain.setValueAtTime(1,ctx.currentTime);if(audio.ended&&this.wantPlay)void this.next(true)}}}}
  }
  async startSingleCrossfade(item){
   if(this.fadePending!==item||this.audio!==item.from||!this.wantPlay||this.repeat===2||this.audio.seeking||Date.now()<this.seekHoldUntil)return;
@@ -654,7 +679,7 @@ export class Player extends EventTarget{
   this.resetNoiseK();++this.generation;this.loading=false;this.wantPlay=false;this.coverDirection=null;this.track=track;this.queue=queue.map(t=>this.entry(t,t.queueId));this.index=this.queue.findIndex(t=>t.queueId===currentEntryId&&t.id===track.id);if(this.index<0)this.index=this.queue.findIndex(t=>t.id===track.id);if(this.index<0){this.queue.push(this.entry(track));this.index=this.queue.length-1}this.currentEntryId=this.queue[this.index].queueId;this.track=this.queue[this.index];this.pendingPosition=Math.max(0,Math.min(Number(position)||0,Number(track.duration)||Infinity));const entryIds=new Set(this.queue.map(t=>t.queueId)),legacyIds=new Map(this.queue.map(t=>[t.id,t.queueId]));this.shufflePlan=Array.isArray(shufflePlan)?shufflePlan.map(id=>entryIds.has(id)?id:legacyIds.get(id)).filter(Boolean):null;this.shuffleHistory=Array.isArray(shuffleHistory)?shuffleHistory.filter(id=>entryIds.has(id)):[];const quality=localQuality|| (track.sources?.['128']?'128':track.sources?.original?'original':Object.keys(track.sources||{})[0]);this.sourceQuality=quality?(quality==='original'?'Original':quality+' kbps')+' · '+(localQuality?'Descargado':'Streaming'):'En pausa';this.release();this.media(track);this.syncMediaState();this.emit('update');
  }
  applyPosition(){
-  if(this.bufferTail?.nativeCommitted){this.pendingPosition=null;return}
+  if(this.bufferTail?.nativeCommitted||(this.singleMedia&&this.bufferTail?.rateMix)){this.pendingPosition=null;return}
   if(this.pendingPosition===null||!this.audio.getAttribute('src')||!Number.isFinite(this.audio.duration)||this.audio.readyState<1)return;
   const t=Math.max(0,Math.min(this.pendingPosition,this.audio.duration));
   try{if(Math.abs(this.audio.currentTime-t)>.001)this.audio.currentTime=t;this.pendingPosition=null}catch{}
@@ -816,5 +841,14 @@ export class Player extends EventTarget{
   if(!forcePrevious&&this.position>3&&this.isPlayable(this.track)){this.seek(0);return}for(let step=1;step<=this.queue.length;step++){const i=(this.index-step+this.queue.length*2)%this.queue.length;if(this.isPlayable(this.queue[i]))return this.load(this.queue[i],null,true,0,true,false,'back')}
  }
  enqueue(t){if(!t||this.deviceGate?.('enqueue',t))return;this.queueExcluded?.delete(t.id);const entry=this.entry(t);if(!this.track){this.restore(t,[entry],0,null,null,entry.queueId);return}this.reindex();const plan=this.shuffle?[...this.plan()]:null;this.queue.splice(this.index+1,0,entry);if(plan)this.shufflePlan=[entry.queueId,...plan];this.emit('update')}
- media(t){if(!navigator.mediaSession)return;try{if(!t)navigator.mediaSession.metadata=null;else if(window.MediaMetadata)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist,album:t.album,artwork:t.cover&&(!(this.offline||!navigator.onLine)||/^(data:image\/|blob:)/i.test(t.cover))?[{src:new URL(t.cover,document.baseURI).href}]:[]})}catch{}if(t)this.bindMediaActions(true);this.syncMediaPosition(true)}
+ mediaArtworkSnapshot(){
+  const t=this.track;if(!t)return null;
+  const fallback=this.mediaTrack?.id===t.id?this.mediaTrack:t;
+  const online=!this.offline&&navigator.onLine;
+  const src=fallback.cover&&(online||/^(data:image\/|blob:)/i.test(fallback.cover))?fallback.cover:'';
+  let artwork;try{artwork=this.resolveMediaArtwork?.(t,fallback)}catch{}
+  return {id:t.id,scope:'',title:t.title,artist:t.artist,album:t.album,src,identity:t.coverKey||src,online,...artwork};
+ }
+ refreshMediaArtwork(options){try{if(navigator.mediaSession&&window.MediaMetadata)this.mediaArtwork.sync(options)}catch{}}
+ media(t){if(!navigator.mediaSession)return;this.mediaTrack=t;this.refreshMediaArtwork(t?undefined:{republish:true});if(t)this.bindMediaActions(true);this.syncMediaPosition(true)}
 }
