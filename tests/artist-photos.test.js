@@ -15,7 +15,7 @@ test('Dos cuentas comparten la foto de Deezer y respetan el reemplazo manual',as
   put:async(key,body,options)=>{
    if(key.startsWith('music/artist-checks/')){
     if(lease&&options.onlyIf.etagMatches!==lease.etag)return null;
-    return lease={etag:body,uploaded:new Date(now)};
+    return lease={etag:body,uploaded:new Date(now),customMetadata:options.customMetadata};
    }
    if(stored&&options.onlyIf?.etagDoesNotMatch==='*')return null;
    if(options.onlyIf?.etagMatches&&options.onlyIf.etagMatches!==stored.etag)return null;
@@ -115,5 +115,73 @@ test('Solo entrar a la ficha dispara la revisión, incluso tras reconectar o ven
  photos.enterProfile('A');
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(calls,2);
+ photos.dispose();
+});
+
+test('Reintenta una descarga fallida y recupera un bloqueo antiguo; la foto publicada queda compartida',async t=>{
+ let now=Date.now(),lease={etag:'legacy',uploaded:new Date(now-120000)},stored,searches=0,fail=true;
+ t.mock.method(Date,'now',()=>now);
+ const user='22222222-2222-2222-2222-222222222222',jpeg=new Uint8Array(32);jpeg.set([255,216,255]);
+ const MUSIC={
+  head:async()=>lease,
+  get:async key=>stored?.key===key?{...stored,body:new Blob([stored.body]).stream()}:null,
+  list:async()=>({objects:stored?[stored]:[]}),
+  put:async(key,body,options)=>{
+   if(key.startsWith('music/artist-checks/')){
+    if(lease&&options.onlyIf?.etagMatches!==lease.etag)return null;
+    return lease={etag:body,uploaded:new Date(now),customMetadata:options.customMetadata};
+   }
+   if(stored&&options.onlyIf?.etagDoesNotMatch==='*')return null;
+   return stored={key,body,etag:'photo',httpEtag:'"photo"',uploaded:new Date(now),customMetadata:options.customMetadata};
+  }
+ };
+ const env={APP_ORIGIN:'https://example.org',SUPABASE_URL:'https://auth.example.org',SUPABASE_KEY:'test',OWNER_USER_ID:'11111111-1111-1111-1111-111111111111',SIGNING_SECRET:'test',MUSIC};
+ t.mock.method(globalThis,'fetch',async(url,init)=>{
+  if(url.endsWith('/auth/v1/user'))return Response.json({id:init.headers.Authorization.split(' ')[1],app_metadata:{sonora_access:'active'}});
+  if(url.includes('search/artist')){searches++;if(fail)return new Response('',{status:503});return Response.json({data:[
+   {id:22,name:'Fuerza Regida',nb_fan:3,picture_big:'https://cdn.dzcdn.net/images/artist/'+('b'.repeat(32))+'/photo.jpg'},
+   {id:12,name:'Fuerza Regida',nb_fan:100000,picture_medium:'https://cdn.dzcdn.net/images/artist/'+('a'.repeat(32))+'/photo.jpg'}
+  ]})}
+  if(url.includes('api.deezer.com/search'))return Response.json({data:[]});
+  if(url.includes('cdn.dzcdn.net'))return new Response(jpeg,{headers:{'Content-Type':'image/jpeg'}});
+  throw Error('Unexpected request '+url);
+ });
+ const call=(method,query,id=user)=>worker.fetch(new Request('https://music.example.org/artist-photo?'+query,{method,headers:{Authorization:'Bearer '+id}}),env);
+ assert.equal((await call('POST','name=Fuerza Regida')).status,502);
+ assert.equal(lease.customMetadata.state,'pending');
+ assert.equal(stored,undefined);
+ assert.equal((await call('POST','name=Fuerza Regida')).status,503);
+ assert.equal(searches,1);
+ now+=90001;fail=false;
+ const result=await call('POST','name=Fuerza Regida');
+ assert.equal(result.status,200);
+ assert.equal(result.headers.get('X-Sonora-Photo-Cached'),'1');
+ assert.equal(decodeURIComponent(result.headers.get('X-Sonora-Photo-Source')),'https://www.deezer.com/artist/12');
+ assert.equal(lease.customMetadata.state,'complete');
+ assert.equal((await(await call('GET','index=1')).json()).photos[0].name,'Fuerza Regida');
+ assert.equal((await call('GET','name=fuerza regida&cachedOnly=1','33333333-3333-3333-3333-333333333333')).headers.get('ETag'),'"photo"');
+ await call('POST','name=Fuerza Regida');
+ assert.equal(searches,2);
+});
+
+test('Al entrar sin red conserva la solicitud y repara un resultado negativo de una versión anterior',async()=>{
+ const src=await readFile(new URL('../js/artist-photos.js',import.meta.url),'utf8');
+ const create=new Function('cloud','getEnrichment','putEnrichment','nameKey','artistNames','preferredName',
+  src.slice(src.indexOf('export function createArtistPhotos')).replace('export function','function')+';return createArtistPhotos');
+ let online=false,calls=0;
+ const cloud={account:()=>({id:'user'}),artistPhoto:async(name,signal,cachedOnly,automatic)=>{
+  assert.equal(name,'Artista');assert.equal(cachedOnly,false);assert.equal(automatic,true);calls++;
+  return {cached:true,version:'r2',blob:new Blob(['shared'])};
+ }};
+ const photos=create(cloud,async()=>({checkedAt:Date.now()}),async()=>{},s=>s.toLowerCase(),t=>[t.artist],(_,n)=>n)({canRun:()=>online});
+ photos.discover([{artist:'Artista'}],'user');
+ photos.enterProfile('Artista');photos.observeShared(['artista']);
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,0);
+ online=true;photos.observeShared(['artista']);
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);
+ assert.equal(photos.info('Artista').cloudVersion,'r2');
+ assert.equal(await photos.info('Artista').blob.text(),'shared');
+ photos.enterProfile('');photos.enterProfile('Artista');
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(calls,1);
  photos.dispose();
 });

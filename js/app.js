@@ -303,7 +303,8 @@ let artistPhotoScan=0;
 function scanSharedArtistPhotos(){if(artistPhotoScan)return;artistPhotoScan=setTimeout(()=>{artistPhotoScan=0;if(!photoIdle()||document.hidden)return;const keys=new Set();for(const el of $$('[data-artist-photo]')){const r=el.getBoundingClientRect();if(r.width&&r.height&&r.bottom>=-80&&r.top<=innerHeight+80&&r.right>=-80&&r.left<=innerWidth+80)keys.add(el.dataset.artistPhoto)}artistPhotos.observeShared(keys);if(keys.size)void artistPhotos.refreshShared()},180)}
 const artistPhotoObserver=new MutationObserver(records=>{if(records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches?.('[data-artist-photo]')||n.querySelector?.('[data-artist-photo]')))))scanSharedArtistPhotos()});
 artistPhotoObserver.observe(document.body,{childList:true,subtree:true});document.addEventListener('scroll',scanSharedArtistPhotos,{capture:true,passive:true});document.addEventListener('visibilitychange',scanSharedArtistPhotos);window.addEventListener('online',scanSharedArtistPhotos);
-function discoverArtists(){artistPhotos.discover(catalog,cloud.account()?.id);scanSharedArtistPhotos()}
+let photoAccount;
+function discoverArtists(){const uid=cloud.account()?.id||'local',changed=photoAccount!==uid;photoAccount=uid;artistPhotos.discover(catalog,uid);if(changed&&startupNetworkReady)enterArtistPhoto();scanSharedArtistPhotos()}
 const photoPriority=()=>artistPhotos.priority();
 function updateArtistPhotoStatus(s){
  const completed=s.phase==='finished'&&previousPhotoPhase==='running';previousPhotoPhase=s.phase;
@@ -632,14 +633,14 @@ function captureNavigation(){
  if(location.hash.slice(1)===route||(!location.hash&&route==='home'))history.replaceState({...history.state,sonora:tabNavigation.snapshot()},'');
 }
 function enterArtistPhoto(){
- artistPhotos.enterProfile(route.startsWith('artist:')&&!document.hidden?artistRouteName(route):'');
+ artistPhotos.enterProfile(route.startsWith('artist:')?artistRouteName(route):'');
 }
 function showNavigation(entry){
  if(entry.route==='guest-storage'&&cloud.account()){entry=tabNavigation.restore('library',null);writeNavigationBranch(tabNavigation.snapshot(),{replaceFirst:true})}
  const changed=route!==entry.route;
  if(route!==entry.route){if(mixEditor.opened())mixEditor.close();if(route==='noise-dj'&&!dj.job&&!dj.perpetual)releaseDJGraph(dj);if(route==='search'){rememberSearch();clearTimeout(searchTimer);searchTimer=0;cancelGlobalSearch(true)}musicGesture.reset();if(route==='songs'){musicQuery='';musicSearchShown=false;musicPullDistance=0;clearTimeout(musicSearchTimer)}if(entry.route==='home'){homePicks=null;heroDeadline=0}}
  selection.setScope(tabNavigation.active()+'|'+entry.route);route=entry.route;
- if(changed&&startupNetworkReady)enterArtistPhoto();
+ if(changed)enterArtistPhoto();
  if(integratedFetchController&&integratedFetchRoute!==route){integratedFetchController.abort();integratedFetchController=null;integratedFetchRoute=''}if(route.startsWith('store-album:')||route.startsWith('album:')||route.startsWith('artist:')||route.startsWith('artist-tracks:')||artistReleaseRoute(route)||route.startsWith('genre:'))playerSheet.close();
  render();$('.main').scrollTop=entry.scroll;musicWindow?.sync();void loadProfileRoute(entry.route);if(['library','playlists','settings'].includes(route)||/^(person-playlist|shared-playlist):/.test(route))void refreshLinked();chatStore.route(route.startsWith('chat:')?route.slice(5):null);scheduleDJKeyboard();if(route.startsWith('chat:'))void refreshChatBlend(route.slice(5));
  if(drawerReturn&&drawerReturn.route===route&&drawerReturn.tab===tabNavigation.active()){drawerReturn=null;settingsDrawer.open()}

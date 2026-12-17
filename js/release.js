@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'4.2.6',changes:Object.freeze(['Tienda: envío directo del enlace completo a Telegram cuando no hay Client ID de Spotify, sin comprobaciones previas de Spotify.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'4.2.7',changes:Object.freeze(['Fotos de artistas: descarga automática de Deezer al entrar, publicación compartida en R2 y recuperación de intentos fallidos.'])});

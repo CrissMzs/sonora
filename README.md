@@ -1,4 +1,8 @@
-# Nøise 4.2.6
+# Nøise 4.2.7
+
+- Al entrar en la ficha de un artista, cualquier miembro puede descargar su foto de Deezer y publicarla en R2. Se recuperan intentos fallidos y se mantienen la comprobación diaria y los reemplazos manuales. Actualiza el Worker (`artistPhotoVersion:12`).
+
+## Nøise 4.2.6
 
 - En Tienda, sin Client ID de Spotify, los enlaces pegados se envían completos al bot de Telegram, sin consultar Spotify ni preparar playlists. Se conserva la cola y el tratamiento de las respuestas del bot.
 
