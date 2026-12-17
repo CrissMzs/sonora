@@ -2354,3 +2354,22 @@ body .shell .home-carousel>.featured:not(.recap-hero) .featured-copy p{display:b
 .chat-blend-copy small{font-size:12px;line-height:1.35;color:var(--muted)}
 .chat-blend-actions{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
 .chat-blend-actions button{flex:1;min-width:max-content;min-height:38px;padding:7px 10px;font-size:12px;border-radius:11px;justify-content:center}
+
+/* Chat remains mounted while realtime, keyboard and catalog refreshes settle. */
+body.chat-route .main,body.chat-route #view{min-height:0;overscroll-behavior:none}
+.chat-thread-shell{position:relative;display:flex;flex:1;min-height:0;overflow:hidden}
+.noise-chat-messages{width:100%;display:block;overflow-anchor:none;scroll-behavior:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+.noise-chat-messages:before{content:none}
+#chat-thread{display:flex;flex-direction:column;gap:9px;min-height:100%}
+#chat-thread:before{content:"";flex:1 0 0}
+#chat-thread>.chat-older{align-self:center;flex:none}
+#chat-latest{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);max-width:90%;white-space:nowrap;z-index:1;box-shadow:0 4px 16px #0003}
+#chat-latest[hidden]{display:none!important}
+#chat-status{flex:none;margin:0;overflow-wrap:anywhere}
+#chat-form textarea{font-size:16px;min-width:0;overscroll-behavior:contain}
+@media(pointer:coarse){
+ body.chat-route.chat-keyboard-open .topbar,body.chat-route.chat-keyboard-open .noise-chat>.inline-buttons{display:none}
+ body.chat-route.chat-keyboard-open .chat-blend-heading .page-title[hidden]{display:block!important;font-size:20px}
+ body.chat-route.chat-keyboard-open .chat-blend-heading{margin-bottom:4px}
+ body.chat-route.chat-keyboard-open #view>.back-link{margin-block:0}
+}
