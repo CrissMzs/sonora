@@ -1,4 +1,8 @@
-# Nøise 4.2.9
+# Nøise 4.2.10
+
+- Mezclas iOS: transporte PCM continuo de la canción entrante, sin entrega tardía al elemento nativo; las mezclas siguientes conservan el reloj de audio y la referencia PCM. El único elemento nativo usa una pista local silenciosa para publicar los controles de reproducción. El PCM se conserva con presupuesto de memoria y se libera al cambiar de pista.
+
+## Nøise 4.2.9
 
 - Media Session actualiza la carátula cuando está lista, al reconectar y al renovar su enlace. Se reparan portadas faltantes de canciones descargadas sin volver a descargar el audio.
 - Las mezclas de iOS buscan una entrega nativa temprana, estable y por muestras; ante una entrega fallida, se busca la posición correcta con el canal nativo pausado.

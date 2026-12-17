@@ -367,11 +367,11 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   wordFrame=0;
   if(!record||!timedWords||document.hidden||!views.some(visible))return;
   if(now-lastWordPaint>=30){lastWordPaint=now;for(const v of views)if(visible(v))updateLine(v)}
-  if(!player.audio.paused&&!player.audio.ended)wordFrame=requestAnimationFrame(wordTick)
+  if(player.bufferTail?.pcmOwner?player.playing:!player.audio.paused&&!player.audio.ended)wordFrame=requestAnimationFrame(wordTick)
  }
  function updateWords(){
   if(!record||!timedWords||!views.some(visible)||document.hidden){if(wordFrame)cancelAnimationFrame(wordFrame);wordFrame=0;return}
-  if(player.audio.paused||player.audio.ended){for(const v of views)if(visible(v))paintWordView(v,player.position)}else if(!wordFrame)wordTick(performance.now());
+  if(player.bufferTail?.pcmOwner?!player.playing:player.audio.paused||player.audio.ended){for(const v of views)if(visible(v))paintWordView(v,player.position)}else if(!wordFrame)wordTick(performance.now());
  }
  function updateLine(v,force=false){
   if(!v.mounted||!record||!displayLines.length)return;

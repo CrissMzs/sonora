@@ -171,13 +171,13 @@ export function listenTracker(player,record,{onDecision=()=>{},onListen=()=>{},s
  function flush(){if(buffer){const b=buffer;buffer=null;if(b.scope!==scope())return;record(b.track,b.seconds,b.local,b.plays,b.day,b.loopMax||0,b.slot,b.entryKey)}}
  function reset(){prev=null}
  function sample(){
-  const t=player.track,now=performance.now(),position=audio.currentTime,key=t?player.generation+':'+t.id:'';
+  const pcm=player.bufferTail?.pcmOwner,t=player.track,now=performance.now(),position=pcm?player.position:audio.currentTime,key=t?player.generation+':'+t.id:'';
   if(key!==session){flush();finishDecision('switch');if(t?.id!==loopId){loopId=t?.id||'';loopCount=0}session=key;listened=0;counted=false;heard=false;prev=null}
-  if(!t||audio.paused||audio.seeking||audio.readyState<2||!Number.isFinite(position)){prev=null;return}
+  if(!t||(pcm?!player.playing||player.context?.state!=='running':audio.paused||audio.seeking||audio.readyState<2)||!Number.isFinite(position)){prev=null;return}
   const clock=new Date(),date=dayKey(clock),slot=Math.floor(clock.getHours()/6),local=!!player.url;
-  const duration=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:Number(t.duration)||0;if(!decision&&duration>0)decision={track:t,scope:scope(),day:date,duration,seconds:0,intervals:[],failed:false};
+  const duration=pcm?player.duration:Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:Number(t.duration)||0;if(!decision&&duration>0)decision={track:t,scope:scope(),day:date,duration,seconds:0,intervals:[],failed:false};
   if(prev){
-   const wall=(now-prev.now)/1000,delta=position-prev.position,rate=Math.abs(audio.playbackRate)||1;
+   const wall=(now-prev.now)/1000,delta=position-prev.position,rate=pcm?(Math.abs(player.playbackRate)||1):Math.abs(audio.playbackRate)||1;
    // Long background intervals and seeks are bounded by elapsed wall time.
    if(wall>0&&delta>0&&delta<=wall*rate+1.0&&wall<=120){
     const seconds=Math.min(delta/rate,wall+.15);listened+=seconds;if(!heard&&listened>=1){heard=true;onListen(t,key)}if(decision){decision.seconds+=seconds;cover(prev.position,position)}
@@ -191,12 +191,16 @@ export function listenTracker(player,record,{onDecision=()=>{},onListen=()=>{},s
  }
  const bound=new WeakSet();function bind(a){
   if(bound.has(a))return;bound.add(a);
-  a.addEventListener('timeupdate',()=>{if(a===audio)sample()});
-  for(const event of ['seeking','waiting','pause','emptied','error'])a.addEventListener(event,()=>{if(a===audio){if(event==='error'&&decision)decision.failed=true;if(event==='pause')heard=false;flush();reset()}});
-  a.addEventListener('playing',()=>{if(a===audio){reset();sample()}});
-  a.addEventListener('ended',()=>{if(a===audio){flush();finishDecision('ended');reset();session='';listened=0;counted=false}});
+  a.addEventListener('timeupdate',()=>{if(a===audio&&!player.bufferTail?.pcmOwner)sample()});
+  for(const event of ['seeking','waiting','pause','emptied','error'])a.addEventListener(event,()=>{if(a===audio&&!player.bufferTail?.pcmOwner){if(event==='error'&&decision)decision.failed=true;if(event==='pause')heard=false;flush();reset()}});
+  a.addEventListener('playing',()=>{if(a===audio&&!player.bufferTail?.pcmOwner){reset();sample()}});
+  a.addEventListener('ended',()=>{if(a===audio&&!player.bufferTail?.pcmOwner){flush();finishDecision('ended');reset();session='';listened=0;counted=false}});
  }
- bind(audio);player.addEventListener('beforeaudiochange',()=>{flush();reset()});player.addEventListener('audiochange',()=>{audio=player.audio;bind(audio);reset()});
+ bind(audio);
+ player.addEventListener('iospcmupdate',sample);
+ player.addEventListener('iospcmdiscontinuity',()=>{flush();reset()});
+ player.addEventListener('iospcmended',()=>{sample();flush();finishDecision('ended');reset();session='';listened=0;counted=false});
+ player.addEventListener('beforeaudiochange',()=>{flush();reset()});player.addEventListener('audiochange',()=>{audio=player.audio;bind(audio);reset()});
  player.addEventListener('track',()=>{flush();finishDecision('switch');reset();if(player.track?.id!==loopId){loopId=player.track?.id||'';loopCount=0}session='';listened=0;counted=false});
  return {flush,reset(){flush();decision=null;prev=null;session='';listened=0;counted=false;heard=false;loopId='';loopDay='';loopCount=0}};
 }

@@ -24,7 +24,7 @@ export function momentScene(period){
 export function createMomentVisuals(sheet,player){
  const scene=sheet.querySelector('.moment-player-scenery'),owner={},root=document.documentElement;let period='',frame=0,node=null,bins=null,last=0,paintedMinute=-1,paintedDay='';
  let lastAtmosphere=null,sceneReadyFrame=0;const envelopes=[0,0,0],baseline=[0,0,0],peaks=[0,0,0],keys=['bass','mid','high'];
- const canRun=()=>!!period&&!sheet.hidden&&!sheet.classList.contains('sheet-closing')&&!sheet.classList.contains('car-active')&&!document.hidden&&!player.audio.paused&&!player.audio.ended&&root.dataset.disableWaves!=='true'&&root.dataset.disableGeneralMotion!=='true'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const canRun=()=>!!period&&!sheet.hidden&&!sheet.classList.contains('sheet-closing')&&!sheet.classList.contains('car-active')&&!document.hidden&&(player.bufferTail?.pcmOwner?player.playing:!player.audio.paused&&!player.audio.ended)&&root.dataset.disableWaves!=='true'&&root.dataset.disableGeneralMotion!=='true'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
  function release(){if(node)player.releaseVisualAnalyser?.(node,owner);node=null;bins=null}
  function stop(){if(frame)cancelAnimationFrame(frame);frame=0;release();last=0;envelopes.fill(0);baseline.fill(0);peaks.fill(0);for(const key of keys)sheet.style.removeProperty('--mv-'+key)}
  function tick(now){frame=0;if(!canRun()){stop();return}if(now-last>=33){last=now;const next=player.visualAnalyser?.(owner)||null;if(next!==node){release();node=next;if(node)bins=new Uint8Array(node.frequencyBinCount)}

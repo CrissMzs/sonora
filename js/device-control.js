@@ -53,7 +53,7 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
   if(old?.device!==session?.device||old?.state?.track!==session?.state?.track||old?.state?.entry!==session?.state?.entry||old?.state?.playing!==session?.state?.playing||isRemote)onChange();
   schedule()
  }
- function transport(){return {track:player.track?.id||null,entry:player.currentEntryId||null,position:Math.min(86400,Math.max(0,Number(player.position)||0)),duration:Math.min(86400,Math.max(0,Number(player.duration)||0)),playing:!!(player.track&&player.wantPlay&&!player.audio.paused&&!player.audio.ended&&!player.loading)}}
+ function transport(){return {track:player.track?.id||null,entry:player.currentEntryId||null,position:Math.min(86400,Math.max(0,Number(player.position)||0)),duration:Math.min(86400,Math.max(0,Number(player.duration)||0)),playing:!!(player.track&&player.wantPlay&&(player.bufferTail?.pcmOwner?player.playing:!player.audio.paused&&!player.audio.ended)&&!player.loading)}}
  let publishing=false,again=false;
  async function publish(heartbeat=false){if(!ensure()||!owns())return;if(publishing){again=true;return}publishing=true;
   const state=transport();last={...state,at:Date.now()};lastRenew=Date.now();

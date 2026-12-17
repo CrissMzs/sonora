@@ -36,7 +36,7 @@ export function createNoiseShare({config,account,token,allowed,player,track,shar
   if(!res.ok){const e=await res.json().catch(()=>({}));throw Error(e.message||'Nøise Share no disponible')}
   const data=await res.json();if(g!==epoch||who!==account()?.id||exiting)throw Error('La cuenta cambió');return data
  }
- function transport(playing){const t=player.track,ok=t&&shareable(t);return {track:ok?t.id:null,entry:ok?String(player.currentEntryId||t.id):null,position:ok?Math.min(86400,Math.max(0,Number(player.position)||0)):0,playing:playing??!!(ok&&!player.loading&&player.wantPlay&&!player.audio.paused&&!player.audio.ended)}}
+ function transport(playing){const t=player.track,ok=t&&shareable(t);return {track:ok?t.id:null,entry:ok?String(player.currentEntryId||t.id):null,position:ok?Math.min(86400,Math.max(0,Number(player.position)||0)):0,playing:playing??!!(ok&&!player.loading&&player.wantPlay&&(player.bufferTail?.pcmOwner?player.playing:!player.audio.paused&&!player.audio.ended))}}
  const argsFor=t=>({p_room:room?.id,p_track:t.track,p_entry:t.entry,p_position:t.position,p_playing:t.playing,p_duration:Math.max(0,Number(player.duration)||Number(player.track?.duration)||0)});
  const key=(r=room)=>r?r.id+':'+r.generation:'';
  function enqueue(action,args={},replace=false){if(!permitted())return Promise.reject(Error('Sin conexión'));return new Promise((resolve,reject)=>{if(replace){const i=work.findIndex(x=>x.action===action);if(i>=0)work.splice(i,1)[0].resolve(false)}work.push({action,args,resolve,reject});void drain()})}

@@ -3,7 +3,7 @@ const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const validId=v=>typeof v==='string'&&UUID.test(v);
 export function liveActivity(r,now=Date.now()){return !!r&&validId(r.user_id)&&validId(r.listen_id)&&typeof r.track_id==='string'&&['playing','paused'].includes(r.status)&&Date.parse(r.expires_at)>now}
 export function newerActivity(old,next){return !old||Date.parse(next.updated_at)>=Date.parse(old.updated_at)}
-export function playbackStatus(p,canShare){const t=p.track;if(!t||!canShare(t)||p.audio.ended||p.loading)return null;return {track:t.id,entry:p.currentEntryId||t.id,playing:!p.audio.paused&&!!p.wantPlay,remaining:Math.max(0,Math.ceil((p.duration||t.duration||0)-(p.position||0)))}}
+export function playbackStatus(p,canShare){const t=p.track;if(!t||!canShare(t)||(!p.bufferTail?.pcmOwner&&p.audio.ended)||p.loading)return null;return {track:t.id,entry:p.currentEntryId||t.id,playing:(p.bufferTail?.pcmOwner?p.playing:!p.audio.paused)&&!!p.wantPlay,remaining:Math.max(0,Math.ceil((p.duration||t.duration||0)-(p.position||0)))}}
 export function activityPayload(now,old,{makeId,force=false}){
  if(!now||!now.playing){if(!old||old.status==='stopped')return null;const same=now&&now.track===old.track&&now.entry===old.entry;if(same&&old.status==='paused')return null;return {...old,status:same?'paused':'stopped',remaining:0}}
  const same=old&&old.status!=='stopped'&&now.track===old.track&&now.entry===old.entry;

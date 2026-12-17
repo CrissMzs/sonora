@@ -107,10 +107,11 @@ export function mixDecodeRates(duration,rate,budget=80*1024*1024){
  if(!rates.length)rates.push(Math.max(8000,Math.floor(target)));
  return [...new Set(rates)].sort((a,b)=>b-a);
 }
-export async function decodeMixAudio(ctx,blob,duration,signal){
+export async function decodeMixAudio(ctx,blob,duration,signal,{maxBytes}={}){
  if(!blob?.size)throw Error('Audio no disponible');
+ if(Number.isFinite(maxBytes)&&Number.isFinite(duration)&&duration*8000*4>maxBytes)throw Error('Audio excede el presupuesto de mezcla iOS');
  let error;
- for(const rate of mixDecodeRates(duration,ctx.sampleRate)){
+ for(const rate of mixDecodeRates(duration,ctx.sampleRate,maxBytes)){
   if(signal?.aborted)throw Error('Cancelado');
   try{
    const Offline=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;
@@ -118,6 +119,7 @@ export async function decodeMixAudio(ctx,blob,duration,signal){
    const decoded=await decoder.decodeAudioData(await blob.arrayBuffer());
    if(signal?.aborted)throw Error('Cancelado');
    if(!decoded?.length||!Number.isFinite(decoded.duration)||decoded.duration<=0)throw Error('Audio no válido');
+   if(Number.isFinite(maxBytes)&&decoded.length*(decoded.numberOfChannels||2)*4>maxBytes)throw Error('Audio excede el presupuesto de mezcla iOS');
    return decoded;
   }catch(e){if(signal?.aborted)throw e;error=e;if(!(globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext))break}
  }

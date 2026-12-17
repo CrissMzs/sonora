@@ -62,7 +62,7 @@ export function mountEqualizer(root,{player,get,set,getPreset,savePreset,notify}
  function loop(now){
   if(!root.isConnected)return;
   if(now-lastDraw>65){
-   lastDraw=now;const a=player.eqBus?.analyser,active=!!a&&player.context?.state==='running'&&player.graphs.has(player.audio)&&!player.audio.paused;
+   lastDraw=now;const a=player.eqBus?.analyser,active=!!a&&player.context?.state==='running'&&player.graphs.has(player.audio)&&(player.bufferTail?.pcmOwner?player.playing:!player.audio.paused);
    $('.eq-live-status').textContent=value.enabled?(active?'Espectro en vivo':'En espera de audio'):'Desactivado · vista previa';
    if(active){const bins=new Float32Array(a.frequencyBinCount);a.getFloatFrequencyData(bins);let d='M'+L+' '+(H-B);
     for(let i=0;i<=120;i++){const f=xToFreq(i/120),bin=Math.min(bins.length-1,Math.round(f/rate()*a.fftSize)),level=clamp((bins[bin]+95)/80,0,1);d+=' L'+x(f).toFixed(1)+' '+(H-B-level*(H-B-T)).toFixed(1)}

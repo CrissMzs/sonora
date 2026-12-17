@@ -64,7 +64,7 @@ export function createLyricWaves(panel,player){
   if(source)player.releaseVisualAnalyser?.(source,owner);source=null;
  }
  function stop(){if(frame)cancelAnimationFrame(frame);frame=0;at=0}
- function live(){return visible&&!document.hidden&&!reduced.matches&&!wavesSuppressed()&&!!player.track&&!player.audio.paused&&!player.audio.ended}
+ function live(){return visible&&!document.hidden&&!reduced.matches&&!wavesSuppressed()&&!!player.track&&(player.bufferTail?.pcmOwner?player.playing:!player.audio.paused&&!player.audio.ended)}
  function step(now){
   frame=0;if(!live()){stop();reset();if(visible&&!still)draw();still=true;return}
   if(!at||now-at>=30){
@@ -126,7 +126,7 @@ export function createFlowCoverWaves(sheet,player){
  const economical=()=>player.singleMedia&&document.body.classList.contains('dj-playback');
  const rings=new WeakMap();function draw(el,e){if(!el)return;const segments=economical()?32:64,a=coverWaveShape(phase,e,0,segments),b=coverWaveShape(phase*.84+.6,e,1,segments);let paths=rings.get(el);if(!paths){paths=Array.from(el.querySelectorAll('[data-flow-ring]'));rings.set(el,paths)}for(const path of paths)path.setAttribute('d',path.dataset.flowRing==='a'?a:b);el.style.setProperty('--flow-energy',e.toFixed(3));el.style.setProperty('--flow-wave-opacity',String(.46+e*.30));if(el===normal){const a=seekWaveShape(phase*2.4,seekLevel,0),b=seekWaveShape(phase*2.4,seekLevel,1);for(const path of seekPaths)path.setAttribute('d',path.dataset.seekWave==='a'?a:b)}}
  function reset(){if(frame)cancelAnimationFrame(frame);frame=0;last=0;if(source)player.releaseVisualAnalyser?.(source,owner);source=null;samples=null;key='';level=0;seekLevel=0;average=.03;envelope=createMusicEnvelope();if(target&&painted)draw(target,0);painted=false}
- function live(){return !!target&&!reduced.matches&&!!player.track&&!player.audio.paused&&!player.audio.ended&&!player.loading}
+ function live(){return !!target&&!reduced.matches&&!!player.track&&(player.bufferTail?.pcmOwner?player.playing:!player.audio.paused&&!player.audio.ended)&&!player.loading}
  function step(now){
   frame=0;const next=visibleTarget();if(next!==target){reset();target=next;if(target)draw(target,0)}
   if(!live()){reset();return}
@@ -164,7 +164,7 @@ export function createDJHeroWaves(player){
   if(source)player.releaseVisualAnalyser?.(source,owner);source=null;samples=null;key='';level=0;phase=0;envelope=createMusicEnvelope();
   if(target){target.removeAttribute('data-music-live');for(let i=1;i<=5;i++)target.style.removeProperty('--dj-bar-'+i);target.style.removeProperty('--dj-energy')}
  }
- function playing(){return !!player.track&&!player.audio.paused&&!player.audio.ended&&!player.loading}
+ function playing(){return !!player.track&&(player.bufferTail?.pcmOwner?player.playing:!player.audio.paused&&!player.audio.ended)&&!player.loading}
  function step(now){
   frame=0;const next=visible();if(next!==target){stop();target=next}
   if(!target||!playing()){stop();return}

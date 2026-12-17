@@ -4,7 +4,7 @@ export function createQueueSheet({dialog,player,art,artist,esc,icon,fmt,onChange
  function render(force=false){
   if(!dialog.open||closing||drag||swipe||settling)return;
   const plan=player.shuffle?player.plan():null,key=[player.queue,player.queue.length,player.currentEntryId,player.index,plan,player.shuffle,player.repeat,canEdit(),page];
-  const wave=list.querySelector('.queue-current-shell .queue-wave');if(wave)wave.classList.toggle('moving',!player.audio.paused);
+  const wave=list.querySelector('.queue-current-shell .queue-wave');if(wave)wave.classList.toggle('moving',player.bufferTail?.pcmOwner?player.playing:!player.audio.paused);
   if(!force&&signature&&key.every((v,i)=>v===signature[i]))return;
   const current=player.queue[player.index]||player.track,upcoming=player.upcomingTracks(),pages=Math.max(1,Math.ceil(upcoming.length/PAGE));
   page=Math.min(page,pages-1);key[key.length-1]=page;signature=key;
