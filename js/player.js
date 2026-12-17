@@ -3,7 +3,8 @@ import {normalizeMix,scheduleMixCurve,mixWindow,mixRemaining,mixSourceElapsed,sc
 import {getAudio as storedAudio} from './database.js';
 import {guestStorage} from './guest-storage.js';
 const getAudio=track=>track.localFolder?Promise.resolve(guestStorage.audio(track.id)):storedAudio(track.id);
-import {audioURL} from './cloud.js';
+import {audioURL,playbackAudioURL} from './cloud.js';
+import {abortable,playbackNetworkError,playbackErrorMessage} from './playback-source.js';
 import {defaultEQ,normalizeEQ,createEQBus,applyEQ} from './equalizer.js';
 import {normalizeNeuralSettings} from './noise-k-model.js';
 import {createNeuralPlayback} from './noise-k-playback.js';
@@ -660,7 +661,7 @@ export class Player extends EventTarget{
  get position(){if(this.bufferTail?.rateMix&&!this.bufferTail.nativeCommitted)return this.bufferTail.position();return this.pendingPosition!==null?this.pendingPosition:(Number.isFinite(this.audio.currentTime)?this.audio.currentTime:0)}
  get duration(){if(!this.track)return 0;if(this.bufferTail?.rateMix)return this.bufferTail.duration;return this.audio.getAttribute('src')&&this.audio.readyState>=1&&Number.isFinite(this.audio.duration)&&this.audio.duration>0?this.audio.duration:(Number(this.track.duration)||0)}
  emit(name,detail){if(name==='update')this.neural.sync();this.dispatchEvent(new CustomEvent(name,{detail}))}
- release(){if(this.bufferTail?.pcmOwner)this.stopBufferTail();this.cancelPauseFade();this.cancelGapless();this.neural.stop();this.fadePrime?.cleanup();this.cancelCrossfade();this.sourceBlob=null;clearTimeout(this.nativeSeekTimer);this.nativeSeekTimer=0;this.nativeSeekUntil=0;this.mediaPositionKey='';this.seekHoldUntil=0;this.fadeFailed='';const g=this.graphs.get(this.audio);if(g?.level&&this.context){g.energy=0;g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setValueAtTime(1,this.context.currentTime)}this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
+ release(){this.loadAbort?.abort();this.loadAbort=null;if(this.bufferTail?.pcmOwner)this.stopBufferTail();this.cancelPauseFade();this.cancelGapless();this.neural.stop();this.fadePrime?.cleanup();this.cancelCrossfade();this.sourceBlob=null;clearTimeout(this.nativeSeekTimer);this.nativeSeekTimer=0;this.nativeSeekUntil=0;this.mediaPositionKey='';this.seekHoldUntil=0;this.fadeFailed='';const g=this.graphs.get(this.audio);if(g?.level&&this.context){g.energy=0;g.level.gain.cancelScheduledValues(this.context.currentTime);g.level.gain.setValueAtTime(1,this.context.currentTime)}this.audio.pause();this.audio.removeAttribute('src');this.audio.load();if(this.url){URL.revokeObjectURL(this.url);this.url=null}}
  stop(){this.resetNoiseK();++this.generation;this.loading=false;this.wantPlay=false;this.coverDirection=null;this.track=null;this.queue=[];this.queueExcluded=new Set();this.index=-1;this.currentEntryId=null;this.pendingPosition=null;this.shufflePlan=null;this.shuffleHistory=[];this.sourceQuality='';this.release();this.media(null);this.syncMediaState();this.emit('stopped');this.emit('update')}
  suspend(){const pos=this.position;++this.generation;this.loading=false;this.wantPlay=false;this.pendingPosition=pos;this.sourceQuality='En pausa';this.release();this.syncMediaState();this.emit('update')}
  restore(track,queue,position=0,localQuality=null,shufflePlan=null,currentEntryId=null,shuffleHistory=[]){
@@ -689,30 +690,63 @@ export class Player extends EventTarget{
   try{
    if(prepared){const old=this.audio;this.emit('beforeaudiochange');this.release();this.gaplessSpare=old;this.audio=prepared.audio;this.url=prepared.url;this.sourceBlob=prepared.blob;this.sourceQuality=prepared.quality;this.pendingPosition=null;this.loading=false;this.bindAudio(this.audio);this.emit('audiochange');this.media(prepared.metadata);this.bindMediaActions(true);this.syncMediaState();if(record)this.emit('track',this.track);this.emit('update');return}
    const localRead=getAudio(track);
-   this.release();if(autoplay)this.primeCrossfade();this.media(track);this.syncMediaState();if(record)this.emit('track',track);this.emit('update');
-   const local=await localRead;if(gen!==this.generation)return;let src;
-   if(local){this.url=URL.createObjectURL(local.blob);src=this.url;this.sourceQuality=local.localFolder?'Original · Dispositivo':(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado'}
-   else{if(this.offline||!navigator.onLine)throw Error('Esta canción no está descargada');const variants=track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('Audio no disponible');src=await audioURL(variants[q]);if(gen!==this.generation)return;this.sourceQuality=(q==='original'?'Original':q+' kbps')+' · Streaming'}
+   this.release();const controller=new AbortController();this.loadAbort=controller;
+   if(autoplay)this.primeCrossfade();this.media(track);this.syncMediaState();if(record)this.emit('track',track);this.emit('update');
+   let local;try{local=await localRead}catch(error){
+    if(gen!==this.generation)return;
+    // A temporarily aborted IndexedDB read is retried locally. Never use
+    // reachability as a prerequisite to reading the saved Blob.
+    try{local=await getAudio(track)}catch{if(this.offline||!navigator.onLine)throw Error('No se pudo leer el archivo descargado. Intenta reproducirlo otra vez.');console.warn('Audio local:',error?.name)}
+   }
+   if(gen!==this.generation||controller.signal.aborted)return;let src;let alternative=false;
+   if(local?.blob?.size){this.url=URL.createObjectURL(local.blob);src=this.url;this.sourceQuality=local.localFolder?'Original · Dispositivo':(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado'}
+   else{
+    if(this.offline||!navigator.onLine)throw Error('Esta canción no está descargada');
+    const variants=track.sources||{},q=variants['128']?'128':variants.original?'original':Object.keys(variants)[0];if(!q)throw Error('Audio no disponible');
+    alternative=naturalEnd&&this.repeatMode()!==2&&this.nextIndex(true,false,{localOnly:true})>=0;
+    try{src=await playbackAudioURL(variants[q],{signal:controller.signal,timeout:alternative?8000:35000,retry:!alternative})}
+    catch(error){
+     if(gen!==this.generation||controller.signal.aborted)return;
+     // A download may have completed while authorization was waiting.
+     local=await getAudio(track).catch(()=>null);
+     if(gen!==this.generation||controller.signal.aborted)return;
+     if(!local?.blob?.size)throw error;
+     this.url=URL.createObjectURL(local.blob);src=this.url;
+    }
+    if(gen!==this.generation||controller.signal.aborted)return;
+    this.sourceQuality=local?.blob?.size?(local.quality==='original'?'Original':local.quality+' kbps')+' · Descargado':(q==='original'?'Original':q+' kbps')+' · Streaming';
+   }
    if(gen!==this.generation)return;this.fadePrime?.cleanup();this.sourceBlob=local?.blob||null;this.audio.crossOrigin='anonymous';this.audio.src=src;
    // Setting currentTime before metadata is supported on many browsers; loadedmetadata retries it on Safari.
    this.applyPosition();this.loading=false;
-   const playback=this.wantPlay?this.playSource(gen):null;
+   const streaming=!local?.blob?.size;
+   const playback=this.wantPlay?this.playSource(gen,{propagate:streaming}):null;
    if(local?.track)this.media(local.track);
-   if(playback)await playback;else this.syncMediaState();
+   if(playback){
+    if(streaming&&alternative)await abortable(playback,AbortSignal.any([controller.signal,AbortSignal.timeout(10000)]));else await playback;
+    if(gen===this.generation&&streaming&&this.wantPlay&&!this.audio.paused)this.streamDegradedUntil=0;
+   }else this.syncMediaState();
    if(gen===this.generation)this.emit('update');
-  }catch(e){if(gen===this.generation){this.loading=false;this.wantPlay=false;this.release();this.sourceQuality='En pausa';this.syncMediaState();this.emit('update');this.emit('problem',e.message)}}
+  }catch(e){if(gen===this.generation){
+   const network=playbackNetworkError(e)||this.audio.error?.code===2||this.offline||!navigator.onLine;
+   if(autoplay&&!this.wantPlay){this.loading=false;this.syncMediaState();this.emit('update');return}
+   if(network)this.streamDegradedUntil=Date.now()+90000;
+   const fallback=network&&naturalEnd&&this.repeatMode()!==2&&this.wantPlay?this.nextIndex(true,false,{localOnly:true}):-1;
+   if(fallback>=0&&fallback!==this.index){this.loading=false;return this.load(this.queue[fallback],null,true,0,true,false,'forward',false)}
+   this.loading=false;this.wantPlay=false;this.release();this.sourceQuality='En pausa';this.syncMediaState();this.emit('update');this.emit('problem',playbackErrorMessage(e))
+  }}finally{if(gen===this.generation)this.loadAbort=null}
  }
  async playMixPosition(gen,audio,position){
   const ready=()=>gen===this.generation&&audio===this.audio&&this.wantPlay;
   if(audio.readyState<1)await new Promise(resolve=>{const done=()=>{clearTimeout(timer);audio.removeEventListener('loadedmetadata',done);audio.removeEventListener('error',done);resolve()};const timer=setTimeout(done,1500);audio.addEventListener('loadedmetadata',done,{once:true});audio.addEventListener('error',done,{once:true})});
   if(!ready())return;this.pendingPosition=position;this.applyPosition();if(audio.seeking)await new Promise(resolve=>{const done=()=>{clearTimeout(timer);audio.removeEventListener('seeked',done);audio.removeEventListener('error',done);resolve()};const timer=setTimeout(done,1200);audio.addEventListener('seeked',done,{once:true});audio.addEventListener('error',done,{once:true})});if(ready())return this.playSource(gen)
  }
- async playSource(gen=this.generation){
+ async playSource(gen=this.generation,{propagate=false}={}){
   if(this.deviceGate?.('playSource')||this.shareGate?.('playSource'))return;
   const permit=this.deviceAuthorize?.('playSource',this.track);if(permit===false||permit?.then&&!(await permit))return;if(gen!==this.generation||!this.wantPlay)return;
   const audio=this.audio;this.audioSession();this.bindMediaActions(true);
   try{if(this.eq.enabled||this.normalization||this.fadeEnabled()||this.noiseKActive()){this.unlockProcessing();this.graph(audio)}await audio.play();if(gen!==this.generation||audio!==this.audio)return;if(!this.wantPlay&&!this.pauseFade)audio.pause();this.bindMediaActions(true);this.syncMediaState();this.tickEffects()}
-  catch(e){if(gen===this.generation&&audio===this.audio&&this.wantPlay){this.wantPlay=false;this.syncMediaState();this.emit('problem',e.name==='NotAllowedError'?'Pulsa reproducir para iniciar el audio.':e.message);this.emit('update')}}
+  catch(e){if(gen===this.generation&&audio===this.audio&&this.wantPlay){if(propagate)throw e;this.wantPlay=false;this.syncMediaState();this.emit('problem',playbackErrorMessage(e));this.emit('update')}}
  }
  async resume(){
   if(this.deviceGate?.('play')||this.shareGate?.('play')||!this.track)return;
@@ -794,21 +828,22 @@ export class Player extends EventTarget{
   this.queue=this.queue.filter(t=>t.queueId!==id);if(this.shufflePlan)this.shufflePlan=this.shufflePlan.filter(key=>key!==id);this.shuffleHistory=this.shuffleHistory.filter(key=>key!==id);this.reindex();this.emit('update');return true;
  }
  isPlayable(t){return !!t&&(!this.canPlayTrack||this.canPlayTrack(t))}
- nextIndex(ended=false,advance=false){
+ nextIndex(ended=false,advance=false,{localOnly=false}={}){
   if(!this.queue.length)return -1;
-  if(ended&&this.repeatMode()===2&&this.index>=0&&this.isPlayable(this.queue[this.index]))return this.index;
+  const available=t=>this.isPlayable(t)&&(!localOnly||this.hasLocalAudio?.(t));
+  if(ended&&this.repeatMode()===2&&this.index>=0&&available(this.queue[this.index]))return this.index;
   if(this.shuffle&&this.queue.length>1){
    const indices=new Map(this.queue.map((t,i)=>[t.queueId,i]));
-   const find=plan=>{for(const id of plan){const i=indices.get(id);if(this.isPlayable(this.queue[i]))return i}return -1};
+   const find=plan=>{for(const id of plan){const i=indices.get(id);if(available(this.queue[i]))return i}return -1};
    let i=find(this.plan());
    if(i<0&&(!ended||this.repeat===1)){
-    if(advance||this.repeat===1){this.shufflePlan=this.shuffledIds();i=find(this.shufflePlan)}
+    if(advance||this.repeat===1){const candidate=this.shuffledIds();if(!localOnly||advance)this.shufflePlan=candidate;i=find(candidate)}
    }
-   if(i<0&&this.repeat===1&&this.isPlayable(this.queue[this.index]))return this.index;
+   if(i<0&&this.repeat===1&&available(this.queue[this.index]))return this.index;
    return i;
   }
   const n=this.queue.length;
-  for(let step=1;step<=n;step++){const i=this.index+step;if(i>=n&&ended&&!this.repeat)break;const j=(i+n)%n;if(this.isPlayable(this.queue[j]))return j}
+  for(let step=1;step<=n;step++){const i=this.index+step;if(i>=n&&ended&&!this.repeat)break;const j=(i+n)%n;if(available(this.queue[j]))return j}
   return -1;
  }
  // Queue metadata only: never resolves a URL or creates another audio element.
@@ -816,7 +851,9 @@ export class Player extends EventTarget{
  next(ended=false){
   if(this.deviceGate?.(ended?'ended':'next')||this.shareGate?.(ended?'ended':'next'))return;
   if(ended&&!this.repeat&&this.nextIndex(true)<0)this.beforeQueueEnd?.();
-  const i=this.nextIndex(ended,true);
+  const weak=ended&&this.repeatMode()!==2&&(Date.now()<(this.streamDegradedUntil||0)||/^(?:slow-)?2g$/.test(navigator.connection?.effectiveType||''));
+  const local=weak?this.nextIndex(true,false,{localOnly:true}):-1;
+  const i=local>=0?local:this.nextIndex(ended,true);
   if(i<0){this.wantPlay=false;this.syncMediaState();this.emit('update');return}
   if(ended&&this.repeatMode()===2&&i===this.index){this.seek(0);return this.resume()}
   return this.load(this.queue[i],null,true,0,true,false,'forward',ended);

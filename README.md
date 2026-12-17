@@ -1,4 +1,8 @@
-# Nøise 4.2.10
+# Nøise 4.2.11
+
+- La reproducción local no espera la confirmación de control remoto. Los enlaces de audio se reintentan ante fallos transitorios. La cola automática avanza a canciones descargadas ante una conexión degradada, sin alterar la lista.
+
+## Nøise 4.2.10
 
 - Mezclas iOS: transporte PCM continuo de la canción entrante, sin entrega tardía al elemento nativo; las mezclas siguientes conservan el reloj de audio y la referencia PCM. El único elemento nativo usa una pista local silenciosa para publicar los controles de reproducción. El PCM se conserva con presupuesto de memoria y se libera al cambiar de pista.
 

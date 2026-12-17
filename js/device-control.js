@@ -19,11 +19,11 @@ function reserveIdentity(stable,locks=globalThis.navigator?.locks){
 export function createDeviceControl({config,account,token,allowed,player,track,label,realtime=()=>false,onChange=()=>{},onNotice=()=>{},onRemote=()=>{},id=null}){
  const identityReady=id?Promise.resolve(id):reserveIdentity(installDeviceId());
  const identity=identityReady.then(value=>{id=value;return value});
- let uid=null,session=null,serverMs=0,received=0,epoch=0,lease=0,timer=0,signalTimer=0,flight=Promise.resolve(),syncing=false,claiming=null,executing=false,internal=0,last=null,lastRenew=0,remoteEntry='',remoteKey='',commands=new Set(),remoteWas=false,ready=false,intentSerial=0,lastAccess=null,exiting=false;
+ let uid=null,session=null,serverMs=0,received=0,epoch=0,lease=0,timer=0,signalTimer=0,flight=Promise.resolve(),syncing=false,claiming=null,executing=false,internal=0,last=null,lastRenew=0,remoteEntry='',remoteKey='',commands=new Set(),remoteWas=false,ready=false,lastAccess=null,exiting=false,claimRetryAt=0;
  const permitted=()=>!exiting&&!!account()?.id&&allowed(),owns=()=>!!id&&session?.device===id,remote=()=>permitted()&&!!session&&session.device!==id&&Date.now()<lease;
  const info=()=>({remote:remote(),owner:owns(),device:session?.device||null,label:session?.label||'',playing:remote()&&!!session.state?.playing,position:devicePosition(session,serverMs,received),duration:Number(session?.state?.duration)||0});
  function run(fn){internal++;try{return fn()}finally{internal--}}
- function clear(){epoch++;clearTimeout(timer);clearTimeout(signalTimer);timer=signalTimer=0;session=null;last=null;lease=0;lastRenew=0;remoteEntry=remoteKey='';claiming=null;syncing=false;commands.clear();flight=Promise.resolve();remoteWas=false;ready=false;lastAccess=null;exiting=false;intentSerial++;uid=account()?.id||null}
+ function clear(){epoch++;clearTimeout(timer);clearTimeout(signalTimer);timer=signalTimer=0;session=null;last=null;lease=0;lastRenew=0;remoteEntry=remoteKey='';claiming=null;syncing=false;commands.clear();flight=Promise.resolve();remoteWas=false;ready=false;lastAccess=null;exiting=false;claimRetryAt=0;uid=account()?.id||null}
  function ensure(){if(uid!==account()?.id)clear();return permitted()}
  function request(action,args={}){
   const g=epoch,who=uid;
@@ -36,9 +36,9 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
  }
  function schedule(){
   clearTimeout(timer);timer=0;if(!permitted())return;
-  const remaining=lease-Date.now();const delay=owns()?remaining<=0?5000:Math.min(DEVICE_HEARTBEAT_MS,Math.max(500,remaining)):remote()?Math.min(realtime()?60000:30000,Math.max(500,remaining+50)):session?15000:120000;
+  const remaining=lease-Date.now();const pendingLocal=player.wantPlay&&!remote()&&(!owns()||remaining<=0);const delay=pendingLocal?Math.max(3000,claimRetryAt-Date.now()):owns()?remaining<=0?5000:Math.min(DEVICE_HEARTBEAT_MS,Math.max(500,remaining)):remote()?Math.min(realtime()?60000:30000,Math.max(500,remaining+50)):session?15000:120000;
   timer=setTimeout(()=>{timer=0;if(!ensure())return;
-   if(owns()&&player.wantPlay){void publish(true)}else void sync();
+   if(owns()&&player.wantPlay&&Date.now()<lease){void publish(true)}else if(player.wantPlay&&!remote())void claimLocal();else void sync();
   },delay)
  }
  function merge(d){
@@ -79,17 +79,28 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
  await player.load(t,[t],true,start,false);
  observe(true);return !!player.wantPlay
  }
- async function sync(){if(!ensure()||syncing)return;syncing=true;const g=epoch;try{await request('snapshot');if(!session&&player.wantPlay){await request('claim',{p_label:label()});if(owns())void publish();else if(remote())run(()=>player.suspend())}else if(owns())observe()}catch{schedule()}finally{if(g===epoch)syncing=false}}
+ async function sync(){if(!ensure()||syncing)return;syncing=true;const g=epoch;try{await request('snapshot');if(!session&&player.wantPlay)await claimLocal();else if(owns())observe()}catch{schedule()}finally{if(g===epoch)syncing=false}}
  function signal(record){if(record?.sender===id||!ensure())return;clearTimeout(signalTimer);signalTimer=setTimeout(()=>{signalTimer=0;void sync()},90)}
  async function command(type,value){if(!remote())return;try{await request('command',{p_command:{type,track:type==='select'||type==='enqueue'?value?.id:null,position:type==='seek'||type==='repeat'?Number(value)||0:0}})}catch(e){onNotice(e.message)}}
  function gate(type,value){if(internal||!ensure()||!remote())return false;if(type==='ended'||type==='playSource')return true;void command(type==='load'?'select':type,value);return true}
+ // A slow/unreachable control server is not a playback authorization
+ // failure. Claim in the background, but respect a confirmed remote lease.
+ function claimLocal(){
+  if(!ensure()||remote()||owns()&&Date.now()<lease)return Promise.resolve(null);
+  if(claiming)return claiming;
+  if(Date.now()<claimRetryAt){schedule();return Promise.resolve(null)}
+  const g=epoch;
+  const task=request('claim',{p_label:label()}).then(data=>{
+   if(g!==epoch)return null;claimRetryAt=0;if(owns()&&player.wantPlay)observe();return data;
+  }).catch(()=>{if(g===epoch){claimRetryAt=Date.now()+5000;schedule()}return null})
+  .finally(()=>{if(g===epoch&&claiming===task)claiming=null});
+  claiming=task;return task;
+ }
  function authorize(type,value){
   if(internal||!ensure())return true;
   if(remote()){void command(type==='load'?'select':'play',value);return false}
   if(owns()&&Date.now()<lease)return true;
-  const serial=++intentSerial;
-  if(!claiming){const g=epoch;claiming=request('claim',{p_label:label()}).finally(()=>{if(g===epoch)claiming=null})}
-  return claiming.then(()=>{if(serial!==intentSerial)return false;if(owns())return true;if(remote())void command(type==='load'?'select':'play',value);return false},e=>{onNotice(e.message||'No se pudo confirmar el reproductor activo');return false})
+  void claimLocal();return true;
  }
  async function execute(){if(executing||!owns()||!permitted())return;executing=true;const g=epoch;
   try{for(const c of session.commands||[]){if(g!==epoch||!owns())break;if(commands.has(c.id))continue;commands.add(c.id);if(commands.size>128)commands.delete(commands.values().next().value);

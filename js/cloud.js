@@ -1,6 +1,7 @@
 import {putUploadGenre,listUploadGenres,removeUploadGenres,getRecovery,putRecovery,readStartupLocal} from './database.js';
 import {config,sessionKey,jwtPayload,restoreConfig} from './config.js';
 import {createImportGenreResolver,uploadGenreReference} from './genre-sync.js';
+import {abortable,createPlaybackURLResolver} from './playback-source.js';
 const base=()=>config.supabaseUrl.replace(/\/$/,'');
 export const enabled=()=>!!(config.supabaseUrl&&config.supabaseKey&&config.workerUrl&&config.ownerId);
 let session=null,sessionChangedAt=0;
@@ -98,16 +99,16 @@ export async function signOut(){
 async function rest(method,query,body){const r=await fetch(base()+'/rest/v1/sonora_library'+query,{method,headers:{apikey:config.supabaseKey,Authorization:'Bearer '+await token(),'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:body?JSON.stringify(body):undefined});if(!r.ok)throw Error('Sincronización: HTTP '+r.status);return method==='GET'?r.json():null}
 export async function push(library){await rest('POST','?on_conflict=user_id',{user_id:account().id,data:library,updated_at:new Date().toISOString()})}
 export async function pull(){const rows=await rest('GET','?select=data&user_id=eq.'+encodeURIComponent(account().id));return rows[0]?.data||null}
-export async function audioURL(source){
+export async function audioURL(source,{signal,timeout=15000}={}){
  if(!source)throw Error('Archivo no disponible');
  if(!source.startsWith('r2:'))return new URL(source,document.baseURI).href;
  if(!config.workerUrl)throw Error('Configura el Worker de R2');
  const uid=account()?.id;if(!uid)throw Error('Inicia sesión para reproducir música.');
  const url=workerEndpoint('/sign');url.searchParams.set('key',source.slice(3));
- const request=access=>fetch(url,{headers:{Authorization:'Bearer '+access},cache:'no-store',signal:AbortSignal.timeout(15000)});
- let access=await token(),r=await request(access);
+ const request=access=>{const deadline=AbortSignal.timeout(timeout);return fetch(url,{headers:{Authorization:'Bearer '+access},cache:'no-store',signal:signal?AbortSignal.any([signal,deadline]):deadline})};
+ let access=await abortable(token(),signal),r=await request(access);
  if(r.status===401){
-  try{access=await token(access)}catch{throw Error('Tu sesión caducó. Cierra sesión e inicia nuevamente.')}
+  try{access=await abortable(token(access),signal)}catch(error){if(signal?.aborted)throw error;if(error?.code==='noise_reauth')throw Error('Tu sesión caducó. Cierra sesión e inicia nuevamente.');throw error}
   if(account()?.id!==uid)throw Error('La sesión cambió.');
   r=await request(access);
  }
@@ -130,6 +131,9 @@ export async function audioURL(source){
  if(signed.origin!==endpoint.origin||signed.pathname!=='/audio'||!signed.searchParams.has('sig'))throw Error('Respuesta de audio inválida.');
  return signed.href;
 }
+
+// Only interactive playback reuses signed URLs and waits through slow links.
+export const playbackAudioURL=createPlaybackURLResolver({sign:audioURL,scope:()=>account()?.id&&!sessionNeedsLogin()?JSON.stringify([sessionKey(),config.workerUrl,account().id]):''});
 
 
 function workerEndpoint(path){if(!config.workerUrl)throw Error('Configura el Worker de R2');return new URL(config.workerUrl.replace(/\/$/,'')+path)}

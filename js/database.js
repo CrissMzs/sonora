@@ -1,5 +1,16 @@
 let connection;
-const openDatabase=()=>connection??=new Promise((resolve,reject)=>{const r=indexedDB.open('sonora-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('audio',{keyPath:'id'});r.result.createObjectStore('state')};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+// WebKit can abort an IndexedDB open after the app wakes. Do not cache a
+// rejected promise or a closed connection for the lifetime of the PWA.
+function openDatabase(){
+ if(connection)return connection;
+ const opening=new Promise((resolve,reject)=>{
+  const r=indexedDB.open('sonora-v1',1);
+  r.onupgradeneeded=()=>{r.result.createObjectStore('audio',{keyPath:'id'});r.result.createObjectStore('state')};
+  r.onsuccess=()=>{const db=r.result;const invalidate=()=>{if(connection===opening)connection=null};db.onclose=invalidate;db.onversionchange=()=>{invalidate();db.close()};resolve(db)};
+  r.onerror=()=>reject(r.error||new DOMException('No se pudo abrir el almacenamiento','AbortError'));
+ });
+ connection=opening;opening.catch(()=>{if(connection===opening)connection=null});return opening;
+}
 async function tx(store,mode,fn){const d=await openDatabase();return new Promise((resolve,reject)=>{const t=d.transaction(store,mode);const r=fn(t.objectStore(store));t.oncomplete=()=>resolve(r.result);t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})}
 export const getAudio=id=>tx('audio','readonly',s=>s.get(id));
 export const allAudio=()=>tx('audio','readonly',s=>s.getAll());
