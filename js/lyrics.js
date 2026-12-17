@@ -96,15 +96,17 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
  }}):null;
  function shareAvailable(value){sharing?.available(value);if(inlineShare)inlineShare.disabled=!value||!sharing}
  inlineShare?.addEventListener('click',()=>sharing?.open());
- const downloadButton=panel.querySelector('[data-lyric-download]'),downloadIcon=downloadButton?.querySelector('use'),openButton=panel.querySelector('[data-lyric-open]');
+ const downloadButtons=[panel,full].filter(Boolean).map(view=>view.querySelector('[data-lyric-download]')).filter(Boolean),openButton=panel.querySelector('[data-lyric-open]');
  const confirmButton=downloadDialog?.querySelector('[data-lyric-confirm]'),description=downloadDialog?.querySelector('[data-lyric-description]'),result=downloadDialog?.querySelector('[data-lyric-result]'),heading=downloadDialog?.querySelector('h2');
  function paintDownload(){
-  if(!downloadButton)return;
   const label=downloaded?'Eliminar letra descargada':'Descargar letra';
-  downloadButton.disabled=!song||!localChecked||working||(!downloaded&&!hasLyricText(record));
-  downloadButton.setAttribute('aria-label',label);downloadButton.title=label;
-  downloadButton.classList.toggle('downloaded',downloaded);
-  downloadIcon?.setAttribute('href',downloaded?'#i-check':'#i-download');
+  const disabled=!song||!localChecked||working||(!downloaded&&!hasLyricText(record));
+  // Every member uses the same device-local download, regardless of account role.
+  for(const button of downloadButtons){
+   button.disabled=disabled;button.setAttribute('aria-label',label);button.title=label;
+   button.classList.toggle('downloaded',downloaded);
+   button.querySelector('use')?.setAttribute('href',downloaded?'#i-check':'#i-download');
+  }
  }
  function setWorking(value){
   working=value;if(confirmButton)confirmButton.disabled=value;
@@ -143,7 +145,7 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   }catch(e){result.textContent=e?.message||'No se pudo guardar el cambio en este dispositivo.'}
   finally{setWorking(false);sync()}
  }
- downloadButton?.addEventListener('click',e=>{e.stopPropagation();openDownload()});
+ for(const button of downloadButtons)button.addEventListener('click',e=>{e.stopPropagation();openDownload()});
  openButton?.addEventListener('click',e=>{e.stopPropagation();open()});
  confirmButton?.addEventListener('click',()=>void confirmDownload());
  for(const button of downloadDialog?.querySelectorAll('[data-lyric-cancel]')||[])button.addEventListener('click',()=>{if(!working)downloadDialog.close()});

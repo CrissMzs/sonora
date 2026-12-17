@@ -1189,6 +1189,10 @@ button.download-busy:disabled{opacity:1;cursor:default;color:var(--accent)}
 #lyrics-full .lyrics-full-controls .lyric-k-full svg{width:21px;height:21px;stroke-width:1.8}
 #lyrics-full .lyrics-full-controls .lyric-k-full.active{background:#ffffff55;color:#fff}
 #lyrics-full .lyrics-full-controls .lyric-k-full[hidden]{display:none!important}
+#lyrics-full .lyrics-full-controls .lyric-download-full{grid-column:3;grid-row:1;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:#ffffff20;color:inherit;padding:0}
+#lyrics-full .lyrics-full-controls .lyric-download-full svg{width:21px;height:21px;stroke-width:2}
+#lyrics-full .lyrics-full-controls .lyric-download-full.downloaded{background:#ffffff44;color:var(--wave-line)}
+#lyrics-full .lyrics-full-controls .lyric-download-full:disabled{opacity:.4}
 
 /* Long-press extension: visually joins the magic button while remaining
    outside the clipped artwork / lyric card. No extra persistent UI. */
