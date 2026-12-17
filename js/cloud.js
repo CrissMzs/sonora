@@ -270,9 +270,10 @@ export async function storageUsagePage(cursor,signal){
  if(r.status===404||r.status===405)throw Error('Actualiza el Worker de Cloudflare para consultar el almacenamiento R2.');
  if(!r.ok)throw await workerFailure(r);return r.json();
 }
-export async function checkAlbumEditWorker(){
- const r=await fetch(workerEndpoint('/health'),{cache:'no-store'});
- if(!r.ok||(await r.json()).albumEditVersion!==1)throw Error('Actualiza cloud/worker.js en Cloudflare para editar álbumes.');
+export async function checkAlbumEditWorker(moderator=false){
+ const r=await fetch(workerEndpoint('/health'),{cache:'no-store',signal:AbortSignal.timeout(10000)});
+ const health=r.ok?await r.json():{};
+ if(health.albumEditVersion!==1||moderator&&health.artworkEditVersion!==1)throw Error('Actualiza cloud/worker.js en Cloudflare para editar álbumes.');
 }
 export async function spotifyArtwork(url,signal){
  const u=workerEndpoint('/spotify-artwork');u.searchParams.set('url',url);
@@ -311,7 +312,7 @@ export async function cleanBucket(confirm,onProgress){
 export async function publicRelease(params,source='musicbrainz'){
  if(!['musicbrainz','itunes','deezer'].includes(source))throw Error('Fuente no válida');
  const u=workerEndpoint('/'+source);for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
- const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},cache:'no-store'});
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},cache:'no-store',signal:AbortSignal.timeout(20000)});
  if(!r.ok){const err=await workerFailure(r);err.status=r.status;if((r.status===404||r.status===405)&&!params.release)err.message='Actualiza el Worker a sonora-upload-v9 para consultar el catálogo alternativo.';throw err}
  return r.json();
 }
@@ -349,7 +350,8 @@ export async function saveArtistPhoto(name,blob,source,credit,signal,replace=fal
 }
 
 export async function artistPhotoChoices(name,signal,page=0){
- const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);u.searchParams.set('choices','2');u.searchParams.set('page',String(page));
+ await checkAlbumEditWorker(true);
+ const u=workerEndpoint('/artist-photo');u.searchParams.set('name',name);u.searchParams.set('choices','2');u.searchParams.set('provider','deezer');u.searchParams.set('page',String(page));
  const r=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});
  if(!r.ok){
   const err=await workerFailure(r);
@@ -360,10 +362,10 @@ export async function artistPhotoChoices(name,signal,page=0){
   throw err;
  }
  if(!r.headers.get('Content-Type')?.includes('application/json'))throw Error('Despliega el Worker de fotos v7.');
- const data=await r.json();if(!Array.isArray(data.choices)||!Object.hasOwn(data,'nextPage'))throw Error('Despliega el Worker de fotos v7.');
+ const data=await r.json();if(data.provider!=='deezer')throw Error('Actualiza el Worker de Cloudflare para buscar exclusivamente en Deezer.');if(!Array.isArray(data.choices)||!Object.hasOwn(data,'nextPage'))throw Error('Despliega el Worker de fotos v7.');
  return {providers:data.providers&&typeof data.providers==='object'?data.providers:{},warning:String(data.warning||''),unverified:!!data.unverified,nextPage:Number.isInteger(data.nextPage)&&data.nextPage>page?data.nextPage:null,choices:data.choices.slice(0,60).flatMap(x=>{
   try{
-   if(typeof x.source!=='string')return [];
+   if(typeof x.source!=='string'||!x.current&&!/^https:\/\/(?:www\.)?deezer\.com\/artist\/\d+$/.test(x.source))return [];
    const validArt=v=>{try{const u=new URL(v);if(u.protocol!=='https:'||u.username||u.password||u.port||u.search||u.hash)return false;
     return (['www.theaudiodb.com','theaudiodb.com','r2.theaudiodb.com'].includes(u.hostname)&&/^\/images\/media\/artist\/(?:thumb|widethumb|fanart)\/[a-z0-9._-]+\.(?:jpg|jpeg|png|webp)(?:\/(?:medium|small))?$/i.test(u.pathname))||(['assets.fanart.tv','static.fanart.tv','fanart.tv','www.fanart.tv'].includes(u.hostname)&&/^\/(?:fanart|preview)\/music\/[a-f0-9-]{36}\/(?:artistthumb|artistbackground|artist4kbackground)\/[^/]+\.(?:jpg|jpeg|png|webp)$/i.test(u.pathname))
    }catch{return false}};

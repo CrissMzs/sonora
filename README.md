@@ -1,4 +1,8 @@
-# Nøise 4.2.4
+# Nøise 4.2.5
+
+- Búsqueda de portadas y fotos exclusivamente en Deezer. Administradores y moderadores pueden publicar y reemplazar imágenes; solo el propietario cambia nombres de álbumes. Actualiza el Worker (`artworkEditVersion:1`).
+
+## Nøise 4.2.4
 
 - Chat estable con seguimiento al final, historial al reconectar, borradores en memoria y recuperación de errores. No requiere cambios en R2 ni Supabase.
 
@@ -1260,7 +1264,7 @@ Cinco historias con artistas ordenados por tiempo escuchado y canciones por repr
 El resumen utiliza doce paletas por mes, coherentes entre la portada y las cinco historias. Cada apertura comienza la canción del mes en una posición aleatoria estrictamente anterior a la mitad de su duración, evitando repetir la última posición de esa canción durante la sesión. El gesto de mantener pulsado sigue funcionando sin texto de ayuda.
 
 ### Edición de álbumes
-El propietario puede abrir el icono de fotografía del álbum para buscar portadas (Deezer/iTunes), subir una imagen o editar el nombre. La nueva imagen se almacena una sola vez por hash; las referencias de las canciones del álbum se actualizan sin borrar portadas antiguas ni cambiar el audio. Se actualizan las copias descargadas, y el catálogo sincroniza los cambios en los demás dispositivos. Despliega cloud/worker.js: /health debe indicar albumEditVersion:1. Las escrituras R2 son por pista, no una transacción colectiva; si falla una se informa qué canciones quedaron pendientes. No se fusionan automáticamente álbumes con el mismo nombre y artista.
+El propietario y los moderadores pueden abrir el icono de fotografía del álbum para buscar portadas en Deezer y subir o reemplazar una imagen. Solo el propietario puede editar el nombre. La nueva imagen se almacena una sola vez por hash; las referencias de las canciones del álbum se actualizan sin borrar portadas antiguas ni cambiar el audio. Se actualizan las copias descargadas, y el catálogo sincroniza los cambios en los demás dispositivos. Despliega cloud/worker.js: /health debe indicar albumEditVersion:1. Las escrituras R2 son por pista, no una transacción colectiva; si falla una se informa qué canciones quedaron pendientes. No se fusionan automáticamente álbumes con el mismo nombre y artista.
 
 ### Administración del almacenamiento
 Perfil → Administración → Almacenamiento (solo propietario). El Worker debe informar storageUsageVersion:1 en /health. Consulta paginada de los tamaños de todos los objetos del bucket, sin leer su contenido, con desglose y referencia gratuita Standard de 10 GB-mes por cuenta. La barra representa el tamaño actual, no facturación ni un límite de capacidad. La consulta se reutiliza durante un minuto y puede actualizarse manualmente. Los módulos de almacenamiento y mantenimiento se separan de Audio y descargas. Los colaboradores conservan la gestión local en Centro de descargas.

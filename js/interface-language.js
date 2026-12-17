@@ -1000,7 +1000,8 @@ Archivo de configuración demasiado grande.|Configuration file too large.
 Archivo temporal eliminado de R2|Temporary file removed from R2
 Balance de artistas|Artist balance
 Buscando fotografías de|Searching for photos of
-Buscando portadas en Deezer y Apple Music…|Searching covers on Deezer and Apple Music…
+Buscando portadas en Deezer…|Searching covers on Deezer…
+Buscar en Deezer|Search on Deezer
 Canciones en cola o aprobación|Songs queued or awaiting approval
 Canción sin descargar|Song not downloaded
 Catálogo no disponible|Catalog unavailable
