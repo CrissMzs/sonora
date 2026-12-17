@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'4.2.7',changes:Object.freeze(['Fotos de artistas: descarga automática de Deezer al entrar, publicación compartida en R2 y recuperación de intentos fallidos.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'4.2.8',changes:Object.freeze(['Chat más compacto con acciones circulares en la barra superior y mensajes de música integrados.','Compositor de mensajes renovado y cierre automático del reproductor al compartir una canción con un amigo.'])});

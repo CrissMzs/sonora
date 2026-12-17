@@ -30,7 +30,10 @@ test('old listening statistics remain a fallback and output only bounded IDs',()
 const app=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
 const sql=readFileSync(new URL('../cloud/playlist-blend-invitations.sql',import.meta.url),'utf8');
 test('only chat initiates Blend and pair merge requires both consents',()=>{
- assert.equal((app.match(/data-action="blend-open"/g)||[]).length,1);
+ const index=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.equal(((app+index).match(/data-action="blend-open"/g)||[]).length,1);
+ assert.match(index,/id="chat-top-actions"[^>]*hidden/);
+ assert.match(app,/peer=route\.startsWith\('chat:'\)\?root\.querySelector\('#chat-form'\)\?\.dataset\.peer/);
  assert.match(app,/function openChatBlend\(peer,action='status',invitationId=null\)\{\s*if\(route!=='chat:'\+peer/);
  assert.match(sql,/if not \(pair\.consent_a and pair\.consent_b\)/);
  assert.match(sql,/tracks=result,candidates_a=null,candidates_b=null/);

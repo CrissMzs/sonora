@@ -100,3 +100,25 @@ test('sending a different message does not destroy the pending retry identity',a
  assert.equal(await chat.submit(peer,'Dos','',{preserveDraft:true}),true);assert.equal(chat.text(peer),'Uno');tick();
  assert.equal(await chat.submit(peer,'Uno'),true);assert.deepEqual(sent[0],sent[2])
 });
+
+test('chat actions are in the main header and song references have an unwrapped music card',()=>{
+ const app=readFileSync(new URL('../js/app.js',import.meta.url),'utf8'),index=readFileSync(new URL('../index.html',import.meta.url),'utf8'),css=readFileSync(new URL('../css/styles.css',import.meta.url),'utf8');
+ const actions=index.slice(index.indexOf('id="chat-top-actions"'),index.indexOf('id="artist-photo-sync"'));
+ for(const action of ['chat-refresh','blend-open','profile-open-chat-peer'])assert.match(actions,new RegExp('data-action="'+action+'"'));
+ const page=app.slice(app.indexOf('function chatPage()'),app.indexOf('let chatBlend='));
+ assert.doesNotMatch(page,/chat-blend-heading|inline-buttons/);
+ assert.match(page,/rows="1"/);assert.match(page,/chat-compose-pill/);
+ assert.match(app,/media\?' media-message'/);assert.match(css,/\.noise-chat-bubble\.media-message\{[^}]*background:none;border:0/);
+ assert.match(app,/syncChatComposer\(form,c\)/);
+});
+test('selecting a friend with a song draft closes the expanded player before opening chat',()=>{
+ const app=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
+ const source=app.slice(app.indexOf("if(a==='open-chat'||a==='chat-select')"),app.indexOf("if(a==='chat-latest')"));
+ const run=new Function('a','id','chatPickRef','social','chatStore','close','go','parseReference','$','playerSheet','notify',source);
+ const calls=[],friends={info:()=>({people:[{user_id:peer,is_friend:true}]})},store={setDraft:(id,ref)=>calls.push(['draft',id,ref])};
+ run('chat-select',peer,'song-reference',friends,store,()=>calls.push('dialog'),r=>calls.push(r),()=>({kind:'song'}),()=>({hidden:false}),{close:()=>calls.push('player')},()=>assert.fail());
+ assert.deepEqual(calls,[['draft',peer,'song-reference'],'dialog','player','chat:'+peer]);
+ calls.length=0;
+ run('chat-select',peer,'playlist-reference',friends,store,()=>calls.push('dialog'),r=>calls.push(r),()=>({kind:'playlist'}),()=>({hidden:false}),{close:()=>calls.push('player')},()=>assert.fail());
+ assert.deepEqual(calls,[['draft',peer,'playlist-reference'],'dialog','chat:'+peer]);
+});

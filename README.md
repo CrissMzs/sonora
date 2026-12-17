@@ -1,4 +1,8 @@
-# Nøise 4.2.7
+# Nøise 4.2.8
+
+- Chat compacto: acciones circulares en la cabecera, mensajes y tarjetas musicales sin burbuja exterior, compositor adaptable al teclado y cierre del reproductor al compartir una canción por chat.
+
+## Nøise 4.2.7
 
 - Al entrar en la ficha de un artista, cualquier miembro puede descargar su foto de Deezer y publicarla en R2. Se recuperan intentos fallidos y se mantienen la comprobación diaria y los reemplazos manuales. Actualiza el Worker (`artistPhotoVersion:12`).
 
