@@ -44,3 +44,16 @@ test('iOS cleanup after the native ramp starts never seeks or restarts the audib
  p.bufferTail=tail;p.stopBufferTail();await Promise.resolve();
  assert.equal(tail.nativeCommitted,true);assert.equal(p.bufferTail,null);assert.equal(p.pendingPosition,null);assert.equal(writes,0);assert.equal(plays,0);assert.equal(p.position,31.4);
 });
+
+
+test('PCM chain can prepare early but never starts a third overlapping transition',()=>{
+ const p=fixture(),next={id:'b',queueId:'b',duration:180};let prepared=0,started=0;
+ Object.assign(p,{queue:[p.track,next],index:0,wantPlay:true,singleMedia:true,crossfade:0,context:{state:'running',baseLatency:0},
+  audio:{getAttribute:()=>null,paused:true,seeking:false,currentTime:0},bufferTail:{pcmOwner:true,rateMix:true,steady:false,paused:false,duration:250,position:()=>234},
+  nextIndex:()=>1,prepareSingleCrossfade(){prepared++},startSingleCrossfade(){started++}});
+ p.tickEffects();assert.equal(prepared,1);assert.equal(started,0);
+ const mix=p.transitionFor(next),key=p.generation+'|'+next.queueId+'|'+JSON.stringify(mix);
+ p.fadePending={key,track:next,mix,ready:true,starting:false,tail:{duration:250},incoming:{duration:180,buffer:{}}};
+ p.tickEffects();assert.equal(started,0);
+ p.bufferTail.steady=true;p.tickEffects();assert.equal(started,1);
+});

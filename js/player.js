@@ -1,4 +1,4 @@
-import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,fitsTailDecodeBudget,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio,iosStablePCM,iosPrecisePCM} from './audio-preferences.js';
+import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio,iosStablePCM,iosPrecisePCM} from './audio-preferences.js';
 import {normalizeMix,scheduleMixCurve,mixWindow,mixRemaining,mixSourceElapsed,scheduleMixRate,MIX_RATE_RETURN,finishMixGain,MIX_EDGE_RAMP} from './playlist-mix.js';
 import {getAudio as storedAudio} from './database.js';
 import {guestStorage} from './guest-storage.js';
@@ -196,7 +196,7 @@ export class Player extends EventTarget{
   if(this.noiseKActive()||this.shareBarrier||!this.fadeEnabled()||this.loading||this.repeat===2){if(this.fadePending)this.cancelCrossfade();return}
   if(!this.wantPlay){if(this.fadePending&&!this.preservePreparedMix())this.cancelCrossfade();return}
   // A temporary pause, seek or suspended context must not throw away a prepared song.
-  const owner=this.bufferTail?.pcmOwner&&this.bufferTail.steady&&!this.bufferTail.paused?this.bufferTail:null;
+  const owner=this.bufferTail?.pcmOwner&&!this.bufferTail.paused?this.bufferTail:null;
   if((!owner&&(this.audio.paused||this.audio.seeking))||this.context?.state!=='running')return;
   if(this.fadeTail||(this.bufferTail&&!owner)||this.nativeMixRate||Date.now()<this.seekHoldUntil||Date.now()<this.nativeSeekUntil)return;
   const position=owner?owner.position():this.audio.currentTime,duration=this.duration,remaining=duration-position;
@@ -210,6 +210,7 @@ export class Player extends EventTarget{
   if(!track||index===this.index||!this.isPlayable(track)){if(this.fadePending)this.cancelCrossfade();return}
   if(this.fadePending&&this.fadePending.key!==key)this.cancelCrossfade();
   if(!this.fadePending){if(this.fadeFailed!==key&&!this.fadePrime&&!this.tailDecodeInFlight)void ((this.singleMedia||this.androidDecodedMix(mix))?this.prepareSingleCrossfade(track,key,mix):this.prepareCrossfade(track,key,mix));return}
+  if(owner&&!owner.steady)return;
   const item=this.fadePending,preciseIOS=(this.singleMedia||item.decodedAndroid)&&item.mix&&item.incoming?.buffer,lead=this.singleMedia?Math.min(seconds*.35,iosFadeLead(this.iosHandoffEstimate,this.context.baseLatency)):0;
   const mark=preciseIOS?mixWindow(item.mix,(item.tail.duration??item.tail.start+item.tail.buffer.duration),item.incoming.duration).outStart:null;
   const toMark=preciseIOS?mark-position:Infinity;
@@ -263,7 +264,7 @@ export class Player extends EventTarget{
  }
  async prepareSingleCrossfade(track,key,mix=null){
   const item={key,track,mix,generation:this.generation,from:this.audio,ready:false,starting:false,url:null,blob:null,abort:new AbortController(),decodedAndroid:this.androidDecodedMix(mix)};this.fadePending=item;
-  const owner=this.singleMedia&&this.bufferTail?.pcmOwner&&this.bufferTail.steady?this.bufferTail:null;
+  const owner=this.singleMedia&&this.bufferTail?.pcmOwner&&!this.bufferTail.paused?this.bufferTail:null;
   item.fromPCM=owner;
   const valid=()=>this.fadePending===item&&this.generation===item.generation&&this.audio===item.from&&(!owner||this.bufferTail===owner);
   try{
@@ -295,7 +296,7 @@ export class Player extends EventTarget{
    }
    if(!valid())return;
    if(mix)this.sourceBlob=blob;
-   this.tailDecodeInFlight=true;let tail;try{const w=mix?mixWindow(mix,this.duration,Number(track.duration)||Infinity):null;if(w&&(this.duration>480||blob.size>16*1024*1024||!fitsTailDecodeBudget(this.duration,ctx.sampleRate))){
+   this.tailDecodeInFlight=true;let tail;try{const w=mix?mixWindow(mix,this.duration,Number(track.duration)||Infinity):null;if(w){
      const decoded=await decodeMixAudio(ctx,blob,this.duration,item.abort.signal);if(!valid())return;
      const actual=mixWindow(mix,decoded.duration,Number(track.duration)||Infinity);
      tail=await sliceMixAudio(ctx,decoded,actual.outStart-3,actual.outStart+actual.duration*mix.outRate+36,item.abort.signal);
@@ -314,7 +315,15 @@ export class Player extends EventTarget{
   if(!blob)blob=await this.preloadMixBlob(item,item.src);
   if(item.abort.signal.aborted)throw Error('Mix cancelled');
   if(!item.blob){item.blob=blob;item.url=URL.createObjectURL(blob);item.src=item.url}
-  const decoded=await decodeMixAudio(ctx,blob,Number(item.track.duration),item.abort.signal,this.singleMedia?{maxBytes:IOS_MIX_PCM_BUDGET}:undefined);
+  let maxBytes=IOS_MIX_PCM_BUDGET;
+  if(this.singleMedia&&item.fromPCM&&!item.fromPCM.steady){
+   const owner=item.fromPCM,retained=new Set([owner.buffer,...(owner.outgoing?.nodes||[]).map(n=>n.buffer)].filter(Boolean));
+   const occupied=[...retained].reduce((sum,b)=>sum+(Number(b.length)||0)*(Number(b.numberOfChannels)||2)*4,0);
+   const available=Math.min(IOS_MIX_PCM_BUDGET,2*IOS_MIX_PCM_BUDGET-occupied),minimum=Math.max(16*1024*1024,(Number(item.track.duration)||0)*8000*8);
+   if(available>=minimum)maxBytes=available;
+   else while(!owner.steady){if(item.abort.signal.aborted||this.bufferTail!==owner)throw Error('Mix cancelled');await new Promise(r=>setTimeout(r,50))}
+  }
+  const decoded=await decodeMixAudio(ctx,blob,Number(item.track.duration),item.abort.signal,this.singleMedia?{maxBytes}:undefined);
   if(this.singleMedia)return fullIOSMixReference(decoded);
   const actual=mixWindow(item.mix,item.tail?.duration??this.duration,decoded.duration);
   return sliceMixAudio(ctx,decoded,actual.inStart-.25,actual.inStart+actual.duration*item.mix.inRate+MIX_RATE_RETURN+10,item.abort.signal);
@@ -445,7 +454,7 @@ export class Player extends EventTarget{
     const out=tail.outgoing;for(const n of out.nodes){try{n.onended=null}catch{}try{n.stop?.()}catch{}try{n.disconnect?.()}catch{}}
     const inc=tail.incoming;tail.nodes=[...inc.nodes,tail.master];tail.node=inc.node;tail.gain=inc.gain;tail.bass=inc.filter;tail.steady=true;tail.settleAt=null;tail.outgoing=null;tail.outgoingMaster=null;
    }
-   if(tail.steady)this.tickEffects();
+   this.tickEffects();
   },200);
  }
  // Pause/seek on the one PCM owner. Neither of these operations unmutes the

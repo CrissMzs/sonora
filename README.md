@@ -1,4 +1,8 @@
-# Nøise 4.2.11
+# Nøise 4.2.12
+
+- Mezclas con marcas de entrada y salida en toda la canción y controles de tiempo exactos. Las mezclas consecutivas respetan al menos cinco segundos desde la entrada y el final de la transición anterior, incluida la recuperación de velocidad. En iOS se prepara el siguiente PCM anticipadamente sin iniciar dos mezclas simultáneas.
+
+## Nøise 4.2.11
 
 - La reproducción local no espera la confirmación de control remoto. Los enlaces de audio se reintentan ante fallos transitorios. La cola automática avanza a canciones descargadas ante una conexión degradada, sin alterar la lista.
 

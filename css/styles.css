@@ -2424,3 +2424,11 @@ body.chat-route .main,body.chat-route #view{min-height:0;overscroll-behavior:non
 .cover-mix-rays{position:absolute;z-index:0;pointer-events:none;inset:-35%;opacity:calc(var(--mix-light-opacity) * .8);background:conic-gradient(from 10deg at 50% 50%,transparent 0deg,#fff0 17deg,#fff3 27deg,#fff0 36deg,transparent 59deg,#fff2 70deg,transparent 84deg,transparent 128deg,#fff3 140deg,transparent 151deg,transparent 198deg,#fff2 210deg,transparent 222deg,transparent 260deg,#fff3 271deg,transparent 287deg,transparent 320deg,#fff2 333deg,transparent 347deg);mask-image:radial-gradient(ellipse,#000 0%,#000 30%,transparent 68%);transform:rotate(var(--mix-light-angle));will-change:transform,opacity;filter:blur(4px)}
 :root[data-disable-general-motion=true] .cover-mix-rays{display:none}
 @media(prefers-reduced-motion:reduce){.cover-mix-rays{display:none}}
+
+/* Precise, full-track source marks in the mix editor. */
+.mix-mark-card .mix-point-controls{margin-top:0;border:0}
+.mix-mark-card .mix-point-controls label{display:flex;align-items:center;justify-content:space-between;margin:10px 0 4px}
+.mix-mark-card input[data-mark]{width:7.5rem;max-width:48%;min-width:0;border:1px solid var(--line);border-radius:10px;padding:8px 9px;background:var(--soft);color:var(--text);font:inherit;text-align:right;font-variant-numeric:tabular-nums}
+.mix-mark-card input[type=range]{display:block;margin:4px 0 14px}
+.mix-mark-card [data-chain-limit]{display:block;line-height:1.5}
+.mix-mark-card [data-chain-limit][hidden]{display:none}
