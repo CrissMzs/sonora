@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {blendCandidates} from '../js/noise-blend.js';
+import {blendCandidates,blendInviteText,blendInviteId,blendInvitationRows} from '../js/noise-blend.js';
 import {setPlaylistVisibility,mergePlaylistVisibility} from '../js/playlist-visibility.js';
+import {createChatStore} from '../js/social-chat.js';
 
 const today=new Date().toISOString().slice(0,10);
 const pool=[
@@ -27,12 +28,14 @@ test('old listening statistics remain a fallback and output only bounded IDs',()
  assert.equal(blendCandidates(tracks,[],tracks.map(t=>t.id)).length,5);
 });
 const app=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
-const sql=readFileSync(new URL('../cloud/playlist-blend-r2-adn.sql',import.meta.url),'utf8');
+const sql=readFileSync(new URL('../cloud/playlist-blend-invitations.sql',import.meta.url),'utf8');
 test('only chat initiates Blend and pair merge requires both consents',()=>{
  assert.equal((app.match(/data-action="blend-open"/g)||[]).length,1);
- assert.match(app,/function openChatBlend\(peer\)\{\s*if\(route!=='chat:'\+peer/);
+ assert.match(app,/function openChatBlend\(peer,action='status',invitationId=null\)\{\s*if\(route!=='chat:'\+peer/);
  assert.match(sql,/if not \(pair\.consent_a and pair\.consent_b\)/);
  assert.match(sql,/tracks=result,candidates_a=null,candidates_b=null/);
+ assert.match(sql,/pair.invitation_id is distinct from p_invitation_id/);
+ assert.match(sql,/p_action in \('accept','reject'\) and pair.inviter is distinct from p_peer/);
 });
 test('existing playlists default private and only public playlists appear in own profile',()=>{
  assert.match(app,/const visible=p\.isPublic===true/);
@@ -46,4 +49,25 @@ test('stale offline edits never reopen a newer private playlist',()=>{
  const merged=mergePlaylistVisibility(current,{...old,name:'Edited offline'});
  assert.equal(merged.name,'Edited offline');assert.equal(merged.isPublic,false);assert.equal(merged.visibilityUpdatedAt,200);
  assert.equal(mergePlaylistVisibility(current,setPlaylistVisibility({...current},true,300)).isPublic,true);
+});
+
+test('authoritative invitation appears in chat even without the R2 notice, never as duplicate',()=>{
+ const uid='11111111-1111-1111-1111-111111111111',peer='22222222-2222-2222-2222-222222222222',id='33333333-3333-3333-3333-333333333333';
+ const snap={invitation_id:id,inviter:peer,requested_at:100,status:'invited'};
+ assert.equal(blendInviteId(blendInviteText(id)),id);
+ assert.equal(blendInvitationRows([],snap,uid,peer)[0].blend.status,'invited');
+ const notice={id:'m',text:blendInviteText(id),from:peer,to:uid,ts:110,ref:''};
+ const duplicate={...notice,id:'other',ts:115};
+ assert.equal(blendInvitationRows([notice,duplicate],snap,uid,peer).length,1);
+ assert.equal(blendInvitationRows([notice],{...snap,status:'rejected'},uid,peer)[0].blend.status,'rejected');
+ const fake={...notice,from:uid,to:peer};
+ assert.equal(blendInvitationRows([fake],snap,uid,peer).find(x=>x.id==='m').blend,undefined);
+ assert.equal(blendInvitationRows([notice],null,uid,peer)[0].blend,undefined);
+});
+
+test('sending a Blend invitation leaves a drafted music attachment untouched',async()=>{
+ const uid='11111111-1111-1111-1111-111111111111',peer='22222222-2222-2222-2222-222222222222',id='33333333-3333-3333-3333-333333333333',attachment='T-'+id;
+ const chat=createChatStore({scope:()=>uid,account:()=>uid,allowed:()=>true,friend:()=>true,history:async()=>({messages:[]}),send:async(to,m)=>({message:{...m,from:uid,to}}),makeId:()=>id});
+ chat.setDraft(peer,attachment);assert.equal(await chat.submit(peer,blendInviteText(id),'',{preserveDraft:true}),true);
+ assert.equal(chat.draft(peer),attachment);assert.equal(chat.info(peer).rows[0].text,blendInviteText(id));
 });

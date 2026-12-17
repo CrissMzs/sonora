@@ -579,9 +579,9 @@ export async function flushUploadGenres(){
 export async function deezerCatalog(path,{q='',index=0,signal}={}){const u=workerEndpoint('/deezer-catalog');u.searchParams.set('path',path);u.searchParams.set('index',String(index));if(q)u.searchParams.set('q',q);const response=await fetch(u,{headers:{Authorization:'Bearer '+await token()},signal,cache:'no-store'});if(!response.ok){const e=await workerFailure(response);e.status=response.status;e.retryAfter=response.headers.get('Retry-After');if(response.status===404)e.message='Actualiza el Worker para consultar Deezer.';throw e}return response.json()}
 
 // Each consenting client ranks with its existing local ADN; the server combines IDs only.
-export async function blendChat(peer,action='status',signal,candidates=[]){
+export async function blendChat(peer,action='status',signal,candidates=[],invitationId=null){
  const uid=account()?.id;if(!uid)throw Error('Inicia sesión para crear un Blend.');
- const send=access=>fetch(base()+'/rest/v1/rpc/noise_blend_chat',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({p_peer:peer,p_action:action,p_candidates:candidates}),signal,cache:'no-store'});
+ const send=access=>fetch(base()+'/rest/v1/rpc/noise_blend_invitation',{method:'POST',headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({p_peer:peer,p_action:action,p_candidates:candidates,p_invitation_id:invitationId}),signal,cache:'no-store'});
  let access=await token(),r=await send(access);if(r.status===401&&account()?.id===uid){access=await token(access);r=await send(access)}
  if(account()?.id!==uid)throw Error('La sesión cambió');
  if(!r.ok)throw Error(r.status===403?'Blend solo está disponible entre amigos.':r.status===404?'Falta actualizar la configuración de Nøise Blend en Supabase.':'No se pudo consultar el Blend. Intenta nuevamente.');

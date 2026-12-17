@@ -59,7 +59,7 @@ export function createChatStore({scope,account,allowed,friend,history,send,onCha
   finally{clearTimeout(timer);if(g===epoch&&c.controller===controller){c.controller=null;c.loading=false;c.request=null;notify(peer)}}})();
   c.request=task;return task
  }
- async function submit(peer,text,ref=''){
+ async function submit(peer,text,ref='',{preserveDraft=false}={}){
   resetScope();if(!validPeer(peer)||!allowed())throw Error('Necesitas conexión y una amistad activa.');
   const c=conversation(peer);if(c.sending)return false;
   const body=String(text||'').trim(),parsed=ref?parseReference(ref):null,code=parsed?referenceCode(parsed.kind,parsed.id):'';
@@ -69,7 +69,7 @@ export function createChatStore({scope,account,allowed,friend,history,send,onCha
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
   try{const r=await send(peer,pending,controller.signal);if(g!==epoch||scope()!==identity||!validPeer(peer))return false;
    if(!validChatMessage(r?.message,uid,peer)||r.message.from!==uid||r.message.id!==pending.id)throw Error('No se pudo confirmar el mensaje.');
-   c.rows=mergeChatMessages(c.rows,[r.message],uid,peer);c.retry=null;drafts.delete(peer);if(r.realtime===false)c.notice='Mensaje guardado. Se verá al abrir o reconectar la conversación.';return true
+   c.rows=mergeChatMessages(c.rows,[r.message],uid,peer);c.retry=null;if(!preserveDraft)drafts.delete(peer);if(r.realtime===false)c.notice='Mensaje guardado. Se verá al abrir o reconectar la conversación.';return true
   }catch(e){if(g===epoch)c.error=e.message||'No se pudo enviar. Reintenta el mismo mensaje.';return false}
   finally{clearTimeout(timer);if(g===epoch){c.sending=false;notify(peer)}}
  }
