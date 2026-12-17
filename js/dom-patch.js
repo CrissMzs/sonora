@@ -1,7 +1,7 @@
 import {originalInterfaceText} from './interface-language.js';
 // Reconcile the small mounted DOM, not the full catalog. Stable elements (and
 // especially decoded images) stay connected when metadata or list rows change.
-const identityAttrs=['id','data-social-user','data-friend-id','data-integrated-row','data-track-row','data-car-track','data-job-id','data-queue-row','data-hero','data-nav','data-car-group','data-artist-photo','data-artist-photo-credit'];
+const identityAttrs=['id','data-social-user','data-friend-id','data-integrated-row','data-track-row','data-car-track','data-job-id','data-chat-message','data-queue-row','data-hero','data-nav','data-car-group','data-artist-photo','data-artist-photo-credit'];
 export function nodeIdentity(node){
  if(node.nodeType!==1)return '#'+node.nodeType;
  const tag=node.namespaceURI+'|'+node.localName;
@@ -28,6 +28,7 @@ function syncAttributes(node,next){
 function patchNode(node,next,options){
  if(node.nodeType!==1){if(node.nodeValue!==next.nodeValue)node.nodeValue=next.nodeValue;return}
  if(isMountedVirtual(node,next,options.preserveVirtual))return;
+ if(options.preserveChatThread&&node.id==='chat-thread'&&next.id===node.id)return;
  // Animated artwork owns its video in a dedicated slot; keep it mounted across unrelated metadata refreshes.
  if(node.hasAttribute('data-noise-motion-slot')&&next.hasAttribute('data-noise-motion-slot')&&node.dataset.motionArtist===next.dataset.motionArtist&&node.dataset.motionAlbum===next.dataset.motionAlbum)return;
  syncAttributes(node,next);

@@ -1,4 +1,8 @@
-# Nøise 4.2.3
+# Nøise 4.2.4
+
+- Chat estable con seguimiento al final, historial al reconectar, borradores en memoria y recuperación de errores. No requiere cambios en R2 ni Supabase.
+
+## Nøise 4.2.3
 
 - Las playlists son privadas por defecto. Publícalas desde los tres puntos para mostrarlas a otros miembros de Nøise, o vuelve a hacerlas privadas para revocar los enlaces vivos. Las copias históricas ya compartidas no son revocables.
 - Nøise Blend se inicia exclusivamente desde el chat; el remitente envía una invitación y el destinatario puede aceptarla o rechazarla en el chat; solo al aceptar se genera una selección privada de hasta 30 canciones, sin publicar sus historiales. Cada participante puede abrir su propia copia en su biblioteca.
