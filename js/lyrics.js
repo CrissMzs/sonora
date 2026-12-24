@@ -215,7 +215,15 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
   // Measure only after the independent lane has been moved to its new row.
   for(const row of rows)row.height=row.p.offsetHeight*row.scale;
   const selected=rows.findIndex(r=>r.j===center);if(selected<0)return;
-  const gap=8,anchor=v.content.clientHeight*.51;let top=anchor-rows[selected].height/2;
+  // A large Android font or a wrapped line must not overflow the compact lyric viewport.
+  const activeRow=rows[selected],room=v.content.clientHeight*.8;
+  if(room>0&&activeRow.height>room){
+   activeRow.scale=Math.min(activeRow.scale,room/activeRow.p.offsetHeight);
+   activeRow.p.style.setProperty('--line-scale',String(activeRow.scale));
+   activeRow.p.style.width='calc('+(100/activeRow.scale)+'% - '+(18/activeRow.scale)+'px)';
+   activeRow.height=activeRow.p.offsetHeight*activeRow.scale;
+  }
+  const gap=8,anchor=v.content.clientHeight*.51;let top=anchor-activeRow.height/2;
   for(let j=selected-1;j>=0;j--)top-=rows[j].height+gap;
   for(const r of rows){r.p.style.setProperty('--line-y',top.toFixed(2)+'px');top+=r.height+gap}
   if(instant){v.content.getBoundingClientRect();v.content.classList.remove('lyrics-instant')}
@@ -242,7 +250,9 @@ export function createLyrics({panel,player,canFetch,car=null,carRoot=null,isOffl
      if(!v.marker.hidden){v.marker.dataset.vocalSide=current.dataset.vocalSide;v.marker.style.setProperty('--marker-y',(current.offsetTop+3)+'px');v.marker.style.setProperty('--marker-h',Math.max(0,current.offsetHeight-6)+'px')}
     }
     if(animate&&old&&Number.isFinite(oldTop))content.scrollTop+=old.offsetTop-oldTop;
-    const top=current.offsetTop+current.offsetHeight/2-content.clientHeight*.47;
+    const top=current.offsetHeight>content.clientHeight*.84
+     ?current.offsetTop-content.clientHeight*.08
+     :current.offsetTop+current.offsetHeight/2-content.clientHeight*.47;
     if(animate){content.scrollTo({top,behavior:'smooth'});current.animate?.([{transform:'scale(.91)',opacity:.84},{transform:'scale(1)',opacity:1}],{duration:420,easing:'cubic-bezier(.2,.78,.22,1)'})}
     else content.scrollTop=top;
    }

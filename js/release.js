@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'4.2.14',changes:Object.freeze(['Wrapped mensual sin marco interior: el color y el gráfico ocupan toda la tarjeta en ambos diseños de Inicio.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'4.2.15',changes:Object.freeze(["Las 12 historias del Wrapped caben en una fila; tarjetas y resúmenes se adaptan al tamaño de pantalla y texto.","Modales con títulos y nombres largos sin desbordamiento horizontal.","Letras adaptadas al espacio de lectura y controles de Cola, Letras y Nøise Share del mismo tamaño."])});

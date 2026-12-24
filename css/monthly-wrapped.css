@@ -14,18 +14,26 @@
 [data-recap-month="12"]{--month-dark:#14392F;--month-mid:#26745A;--month-accent:#A1EAC6;--month-light:#E2F9EC} /* Esmeralda */
 
 /* SONORA monthly listening stories — no third-party animation runtime. */
-/* The monthly artwork is full-bleed; regular featured cards keep their compact padding. */
-:root .recap-hero.featured,body.home-route .shell .home-custom-layout .home-carousel>.featured.recap-hero{padding:0;border:0;background:var(--month-dark);isolation:isolate;overflow:hidden}
-.recap-hero-action{position:absolute;inset:0;margin:0;border:0;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;text-align:left;width:100%;height:100%;padding:24px;overflow:hidden;color:#fff;background:linear-gradient(145deg,var(--month-dark),var(--month-mid) 65%,color-mix(in srgb,var(--month-mid) 65%,var(--month-accent)))}
-.recap-hero-graphic{position:absolute;z-index:-1;width:74%;aspect-ratio:1;right:-15%;top:-20%;border:clamp(16px,5vw,42px) solid var(--month-accent);border-radius:35% 65% 44% 56%;transform:rotate(-32deg);box-shadow:0 0 0 24px color-mix(in srgb,var(--month-accent) 33%,transparent),0 0 0 55px color-mix(in srgb,var(--month-accent) 18%,transparent)}
-.recap-hero-brand{font-size:11px;font-weight:800;letter-spacing:2px}
-.recap-hero-copy{display:grid;gap:7px;max-width:100%}.recap-hero-copy small{color:var(--month-light);font-size:14px;font-weight:650}.recap-hero-copy strong{font-size:clamp(34px,7vw,60px);line-height:.92;letter-spacing:-2px;font-weight:900}.recap-hero-copy>span{font-size:13px;color:var(--month-light)}.recap-hero-copy i{font-style:normal;margin-left:5px;font-size:20px}
-/* Keep the original lettering readable inside the compact, full-bleed mobile card. */
-@media(max-width:760px){
- .home-carousel>.recap-hero .recap-hero-action{padding:9px 24px;gap:3px}
- .home-carousel>.recap-hero .recap-hero-copy{gap:3px}
- .home-carousel>.recap-hero .recap-hero-copy i{font-size:14px}
+/* Give the artwork its own full-bleed background and let large text determine card height. */
+:root .recap-hero.featured,body.home-route .shell .home-custom-layout .home-carousel>.featured.recap-hero{
+ position:relative;display:flex;align-items:stretch;isolation:isolate;overflow:hidden;padding:0;border:0;
+ height:auto;min-height:clamp(210px,35vw,390px);max-height:none;
+ background:linear-gradient(145deg,var(--month-dark),var(--month-mid) 65%,color-mix(in srgb,var(--month-mid) 65%,var(--month-accent)));
 }
+body.home-route .shell .home-custom-layout .home-carousel>.featured.recap-hero{min-height:clamp(138px,37vw,210px)}
+.recap-hero-action{
+ position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;
+ gap:clamp(4px,1.2vw,12px);text-align:left;flex:1 1 auto;align-self:stretch;width:100%;min-width:0;height:auto;
+ margin:0;border:0;padding:clamp(10px,3vw,24px) clamp(14px,5vw,24px);overflow:hidden;color:#fff;background:transparent;
+}
+.recap-hero-graphic{position:absolute;z-index:-1;width:74%;aspect-ratio:1;right:-15%;top:-20%;border:clamp(16px,5vw,42px) solid var(--month-accent);border-radius:35% 65% 44% 56%;transform:rotate(-32deg);box-shadow:0 0 0 24px color-mix(in srgb,var(--month-accent) 33%,transparent),0 0 0 55px color-mix(in srgb,var(--month-accent) 18%,transparent)}
+.recap-hero-brand{font-size:clamp(.65rem,2.7vw,.76rem);font-weight:800;letter-spacing:2px;line-height:1.2;overflow-wrap:anywhere}
+.recap-hero-copy{display:grid;min-width:0;gap:clamp(3px,1vw,7px);max-width:100%;overflow-wrap:anywhere}
+.recap-hero-copy small{color:var(--month-light);font-size:clamp(.75rem,3.4vw,.9rem);font-weight:650;line-height:1.2}
+.recap-hero-copy strong{font-size:clamp(1.75rem,7.5vw,3.75rem);line-height:1.02;letter-spacing:-.045em;font-weight:900;min-width:0}
+.recap-hero-copy>span{font-size:clamp(.7rem,3.1vw,.82rem);line-height:1.25;color:var(--month-light)}
+.recap-hero-copy i{font-style:normal;margin-left:5px;font-size:1em}
+@media(max-width:760px){.home-carousel>.recap-hero .recap-hero-action{padding-block:clamp(8px,2.4vw,16px)}}
 #monthly-wrapped{position:fixed;inset:0;margin:0;width:100%;height:100dvh;max-width:none;max-height:none;padding:0;border:0;border-radius:0;overflow:hidden;background:var(--month-dark);color:#fff;box-shadow:none;--recap-bg:var(--month-dark);--recap-accent:var(--month-accent);--recap-ink:#fff}
 #monthly-wrapped[data-story="1"]{--recap-bg:var(--month-light);--recap-accent:var(--month-dark);--recap-ink:var(--month-dark)}
 #monthly-wrapped[data-story="2"]{--recap-bg:color-mix(in srgb,var(--month-dark) 75%,var(--month-mid));--recap-accent:var(--month-accent);--recap-ink:var(--month-light)}
@@ -38,13 +46,17 @@
 .recap-decoration:before,.recap-decoration:after{content:"";position:absolute;width:78vmin;aspect-ratio:1;border:clamp(22px,7vw,72px) solid var(--recap-accent);opacity:.17;border-radius:44% 56% 65% 35%;transform:rotate(-25deg)}
 .recap-decoration:before{left:-46vmin;top:18%}.recap-decoration:after{right:-40vmin;bottom:-23vmin;transform:rotate(28deg)}
 .recap-top{position:relative;z-index:4;flex:none;width:100%;max-width:660px;margin-inline:auto}
-.recap-progress{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
-.recap-progress span{height:3px;border-radius:8px;background:color-mix(in srgb,currentColor 25%,transparent);overflow:hidden}
+.recap-progress{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:minmax(0,1fr);grid-template-rows:3px;gap:clamp(2px,1vw,5px);width:100%;min-width:0}
+.recap-progress span{height:3px;min-width:0;border-radius:8px;background:color-mix(in srgb,currentColor 25%,transparent);overflow:hidden}
 .recap-progress span:before{content:"";display:block;width:var(--progress,0%);height:100%;background:currentColor;border-radius:inherit}
 .recap-top-row{display:flex;justify-content:space-between;align-items:center;padding-top:12px}
 .recap-brand{font-size:13px;letter-spacing:3px;font-weight:850}
 .recap-close{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,currentColor 12%,transparent)}
-.recap-stage{position:relative;flex:1;min-height:0;width:100%;max-width:660px;margin:auto;display:grid;place-items:center;touch-action:none;overflow:hidden;cursor:pointer}
+.recap-stage{position:relative;flex:1 1 0;min-width:0;min-height:0;width:100%;max-width:660px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-items:center;touch-action:none;overflow:hidden;cursor:pointer}
+.recap-fit{display:flex;align-items:center;justify-content:center;align-self:center;width:100%;min-width:0;max-width:100%;padding:8px 6px;transform:scale(var(--recap-fit-scale,1));transform-origin:center;overflow-wrap:anywhere}
+.recap-fit>*{min-width:0;max-width:100%}
+.recap-fit :is(h2,h3,p,strong,small){max-width:100%;overflow-wrap:anywhere}
+.recap-top-row{min-width:0}.recap-brand{min-width:0;overflow-wrap:anywhere}.recap-close{flex:none}
 .recap-edges{position:absolute;inset:100px 0 55px;pointer-events:none;z-index:3}.recap-edges button{position:absolute;width:18%;height:100%;pointer-events:none}.recap-edges button:focus-visible{pointer-events:auto;outline:2px solid currentColor;outline-offset:-4px}.recap-edges button:first-child{left:0}.recap-edges button:last-child{right:0}
 .recap-reveal,.recap-rank-page{width:100%;max-width:520px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(10px,2.2dvh,23px);text-align:center}
 .recap-kicker{font-size:clamp(12px,3.6vw,17px);font-weight:750;letter-spacing:1px;text-transform:uppercase;color:inherit}
@@ -53,7 +65,7 @@
 .recap-portrait{width:100%;height:100%;object-fit:cover;border-radius:44% 56% 40% 60%/54% 42% 58% 46%;border:4px solid var(--recap-accent);box-shadow:0 18px 35px #0004}
 .recap-orbit{position:absolute;inset:-11%;border:2px solid var(--recap-accent);border-radius:50%;transform:rotate(-28deg) scaleY(.82);z-index:-1}
 .recap-number-one{position:absolute;right:-8%;bottom:-6%;font-size:clamp(34px,11vw,80px);font-weight:950;color:var(--recap-accent);line-height:1;letter-spacing:-4px;text-shadow:0 4px 10px #0003;animation:recap-pop .6s .65s both}
-.recap-hero-name{font-size:clamp(28px,8vw,55px);font-weight:900;line-height:1;letter-spacing:-1.4px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.recap-hero-name{font-size:clamp(1.6rem,8vw,3.45rem);font-weight:900;line-height:1.04;letter-spacing:-.04em;overflow-wrap:anywhere;max-width:100%}
 .recap-metric{display:grid;gap:3px;animation-delay:.75s!important}.recap-metric strong,.recap-song-metrics strong{font-size:clamp(38px,11vw,72px);font-weight:900;line-height:1;letter-spacing:-2px;color:var(--recap-accent)}
 .recap-metric span,.recap-song-metrics span{font-size:clamp(12px,3.4vw,16px);font-weight:650}
 .recap-record{animation:recap-record-in 1s cubic-bezier(.2,.8,.2,1) both;transform:translateX(-9%)}
@@ -61,24 +73,24 @@
 .recap-disc{position:absolute;inset:2% -22% 2% 24%;border-radius:50%;background:repeating-radial-gradient(circle,color-mix(in srgb,var(--month-dark) 40%,black) 0 5px,var(--month-dark) 6px 7px,color-mix(in srgb,var(--month-dark) 40%,black) 8px 10px);z-index:-1;animation:recap-disc 5s linear infinite}
 .recap-disc:after{content:"";position:absolute;inset:40%;border-radius:50%;background:var(--recap-accent)}
 .recap-subtitle{font-size:clamp(13px,4vw,18px);opacity:.8}
-.recap-song-metrics{display:grid;grid-template-columns:1fr 1fr;gap:20px;width:100%;animation-delay:.65s!important}.recap-song-metrics div{display:grid;gap:6px}.recap-song-metrics strong{font-size:clamp(32px,9vw,52px)}
+.recap-song-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;width:100%;animation-delay:.65s!important}.recap-song-metrics div{display:grid;gap:6px}.recap-song-metrics strong{font-size:clamp(32px,9vw,52px)}
 .recap-title{font-size:clamp(34px,10vw,64px);line-height:.94;font-weight:900;letter-spacing:-2px;text-align:left;width:100%}
 .recap-rank-page{align-items:flex-start;text-align:left;gap:clamp(12px,3dvh,26px)}
 .recap-ranking{display:grid;gap:clamp(7px,1.5dvh,13px);width:100%}
-.recap-rank{display:grid;grid-template-columns:28px clamp(36px,6.5dvh,54px) minmax(0,1fr) auto;gap:9px;align-items:center;padding:clamp(6px,1dvh,11px);border-radius:15px;background:color-mix(in srgb,currentColor 9%,transparent);animation:recap-rank-in .65s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(.2s + var(--delay))}
+.recap-rank{display:grid;grid-template-columns:28px clamp(36px,6.5dvh,54px) minmax(0,1fr) minmax(0,auto);gap:9px;align-items:center;padding:clamp(6px,1dvh,11px);border-radius:15px;background:color-mix(in srgb,currentColor 9%,transparent);animation:recap-rank-in .65s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(.2s + var(--delay))}
 .recap-rank:first-child{background:var(--recap-accent);color:var(--recap-bg)}
 .recap-rank-number{font-size:20px;font-weight:900;letter-spacing:-1px}
 .recap-rank-art{width:100%;aspect-ratio:1;height:auto;object-fit:cover;border-radius:9px}
 .recap-rank div{min-width:0;display:grid;gap:3px}
 .recap-rank strong,.recap-rank div small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:inherit}
-.recap-rank strong{font-size:clamp(14px,4vw,18px)}.recap-rank small{font-size:11px;opacity:.75;color:inherit}.recap-rank>span:last-child{font-weight:850;font-size:clamp(15px,4.4vw,22px);white-space:nowrap}
+.recap-rank strong{font-size:clamp(14px,4vw,18px)}.recap-rank small{font-size:11px;opacity:.75;color:inherit}.recap-rank>span:last-child{font-weight:850;font-size:clamp(.8rem,4.2vw,1.375rem);white-space:normal;overflow-wrap:anywhere;text-align:right;max-width:100%}
 .recap-summary{width:min(100%,450px);padding:clamp(14px,4vw,25px);background:var(--month-light);color:var(--month-dark);border-radius:22px;box-shadow:0 16px 50px #0003;display:grid;gap:clamp(8px,1.6dvh,16px)}
 .recap-summary-head{display:flex;justify-content:space-between;gap:5px;font-size:10px;font-weight:850;letter-spacing:1px}
 .recap-summary h2{font-size:clamp(34px,10vw,60px);line-height:.95;font-weight:900;letter-spacing:-2px}
 .recap-summary-covers{display:grid;grid-template-columns:1fr 1fr;gap:8px}.recap-summary-covers>*{width:100%;height:clamp(60px,15dvh,125px);object-fit:cover;border-radius:12px}
-.recap-summary-lists{display:grid;grid-template-columns:1fr 1fr;gap:14px}.recap-summary-lists>div{min-width:0}.recap-summary-lists h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;color:var(--month-dark)}
+.recap-summary-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.recap-summary-lists>div{min-width:0}.recap-summary-lists h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;color:var(--month-dark)}
 .recap-summary-lists ol{margin:0;padding-left:18px;display:grid;gap:5px}.recap-summary-lists li{font-weight:750;font-size:clamp(11px,3.2vw,15px);min-width:0;line-height:1.14}.recap-summary-lists li span,.recap-summary-lists li small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.recap-summary-lists li small{font-size:10px;font-weight:500;color:color-mix(in srgb,var(--month-dark) 78%,var(--month-light))}
-.recap-summary-total{border-top:1px solid color-mix(in srgb,var(--month-dark) 23%,var(--month-light));padding-top:8px;display:flex;align-items:baseline;gap:8px}.recap-summary-total strong{font-size:clamp(28px,8vw,46px);letter-spacing:-1px;font-weight:900}.recap-summary-total span{font-size:12px;font-weight:650}
+.recap-summary-total{flex-wrap:wrap;border-top:1px solid color-mix(in srgb,var(--month-dark) 23%,var(--month-light));padding-top:8px;display:flex;align-items:baseline;gap:8px}.recap-summary-total strong{font-size:clamp(28px,8vw,46px);letter-spacing:-1px;font-weight:900}.recap-summary-total span{font-size:12px;font-weight:650}
 .recap-placeholder{display:grid;place-items:center;background:color-mix(in srgb,currentColor 15%,transparent)}.recap-placeholder svg{width:35%;height:35%}
 .recap-empty{display:grid;text-align:center;gap:18px;max-width:330px}.recap-empty h2{font-size:36px;line-height:1.05}
 .recap-bottom{position:relative;z-index:4;flex:none;display:grid;justify-items:center;gap:7px;min-height:22px;text-align:center}.recap-bottom p{font-size:12px;max-width:350px}.recap-bottom p:empty{display:none}.recap-bottom button{font-size:12px;font-weight:750;padding:8px 15px;border:1px solid currentColor;border-radius:999px} .recap-bottom:has(p:empty):has(button[hidden]){display:none}
@@ -108,7 +120,7 @@
 #monthly-wrapped[data-recap-month="11"]{--month-dark:#3E2C24;--month-mid:#855D45;--month-accent:#E9C2A3;--month-light:#F9EBDF}
 #monthly-wrapped[data-recap-month="12"]{--month-dark:#14392F;--month-mid:#26745A;--month-accent:#A1EAC6;--month-light:#E2F9EC}
 
-#monthly-wrapped[data-story='5'],#monthly-wrapped[data-story='7']{--recap-bg:var(--month-light);--recap-accent:var(--month-dark);--recap-ink:var(--month-dark)}#monthly-wrapped[data-story='6'],#monthly-wrapped[data-story='8']{--recap-bg:var(--month-mid);--recap-ink:#fff}#monthly-wrapped[data-story='9']{--recap-bg:var(--month-dark)}.recap-insight-symbol{width:min(43vw,24dvh,180px);aspect-ratio:1;display:grid;place-items:center;border-radius:35%;background:color-mix(in srgb,currentColor 10%,transparent);font-size:clamp(45px,16vw,100px);animation:recap-pop .7s both}.recap-insight .recap-metric strong{font-size:clamp(30px,8vw,55px);overflow-wrap:anywhere}.recap-insight-track{display:flex;align-items:center;gap:12px;text-align:left;max-width:100%}.recap-insight-track img,.recap-insight-track .recap-placeholder{width:55px;aspect-ratio:1;object-fit:cover;border-radius:10px}.recap-insight-cover{width:100%;height:100%;object-fit:cover;border-radius:20px}@media(max-height:520px){.recap-insight{display:flex}.recap-insight-symbol{width:min(22vw,17dvh)}.recap-insight .recap-metric strong{font-size:25px}}
+#monthly-wrapped[data-story='5'],#monthly-wrapped[data-story='7']{--recap-bg:var(--month-light);--recap-accent:var(--month-dark);--recap-ink:var(--month-dark)}#monthly-wrapped[data-story='6'],#monthly-wrapped[data-story='8']{--recap-bg:var(--month-mid);--recap-ink:#fff}#monthly-wrapped[data-story='9']{--recap-bg:var(--month-dark)}.recap-insight-symbol{width:min(43vw,24dvh,180px);aspect-ratio:1;display:grid;place-items:center;border-radius:35%;background:color-mix(in srgb,currentColor 10%,transparent);font-size:clamp(45px,16vw,100px);animation:recap-pop .7s both}.recap-insight .recap-metric strong{font-size:clamp(30px,8vw,55px);overflow-wrap:anywhere}.recap-insight-track{display:flex;align-items:center;gap:12px;text-align:left;max-width:100%;min-width:0}.recap-insight-track strong{min-width:0;overflow-wrap:anywhere}.recap-insight-track img,.recap-insight-track .recap-placeholder{flex:none;width:min(55px,18vw);aspect-ratio:1;object-fit:cover;border-radius:10px}.recap-insight-cover{width:100%;height:100%;object-fit:cover;border-radius:20px}@media(max-height:520px){.recap-insight{display:flex}.recap-insight-symbol{width:min(22vw,17dvh)}.recap-insight .recap-metric strong{font-size:25px}}
 
 /* Genre story: monthly palette, animated mark and staggered ranking. */
 #monthly-wrapped[data-story="9"]{--recap-bg:var(--month-dark);--recap-accent:var(--month-accent);--recap-ink:var(--month-light)}
@@ -123,8 +135,8 @@
 .recap-genre-name{font-size:clamp(28px,9vw,58px);line-height:1.03;font-weight:900;overflow-wrap:anywhere;letter-spacing:-.035em;max-width:100%}
 .recap-genre-caption{font-size:clamp(12px,3.6vw,16px);color:inherit}
 .recap-genre-list{display:grid;gap:clamp(5px,1dvh,10px);width:100%;text-align:left}
-.recap-genre-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;font-size:clamp(11px,3.3vw,15px);animation:recap-rank-in .6s both;animation-delay:calc(.35s + var(--delay))}
-.recap-genre-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recap-genre-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:3px 8px;font-size:clamp(11px,3.3vw,15px);animation:recap-rank-in .6s both;animation-delay:calc(.35s + var(--delay))}
+.recap-genre-row strong{min-width:0;overflow-wrap:anywhere}.recap-genre-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .recap-genre-row i{grid-column:1/-1;height:5px;border-radius:9px;background:color-mix(in srgb,currentColor 14%,transparent);overflow:hidden}
 .recap-genre-row i::before{content:"";display:block;height:100%;width:var(--genre-width);background:var(--recap-accent);border-radius:inherit;transform-origin:left;animation:recap-genre-fill 1s .5s ease-out both}
 @keyframes recap-genre-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes recap-genre-pulse{0%{transform:scale(.74);opacity:.6}100%{transform:scale(1.15);opacity:0}}@keyframes recap-genre-wave{from{transform:scaleY(.48)}to{transform:scaleY(1)}}
@@ -143,3 +155,12 @@ html[data-disable-general-motion="true"] #monthly-wrapped *,html[data-disable-ge
 .recap-capsule p,.recap-capsule small{color:#b9b3c2;margin:0;font-size:clamp(13px,3.5vw,17px)}
 .recap-capsule button{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:#cbb9e6;color:#19171f;font-weight:750;border-radius:14px;touch-action:manipulation;margin-top:6px}
 @media(max-height:550px){.recap-capsule{gap:7px;padding:14px}.recap-capsule .capsule-graphic{max-height:14dvh;margin:0}.recap-capsule h2{font-size:25px}.recap-capsule button{padding:8px 14px}}
+
+/* On very narrow screens preserve the title/cover and rank data without horizontal scroll. */
+@media(max-width:360px){
+ .recap-story-shell{padding-inline:clamp(12px,4vw,22px)}
+ .recap-rank{grid-template-columns:20px clamp(26px,9vw,42px) minmax(0,1fr) minmax(0,auto);gap:5px}
+ .recap-rank>span:last-child{white-space:normal;overflow-wrap:anywhere;text-align:right}
+ .recap-summary-lists{gap:8px}
+ .recap-summary-total{gap:5px}
+}

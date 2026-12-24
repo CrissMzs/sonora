@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {capsuleName,WRAPPED_DEMO,monthWindow,showMonthlyWrapped,monthlySummary,storyGesture,storyMarkup,STORY_DURATIONS,recapStartPosition} from '../js/monthly-wrapped.js';
+import {capsuleName,WRAPPED_DEMO,monthWindow,showMonthlyWrapped,monthlySummary,storyGesture,storyMarkup,STORY_DURATIONS,recapStartPosition,recapFitScale} from '../js/monthly-wrapped.js';
 test('calendar month and last seven days, including leap years',()=>{
  assert.equal(monthWindow(new Date(2024,1,23)).lastWeek,true);
  assert.equal(showMonthlyWrapped(new Date(2024,1,21),false),false);
@@ -117,4 +117,56 @@ test('Time Capsule is the last story and contains at most 25 actual songs of the
  const html=storyMarkup(s,STORY_DURATIONS.length-1);
  assert.ok(html.includes('Time Capsule')&&html.includes('data-recap-capsule')&&html.includes('25 canciones'));
  assert.ok(!storyMarkup(monthlySummary([],new Date(2026,11,14)),STORY_DURATIONS.length-1).includes('data-recap-capsule'));
+});
+
+test('story fitting uses measured content and never enlarges a story',()=>{
+ for(const [w,h,cw,ch] of [[320,440,320,720],[390,580,390,820],[768,300,660,480],[360,480,500,950],[430,700,400,600]]){
+  const scale=recapFitScale(w,h,cw,ch);
+  assert.ok(scale>0&&scale<=1);
+  assert.ok(cw*scale<=w+1e-6);
+  assert.ok(ch*scale<=h+1e-6);
+ }
+ assert.equal(recapFitScale(400,600,300,500),1);
+ assert.equal(recapFitScale(0,0,320,600),1);
+});
+test('progress uses a single implicit equal-width row for all actual stories',()=>{
+ const css=readFileSync(new URL('../css/monthly-wrapped.css',import.meta.url),'utf8');
+ const markup=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ const progress=css.match(/\.recap-progress\{([^}]+)\}/)[1];
+ assert.match(progress,/grid-auto-flow:column/);
+ assert.match(progress,/grid-template-columns:none/);
+ assert.match(progress,/grid-auto-columns:minmax\(0,1fr\)/);
+ assert.equal((markup.match(/data-recap-progress aria-label=/g)||[]).length,STORY_DURATIONS.length);
+});
+test('monthly Home hero is full-bleed and grows with its text instead of clipping it',()=>{
+ const css=readFileSync(new URL('../css/monthly-wrapped.css',import.meta.url),'utf8');
+ const card=css.match(/\.home-carousel>\.featured\.recap-hero\{([^}]+)\}/)[1];
+ assert.match(card,/padding:0;border:0/);
+ assert.match(card,/height:auto;min-height:/);
+ assert.match(card,/max-height:none/);
+ assert.match(card,/background:linear-gradient/);
+ const button=css.match(/\.recap-hero-action\{([^}]+)\}/)[1];
+ assert.match(button,/position:relative/);
+ assert.match(button,/height:auto/);
+ assert.match(button,/background:transparent/);
+});
+test('story viewport watches both available area and naturally laid-out story content',()=>{
+ const source=readFileSync(new URL('../js/monthly-wrapped.js',import.meta.url),'utf8');
+ assert.match(source,/observer\.observe\(stage\);observer\.observe\(fit\)/);
+ assert.match(source,/recapFitScale\(stage\.clientWidth,stage\.clientHeight,fit\.offsetWidth,fit\.offsetHeight\)/);
+});
+test('mobile player tools use one equal-width column per visible button',()=>{
+ const player=readFileSync(new URL('../css/player-132.css',import.meta.url),'utf8');
+ const styles=readFileSync(new URL('../css/styles.css',import.meta.url),'utf8');
+ const tools=player.match(/#now-playing:not\(\.car-active\) \.now-tools\{([^}]+)\}/)[1];
+ assert.match(tools,/display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax\(0,1fr\)/);
+ assert.match(player,/#now-playing:not\(\.car-active\) \.now-tools>button\[hidden\]\{display:none!important\}/);
+ assert.doesNotMatch(styles,/\.now-tools>#share-invite-button\{flex:1\.5/);
+ assert.doesNotMatch(player,/\.now-tools>#share-invite-button\.share-has-people\{flex:1\.7/);
+});
+test('regular dialog title, song metadata and actions can shrink and wrap',()=>{
+ const styles=readFileSync(new URL('../css/styles.css',import.meta.url),'utf8');
+ assert.match(styles,/#dialog:not\(\.song-options-dialog\):not\(\.saved-membership-dialog\) \.dialog-body\{grid-template-columns:minmax\(0,1fr\)/);
+ assert.match(styles,/#dialog \.dialog-header h2\{flex:1 1 0;min-width:0;overflow-wrap:anywhere;white-space:normal/);
+ assert.match(styles,/#dialog \.playlist-code-intro>div :is\(strong,small\)\{[^}]*white-space:normal;overflow-wrap:anywhere/);
 });

@@ -80,16 +80,30 @@ export function storyMarkup(s,index,{artistImage=()=>'',songImage=()=>''}={}){
  const compact=(rows,songs)=>'<ol>'+rows.map(r=>'<li><span>'+esc(r.name)+'</span>'+(songs?'<small>'+esc(r.artist)+'</small>':'')+'</li>').join('')+'</ol>';
  return '<div class="recap-summary recap-enter"><div class="recap-summary-head"><span>Nøise / RESUMEN</span><b>'+s.year+'</b></div><h2>'+month+'</h2><div class="recap-summary-covers">'+image(portrait(artist),'','user')+image(songImage(song),'')+'</div><div class="recap-summary-lists"><div><h3>Artistas</h3>'+compact(s.artists,false)+'</div><div><h3>Canciones</h3>'+compact(s.songs,true)+'</div></div><div class="recap-summary-total"><strong>'+minutes(s.seconds)+'</strong><span>minutos de música</span></div></div>';
 }
+// Use actual laid-out content dimensions, not device guesses or a fixed font scale.
+export function recapFitScale(width,height,contentWidth,contentHeight){
+ if(![width,height,contentWidth,contentHeight].every(v=>Number.isFinite(v)&&v>0))return 1;
+ return Math.min(1,width/contentWidth,height/contentHeight);
+}
 export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFinish,onRetry,onCapsule}){
  const progress=dialog.querySelector('.recap-progress');if(progress.children.length!==STORY_DURATIONS.length)progress.replaceChildren(...STORY_DURATIONS.map((_,i)=>{const el=document.createElement('span');el.setAttribute('data-recap-progress','');el.setAttribute('aria-label','Historia '+(i+1));return el}));
  const stage=dialog.querySelector('[data-recap-stage]'),surface=dialog.querySelector('.recap-story-shell'),segments=[...progress.querySelectorAll('[data-recap-progress]')],audioButton=dialog.querySelector('[data-recap-audio]'),audioMessage=dialog.querySelector('[data-recap-audio-message]');
+ const fit=document.createElement('div');fit.className='recap-fit';stage.replaceChildren(fit);
  let data=null,index=0,elapsed=0,previous=0,frame=0,pointer=null,held=false,ending=false,capsule=null;
+ function fitStory(){
+  if(!dialog.open||!data)return;
+  const scale=recapFitScale(stage.clientWidth,stage.clientHeight,fit.offsetWidth,fit.offsetHeight);
+  fit.style.setProperty('--recap-fit-scale',String(scale));
+ }
+ if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(fitStory);observer.observe(stage);observer.observe(fit)}
+ window.addEventListener('resize',fitStory,{passive:true});
+ window.visualViewport?.addEventListener('resize',fitStory,{passive:true});
  function paintProgress(){
   segments.forEach((el,i)=>{el.style.setProperty('--progress',(i<index?100:i>index?0:clamp(elapsed/STORY_DURATIONS[index]*100,0,100))+'%');el.setAttribute('aria-current',String(i===index))});
  }
  function setFrozen(){dialog.classList.toggle('recap-frozen',held||document.hidden)}
  function paint(){
-  dialog.dataset.story=String(index);stage.innerHTML=storyMarkup(data,index,{artistImage,songImage});elapsed=0;previous=0;paintProgress();setFrozen();
+  dialog.dataset.story=String(index);fit.innerHTML=storyMarkup(data,index,{artistImage,songImage});fitStory();elapsed=0;previous=0;paintProgress();setFrozen();
  }
  function move(step){if(!data||ending)return;if(index+step>=STORY_DURATIONS.length){close();return}index=clamp(index+step,0,STORY_DURATIONS.length-1);paint()}
  function tick(now){
@@ -100,12 +114,12 @@ export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFin
  }
  function release(){pointer=null;held=false;previous=0;dialog.style.removeProperty('--recap-drag');setFrozen()}
  function close(){if(dialog.open)dialog.close()}
- function finish(){if(!data||dialog.open)return;ending=true;if(frame)cancelAnimationFrame(frame);frame=0;release();data=null;stage.replaceChildren();const selected=capsule;capsule=null;onFinish?.();if(selected)onCapsule?.(selected)}
- function audioState({retry=false,message=''}={}){audioButton.hidden=!retry;audioMessage.textContent=message}
+ function finish(){if(!data||dialog.open)return;ending=true;if(frame)cancelAnimationFrame(frame);frame=0;release();data=null;fit.replaceChildren();fit.style.removeProperty('--recap-fit-scale');const selected=capsule;capsule=null;onFinish?.();if(selected)onCapsule?.(selected)}
+ function audioState({retry=false,message=''}={}){audioButton.hidden=!retry;audioMessage.textContent=message;fitStory()}
  function open(s){
   if(dialog.open||data)return;capsule=null;data=s;dialog.dataset.recapMonth=String(s.month||new Date().getMonth()+1);index=0;ending=false;elapsed=0;previous=0;audioState();paint();
   try{dialog.showModal()}catch(e){data=null;throw e}
-  frame=requestAnimationFrame(tick);onStart?.(s);
+  fitStory();frame=requestAnimationFrame(tick);onStart?.(s);
  }
  surface.addEventListener('pointerdown',e=>{
   if(!data||pointer||!e.isPrimary||e.button!==0||e.target.closest('.recap-top,.recap-bottom,[data-recap-capsule]'))return;

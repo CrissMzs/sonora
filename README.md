@@ -1,4 +1,10 @@
-# Nøise 4.2.14
+# Nøise 4.2.15
+
+- Las 12 historias del Wrapped caben en una fila; tarjetas y resúmenes se adaptan al tamaño de pantalla y texto.
+- Modales con títulos y nombres largos sin desbordamiento horizontal.
+- Letras adaptadas al espacio de lectura y controles de Cola, Letras y Nøise Share del mismo tamaño.
+
+## Nøise 4.2.14
 
 - Wrapped mensual sin marco interior: el color y el gráfico ocupan toda la tarjeta en ambos diseños de Inicio.
 
