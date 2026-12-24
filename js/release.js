@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'4.2.13',changes:Object.freeze(['Wrapped mensual disponible desde siete días antes de fin de mes.','El acceso al Wrapped aparece en ambos diseños de Inicio, incluso con recomendaciones ocultas o sin conexión.','El acceso se actualiza al cambiar de fecha y al volver a la app.'])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'4.2.14',changes:Object.freeze(['Wrapped mensual sin marco interior: el color y el gráfico ocupan toda la tarjeta en ambos diseños de Inicio.'])});

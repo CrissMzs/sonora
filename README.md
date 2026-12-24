@@ -1,4 +1,8 @@
-# Nøise 4.2.13
+# Nøise 4.2.14
+
+- Wrapped mensual sin marco interior: el color y el gráfico ocupan toda la tarjeta en ambos diseños de Inicio.
+
+## Nøise 4.2.13
 
 - Wrapped mensual disponible desde siete días antes de fin de mes en ambos diseños de Inicio; conserva el acceso con recomendaciones ocultas y se actualiza al cambiar de fecha o volver a la app, también sin conexión.
 
