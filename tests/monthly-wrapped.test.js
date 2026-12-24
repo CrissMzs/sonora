@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {capsuleName,WRAPPED_DEMO,monthWindow,showMonthlyWrapped,monthlySummary,storyGesture,storyMarkup,STORY_DURATIONS,recapStartPosition} from '../js/monthly-wrapped.js';
 test('calendar month and last seven days, including leap years',()=>{
  assert.equal(monthWindow(new Date(2024,1,23)).lastWeek,true);
- assert.equal(showMonthlyWrapped(new Date(2024,1,22),false),false);
+ assert.equal(showMonthlyWrapped(new Date(2024,1,21),false),false);
+ assert.equal(showMonthlyWrapped(new Date(2024,1,22),false),true);
  assert.equal(showMonthlyWrapped(new Date(2026,11,1),true),true);
  assert.equal(showMonthlyWrapped(new Date(2026,11,25),false),true);
 });
@@ -28,7 +31,53 @@ test('random recap playback starts strictly before the midpoint and never repeat
  assert.equal(recapStartPosition(0,null,()=>.5),0);assert.equal(recapStartPosition(undefined,null,()=>.5),0);
 });
 
-test('production recap defaults to the last seven days only',()=>{assert.equal(WRAPPED_DEMO,false);assert.equal(showMonthlyWrapped(new Date(2026,11,8)),false);assert.equal(showMonthlyWrapped(new Date(2026,11,24)),false);assert.equal(showMonthlyWrapped(new Date(2026,11,25)),true);assert.equal(showMonthlyWrapped(new Date(2027,0,1)),false);assert.equal(showMonthlyWrapped(new Date(2027,1,22)),true)});
+test('production recap opens seven days before each month end, including leap years',()=>{
+ assert.equal(WRAPPED_DEMO,false);
+ for(const year of [2024,2026,2027])for(let month=0;month<12;month++){
+  const end=new Date(year,month+1,0).getDate();
+  assert.equal(showMonthlyWrapped(new Date(year,month,end-8,23,59)),false);
+  for(let day=end-7;day<=end;day++)assert.equal(showMonthlyWrapped(new Date(year,month,day)),true);
+  assert.equal(showMonthlyWrapped(new Date(year,month+1,1)),false);
+ }
+ assert.equal(showMonthlyWrapped(new Date(2026,11,24)),true);
+});
+test('both Home layouts render exactly one wrapped entry, even without a catalogue or with recommendations hidden',()=>{
+ const app=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
+ const home=app.match(/^function home\(\)\{[\s\S]*?^\}/m)[0],hero=app.match(/^function monthlyHero\(\)\{.*\}$/m)[0];
+ const state={settings:{newHome:false},playlists:[]};
+ for(const newHome of [false,true])for(const hidden of [false,true])for(const offline of [false,true])for(const day of [23,24,31]){
+  state.settings.newHome=newHome;
+  const date=new Date(2026,11,day);
+  const html=runInNewContext(hero+'\n'+home+'\nhome()',{
+   state,available:()=>[],homeRecentItems:()=>[],homeChoices:()=>({}),player:{track:null},track:()=>null,
+   heroCard:()=>'<article></article>',currentHeroTrack:()=>null,friendHeroChoice:()=>null,homeFriendKey:'',
+   showMonthlyWrapped:()=>showMonthlyWrapped(date),monthWindow:()=>monthWindow(date),esc:String,
+   homeModules:()=>({order:['recommendations'],hidden:hidden?['recommendations']:[]}),
+   offlineSearch:()=>offline,localModeLabel:()=>'',icon:()=>'',hasPermission:()=>false,secondary:()=>''
+  });
+  assert.equal((html.match(/data-action="monthly-wrapped"/g)||[]).length,day>=24?1:0);
+  assert.equal(html.includes('home-v4-navigation'),newHome);
+  if(day>=24){
+   assert.match(html,/data-recap-month="12"/);
+   assert.equal(html.includes('home-module-wrapped'),hidden);
+   assert.equal(html.includes('home-carousel'),!hidden);
+  }
+ }
+});
+test('Home refresh checks calendar changes on resume and during periodic refresh',()=>{
+ const app=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
+ const refresh=app.match(/^function refreshHomeWrapped\(\)\{[\s\S]*?^\}/m)[0];
+ let renders=0,visible=false,eligible=false;
+ const ctx={initialized:true,route:'home',document:{hidden:false},showMonthlyWrapped:()=>eligible,$:()=>visible?{}:null,render:()=>{renders++}};
+ runInNewContext(refresh,ctx);
+ ctx.refreshHomeWrapped();assert.equal(renders,0);
+ eligible=true;ctx.refreshHomeWrapped();assert.equal(renders,1);
+ visible=true;ctx.refreshHomeWrapped();assert.equal(renders,1);
+ eligible=false;ctx.refreshHomeWrapped();assert.equal(renders,2);
+ ctx.document.hidden=true;ctx.refreshHomeWrapped();assert.equal(renders,2);
+ assert.match(app,/addEventListener\('visibilitychange',refreshHomeWrapped\)/);
+ assert.match(app,/refreshDailySessions\(\);refreshMomentCard\(\);refreshHomeWrapped\(\)/);
+});
 
 import {listeningRecords,heatmapDays,heatmapCalendar,streakTier,forgottenTrack} from '../js/listening-insights.js';
 test('global streak crosses month boundaries; monthly streak and loop count are isolated',()=>{

@@ -8,7 +8,8 @@ const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
 const positive=v=>Number.isFinite(Number(v))?Math.max(0,Number(v)):0;
 export function monthWindow(now=new Date()){
  const year=now.getFullYear(),month=now.getMonth(),days=new Date(year,month+1,0).getDate();
- const key=year+'-'+String(month+1).padStart(2,'0'),lastWeek=now.getDate()>=days-6;
+ // The summary opens when seven calendar days remain until the last day (inclusive).
+ const key=year+'-'+String(month+1).padStart(2,'0'),lastWeek=days-now.getDate()<=7;
  const label=new Intl.DateTimeFormat('es-MX',{month:'long'}).format(now);
  return {key,year,month:month+1,label:label.charAt(0).toUpperCase()+label.slice(1),lastWeek,through:key+'-'+String(now.getDate()).padStart(2,'0')};
 }

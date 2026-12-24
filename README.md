@@ -1,4 +1,8 @@
-# Nøise 4.2.12
+# Nøise 4.2.13
+
+- Wrapped mensual disponible desde siete días antes de fin de mes en ambos diseños de Inicio; conserva el acceso con recomendaciones ocultas y se actualiza al cambiar de fecha o volver a la app, también sin conexión.
+
+## Nøise 4.2.12
 
 - Mezclas con marcas de entrada y salida en toda la canción y controles de tiempo exactos. Las mezclas consecutivas respetan al menos cinco segundos desde la entrada y el final de la transición anterior, incluida la recuperación de velocidad. En iOS se prepara el siguiente PCM anticipadamente sin iniciar dos mezclas simultáneas.
 
