@@ -112,3 +112,22 @@ export async function pruneProfilePhotos(scope,refs){
  const d=await openDatabase(),prefix=avatarPrefix(scope),keep=new Set(refs);
  return new Promise((resolve,reject)=>{const t=d.transaction('state','readwrite'),s=t.objectStore('state'),r=s.openKeyCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));r.onsuccess=()=>{const c=r.result;if(!c)return;if(!keep.has(String(c.key).slice(prefix.length)))s.delete(c.key);c.continue()};t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)})
 }
+
+// Listening journal: monthly shards, written atomically with their sync version.
+// This avoids the localStorage quota and rewriting an entire listening year.
+const wrappedPrefix=uid=>'wrapped-journal-v1:'+uid+':';
+export async function getWrappedJournal(uid){
+ const p=wrappedPrefix(uid),values=await tx('state','readonly',s=>s.getAll(IDBKeyRange.bound(p,p+'\uffff')));
+ const meta=values.find(v=>v?.kind==='meta');if(!meta)return null;
+ return {...meta.journal,stats:values.filter(v=>v?.kind==='month').flatMap(v=>v.rows)}
+}
+export async function putWrappedJournal(uid,journal,months,cutoff){
+ const d=await openDatabase(),p=wrappedPrefix(uid);
+ return new Promise((resolve,reject)=>{
+  const t=d.transaction('state','readwrite'),s=t.objectStore('state');
+  s.put({kind:'meta',journal},p+'meta');
+  for(const [month,rows] of months)s.put({kind:'month',rows},p+'month:'+month);
+  s.delete(IDBKeyRange.bound(p+'month:',p+'month:'+cutoff.slice(0,7),false,true));
+  t.oncomplete=resolve;t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error)
+ })
+}

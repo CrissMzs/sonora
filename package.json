@@ -1,6 +1,6 @@
 {
   "name": "noise",
-  "version": "4.2.15",
+  "version": "4.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,7 @@
     "test:lyric-waves": "node --test tests/lyric-waves.test.js",
     "test:lyric-download": "node --test tests/lyric-download.test.js",
     "test:monthly-wrapped": "node --test tests/monthly-wrapped.test.js",
+    "test:annual-wrapped": "node --test tests/annual-wrapped.test.js tests/wrapped-storage.test.js",
     "test:playlist-code": "node --test tests/playlist-code.test.js",
     "test:playlist-reorder": "node --test tests/playlist-reorder.test.js",
     "test:storage": "node --test tests/storage-usage.test.js",

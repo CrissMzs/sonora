@@ -515,11 +515,11 @@ export async function libraryDelta(uid,version,stats,library){
  if(account()?.id!==uid)throw Error('La cuenta cambió');
  // Stats are never sent to Postgres by this client. Independent versions avoid
  // overwriting playlist edits when another device updates listening counters.
- const sr=await personalRequest('/personal-stats','POST',JSON.stringify({version:v.stats??null,rows:stats}),'application/json'),st=await sr.json();
+ const sr=await personalRequest('/personal-stats','POST',JSON.stringify({protocol:2,version:v.stats??null,rows:stats}),'application/json'),st=await sr.json();
  const db=await legacyLibraryDelta(uid,v.library??null,[],next);
  const out={version:'r2v1:'+JSON.stringify({library:db.version,stats:st.version}),coverChanges:changes},snapshot={};
  if(Object.hasOwn(db,'snapshot')){const {wrapped,...lib}=db.snapshot||{};Object.assign(snapshot,lib);snapshot.playlists=Array.isArray(lib.playlists)?lib.playlists:[];snapshot.favorites=Array.isArray(lib.favorites)?lib.favorites:[]}
- if(Object.hasOwn(st,'snapshot'))snapshot.wrapped=st.snapshot;
+ if(Object.hasOwn(st,'snapshot')){snapshot.wrapped=st.snapshot;if(st.month)out.statsMonth=st.month}
  if(Object.keys(snapshot).length)out.snapshot=snapshot;
  return out
 }

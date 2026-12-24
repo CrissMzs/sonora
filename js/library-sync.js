@@ -1,3 +1,5 @@
+import {getWrappedJournal,putWrappedJournal} from './database.js';
+import {statsCutoff,retainStats} from './wrapped-calendar.js';
 import {mergePlaylistVisibility} from './playlist-visibility.js';
 import {playlistOrder,mergePlaylistOrder,withPlaylistOrder,normalizePlaylistPins} from './playlist-library-order.js';
 import * as cloud from './cloud.js';import {artistNames,artistText,nameKey,preferredName,canonicalNames,canonicalArtists} from './music-metadata.js';
@@ -67,17 +69,32 @@ export function summarize(rows,period='week',now=new Date()){
 const statKey=r=>JSON.stringify([r.device,r.day,r.id]);
 export const LIBRARY_SYNC_INTERVAL=300000;
 export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigator.onLine,remoteSync=cloud.libraryDelta}){
- let uid=null,j=null,timer=0,inflight=null,epoch=0,status='local',lastError='',lastSynced=0,dirty=new Set(),statIndex=new Map(),retryDelay=1000;
+ let uid=null,j=null,timer=0,inflight=null,epoch=0,status='local',lastError='',lastSynced=0,dirty=new Set(),statIndex=new Map(),retryDelay=1000,hydrating=null,diskReady=false,monthDirty=new Set(),cutoff='',diskWrite=Promise.resolve();
  const reindex=()=>{statIndex=new Map(j?.stats.map(r=>[statKey(r),r])||[])};
- function persist(){if(j&&uid)try{j.dirty=[...dirty];localStorage.setItem(storageKey(uid),JSON.stringify(j));return true}catch{status='error';lastError='No hay espacio para guardar los cambios pendientes';return false}return true}
+ function prune(){
+  if(!j)return false;const next=statsCutoff();if(cutoff===next)return false;cutoff=next;
+  const previous=j.stats.length;j.stats=retainStats(j.stats);if(previous!==j.stats.length){reindex();dirty=new Set([...dirty].filter(k=>statIndex.has(k)));for(const m of monthDirty)if(m<cutoff.slice(0,7))monthDirty.delete(m)}return true
+ }
+ function persist(){
+  if(!j||!uid)return true;prune();j.dirty=[...dirty];
+  if(hydrating)return true;
+  if(!diskReady){try{localStorage.setItem(storageKey(uid),JSON.stringify(j));return true}catch{status='error';lastError='No hay espacio para guardar los cambios pendientes';return false}}
+  const myUid=uid,myEpoch=epoch,months=[...monthDirty],{stats,...meta}=j;monthDirty.clear();
+  const sets=new Map(months.map(m=>[m,[]]));for(const row of stats){const m=row.day.slice(0,7);if(sets.has(m))sets.get(m).push({...row})}
+  const snapshot=copy(meta),oldCutoff=cutoff;
+  diskWrite=diskWrite.catch(()=>{}).then(()=>putWrappedJournal(myUid,snapshot,[...sets],oldCutoff)).then(()=>{try{localStorage.removeItem(storageKey(myUid))}catch{}},()=>{
+   if(uid===myUid&&epoch===myEpoch){for(const m of months)monthDirty.add(m);status='error';lastError='No se pudo guardar el historial local';try{localStorage.setItem(storageKey(myUid),JSON.stringify(j))}catch{}}
+  });
+  return true
+ }
  function deviceId(){let id;try{id=sessionStorage.getItem('sonora.stats.device')}catch{}if(!safeId(id)){id=crypto.randomUUID();try{sessionStorage.setItem('sonora.stats.device',id)}catch{}}return id}
  const device=deviceId();
  function init(account,seed=false){
-  clearTimeout(timer);epoch++;inflight=null;uid=account||null;lastError='';lastSynced=0;dirty=new Set();statIndex=new Map();retryDelay=1000;
+  clearTimeout(timer);epoch++;inflight=null;uid=account||null;lastError='';lastSynced=0;dirty=new Set();statIndex=new Map();retryDelay=1000;hydrating=null;diskReady=false;monthDirty=new Set();cutoff='';
   if(!uid){j=null;status='local';onChange?.();return}
   const saved=read(storageKey(uid)),initial=normalized(seed?getLibrary():blank());
   j=saved&&saved.view&&Array.isArray(saved.pending)?saved:{view:initial,pending:changes(blank(),initial).map(op=>({...op,seed:true})),stats:[]};
-  j.stats=mergeStats([],j.stats);j.pending=j.pending.map(op=>({...op,rev:op.rev||crypto.randomUUID()}));j.view=normalized(j.view);
+  j.stats=retainStats(mergeStats([],j.stats));j.pending=j.pending.map(op=>({...op,rev:op.rev||crypto.randomUUID()}));j.view=normalized(j.view);
   // Migrate existing account-scoped markers before replacing the local library.
   const local=getLibrary();if(own(local,'bookmarks')){
    if(!own(j.view,'bookmarks')){
@@ -88,7 +105,17 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
   }
   reindex();
   const upgraded=j.syncProtocol===1&&Array.isArray(j.dirty)&&Object.hasOwn(j,'version');dirty=new Set(upgraded?j.dirty.filter(k=>statIndex.has(k)):[...statIndex.keys()]);j.version=upgraded?j.version:null;j.syncProtocol=1;
-  status='pending';applyLibrary(copy(j.view));persist();schedule(0);
+  status='pending';applyLibrary(copy(j.view));const myEpoch=epoch,myUid=uid;
+  const ready=diskWrite.catch(()=>{}).then(()=>getWrappedJournal(myUid)).then(savedDisk=>{
+   if(epoch!==myEpoch||uid!==myUid)return;
+   if(savedDisk?.view&&Array.isArray(savedDisk.pending)){
+    const local=j,pending=new Map([...savedDisk.pending,...local.pending.filter(op=>!op.seed)].map(op=>[op.rev,op]));
+    const base=normalized(savedDisk.view);j={...savedDisk,view:apply(base,[...pending.values()]),pending:[...pending.values()],stats:retainStats(mergeStats(savedDisk.stats,local.stats))};
+    reindex();dirty=new Set([...(savedDisk.dirty||[]),...dirty].filter(k=>statIndex.has(k)));if(local.stats.length)for(const row of local.stats)monthDirty.add(row.day.slice(0,7));
+   }else for(const row of j.stats)monthDirty.add(row.day.slice(0,7));
+   diskReady=true;cutoff='';prune();applyLibrary(copy(j.view));
+  }).catch(()=>{}).finally(()=>{if(epoch!==myEpoch||uid!==myUid)return;hydrating=null;persist();schedule(0);onChange?.()});
+  hydrating=ready;
  }
  function capture({defer=false}={}){
   if(!j||!uid)return true;
@@ -98,15 +125,16 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
   j.pending=[...pending.values()];j.view=copy(view);status='pending';const stored=persist();if(!defer)schedule(900);return stored;
  }
  function record(track,seconds,local,plays,day=dayKey(),loopMax=0,signal=null){
-  if(!j||!uid||!track||!safeId(track.id))return;
+  if(!j||!uid||!track||!safeId(track.id))return;prune();if(day<cutoff)return;
   const key=statKey({device,day,id:track.id});let row=statIndex.get(key);
   if(!row){row={device,day,id:track.id,title:track.title,artist:track.artist,seconds:0,local:0,plays:0};j.stats.push(row);statIndex.set(key,row)}
-  if(Array.isArray(track.artists)&&track.artists.length)row.artists=artistNames(track);const genres=statGenres(track);if(genres.length&&!statGenres(row).length)row.genres=genres;row.seconds+=seconds;row.local+=local?seconds:0;row.plays+=plays;if(dnaFields.includes(signal))row[signal]=dnaCount((row[signal]||0)+1);if(loopMax>0)row.loopMax=Math.max(Number(row.loopMax)||0,Number(loopMax)||0);dirty.add(key);status='pending';persist();
+  if(Array.isArray(track.artists)&&track.artists.length)row.artists=artistNames(track);const genres=statGenres(track);if(genres.length&&!statGenres(row).length)row.genres=genres;row.seconds+=seconds;row.local+=local?seconds:0;row.plays+=plays;if(dnaFields.includes(signal))row[signal]=dnaCount((row[signal]||0)+1);if(loopMax>0)row.loopMax=Math.max(Number(row.loopMax)||0,Number(loopMax)||0);dirty.add(key);monthDirty.add(day.slice(0,7));status='pending';persist();
  }
- function annotate(tracks){if(!j)return;const by=new Map(tracks.map(t=>[t.id,t]));let changed=false;for(const row of j.stats){const t=by.get(row.id);if(!t)continue;let update=false;if(Array.isArray(t.artists)&&t.artists.length&&!same(row.artists,t.artists)){row.artists=copy(t.artists);update=true}const genres=statGenres(t);if(genres.length&&!statGenres(row).length){row.genres=genres;update=true}if(update){dirty.add(statKey(row));changed=true}}if(changed){status='pending';persist()}}
+ function annotate(tracks){if(!j)return;const by=new Map(tracks.map(t=>[t.id,t]));let changed=false;for(const row of j.stats){const t=by.get(row.id);if(!t)continue;let update=false;if(Array.isArray(t.artists)&&t.artists.length&&!same(row.artists,t.artists)){row.artists=copy(t.artists);update=true}const genres=statGenres(t);if(genres.length&&!statGenres(row).length){row.genres=genres;update=true}if(update){dirty.add(statKey(row));monthDirty.add(row.day.slice(0,7));changed=true}}if(changed){status='pending';persist()}}
  function schedule(delay=900){clearTimeout(timer);if(uid&&navigator.onLine&&canSync())timer=setTimeout(()=>flush(),delay)}
  async function flush({force=false}={}){
   if(!uid||!j||!navigator.onLine||!canSync())return false;
+  const hydrationEpoch=epoch;if(hydrating)await hydrating;if(!uid||!j||epoch!==hydrationEpoch)return false;if(prune())persist();
   if(inflight)return inflight;
   capture();clearTimeout(timer);
   const myUid=uid,myEpoch=epoch,current=()=>uid===myUid&&epoch===myEpoch;
@@ -123,7 +151,7 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
      const library=sent.length?copy(j.view):null;
      const result=await remoteSync(myUid,version,patch,library);
      if(!current())return false;
-     capture();
+     capture();prune();
      let artChanged=false;
      for(const c of result.coverChanges||[]){
       const p=j.view.playlists.find(p=>p.id===c.id);if(p?.cover===c.previous){p.cover=c.ref;artChanged=true}
@@ -133,9 +161,14 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
      if(own(result,'snapshot')){
       const remote=obj(result.snapshot);
       if(own(remote,'wrapped')){
-       const remoteRows=mergeStats([],remote.wrapped),remoteByKey=new Map(remoteRows.map(r=>[statKey(r),r]));
-       j.stats=mergeStats(remoteRows,j.stats);reindex();
-       dirty=new Set(j.stats.filter(r=>!same(remoteByKey.get(statKey(r)),r)).map(statKey));
+       const month=result.statsMonth,remoteRows=retainStats(mergeStats([],remote.wrapped)),remoteByKey=new Map(remoteRows.map(r=>[statKey(r),r]));
+       if(month){
+        const local=j.stats.filter(r=>r.day.startsWith(month+'-')),others=j.stats.filter(r=>!r.day.startsWith(month+'-'));
+        const merged=mergeStats(remoteRows,local);j.stats=[...others,...merged];for(const row of local)dirty.delete(statKey(row));for(const row of merged)if(!same(remoteByKey.get(statKey(row)),row))dirty.add(statKey(row));monthDirty.add(month)
+       }else{
+        j.stats=retainStats(mergeStats(remoteRows,j.stats));dirty=new Set(j.stats.filter(r=>!same(remoteByKey.get(statKey(r)),r)).map(statKey));for(const row of j.stats)monthDirty.add(row.day.slice(0,7))
+       }
+       reindex();
       }
       if(own(remote,'playlists')||own(remote,'favorites')||own(remote,'bookmarks')){const lib=normalized(remote);if(own(j.view,'bookmarks')&&!own(lib,'bookmarks'))lib.bookmarks=[];j.view=apply(lib,j.pending)}
       for(const p of j.view.playlists)if(typeof p.cover==='string'&&p.cover.startsWith('data:image/jpeg;')&&!j.pending.some(op=>op.kind==='p'&&op.id===p.id))j.pending.push({kind:'p',id:p.id,value:copy(p),rev:crypto.randomUUID()});
@@ -155,8 +188,8 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
    }catch(e){if(current()){status='error';lastError=e.message||'No se pudo sincronizar';persist();onChange?.();if(navigator.onLine&&canSync()){schedule(retryDelay);retryDelay=Math.min(300000,retryDelay*2)}}return false}
   })();inflight=task;try{return await task}finally{if(current()&&inflight===task)inflight=null}
  }
- function leave(){capture();persist();clearTimeout(timer);epoch++;uid=null;j=null;dirty.clear();statIndex.clear();inflight=null;status='local';onChange?.()}
- return {init,capture,record,annotate,flush,leave,pendingMembership:(kind,id)=>!!j?.pending.some(op=>op.kind===kind&&op.id===id),stats:()=>j?.stats||[],info:()=>({status,lastError,lastSynced,pending:(j?.pending.length||0)+dirty.size}),device};
+ function leave(){capture();if(hydrating&&uid&&j)try{j.dirty=[...dirty];localStorage.setItem(storageKey(uid),JSON.stringify(j))}catch{}persist();clearTimeout(timer);epoch++;uid=null;j=null;dirty.clear();statIndex.clear();inflight=null;status='local';onChange?.()}
+ return {init,capture,record,annotate,flush,leave,ready:()=>hydrating||Promise.resolve(),pendingMembership:(kind,id)=>!!j?.pending.some(op=>op.kind===kind&&op.id===id),stats:()=>{if(prune())persist();return j?.stats||[]},info:()=>({status,lastError,lastSynced,pending:(j?.pending.length||0)+dirty.size}),device};
 }
 // Measure media advancement, not time spent on the page or jumps on the seek bar.
 export function listenTracker(player,record,{onDecision=()=>{},onListen=()=>{},scope=()=>null}={}){

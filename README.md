@@ -1,4 +1,13 @@
-# Nøise 4.2.15
+# Nøise 4.3.0
+
+- Wrapped anual del 1 al 31 de diciembre: 20 historias animadas y acceso propio en ambos diseños de Inicio.
+- Capsule anual y mensual con hasta 50 canciones; el mensual permanece en el carrusel.
+- Ciclo diciembre–noviembre y limpieza del ciclo anterior cada 2 de enero; estadísticas por mes en R2 e IndexedDB.
+- Pruebas de administrador: Mostrar wrapped anual y previsualizar el ciclo en curso.
+
+**Wrapped anual:** fechas de publicación y limpieza según America/Mexico_City. El ciclo termina el 30 de noviembre; diciembre alimenta el Wrapped mensual y el ciclo siguiente. El Worker migra los objetos antiguos de R2 sin duplicar reproducciones y sincroniza por meses; el dispositivo conserva las estadísticas en IndexedDB. El cron de limpieza es `0 6 2-7 1 *` (UTC; inicio el 2 de enero, reintentos hasta el 7). Las playlists guardadas no se borran. No se inventan escuchas previas al primer registro.
+
+## Nøise 4.2.15
 
 - Las 12 historias del Wrapped caben en una fila; tarjetas y resúmenes se adaptan al tamaño de pantalla y texto.
 - Modales con títulos y nombres largos sin desbordamiento horizontal.

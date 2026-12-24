@@ -24,7 +24,10 @@ export function recapStartPosition(duration,previous=null,random=Math.random){
 }
 export const showMonthlyWrapped=(now=new Date(),demo=WRAPPED_DEMO)=>demo||monthWindow(now).lastWeek;
 export function monthlySummary(rows,now=new Date()){
- const month=monthWindow(now),selected=(rows||[]).filter(r=>typeof r.day==='string'&&r.day.startsWith(month.key+'-')&&r.day<=month.through&&positive(r.seconds)>0);
+ const month=monthWindow(now);return summarizeRecap(rows,{...month,start:month.key+'-01'});
+}
+export function summarizeRecap(rows,month){
+ const selected=(rows||[]).filter(r=>typeof r.day==='string'&&r.day>=month.start&&r.day<=month.through&&positive(r.seconds)>0);
  const labels=canonicalNames(selected),artists=new Map(),songs=new Map(),songDays=new Map(),genres=new Map();let seconds=0,plays=0;
  for(const r of selected){
   const time=positive(r.seconds),count=Math.floor(positive(r.plays)),names=canonicalArtists(r,labels);seconds+=time;plays+=count;
@@ -38,7 +41,7 @@ export function monthlySummary(rows,now=new Date()){
   genres:[...genres.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays||a.name.localeCompare(b.name)).slice(0,5),
   artists:[...artists.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays||a.name.localeCompare(b.name)).slice(0,5),
   songs:[...songs.values()].sort((a,b)=>b.plays-a.plays||b.seconds-a.seconds||String(a.id).localeCompare(String(b.id))).slice(0,5),
-  capsule:[...songs.values()].sort((a,b)=>b.seconds-a.seconds||b.plays-a.plays||String(a.id).localeCompare(String(b.id))).slice(0,25)};
+  capsule:[...songs.values()].sort((a,b)=>b.plays-a.plays||b.seconds-a.seconds||String(a.id).localeCompare(String(b.id))).slice(0,50)};
  const obsession=[...songs.values()].map(s=>({...s,days:songDays.get(s.id).size})).sort((a,b)=>b.days-a.days||b.plays-a.plays||b.seconds-a.seconds)[0]||null;
  return {...summary,obsession,personality:musicalPersonality(summary,records)};
 }
@@ -51,7 +54,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const number=n=>Math.round(n).toLocaleString('es-MX');
 const minutes=s=>Math.round(s/60).toLocaleString('es-MX');
 const image=(url,cls='',kind='cover')=>url?'<img data-artwork-fallback="'+kind+'" class="'+cls+'" src="'+esc(url)+'" alt="" decoding="async">':'<span class="'+cls+' recap-placeholder"><svg><use href="#i-'+(kind==='user'?'user':'music')+'"/></svg></span>';
-export function capsuleName(s){return 'Nøise Capsule '+(['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][s.month-1]||'')+'. '+s.year}
+export function capsuleName(s){if(s.annual)return 'Nøise Capsule '+s.year;return 'Nøise Capsule '+(['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][s.month-1]||'')+'. '+s.year}
 export function capsuleGraphic(){return '<svg class="capsule-graphic" viewBox="0 0 320 124" aria-hidden="true" fill="none" stroke="currentColor">'+Array.from({length:38},(_,i)=>{const h=8+Math.abs(Math.sin(i*1.7)*Math.cos(i*.23))*39;return '<path d="M'+(8+i*4)+' '+(62-h/2)+'v'+h+'" stroke-width="2.2" stroke-linecap="round" opacity="'+(.32+i/70)+'"/>'}).join('')+[48,40,32,24,16].map(r=>'<circle cx="256" cy="62" r="'+r+'" opacity=".55"/>').join('')+'<circle cx="256" cy="62" r="7" fill="currentColor" stroke="none"/></svg>'}
 export function storyMarkup(s,index,{artistImage=()=>'',songImage=()=>''}={}){
  const artist=s.artists[0],song=s.songs[0],month=esc(s.label);
@@ -85,9 +88,18 @@ export function recapFitScale(width,height,contentWidth,contentHeight){
  if(![width,height,contentWidth,contentHeight].every(v=>Number.isFinite(v)&&v>0))return 1;
  return Math.min(1,width/contentWidth,height/contentHeight);
 }
-export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFinish,onRetry,onCapsule}){
- const progress=dialog.querySelector('.recap-progress');if(progress.children.length!==STORY_DURATIONS.length)progress.replaceChildren(...STORY_DURATIONS.map((_,i)=>{const el=document.createElement('span');el.setAttribute('data-recap-progress','');el.setAttribute('aria-label','Historia '+(i+1));return el}));
- const stage=dialog.querySelector('[data-recap-stage]'),surface=dialog.querySelector('.recap-story-shell'),segments=[...progress.querySelectorAll('[data-recap-progress]')],audioButton=dialog.querySelector('[data-recap-audio]'),audioMessage=dialog.querySelector('[data-recap-audio-message]');
+export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFinish,onRetry,onCapsule,annualStories=null}){
+ const progress=dialog.querySelector('.recap-progress');
+ const stage=dialog.querySelector('[data-recap-stage]'),surface=dialog.querySelector('.recap-story-shell'),audioButton=dialog.querySelector('[data-recap-audio]'),audioMessage=dialog.querySelector('[data-recap-audio-message]');
+ let durations=STORY_DURATIONS,segments=[];
+ function configure(s){
+  durations=s.annual&&annualStories?(s.seconds?annualStories.durations:annualStories.durations.slice(0,2)):STORY_DURATIONS;
+  dialog.dataset.recapMode=s.annual?'annual':'monthly';
+  dialog.setAttribute('aria-label',s.annual?'Tu resumen anual':'Tu resumen mensual');
+  dialog.querySelector('.recap-brand').textContent=s.annual?'Nøise / '+s.year:'Nøise';
+  progress.replaceChildren(...durations.map((_,i)=>{const el=document.createElement('span');el.setAttribute('data-recap-progress','');el.setAttribute('aria-label','Historia '+(i+1));return el}));
+  segments=[...progress.children];
+ }
  const fit=document.createElement('div');fit.className='recap-fit';stage.replaceChildren(fit);
  let data=null,index=0,elapsed=0,previous=0,frame=0,pointer=null,held=false,ending=false,capsule=null;
  function fitStory(){
@@ -99,17 +111,17 @@ export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFin
  window.addEventListener('resize',fitStory,{passive:true});
  window.visualViewport?.addEventListener('resize',fitStory,{passive:true});
  function paintProgress(){
-  segments.forEach((el,i)=>{el.style.setProperty('--progress',(i<index?100:i>index?0:clamp(elapsed/STORY_DURATIONS[index]*100,0,100))+'%');el.setAttribute('aria-current',String(i===index))});
+  segments.forEach((el,i)=>{el.style.setProperty('--progress',(i<index?100:i>index?0:clamp(elapsed/durations[index]*100,0,100))+'%');el.setAttribute('aria-current',String(i===index))});
  }
  function setFrozen(){dialog.classList.toggle('recap-frozen',held||document.hidden)}
  function paint(){
-  dialog.dataset.story=String(index);fit.innerHTML=storyMarkup(data,index,{artistImage,songImage});fitStory();elapsed=0;previous=0;paintProgress();setFrozen();
+  dialog.dataset.story=String(index);fit.innerHTML=(data.annual&&annualStories?annualStories.markup:storyMarkup)(data,index,{artistImage,songImage});fitStory();elapsed=0;previous=0;paintProgress();setFrozen();
  }
- function move(step){if(!data||ending)return;if(index+step>=STORY_DURATIONS.length){close();return}index=clamp(index+step,0,STORY_DURATIONS.length-1);paint()}
+ function move(step){if(!data||ending)return;if(index+step>=durations.length){close();return}index=clamp(index+step,0,durations.length-1);paint()}
  function tick(now){
   frame=0;if(!data||!dialog.open||ending)return;
   const dt=previous?Math.min(120,now-previous):0;previous=now;
-  if(!held&&!document.hidden){elapsed+=dt;if(elapsed>=STORY_DURATIONS[index]){if(index<STORY_DURATIONS.length-1)move(1);else elapsed=STORY_DURATIONS[index]}paintProgress()}
+  if(!held&&!document.hidden){elapsed+=dt;if(elapsed>=durations[index]){if(index<durations.length-1)move(1);else elapsed=durations[index]}paintProgress()}
   frame=requestAnimationFrame(tick);
  }
  function release(){pointer=null;held=false;previous=0;dialog.style.removeProperty('--recap-drag');setFrozen()}
@@ -117,7 +129,7 @@ export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFin
  function finish(){if(!data||dialog.open)return;ending=true;if(frame)cancelAnimationFrame(frame);frame=0;release();data=null;fit.replaceChildren();fit.style.removeProperty('--recap-fit-scale');const selected=capsule;capsule=null;onFinish?.();if(selected)onCapsule?.(selected)}
  function audioState({retry=false,message=''}={}){audioButton.hidden=!retry;audioMessage.textContent=message;fitStory()}
  function open(s){
-  if(dialog.open||data)return;capsule=null;data=s;dialog.dataset.recapMonth=String(s.month||new Date().getMonth()+1);index=0;ending=false;elapsed=0;previous=0;audioState();paint();
+  if(dialog.open||data)return;capsule=null;data=s;configure(s);dialog.dataset.recapMonth=String(s.month||new Date().getMonth()+1);index=0;ending=false;elapsed=0;previous=0;audioState();paint();
   try{dialog.showModal()}catch(e){data=null;throw e}
   fitStory();frame=requestAnimationFrame(tick);onStart?.(s);
  }

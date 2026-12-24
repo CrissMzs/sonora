@@ -439,6 +439,91 @@ function storedStatGenres(r){const values=Array.isArray(r?.genres)?r.genres:[];r
 const adnCount=v=>Math.max(0,Math.min(86400,Math.floor(Number(v)||0)));
 const adnMerge=(a,b)=>Object.fromEntries(['completed','skipped','partial','removedLikes'].filter(k=>a?.[k]!=null||b?.[k]!=null).map(k=>[k,Math.max(adnCount(a?.[k]),adnCount(b?.[k]))]));
 function combineStats(a,b){const m=new Map();for(const r of [...a,...b]){const key=JSON.stringify([r.device,r.day,r.id]),old=m.get(key),genres=storedStatGenres(r);m.set(key,{device:r.device,day:r.day,id:r.id,title:String(r.title||'').slice(0,120),artist:String(r.artist||'').slice(0,120),...(Array.isArray(r.artists)?{artists:r.artists.slice(0,20).map(x=>String(x).slice(0,120))}:old?.artists?{artists:old.artists}:{}),...(genres.length?{genres}:old?.genres?.length?{genres:old.genres}:{}),...adnMerge(old,r),seconds:Math.max(old?.seconds||0,r.seconds),local:Math.max(old?.local||0,r.local),plays:Math.max(old?.plays||0,r.plays),loopMax:Math.min(86400,Math.max(Number(old?.loopMax)||0,Number(r.loopMax)||0))})}return [...m.values()].sort((a,b)=>a.day.localeCompare(b.day)||a.device.localeCompare(b.device)||a.id.localeCompare(b.id))}
+// Annual statistics use Mexico City's calendar. Preserve the completed cycle
+// through Jan 1 and never erase December, which belongs to the next Wrapped.
+function statsCutoff(now=new Date()){
+ const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now).map(x=>[x.type,x.value]));
+ return (Number(p.year)-(p.month==='01'&&p.day==='01'?2:1))+'-12-01';
+}
+const statPrefix=uid=>'stats/v2/'+uid+'/';
+const monthKey=(uid,month)=>statPrefix(uid)+month+'.json';
+const monthPattern=/^\d{4}-(0[1-9]|1[0-2])$/;
+const retained=(rows,cutoff)=>rows.filter(r=>r?.day>=cutoff);
+async function allObjects(bucket,prefix){
+ let cursor,items=[];do{const page=await bucket.list({prefix,limit:1000,...(cursor?{cursor}:{})});items.push(...page.objects);cursor=page.truncated?page.cursor:undefined}while(cursor);return items;
+}
+async function monthObjects(bucket,uid,cutoff){
+ const list=await allObjects(bucket,statPrefix(uid));
+ return list.map(o=>({...o,month:o.key.slice(statPrefix(uid).length,-5)})).filter(o=>monthPattern.test(o.month)&&o.month>=cutoff.slice(0,7)).sort((a,b)=>a.month.localeCompare(b.month))
+}
+async function readStatObject(bucket,key){
+ const o=await bucket.get(key);if(!o)return {rows:[],version:null};
+ if(o.size>16*1024*1024)throw Error('Monthly stats too large');
+ const rows=await o.json();if(!Array.isArray(rows))throw Error('Invalid stats storage');return {rows,version:o.etag};
+}
+async function saveStatMonth(bucket,key,patch,expected=undefined){
+ for(let attempt=0;attempt<4;attempt++){
+  const old=await readStatObject(bucket,key);
+  if(expected!==undefined&&old.version!==expected)return null;
+  const rows=combineStats(old.rows,patch),payload=JSON.stringify(rows);
+  if(enc.encode(payload).length>16*1024*1024)throw Error('Monthly stats too large');
+  const result=await bucket.put(key,payload,{onlyIf:old.version?{etagMatches:old.version}:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'application/json'}});
+  if(result)return result.etag;
+  if(expected!==undefined)return null;
+ }throw Error('Concurrent sync; retry');
+}
+function statsByMonth(rows){const groups=new Map();for(const r of rows){const m=r.day.slice(0,7);if(!monthPattern.test(m))continue;if(!groups.has(m))groups.set(m,[]);groups.get(m).push(r)}return groups}
+async function migrateStats(req,env,uid,cutoff){
+ const b=env.PERSONAL,marker=statPrefix(uid)+'migrated.json';
+ if(await b.head(marker))return;
+ const old=await readStatObject(b,dataKey(uid));let rows=old.rows;
+ if(!old.version){
+  const response=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/rest/v1/sonora_library?select=data&user_id=eq.'+uid,{headers:{apikey:env.SUPABASE_KEY,Authorization:req.headers.get('Authorization')},signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error('Legacy stats unavailable');const data=(await response.json())[0]?.data;rows=Array.isArray(data?.wrapped)?data.wrapped:[]
+ }
+ for(const [month,group] of statsByMonth(retained(rows,cutoff)))await saveStatMonth(b,monthKey(uid,month),group);
+ // The marker is committed only after all months are durable. Max counters
+ // make concurrent migrations / retries idempotent. Leave v1 for Jan 2 cleanup.
+ await b.put(marker,'{}',{onlyIf:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'application/json'}});
+}
+async function statsSync(req,env,uid,input,json,reply){
+ const cutoff=statsCutoff(),b=env.PERSONAL;await migrateStats(req,env,uid,cutoff);
+ const objects=await monthObjects(b,uid,cutoff),versions=Object.fromEntries(objects.map(o=>[o.month,o.etag]));
+ const patch=statsByMonth(retained(input.rows,cutoff));
+ if(input.protocol===2){
+  const known=input.version&&typeof input.version==='object'&&!Array.isArray(input.version)?input.version:{};
+  // Transfer just one changed month per response; no massive yearly snapshot.
+  const different=objects.find(o=>known[o.month]!==o.etag);
+  if(different){const current=await readStatObject(b,different.key);return json({version:{...Object.fromEntries(Object.entries(known).filter(([m])=>monthPattern.test(m)&&m>=cutoff.slice(0,7))),[different.month]:current.version},month:different.month,snapshot:retained(current.rows,cutoff)})}
+  for(const [m,rows] of patch){const saved=await saveStatMonth(b,monthKey(uid,m),rows,versions[m]||null);if(!saved)return reply('Concurrent sync; retry',409);versions[m]=saved}
+  return json({version:versions})
+ }
+ // Compatibility with old installations until they update.
+ const legacyVersion=JSON.stringify(versions);
+ if(input.version!==legacyVersion){const rows=[];for(const o of objects)rows.push(...(await readStatObject(b,o.key)).rows);return json({version:legacyVersion,snapshot:retained(rows,cutoff)})}
+ for(const [m,rows] of patch){const saved=await saveStatMonth(b,monthKey(uid,m),rows,versions[m]||null);if(!saved)return reply('Concurrent sync; retry',409);versions[m]=saved}
+ return json({version:JSON.stringify(versions)})
+}
+async function cleanupWrapped(env,now=new Date()){
+ const cutoff=statsCutoff(now),b=env.PERSONAL;if(!b)return;
+ // Delete only expired monthly objects; R2 audio, covers and playlists are untouched.
+ for(const o of await allObjects(b,'stats/v2/')){const month=o.key.split('/').at(-1)?.slice(0,-5);if(monthPattern.test(month)&&month<cutoff.slice(0,7))await b.delete(o.key)}
+ for(const o of await allObjects(b,'stats/v1/')){
+  const old=await readStatObject(b,o.key),rows=retained(old.rows,cutoff);if(rows.length!==old.rows.length)await b.put(o.key,JSON.stringify(rows),{onlyIf:{etagMatches:old.version},httpMetadata:{contentType:'application/json'}})
+ }
+ // Remove only the expired legacy wrapped array entries; never overwrite a
+ // concurrently edited library. A following scheduled retry handles conflicts.
+ const key=adminKey(env);if(!key)return;
+ const headers={apikey:key,...(!key.startsWith('sb_secret_')?{Authorization:'Bearer '+key}:{}),'Content-Type':'application/json'},base=env.SUPABASE_URL.replace(/\/$/,'')+'/rest/v1/sonora_library';
+ let after='';
+ for(;;){
+  const q=new URLSearchParams({select:'user_id,data,updated_at',order:'user_id.asc',limit:'50'});if(after)q.set('user_id','gt.'+after);
+  const resp=await fetch(base+'?'+q,{headers,signal:AbortSignal.timeout(15000)});if(!resp.ok)throw Error('Legacy cleanup unavailable');const page=await resp.json();if(!page.length)break;
+  for(const row of page){if(!Array.isArray(row.data?.wrapped))continue;const wrapped=retained(row.data.wrapped,cutoff);if(wrapped.length===row.data.wrapped.length)continue;
+   const filter=new URLSearchParams({user_id:'eq.'+row.user_id,updated_at:'eq.'+row.updated_at});const result=await fetch(base+'?'+filter,{method:'PATCH',headers:{...headers,Prefer:'return=minimal'},body:JSON.stringify({data:{...row.data,wrapped},updated_at:new Date().toISOString()}),signal:AbortSignal.timeout(15000)});if(!result.ok)throw Error('Legacy cleanup write failed')
+  }after=page.at(-1).user_id;if(page.length<50)break
+ }
+}
 async function personalData(req,env,u,json,reply){
  if(!env.PERSONAL)return reply('Personal storage unavailable',503);
  const actor=await member(req,env);if(actor.status!==200)return reply('Unauthorized',actor.status);
@@ -450,20 +535,7 @@ async function personalData(req,env,u,json,reply){
  }
  if(u.pathname!=='/personal-stats'||req.method!=='POST')return reply('Method not allowed',405);
  let input;try{input=JSON.parse(new TextDecoder().decode(await boundedBody(req,512*1024)));statRows(input.rows)}catch{return reply('Invalid stats',400)}
- const key=dataKey(actor.id);if(!input.rows.length&&input.version){const head=await env.PERSONAL.head(key);if(head?.etag===input.version)return json({version:head.etag})}const old=await env.PERSONAL.get(key);let rows=[],version=old?.etag||null;
- if(old){if(old.size>16*1024*1024)return reply('Stats too large',413);rows=JSON.parse(await old.text());if(!Array.isArray(rows))return reply('Invalid stats storage',502)}
- else{
-  // Bootstrap from the existing private library, once per account.
-  const r=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/rest/v1/sonora_library?select=data&user_id=eq.'+actor.id,{headers:{apikey:env.SUPABASE_KEY,Authorization:req.headers.get('Authorization')},signal:AbortSignal.timeout(10000)});
-  if(!r.ok)return reply('Legacy stats unavailable',503);const data=(await r.json())[0]?.data;rows=Array.isArray(data?.wrapped)?data.wrapped:[];
-  const created=await env.PERSONAL.put(key,JSON.stringify(rows),{onlyIf:{etagDoesNotMatch:'*'},httpMetadata:{contentType:'application/json'}});
-  if(!created)return reply('Concurrent sync; retry',409);version=created.etag;
- }
- if(input.version!==version)return json({version,snapshot:rows});
- if(!input.rows.length)return json({version});
- const next=combineStats(rows,input.rows),payload=JSON.stringify(next);if(enc.encode(payload).length>16*1024*1024)return reply('Stats too large',413);
- const written=await env.PERSONAL.put(key,payload,{onlyIf:{etagMatches:version},httpMetadata:{contentType:'application/json'}});
- if(!written)return reply('Concurrent sync; retry',409);return json({version:written.etag})
+ return statsSync(req,env,actor.id,input,json,reply)
 }
 
 
@@ -489,7 +561,7 @@ async function mergeGenreIndex(bucket,incoming=[],{onlyMissing=false,remove=[],a
 }
 function legacyUploadGenre(params,id){try{const raw=params.get('genreData');if(!raw||raw.length>1800)return null;const r=JSON.parse(raw);return validGenreRow(id,r)&&r.source==='deezer-album'&&validGenreSource(r)?r:null}catch{return null}}
 
-export default {async fetch(req,env,ctx){
+export default {async scheduled(event,env,ctx){ctx.waitUntil(cleanupWrapped(env,new Date(event.scheduledTime)))},async fetch(req,env,ctx){
 const u=new URL(req.url),origin=req.headers.get('Origin');
 const appOrigin=String(env.APP_ORIGIN||'').trim().replace(/\/+$/,'');
 const cors={'Access-Control-Allow-Origin':appOrigin,'Access-Control-Allow-Methods':'GET, HEAD, POST, PUT, DELETE, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, Content-Type','Access-Control-Expose-Headers':'Content-Length, Content-Range, Accept-Ranges, ETag, X-Sonora-Photo-Source, X-Sonora-Photo-Credit, X-Sonora-Photo-Cached','Access-Control-Max-Age':'300','Vary':'Origin','Cache-Control':'private, no-store'};
@@ -549,13 +621,13 @@ if(u.pathname==='/admin-adn'&&req.method==='GET'){
  const uid=u.searchParams.get('user')||'';if(!validId(uid))return reply('Invalid user',400);
  if(!env.PERSONAL||!adminKey(env))return reply('ADN unavailable',503);
  let result;try{result=await authAdmin(env,'/'+uid)}catch(e){return reply(e.message,e.status||502)}const user=result.user||result;if(user.id!==uid||!managedUser(user,env))return reply('Not found',404);
- const stored=await env.PERSONAL.get(dataKey(uid));if(stored&&stored.size>16*1024*1024)return reply('Stats too large',413);
+ const stored=await env.PERSONAL.get(dataKey(uid)),migrated=await env.PERSONAL.head(statPrefix(uid)+'migrated.json');if(!migrated&&stored&&stored.size>16*1024*1024)return reply('Stats too large',413);
  const key=adminKey(env),headers={apikey:key,...(!key.startsWith('sb_secret_')?{Authorization:'Bearer '+key}:{})};
  const response=await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/rest/v1/sonora_library?select=data&user_id=eq.'+encodeURIComponent(uid),{headers,signal:AbortSignal.timeout(10000)});
  if(!response.ok)return reply('Library unavailable',502);
- const library=(await response.json())[0]?.data||{},rows=stored?await stored.json():[];
+ const library=(await response.json())[0]?.data||{},rows=[];let updatedAt=stored?.uploaded?.toISOString()||null;if(migrated){for(const o of await monthObjects(env.PERSONAL,uid,statsCutoff())){rows.push(...(await readStatObject(env.PERSONAL,o.key)).rows);const at=o.uploaded?.toISOString();if(at&&(!updatedAt||at>updatedAt))updatedAt=at}}else if(stored)rows.push(...retained(await stored.json(),statsCutoff()));
  const grouped=new Map();for(const r of Array.isArray(rows)?rows:[]){if(!r?.id||!r.day)continue;const k=JSON.stringify([r.day,r.id]),v=grouped.get(k)||{id:r.id,day:r.day,title:r.title,artist:r.artist,artists:r.artists,genres:r.genres,completed:0,partial:0,skipped:0,removedLikes:0};for(const field of ['completed','partial','skipped','removedLikes'])v[field]+=adnCount(r[field]);grouped.set(k,v)}
- return json({rows:[...grouped.values()].filter(r=>r.completed||r.partial||r.skipped||r.removedLikes),favorites:Array.isArray(library.favorites)?library.favorites.filter(x=>typeof x==='string'):[],updatedAt:stored?.uploaded?.toISOString()||null})
+ return json({rows:[...grouped.values()].filter(r=>r.completed||r.partial||r.skipped||r.removedLikes),favorites:Array.isArray(library.favorites)?library.favorites.filter(x=>typeof x==='string'):[],updatedAt})
 }
 if(u.pathname==='/personal-usage'&&req.method==='GET'){
  const status=await owner(req,env);if(status!==200)return reply('Unauthorized',status);

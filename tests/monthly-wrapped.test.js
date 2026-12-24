@@ -52,7 +52,7 @@ test('both Home layouts render exactly one wrapped entry, even without a catalog
    state,available:()=>[],homeRecentItems:()=>[],homeChoices:()=>({}),player:{track:null},track:()=>null,
    heroCard:()=>'<article></article>',currentHeroTrack:()=>null,friendHeroChoice:()=>null,homeFriendKey:'',
    showMonthlyWrapped:()=>showMonthlyWrapped(date),monthWindow:()=>monthWindow(date),esc:String,
-   homeModules:()=>({order:['recommendations'],hidden:hidden?['recommendations']:[]}),
+   annualHomeHero:()=>'',homeModules:()=>({order:['recommendations'],hidden:hidden?['recommendations']:[]}),
    offlineSearch:()=>offline,localModeLabel:()=>'',icon:()=>'',hasPermission:()=>false,secondary:()=>''
   });
   assert.equal((html.match(/data-action="monthly-wrapped"/g)||[]).length,day>=24?1:0);
@@ -60,7 +60,7 @@ test('both Home layouts render exactly one wrapped entry, even without a catalog
   if(day>=24){
    assert.match(html,/data-recap-month="12"/);
    assert.equal(html.includes('home-module-wrapped'),hidden);
-   assert.equal(html.includes('home-carousel'),!hidden);
+   assert.equal(html.includes('home-carousel'),true);
   }
  }
 });
@@ -68,7 +68,7 @@ test('Home refresh checks calendar changes on resume and during periodic refresh
  const app=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
  const refresh=app.match(/^function refreshHomeWrapped\(\)\{[\s\S]*?^\}/m)[0];
  let renders=0,visible=false,eligible=false;
- const ctx={initialized:true,route:'home',document:{hidden:false},showMonthlyWrapped:()=>eligible,$:()=>visible?{}:null,render:()=>{renders++}};
+ const ctx={initialized:true,route:'home',document:{hidden:false},showMonthlyWrapped:()=>eligible,showAnnualWrapped:()=>false,forceAnnualWrapped:()=>false,$:sel=>sel.includes('annual-wrapped')?null:visible?{}:null,render:()=>{renders++}};
  runInNewContext(refresh,ctx);
  ctx.refreshHomeWrapped();assert.equal(renders,0);
  eligible=true;ctx.refreshHomeWrapped();assert.equal(renders,1);
@@ -105,17 +105,17 @@ test('monthly recap distinguishes missing artist portraits from song artwork',()
  assert.ok(storyMarkup(s,2).includes('#i-music'));
 });
 
-test('Time Capsule is the last story and contains at most 25 actual songs of the selected month',()=>{
- const rows=Array.from({length:32},(_,i)=>({id:'t'+i,day:'2026-12-02',artist:'Artist',title:'Song '+i,seconds:(i+1)*60,plays:i+1}));
+test('Time Capsule is the last story and contains at most 50 actual songs of the selected month',()=>{
+ const rows=Array.from({length:62},(_,i)=>({id:'t'+i,day:'2026-12-02',artist:'Artist',title:'Song '+i,seconds:(i+1)*60,plays:i+1}));
  rows.push({id:'old',day:'2026-11-30',artist:'Other',title:'Old',seconds:99999,plays:999});
  rows.push({id:'future',day:'2026-12-30',artist:'Other',title:'Future',seconds:99999,plays:999});
- rows.push({...rows[31],seconds:100,plays:1});
+ rows.push({...rows[61],seconds:100,plays:1});
  const s=monthlySummary(rows,new Date(2026,11,14));
  assert.equal(capsuleName(s),'Nøise Capsule Dic. 2026');
- assert.equal(s.capsule.length,25);assert.equal(s.capsule[0].id,'t31');assert.equal(new Set(s.capsule.map(x=>x.id)).size,25);
+ assert.equal(s.capsule.length,50);assert.equal(s.capsule[0].id,'t61');assert.equal(new Set(s.capsule.map(x=>x.id)).size,50);
  assert.ok(!s.capsule.some(x=>['old','future'].includes(x.id)));
  const html=storyMarkup(s,STORY_DURATIONS.length-1);
- assert.ok(html.includes('Time Capsule')&&html.includes('data-recap-capsule')&&html.includes('25 canciones'));
+ assert.ok(html.includes('Time Capsule')&&html.includes('data-recap-capsule')&&html.includes('50 canciones'));
  assert.ok(!storyMarkup(monthlySummary([],new Date(2026,11,14)),STORY_DURATIONS.length-1).includes('data-recap-capsule'));
 });
 
