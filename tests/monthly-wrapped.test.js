@@ -68,7 +68,7 @@ test('Home refresh checks calendar changes on resume and during periodic refresh
  const app=readFileSync(new URL('../js/app.js',import.meta.url),'utf8');
  const refresh=app.match(/^function refreshHomeWrapped\(\)\{[\s\S]*?^\}/m)[0];
  let renders=0,visible=false,eligible=false;
- const ctx={initialized:true,route:'home',document:{hidden:false},showMonthlyWrapped:()=>eligible,showAnnualWrapped:()=>false,forceAnnualWrapped:()=>false,$:sel=>sel.includes('annual-wrapped')?null:visible?{}:null,render:()=>{renders++}};
+ const ctx={initialized:true,route:'home',document:{hidden:false},showMonthlyWrapped:()=>eligible,showAnnualWrapped:()=>false,forceAnnualWrapped:()=>false,$:sel=>sel.includes('data-hero')&&visible?{}:null,render:()=>{renders++}};
  runInNewContext(refresh,ctx);
  ctx.refreshHomeWrapped();assert.equal(renders,0);
  eligible=true;ctx.refreshHomeWrapped();assert.equal(renders,1);

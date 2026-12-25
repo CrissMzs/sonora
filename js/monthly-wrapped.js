@@ -54,7 +54,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const number=n=>Math.round(n).toLocaleString('es-MX');
 const minutes=s=>Math.round(s/60).toLocaleString('es-MX');
 const image=(url,cls='',kind='cover')=>url?'<img data-artwork-fallback="'+kind+'" class="'+cls+'" src="'+esc(url)+'" alt="" decoding="async">':'<span class="'+cls+' recap-placeholder"><svg><use href="#i-'+(kind==='user'?'user':'music')+'"/></svg></span>';
-export function capsuleName(s){if(s.annual)return 'Nøise Capsule '+s.year;return 'Nøise Capsule '+(['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][s.month-1]||'')+'. '+s.year}
+export function capsuleName(s){if(s.annual)return 'Nøise Capsule '+s.year+(s.preview?' · Vista previa':'');return 'Nøise Capsule '+(['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][s.month-1]||'')+'. '+s.year}
 export function capsuleGraphic(){return '<svg class="capsule-graphic" viewBox="0 0 320 124" aria-hidden="true" fill="none" stroke="currentColor">'+Array.from({length:38},(_,i)=>{const h=8+Math.abs(Math.sin(i*1.7)*Math.cos(i*.23))*39;return '<path d="M'+(8+i*4)+' '+(62-h/2)+'v'+h+'" stroke-width="2.2" stroke-linecap="round" opacity="'+(.32+i/70)+'"/>'}).join('')+[48,40,32,24,16].map(r=>'<circle cx="256" cy="62" r="'+r+'" opacity=".55"/>').join('')+'<circle cx="256" cy="62" r="7" fill="currentColor" stroke="none"/></svg>'}
 export function storyMarkup(s,index,{artistImage=()=>'',songImage=()=>''}={}){
  const artist=s.artists[0],song=s.songs[0],month=esc(s.label);
@@ -94,7 +94,7 @@ export function createMonthlyWrapped({dialog,artistImage,songImage,onStart,onFin
  let durations=STORY_DURATIONS,segments=[];
  function configure(s){
   durations=s.annual&&annualStories?(s.seconds?annualStories.durations:annualStories.durations.slice(0,2)):STORY_DURATIONS;
-  dialog.dataset.recapMode=s.annual?'annual':'monthly';
+  dialog.dataset.recapMode=s.annual?'annual':'monthly';dialog.dataset.recapPreview=String(!!s.preview&&!!s.annual);
   dialog.setAttribute('aria-label',s.annual?'Tu resumen anual':'Tu resumen mensual');
   dialog.querySelector('.recap-brand').textContent=s.annual?'Nøise / '+s.year:'Nøise';
   progress.replaceChildren(...durations.map((_,i)=>{const el=document.createElement('span');el.setAttribute('data-recap-progress','');el.setAttribute('aria-label','Historia '+(i+1));return el}));

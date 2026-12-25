@@ -1,4 +1,9 @@
-# Nøise 4.3.0
+# Nøise 4.3.1
+
+- El Wrapped anual oficial debutará el 1 de diciembre de 2027; no aparece públicamente en 2026.
+- Prueba exclusiva del administrador del 25 al 31 de diciembre de 2026 con escuchas reales del ciclo 2027; se desactiva automáticamente.
+
+## Nøise 4.3.0
 
 - Wrapped anual del 1 al 31 de diciembre: 20 historias animadas y acceso propio en ambos diseños de Inicio.
 - Capsule anual y mensual con hasta 50 canciones; el mensual permanece en el carrusel.

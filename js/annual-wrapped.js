@@ -25,7 +25,7 @@ export function annualSummary(rows,now=new Date(),forcePreview=false){
 }
 export function annualHero(now=new Date(),force=false){
  if(!showAnnualWrapped(now,force))return '';
- const w=annualWindow(now);
+ const w=annualWindow(now,force);
  return '<section class="annual-home" data-annual-wrapped><button type="button" data-action="annual-wrapped" aria-label="Abrir Wrapped anual '+w.year+'"><span class="annual-home-art" aria-hidden="true"><i></i><i></i><i></i><b>'+w.year+'</b></span><span class="annual-home-copy"><small>NØISE / WRAPPED ANUAL</small><strong>Un año.<br>Tu universo.</strong><span>'+w.year+' · '+(w.preview?'Vista previa':'Tu historia en música')+' <b>→</b></span></span></button></section>';
 }
 const image=(url,kind='music')=>url?'<img src="'+esc(url)+'" alt="" decoding="async" data-artwork-fallback="'+(kind==='user'?'user':'cover')+'">':'<span class="annual-art-fallback"><svg><use href="#i-'+kind+'"/></svg></span>';
@@ -37,7 +37,7 @@ function rank(items,art,unit,artist=false){return '<div class="annual-rank">'+it
 function bars(s,key){const max=Math.max(1,...s.timeline.map(b=>b[key]));return '<div class="annual-chart">'+s.timeline.map((b,i)=>'<div style="--i:'+i+';--v:'+Math.max(0,b[key]/max*100)+'%"><span>'+esc(b.name)+'</span><i><b></b></i><strong>'+fmt(key==='seconds'?b.seconds/60:b[key])+'</strong></div>').join('')+'</div>'}
 export function annualStoryMarkup(s,index,{artistImage=()=>'',songImage=()=>''}={}){
  const top=s.songs[0],artist=s.artists[0],count=s.capsule.length,heard=new Set(s.records.days.map(d=>d.day)),range='1 dic. '+(s.year-1)+' — '+(s.preview?dateLabel(s.through):'30 nov. '+s.year);
- if(index===0)return page('intro','<span class="annual-kicker">NØISE / WRAPPED ANUAL</span>'+rings(String(s.year))+'<h2>Un año en tu universo.</h2><p>'+esc(range)+'</p>'+(s.preview?'<p>Vista previa · ciclo en curso</p>':s.firstDay?'<p>Escuchas registradas desde '+esc((s.firstDay))+'</p>':''));
+ if(index===0)return page('intro','<span class="annual-kicker">NØISE / WRAPPED ANUAL</span>'+rings(String(s.year))+'<h2>Un año en tu universo.</h2><p>'+esc(range)+'</p>'+(s.preview?'<p>Vista previa · escuchas acumuladas hasta hoy</p>':s.firstDay?'<p>Escuchas registradas desde '+esc((s.firstDay))+'</p>':''));
  if(!s.seconds)return page('empty',head('Tu año '+s.year,'Aún no hay escuchas registradas')+'<p>No podemos reconstruir música que no se registró. '+esc(range)+'</p>');
  if(index===1)return page('time',head('El tiempo que fue tuyo',min(s.seconds)+' minutos')+'<div class="annual-timeglass"><i></i><i></i><i></i><strong>'+fmt(s.seconds/3600)+' h</strong></div><p>'+fmt(s.plays)+' reproducciones registradas en este ciclo.</p>');
  if(index===2)return page('calendar',head('Cada día cuenta',fmt(s.activeDays)+' días con música')+'<div class="annual-calendar">'+Array.from({length:s.dayCount},(_,i)=>{const d=new Date(Date.parse(s.start)+i*86400000).toISOString().slice(0,10);return '<i class="'+(heard.has(d)?'heard':'')+'" style="--i:'+i+'"></i>'}).join('')+'</div><p>De '+s.dayCount+' días del ciclo · '+min(s.average)+' min por día activo.</p>');
