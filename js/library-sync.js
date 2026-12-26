@@ -1,3 +1,4 @@
+import {withoutPlaylistAuto} from './auto-downloads.js';
 import {getWrappedJournal,putWrappedJournal} from './database.js';
 import {statsCutoff,retainStats} from './wrapped-calendar.js';
 import {mergePlaylistVisibility} from './playlist-visibility.js';
@@ -17,7 +18,7 @@ const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const index=rows=>new Map(list(rows).filter(p=>p&&typeof p.id==='string').map(p=>[p.id,p]));
 const bookmarkRows=rows=>[...index(rows).values()].filter(b=>typeof b.track==='string'&&b.track.length>0&&b.track.length<=150&&b.id.length>0&&b.id.length<=150&&Number.isFinite(b.time)&&b.time>=0&&typeof b.label==='string').map(b=>({id:b.id,track:b.track,time:b.time,label:b.label.slice(0,80),created:Math.max(0,Number(b.created)||0)})).sort((a,b)=>b.created-a.created||a.id.localeCompare(b.id));
-const normalized=v=>({playlists:normalizePlaylistPins([...index(v?.playlists).values()]),favorites:[...new Set(list(v?.favorites).filter(x=>typeof x==='string'))],...(own(v||{},'bookmarks')?{bookmarks:bookmarkRows(v.bookmarks)}:{})});
+const normalized=v=>({playlists:normalizePlaylistPins([...index(v?.playlists).values()].map(withoutPlaylistAuto)),favorites:[...new Set(list(v?.favorites).filter(x=>typeof x==='string'))],...(own(v||{},'bookmarks')?{bookmarks:bookmarkRows(v.bookmarks)}:{})});
 const storageKey=uid=>'sonora.sync.v2.'+uid;
 const read=key=>{try{return JSON.parse(localStorage.getItem(key)||'null')}catch{return null}};
 const safeId=v=>typeof v==='string'&&v.length>0&&v.length<=150;
@@ -38,12 +39,12 @@ function changes(before,after){
 function apply(base,ops){
  const p=index(base.playlists),f=new Set(base.favorites),b=index(base.bookmarks);
  for(const op of ops){
-  if(op.kind==='p'){if(op.seed&&p.has(op.id))continue;if(op.value)p.set(op.id,withPlaylistOrder(mergePlaylistVisibility(p.get(op.id),op.value),mergePlaylistOrder(p.get(op.id),op.value)));else p.delete(op.id)}
+  if(op.kind==='p'){if(op.seed&&p.has(op.id))continue;if(op.value)p.set(op.id,withPlaylistOrder(mergePlaylistVisibility(p.get(op.id),withoutPlaylistAuto(op.value)),mergePlaylistOrder(p.get(op.id),op.value)));else p.delete(op.id)}
   if(op.kind==='o'&&p.has(op.id)){const old=p.get(op.id);p.set(op.id,withPlaylistOrder(old,mergePlaylistOrder(old,{libraryOrder:op.value})))}
   if(op.kind==='f'){if(op.value)f.add(op.id);else f.delete(op.id)}
   if(op.kind==='b'){if(op.seed&&b.has(op.id))continue;if(op.value)b.set(op.id,op.value);else b.delete(op.id)}
  }
- return {playlists:normalizePlaylistPins([...p.values()]),favorites:[...f],...(own(base,'bookmarks')||ops.some(op=>op.kind==='b')?{bookmarks:bookmarkRows([...b.values()])}:{})};
+ return {playlists:normalizePlaylistPins([...p.values()].map(withoutPlaylistAuto)),favorites:[...f],...(own(base,'bookmarks')||ops.some(op=>op.kind==='b')?{bookmarks:bookmarkRows([...b.values()])}:{})};
 }
 // Each device owns its counters; taking maxima is idempotent on retries.
 export function mergeStats(a,b){
@@ -94,7 +95,7 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
   if(!uid){j=null;status='local';onChange?.();return}
   const saved=read(storageKey(uid)),initial=normalized(seed?getLibrary():blank());
   j=saved&&saved.view&&Array.isArray(saved.pending)?saved:{view:initial,pending:changes(blank(),initial).map(op=>({...op,seed:true})),stats:[]};
-  j.stats=retainStats(mergeStats([],j.stats));j.pending=j.pending.map(op=>({...op,rev:op.rev||crypto.randomUUID()}));j.view=normalized(j.view);
+  j.stats=retainStats(mergeStats([],j.stats));j.pending=j.pending.map(op=>({...op,...(op.kind==='p'&&op.value?{value:withoutPlaylistAuto(op.value)}:{}),rev:op.rev||crypto.randomUUID()}));j.view=normalized(j.view);
   // Migrate existing account-scoped markers before replacing the local library.
   const local=getLibrary();if(own(local,'bookmarks')){
    if(!own(j.view,'bookmarks')){
@@ -110,7 +111,7 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
    if(epoch!==myEpoch||uid!==myUid)return;
    if(savedDisk?.view&&Array.isArray(savedDisk.pending)){
     const local=j,pending=new Map([...savedDisk.pending,...local.pending.filter(op=>!op.seed)].map(op=>[op.rev,op]));
-    const base=normalized(savedDisk.view);j={...savedDisk,view:apply(base,[...pending.values()]),pending:[...pending.values()],stats:retainStats(mergeStats(savedDisk.stats,local.stats))};
+    const base=normalized(savedDisk.view);j={...savedDisk,view:apply(base,[...pending.values()]),pending:[...pending.values()].map(op=>op.kind==='p'&&op.value?{...op,value:withoutPlaylistAuto(op.value)}:op),stats:retainStats(mergeStats(savedDisk.stats,local.stats))};
     reindex();dirty=new Set([...(savedDisk.dirty||[]),...dirty].filter(k=>statIndex.has(k)));if(local.stats.length)for(const row of local.stats)monthDirty.add(row.day.slice(0,7));
    }else for(const row of j.stats)monthDirty.add(row.day.slice(0,7));
    diskReady=true;cutoff='';prune();applyLibrary(copy(j.view));

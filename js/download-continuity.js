@@ -1,6 +1,6 @@
 // Experimental continuity, not an iOS background execution entitlement.
 // Persist identifiers only; resolve tracks from the current authorized catalog.
-export function createDownloadContinuity({downloads,storage,scope,track,isOwner,nav,doc,notifyStatus=()=>{},now=()=>Date.now()}){
+export function createDownloadContinuity({downloads,isAutomatic=()=>false,storage,scope,track,isOwner,nav,doc,notifyStatus=()=>{},now=()=>Date.now()}){
  const pref='noise.download-continuity.v1',tag='noise-download-continuity';
  let enabled=false,loadedScope=null,ready=false,pending=new Map(),lastSaved='',started=false,progressAt=0,lastHidden=null,hiddenCompleted=0,lastCount=0,error='';
  function read(key,fallback){try{const v=storage.getItem(key);return v?JSON.parse(v):fallback}catch{return fallback}}
@@ -9,13 +9,16 @@ export function createDownloadContinuity({downloads,storage,scope,track,isOwner,
  function status(){const count=downloads.active.size,waiting=pending.size;return {enabled,permission:typeof Notification==='undefined'?'unsupported':Notification.permission,count,waiting,hiddenCompleted,lastHidden,error,backgroundFetch:typeof ServiceWorkerRegistration!=='undefined'&&'backgroundFetch'in ServiceWorkerRegistration.prototype}}
  function emit(){notifyStatus(status())}
  function switchScope(){const s=scope();if(s===loadedScope)return;loadedScope=s;ready=false;pending=new Map();lastSaved='';hiddenCompleted=0;lastCount=downloads.items.size}
- function load(){switchScope();enabled=read(pref,true)===true&&isOwner();if(!enabled)return;const rows=read(key(),[]);pending=new Map((Array.isArray(rows)?rows:[]).filter(v=>v&&typeof v.id==='string'&&['48','96','128'].includes(v.quality)).map(v=>[v.id,v]));ready=true}
+ // Previous versions did not distinguish automatic from manual jobs. Recover
+ // those records paused; new explicitly manual jobs keep their saved state.
+ function load(){switchScope();enabled=read(pref,true)===true&&isOwner();if(!enabled)return;const rows=read(key(),[]);pending=new Map((Array.isArray(rows)?rows:[]).filter(v=>v&&typeof v.id==='string'&&['48','96','128'].includes(v.quality)).map(v=>[v.id,{...v,hold:v.manual===true?!!v.hold:true,manual:true}]));ready=true}
  function persist(){
   if(!enabled||!ready||loadedScope!==scope()||!isOwner())return;
   const rows=new Map(pending);
   for(const [id,j] of downloads.jobs){
-   if(j.cancelled||j.state==='failed'){rows.delete(id);continue}
-   if(downloads.active.has(id))rows.set(id,{id,quality:j.quality,hold:!!j.hold,replaceExisting:!!j.replaceExisting});
+   // Automatic work is reconstructed only by the local opt-in scheduler.
+   if(isAutomatic(id)||j.cancelled||j.state==='failed'){rows.delete(id);continue}
+   if(downloads.active.has(id))rows.set(id,{id,quality:j.quality,hold:!!j.hold,replaceExisting:!!j.replaceExisting,manual:true});
   }
   for(const [id,v] of rows)if(downloads.has(id)&&(!v.replaceExisting||downloads.items.get(id)?.quality===v.quality))rows.delete(id);
   const data=[...rows.values()],signature=JSON.stringify(data);

@@ -1,4 +1,10 @@
-# Nøise 4.3.1
+# Nøise 4.3.2
+
+- La descarga automática de playlists se activa únicamente en cada dispositivo.
+- Los checks antiguos sincronizados ya no activan descargas; vuelve a elegir las playlists que quieras descargar.
+- Las descargas automáticas se reanudan solo si continúa activo el check local.
+
+## Nøise 4.3.1
 
 - El Wrapped anual oficial debutará el 1 de diciembre de 2027; no aparece públicamente en 2026.
 - Prueba exclusiva del administrador del 25 al 31 de diciembre de 2026 con escuchas reales del ciclo 2027; se desactiva automáticamente.
