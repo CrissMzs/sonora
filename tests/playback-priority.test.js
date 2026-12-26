@@ -95,3 +95,70 @@ test('natural end falls back to a saved song if the next stream cannot start',as
  assert.equal(p.track.id,'local');assert.equal(audio.plays,1);assert.equal(p.wantPlay,true);assert.equal(await resolveObjectURL(audio.src).text(),'local');assert.equal(events.some(e=>e[0]==='problem'),false);
  assert.deepEqual(p.queue.map(t=>t.id),['old','stream','local']);
 });
+
+function desktopResumeFixture(){
+ const {p,audio,events}=playerFixture(),recovered=[];
+ Object.assign(p,{singleMedia:false,track:{id:'song',queueId:'entry',duration:180},currentEntryId:'entry',pendingPosition:null,volume:.7,graphs:new Map(),cancelGapless(){},cancelCrossfade(){},preservePreparedMix:()=>false,primeCrossfade(){throw Error('resume must not prime a second audio element')},
+  load(...args){recovered.push(args)},pauseGain:{gain:{value:0,cancelScheduledValues(){},setValueAtTime(v){this.value=v}}},context:{currentTime:5,state:'running'}});
+ Object.assign(audio,{src:'blob:audio',currentTime:42,volume:0,paused:true});
+ return {p,audio,events,recovered};
+}
+test('desktop Play restores the transport and resumes existing media without a reload',async()=>{
+ const {p,audio,recovered}=desktopResumeFixture();
+ audio.play=async function(){this.plays++;this.paused=false;this.currentTime+=.2};
+ await p.resume();
+ assert.equal(audio.volume,.7);assert.equal(p.pauseGain.gain.value,1);assert.equal(audio.plays,1);assert.equal(p.wantPlay,true);assert.deepEqual(recovered,[]);
+});
+test('a rejected desktop resume reloads the exact queue entry and saved position with a fresh source',async()=>{
+ const {p,audio,recovered}=desktopResumeFixture();
+ audio.play=async()=>{throw new DOMException('Network error','NetworkError')};
+ await p.resume();
+ assert.equal(recovered.length,1);assert.equal(recovered[0][0],p.track);assert.equal(recovered[0][1],null);assert.equal(recovered[0][3],42);assert.equal(recovered[0][4],false);assert.deepEqual(recovered[0][8],{refreshSource:true});
+});
+test('a resolved play promise with a stalled clock is retried once',async()=>{
+ const {p,audio,recovered}=desktopResumeFixture();
+ p.wantPlay=true;audio.play=async function(){this.paused=false};
+ await p.resumeCurrentSource({timeout:50});
+ assert.equal(recovered.length,1);assert.equal(recovered[0][3],42);
+});
+test('user pause cancels a pending resume even if play eventually resolves',async()=>{
+ const {p,audio,recovered}=desktopResumeFixture(),pending=deferred();
+ p.wantPlay=true;audio.play=()=>pending.promise;
+ const resume=p.resumeCurrentSource({timeout:100});
+ p.pause();pending.resolve();await resume;
+ assert.equal(p.wantPlay,false);assert.equal(audio.paused,true);assert.deepEqual(recovered,[]);
+});
+test('blocked browser autoplay is reported without reloading or losing the position',async()=>{
+ const {p,audio,events,recovered}=desktopResumeFixture();
+ audio.play=async()=>{throw new DOMException('Not allowed','NotAllowedError')};
+ await p.resume();
+ assert.equal(p.wantPlay,false);assert.equal(p.position,42);assert.deepEqual(recovered,[]);assert.ok(events.some(e=>e[0]==='problem'));
+});
+test('an expired signed stream is refreshed without attempting stale media',async t=>{
+ const {p,audio,recovered}=desktopResumeFixture();
+ Object.defineProperty(navigator,'onLine',{value:true,configurable:true});t.after(()=>delete navigator.onLine);
+ audio.src='https://r2.example.test/audio?expires=1&sig=old';
+ await p.resume();
+ assert.equal(audio.plays,0);assert.equal(recovered.length,1);assert.equal(recovered[0][3],42);
+});
+test('explicit source recovery bypasses a still-valid but unusable signed URL',async()=>{
+ let calls=0;const resolve=createPlaybackURLResolver({sign:async()=> 'https://r2.example.test/audio?expires=9999999999&sig='+ (++calls),scope:()=> 'account',online:()=>true});
+ const a=await resolve('r2:song');assert.equal(await resolve('r2:song'),a);
+ assert.notEqual(await resolve('r2:song',{refresh:true}),a);assert.equal(calls,2);
+});
+test('a failing Web Audio pause envelope cannot prevent a subsequent Play',async()=>{
+ const {p,audio,recovered}=desktopResumeFixture();
+ audio.paused=false;p.wantPlay=true;p.graphs.set(audio,{});p.pauseGain.gain.cancelScheduledValues=()=>{throw Error('AudioContext interrupted')};
+ audio.play=async function(){this.paused=false;this.currentTime+=.2};
+ const pause=p.pause();assert.ok(p.pauseFade.native);await p.resume();await pause;
+ assert.equal(p.pauseFade,null);assert.equal(p.wantPlay,true);assert.equal(audio.volume,.7);assert.deepEqual(recovered,[]);
+});
+test('recovering a stalled downloaded song works offline and keeps the original queue entry',async t=>{
+ const {p,audio,events}=desktopResumeFixture(),row={id:'song',queueId:'entry',duration:180,localFolder:true};
+ const other={id:'other',queueId:'other'};Object.assign(p,{track:row,queue:[row,other],index:0,offline:true,load:Player.prototype.load,primeCrossfade(){}});p.sourceBlob=new Blob(['local audio']);
+ t.mock.method(guestStorage,'audio',()=>({blob:new Blob(['local audio']),quality:'original',localFolder:true}));
+ t.mock.method(globalThis,'fetch',()=>{throw Error('offline recovery must not fetch')});
+ let plays=0;audio.play=async function(){if(++plays===1)throw Error('resume failed');this.paused=false;this.currentTime+=.2};
+ t.after(()=>p.release());await p.resume();
+ assert.equal(plays,2);assert.equal(p.currentEntryId,'entry');assert.equal(p.queue[1],other);assert.ok(p.position>=42);assert.equal(p.wantPlay,true);assert.equal(events.some(e=>e[0]==='track'),false);
+});

@@ -1,4 +1,10 @@
-# Nøise 4.3.2
+# Nøise 4.3.3
+
+- Corrige bloqueos al pausar y reanudar la reproducción en macOS y navegadores de escritorio.
+- Recupera la canción en la misma posición si el audio se queda detenido, priorizando la copia descargada.
+- Renueva los enlaces de streaming caducados al reanudar.
+
+## Nøise 4.3.2
 
 - La descarga automática de playlists se activa únicamente en cada dispositivo.
 - Los checks antiguos sincronizados ya no activan descargas; vuelve a elegir las playlists que quieras descargar.

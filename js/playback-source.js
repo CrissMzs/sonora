@@ -17,16 +17,30 @@ export function playbackErrorMessage(error){
  return playbackNetworkError(error)?'Conexión lenta o interrumpida. Puedes seguir escuchando canciones descargadas.':error?.message||'No se pudo reproducir el audio.';
 }
 const pause=(ms,signal)=>{let timer;return abortable(new Promise(resolve=>{timer=setTimeout(resolve,ms)}),signal).finally(()=>clearTimeout(timer))};
+// A signed stream can outlive the pause but not its authorization window.
+export function expiredPlaybackURL(src,now=Date.now()){
+ try{const url=new URL(src);return url.pathname==='/audio'&&url.searchParams.has('sig')&&url.searchParams.has('expires')&&Number(url.searchParams.get('expires'))*1000<=now}catch{return false}
+}
+// Some browsers resolve play() without advancing the media clock. Treat that
+// as a stalled resume, not successful playback; callers own the deadline.
+export function waitForMediaAdvance(audio,position,{signal,audible=()=>true,valid=()=>true}={}){
+ return new Promise((resolve,reject)=>{
+  let timer;const finish=error=>{clearInterval(timer);signal?.removeEventListener('abort',abort);error?reject(error):resolve()};
+  const abort=()=>finish(signal.reason||new DOMException('Cancelado','AbortError'));
+  const check=()=>{if(!valid())return finish();if(signal?.aborted)return abort();if(audio.error)return finish(Error('No se pudo reanudar el audio'));if(audio.ended||(!audio.paused&&!audio.seeking&&audio.currentTime>position+.02&&audible()))finish()};
+  if(signal?.aborted)return abort();signal?.addEventListener('abort',abort,{once:true});timer=setInterval(check,80);check();
+ });
+}
 export function createPlaybackURLResolver({sign,scope,now=Date.now,online=()=>navigator.onLine,wait=pause}){
  const cache=new Map();
  let previousScope=null;
- return async function resolve(source,{signal,timeout=35000,retry=true}={}){
+ return async function resolve(source,{signal,timeout=35000,retry=true,refresh=false}={}){
   const current=scope();if(current!==previousScope){cache.clear();previousScope=current}
   const check=()=>{if(signal?.aborted)throw signal.reason||new DOMException('Cancelado','AbortError');if(current!==scope())throw Error('La sesión cambió.');};
   check();
   if(!source?.startsWith('r2:'))return sign(source,{signal,timeout});
   const stored=cache.get(source);
-  if(stored&&stored.expires>now()+90000){cache.delete(source);cache.set(source,stored);return stored.url}
+  if(!refresh&&stored&&stored.expires>now()+90000){cache.delete(source);cache.set(source,stored);return stored.url}
   cache.delete(source);
   let last;
   for(let attempt=0;attempt<(retry?2:1);attempt++){
