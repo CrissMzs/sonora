@@ -18,7 +18,7 @@ export function restoreQueue(player,track,s,setOrigin=()=>{}){
  const entries=rows.map(t=>player.entry(t)),current=entries[s.index];player.shuffle=s.shuffle;player.repeat=['off','all','one'].indexOf(s.repeat);setOrigin(s);
  player.restore(current,entries,s.position,null,s.shuffle?entries.slice(s.index+1).map(t=>t.queueId):null,current.queueId,s.shuffle?entries.slice(0,s.index).map(t=>t.queueId):[]);return true;
 }
-export function createQueueSync({config,account,token,allowed,player,track,device,share,getOrigin,setOrigin,onChange=()=>{},remotePosition=()=>null}){
+export function createQueueSync({config,account,token,allowed,player,track,device,share,getOrigin,getUpdatedMS=()=>0,setOrigin,onChange=()=>{},remotePosition=()=>null}){
  let scope=null,roomId=null,accountReplica={},roomReplica={},busy=false,timer=null,stopped=false;
  const local=()=>snapshotQueue(player,getOrigin());
  const owner=()=>device.info();
@@ -33,13 +33,14 @@ export function createQueueSync({config,account,token,allowed,player,track,devic
   player.noiseRemoteQueue=s?{state:s,rows:queueRows(s,track)}:null;onChange();
  }
  async function replica(cache,room,writable,live,s){
-  const data=await rpc(room),prior=cache.writable===false&&writable?undefined:cache.revision,old=cache.local;cache.writable=writable;
+  const data=await rpc(room),wasReadOnly=cache.writable===false,prior=wasReadOnly&&writable?undefined:cache.revision,old=cache.local;cache.writable=writable;const previousState=cache.state;cache.updatedMS=Number(data.updated_ms)||0;
   if((share().room?.id||null)!==roomId)throw Error('La sala cambió');
   const current=validQueue(data.state)?data.state:null,canWrite=writable&&(!data.active_device||data.active_device===device.id);
   cache.revision=data.revision;cache.state=current;
-  const update=canWrite&&s&&(room||live||!current||(prior!==undefined&&changed(s,old)&&(prior===data.revision||!sameOrder(s,old))));
+  const locallyNewer=!room&&!wasReadOnly&&prior===undefined&&getUpdatedMS()>0&&(getUpdatedMS()>cache.updatedMS||data.writer===device.id);
+  const update=canWrite&&s&&(room||live||!current||locallyNewer||(prior!==undefined&&changed(s,old)&&(prior===data.revision||!sameOrder(s,old))));
   if(update&&changed(s,current)){
-   const posted=await rpc(room,s,data.revision);cache.revision=posted.revision;cache.state=validQueue(posted.state)?posted.state:null;cache.local=s;return posted.conflict?cache.state:null
+   const posted=await rpc(room,s,data.revision);cache.revision=posted.revision;cache.state=validQueue(posted.state)?posted.state:null;cache.local=s;cache.updatedMS=Number(posted.updated_ms)||0;if(room&&!sameOrder(previousState,cache.state))onChange();return posted.conflict?cache.state:null
   }
   cache.local=s;
   return prior!==data.revision||cache.pending?current:null
@@ -50,18 +51,18 @@ export function createQueueSync({config,account,token,allowed,player,track,devic
    const uid=account()?.id;if(scope!==uid){scope=uid;roomId=null;accountReplica={};roomReplica={};show(null)}
    if(!allowed()||!device.id||!device.ready())return;
    const info=share(),room=info.room?.id||null,guest=!!room&&!info.host,remote=owner().remote;
-   if(room!==roomId){if(roomId)accountReplica={};roomId=room;roomReplica={};show(null)}
+   if(room!==roomId){if(roomId)accountReplica={writable:false};roomId=room;roomReplica={};show(null)}
    const captured=local(),playing=!!(player.wantPlay||player.loading);
    if(room){await replica(roomReplica,room,!guest,playing,guest?null:captured);if(guest){show(roomReplica.state);return}}
    const recovered=await replica(accountReplica,null,!remote,playing,remote?null:captured);
    if(remote){const state=accountReplica.state;const pos=remotePosition();show(state&&pos?.id?alignQueue(state,pos.id,pos.position)||state:state);return}
    show(null);
    if(!room&&recovered&&!player.wantPlay&&!player.loading&&(!captured||sameOrder(captured,local()))){
-    if(!sameOrder(captured,recovered)||Math.abs(captured.position-recovered.position)>2){accountReplica.pending=!restoreQueue(player,track,recovered,setOrigin);if(!accountReplica.pending)accountReplica.local=recovered}
+    if(!sameOrder(captured,recovered)||Math.abs(captured.position-recovered.position)>2){accountReplica.pending=!restoreQueue(player,track,recovered,s=>setOrigin(s,accountReplica.updatedMS));if(!accountReplica.pending)accountReplica.local=recovered}
    }
   }catch{}finally{busy=false}
  }
- async function transfer(t,position){try{const data=await rpc(),s=alignQueue(data.state,t.id,position);return !!s&&restoreQueue(player,track,s,setOrigin)}catch{return false}}
+ async function transfer(t,position){try{const data=await rpc(),s=alignQueue(data.state,t.id,position);return !!s&&restoreQueue(player,track,s,q=>setOrigin(q,Number(data.updated_ms)||0))}catch{return false}}
  function start(){if(timer)return;stopped=false;timer=setInterval(()=>void tick(),3000);void tick()}
  function stop(){stopped=true;clearInterval(timer);timer=null}
  return {start,stop,transfer,tick}

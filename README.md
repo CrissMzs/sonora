@@ -1,4 +1,9 @@
-# Nøise 4.4.0
+# Nøise 4.4.1
+
+- Recupera cambios recientes de la cola aunque cierres la app antes de la sincronización.
+- Muestra la cola directamente en Nøise Share y permite abrir su lista completa.
+
+## Nøise 4.4.0
 
 - Guarda y recupera la cola de reproducción, incluido su orden aleatorio, entre web, iOS y macOS.
 - Muestra a todos los participantes la cola del anfitrión en Nøise Share.
