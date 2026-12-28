@@ -1,4 +1,10 @@
-# Nøise 4.3.3
+# Nøise 4.4.0
+
+- Guarda y recupera la cola de reproducción, incluido su orden aleatorio, entre web, iOS y macOS.
+- Muestra a todos los participantes la cola del anfitrión en Nøise Share.
+- Conserva la cola personal al escuchar en otro dispositivo o participar en Share.
+
+## Nøise 4.3.3
 
 - Corrige bloqueos al pausar y reanudar la reproducción en macOS y navegadores de escritorio.
 - Recupera la canción en la misma posición si el audio se queda detenido, priorizando la copia descargada.

@@ -1,3 +1,4 @@
+import {createQueueSync} from './queue-sync.js';
 import {statsCutoff,annualPreviewAllowed} from './wrapped-calendar.js';
 import {annualSummary,annualHero,annualStoryMarkup,ANNUAL_DURATIONS,showAnnualWrapped} from './annual-wrapped.js';
 import {blendCandidates,blendInviteText,blendInviteId,blendInvitationRows} from './noise-blend.js';
@@ -2241,6 +2242,7 @@ const social=createSocial({config,account:cloud.account,token:cloud.token,allowe
 }});
 const noiseShare=createNoiseShare({config,account:cloud.account,token:cloud.token,allowed:()=>startupNetworkReady&&initialized&&playbackReady&&!offlineSearch()&&!cloud.sessionNeedsLogin()&&!!cloud.account()&&deviceControl.ready()&&!deviceControl.remote(),player,track,shareable:t=>isCloudTrack(t)&&t.visible!==false,realtime:()=>social.info().phase==='live',onChange:paintNoiseShare,onInvite:i=>notify(i.name+' te invitó a Nøise Share. Abre el + del reproductor.'),onNotice:notify});
 const deviceControl=createDeviceControl({config,account:cloud.account,token:cloud.token,allowed:()=>startupNetworkReady&&initialized&&playbackReady&&!offlineSearch()&&!cloud.sessionNeedsLogin()&&!!cloud.account(),player,track,label:deviceName,realtime:()=>social.info().phase==='live',onRemote:()=>{noiseShare.stop();playbackOrigin=null;leaveDJForPlayback()},onChange:()=>{if(!initialized)return;const d=deviceControl.info();document.body.classList.toggle('device-remote',d.remote);if(d.remote)shareClock(d.playing);else{shareClock(noiseShare.guest()&&!!noiseShare.info().room?.playing);noiseShare.sync()}updatePlayer();social.observe()},onNotice:notify});
+const queueSync=createQueueSync({config,account:cloud.account,token:cloud.token,allowed:()=>startupNetworkReady&&initialized&&playbackReady&&!offlineSearch()&&!cloud.sessionNeedsLogin()&&!!cloud.account()&&!recapAudio,player,track,device:deviceControl,share:noiseShare.info,getOrigin:()=>playbackOrigin,setOrigin:s=>{playbackOrigin=s.origin_playlist?originForContext('playlist:'+s.origin_playlist,track(s.track_ids[s.index])):s.origin_album?originForContext('album:'+s.origin_album,track(s.track_ids[s.index])):null},remotePosition:()=>({id:player.track?.id,position:deviceControl.position()}),onChange:()=>queueSheet.render(true)});deviceControl.setQueueTransfer(queueSync.transfer);queueSync.start();
 player.deviceGate=deviceControl.gate;player.deviceAuthorize=deviceControl.authorize;
 const chatStore=createChatStore({scope:()=>JSON.stringify([config.supabaseUrl,config.workerUrl,cloud.account()?.id||'local']),account:()=>cloud.account()?.id||null,allowed:()=>startupNetworkReady&&!offlineSearch()&&!cloud.sessionNeedsLogin()&&!!cloud.account(),friend:id=>social.info().people.some(p=>p.user_id===id&&p.is_friend),history:cloud.chatHistory,send:cloud.chatSend,onChange:paintChat,onIncoming:(m,peer,active)=>{if(active&&document.visibilityState==='visible'&&$('#now-playing').hidden&&!document.querySelector('dialog[open]')&&!settingsDrawer.opened())return;const person=social.info().people.find(p=>p.user_id===peer&&p.is_friend);if(!person)return;notifications.send('notifyMessages',person.display_name||'Nøise · Mensajes',m.ref&&!m.text?'Te compartió contenido musical.':'Te envió un mensaje.','chat:'+peer)}});
 player.neuralAllowed=()=>!noiseShare.info().room&&!recapAudio&&!deviceControl.remote();player.neuralScope=()=>JSON.stringify([config.supabaseUrl,config.workerUrl,cloud.account()?.id||'local']);
@@ -4256,7 +4258,7 @@ let playbackReady=false,lastPlaybackWrite=0,lastPlaybackIdentity=null,playbackOr
 function samePendingPlayback(){const p=pendingPlaybackRestore;return !!p&&p.key===playbackKey()&&p.generation===player.generation&&p.queue===player.queue&&p.length===player.queue.length&&p.entry===player.currentEntryId&&p.shuffle===player.shuffle&&p.repeat===player.repeat&&!player.wantPlay}
 function savePlayback(force=false){
  if(player.track?.localFolder||playbackOrigin?.kind==='guest-storage')return;
- if(!playbackReady||recapAudio||deviceControl.remote()||(!force&&player.loading))return;
+ if(!playbackReady||recapAudio||noiseShare.guest()||deviceControl.remote()||(!force&&player.loading))return;
  try{
   const t=player.track,key=playbackKey();if(!t)return;
   const now=Date.now(),identity=[key,player.queue,player.queue.length,player.currentEntryId,player.shufflePlan,player.shuffleHistory,player.shuffle,player.repeat,playbackOrigin,player.queueExcluded];

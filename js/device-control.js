@@ -66,6 +66,7 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
   if(!last||n.track!==last.track||n.entry!==last.entry||n.playing!==last.playing||Math.abs(n.duration-last.duration)>1||seek&&Math.abs(n.position-expected)>.5)void publish();
   else if(n.playing&&now-lastRenew>=DEVICE_HEARTBEAT_MS)void publish(true)
  }
+ let queueTransfer=null;
  async function takeover(expectedDevice){
  if(!ensure())throw Error('Conéctate para cambiar de dispositivo');
  const before=player.track,position=remote()?devicePosition(session,serverMs,received):player.position;
@@ -76,7 +77,7 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
  if(!t){onChange();return false}
  const pos=state.track?Number(state.position)||0:Number(position)||0;
  const start=Number(t.duration)>0&&pos>=Number(t.duration)-.25?0:pos;
- await player.load(t,[t],true,start,false);
+ if(queueTransfer&&await queueTransfer(t,start))await player.resume();else await player.load(t,[t],true,start,false);
  observe(true);return !!player.wantPlay
  }
  async function sync(){if(!ensure()||syncing)return;syncing=true;const g=epoch;try{await request('snapshot');if(!session&&player.wantPlay)await claimLocal();else if(owns())observe()}catch{schedule()}finally{if(g===epoch)syncing=false}}
@@ -120,5 +121,5 @@ export function createDeviceControl({config,account,token,allowed,player,track,l
  }
  function wake(){exiting=false;return sync()}
  async function stop(){if(ensure()&&owns()){run(()=>player.pause());try{await request('release')}catch{}}clear()}
- return {get id(){return id},info,ready:()=>ready,remote,authorize,gate,observe,sync,signal,stop,takeover,releaseOnExit,wake,position:()=>remote()?devicePosition(session,serverMs,received):player.position}
+ return {setQueueTransfer:fn=>{queueTransfer=fn},get id(){return id},info,ready:()=>ready,remote,authorize,gate,observe,sync,signal,stop,takeover,releaseOnExit,wake,position:()=>remote()?devicePosition(session,serverMs,received):player.position}
 }
