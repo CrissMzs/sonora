@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:'4.4.1',changes:Object.freeze(["Recupera cambios recientes de la cola aunque cierres la app antes de la sincronización.","Muestra la cola directamente en Nøise Share y permite abrir su lista completa."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:'4.5.0',changes:Object.freeze(["Nøise Connect muestra los dispositivos de tu cuenta que están en línea.","Transfiere la reproducción y la cola entre macOS, iOS y PWA desde Transmitir.","El origen se pausa antes de entregar la reproducción al destino."])});

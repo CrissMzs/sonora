@@ -50,7 +50,7 @@ export function createQueueSync({config,account,token,allowed,player,track,devic
   try{
    const uid=account()?.id;if(scope!==uid){scope=uid;roomId=null;accountReplica={};roomReplica={};show(null)}
    if(!allowed()||!device.id||!device.ready())return;
-   const info=share(),room=info.room?.id||null,guest=!!room&&!info.host,remote=owner().remote;
+   const info=share(),room=info.room?.id||null,guest=!!room&&!info.host,remote=owner().remote||owner().receiving;
    if(room!==roomId){if(roomId)accountReplica={writable:false};roomId=room;roomReplica={};show(null)}
    const captured=local(),playing=!!(player.wantPlay||player.loading);
    if(room){await replica(roomReplica,room,!guest,playing,guest?null:captured);if(guest){show(roomReplica.state);return}}

@@ -1240,3 +1240,14 @@ body.home-route .shell .home-carousel>.featured:not(.recap-hero) .featured-copy 
 #now-playing.lyrics-open #lyrics-panel .lyrics-lines p{width:auto;max-width:100%}
 #now-playing .lyrics-lines p.lyrics-plain{max-width:100%}
 #now-playing .lyrics-lines :is(.lyric-word,.lyric-backing,.lyric-independent-ink){overflow-wrap:anywhere}
+
+/* Account-scoped Connect device picker, independent of system AirPlay. */
+.connect-device-list{display:grid;gap:8px}
+.connect-device-list h3{font-size:.88rem;margin:10px 0 2px;color:var(--muted)}
+.connect-device-row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:12px;border-radius:12px;background:var(--soft);color:var(--text);min-width:0}
+.connect-device-row span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.connect-device-row svg{width:20px;height:20px;flex:none}
+.connect-device-row:disabled{opacity:.65}
+.connect-button[hidden]{display:none!important}
+.connect-button.active{color:var(--accent)!important}
+#now-playing .now-tools>.connect-button{min-width:0;flex:1}

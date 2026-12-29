@@ -1,7 +1,8 @@
-# Nøise 4.4.1
+# Nøise 4.5.0
 
-- Recupera cambios recientes de la cola aunque cierres la app antes de la sincronización.
-- Muestra la cola directamente en Nøise Share y permite abrir su lista completa.
+- Nøise Connect: menú Transmitir con dispositivos realmente conectados de la cuenta.
+- Relevo de sonido entre macOS, iOS y PWA conservando la canción, posición y cola.
+- Requiere aplicar `cloud/noise-device-control.sql` (idempotente, compatible con clientes anteriores). Safari puede solicitar pulsar Reproducir al recibir una sesión.
 
 ## Nøise 4.4.0
 
