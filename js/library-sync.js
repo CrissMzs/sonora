@@ -27,7 +27,13 @@ function changes(before,after){
  for(const id of new Set([...a.keys(),...b.keys()])){
   const before=a.get(id),after=b.get(id);if(same(before,after))continue;
   if(before&&after){const {libraryOrder:x,...old}=before,{libraryOrder:y,...next}=after;
-   if(same(old,next)){out.push({kind:'o',id,value:playlistOrder(after)});continue}}
+   if(same(old,next)){out.push({kind:'o',id,value:playlistOrder(after)});continue}
+   const {mix:oldMix,...oldFields}=old,{mix:newMix,...newFields}=next;
+   if(newMix&&same(oldFields,newFields)&&same(x,y)){
+    const pairs={};for(const key of new Set([...Object.keys(oldMix?.pairs||{}),...Object.keys(newMix.pairs||{})]))if(!same(oldMix?.pairs?.[key],newMix.pairs?.[key]))pairs[key]=newMix.pairs?.[key]??null;
+    const value={pairs,...(oldMix?.enabled!==newMix.enabled?{enabled:newMix.enabled}:{})};
+    out.push({kind:'m',id,value});continue
+   }}
   out.push({kind:'p',id,value:after||null});
  }
  const x=new Set(before.favorites),y=new Set(after.favorites);
@@ -40,6 +46,11 @@ function apply(base,ops){
  const p=index(base.playlists),f=new Set(base.favorites),b=index(base.bookmarks);
  for(const op of ops){
   if(op.kind==='p'){if(op.seed&&p.has(op.id))continue;if(op.value)p.set(op.id,withPlaylistOrder(mergePlaylistVisibility(p.get(op.id),withoutPlaylistAuto(op.value)),mergePlaylistOrder(p.get(op.id),op.value)));else p.delete(op.id)}
+  if(op.kind==='m'&&p.has(op.id)){
+   const old=p.get(op.id),mix=old.mix||{enabled:false,pairs:{}},pairs={...mix.pairs};
+   for(const [key,value] of Object.entries(op.value.pairs||{})){if(value===null)delete pairs[key];else pairs[key]=value}
+   p.set(op.id,{...old,mix:{...mix,...op.value,pairs}})
+  }
   if(op.kind==='o'&&p.has(op.id)){const old=p.get(op.id);p.set(op.id,withPlaylistOrder(old,mergePlaylistOrder(old,{libraryOrder:op.value})))}
   if(op.kind==='f'){if(op.value)f.add(op.id);else f.delete(op.id)}
   if(op.kind==='b'){if(op.seed&&b.has(op.id))continue;if(op.value)b.set(op.id,op.value);else b.delete(op.id)}
@@ -69,8 +80,8 @@ export function summarize(rows,period='week',now=new Date()){
 }
 const statKey=r=>JSON.stringify([r.device,r.day,r.id]);
 export const LIBRARY_SYNC_INTERVAL=300000;
-export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigator.onLine,remoteSync=cloud.libraryDelta}){
- let uid=null,j=null,timer=0,inflight=null,epoch=0,status='local',lastError='',lastSynced=0,dirty=new Set(),statIndex=new Map(),retryDelay=1000,hydrating=null,diskReady=false,monthDirty=new Set(),cutoff='',diskWrite=Promise.resolve();
+export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigator.onLine,remoteSync=cloud.libraryDelta,remoteVersion=cloud.libraryVersion}){
+ let probe=null,uid=null,j=null,timer=0,inflight=null,epoch=0,status='local',lastError='',lastSynced=0,dirty=new Set(),statIndex=new Map(),retryDelay=1000,hydrating=null,diskReady=false,monthDirty=new Set(),cutoff='',diskWrite=Promise.resolve();
  const reindex=()=>{statIndex=new Map(j?.stats.map(r=>[statKey(r),r])||[])};
  function prune(){
   if(!j)return false;const next=statsCutoff();if(cutoff===next)return false;cutoff=next;
@@ -122,7 +133,7 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
   if(!j||!uid)return true;
   const view=normalized(getLibrary()),ops=changes(j.view,view);if(!ops.length)return lastError==='No hay espacio para guardar los cambios pendientes'?persist():true;
   const pending=new Map(j.pending.map(op=>[op.kind+':'+op.id,op]));
-  for(const op of ops){const key=op.kind+':'+op.id;if(op.kind==='p'&&!op.value)pending.delete('o:'+op.id);if(op.kind==='o'){const prev=pending.get(key);if(prev)op.value=mergePlaylistOrder({libraryOrder:prev.value},{libraryOrder:op.value})}pending.set(key,{...op,rev:crypto.randomUUID()})}
+  for(const op of ops){const key=op.kind+':'+op.id;if(op.kind==='p'){pending.delete('m:'+op.id);if(!op.value)pending.delete('o:'+op.id)}if(op.kind==='m'){const prev=pending.get(key);if(prev)op.value={...prev.value,...op.value,pairs:{...prev.value.pairs,...op.value.pairs}}}if(op.kind==='o'){const prev=pending.get(key);if(prev)op.value=mergePlaylistOrder({libraryOrder:prev.value},{libraryOrder:op.value})}pending.set(key,{...op,rev:crypto.randomUUID()})}
   j.pending=[...pending.values()];j.view=copy(view);status='pending';const stored=persist();if(!defer)schedule(900);return stored;
  }
  function record(track,seconds,local,plays,day=dayKey(),loopMax=0,signal=null){
@@ -189,8 +200,20 @@ export function createSync({getLibrary,applyLibrary,onChange,canSync=()=>navigat
    }catch(e){if(current()){status='error';lastError=e.message||'No se pudo sincronizar';persist();onChange?.();if(navigator.onLine&&canSync()){schedule(retryDelay);retryDelay=Math.min(300000,retryDelay*2)}}return false}
   })();inflight=task;try{return await task}finally{if(current()&&inflight===task)inflight=null}
  }
+ async function checkRemote(){
+  if(!uid||!j||hydrating||inflight||probe||!navigator.onLine||!canSync())return;
+  const myUid=uid,myEpoch=epoch;
+  const task=(async()=>{try{
+   const remote=await remoteVersion(myUid);
+   if(epoch!==myEpoch||uid!==myUid||!j||inflight)return;
+   let local=j.version;
+   if(typeof local==='string'&&local.startsWith('r2v1:')){try{local=JSON.parse(local.slice(5)).library}catch{local=null}}
+   if(remote!==local||j.pending.length)await flush({force:true});
+  }catch{/* Keep the durable journal; regular sync retries on reconnect. */}})();
+  probe=task;try{await task}finally{if(probe===task)probe=null}
+ }
  function leave(){capture();if(hydrating&&uid&&j)try{j.dirty=[...dirty];localStorage.setItem(storageKey(uid),JSON.stringify(j))}catch{}persist();clearTimeout(timer);epoch++;uid=null;j=null;dirty.clear();statIndex.clear();inflight=null;status='local';onChange?.()}
- return {init,capture,record,annotate,flush,leave,ready:()=>hydrating||Promise.resolve(),pendingMembership:(kind,id)=>!!j?.pending.some(op=>op.kind===kind&&op.id===id),stats:()=>{if(prune())persist();return j?.stats||[]},info:()=>({status,lastError,lastSynced,pending:(j?.pending.length||0)+dirty.size}),device};
+ return {init,capture,record,annotate,flush,checkRemote,leave,ready:()=>hydrating||Promise.resolve(),pendingMembership:(kind,id)=>!!j?.pending.some(op=>op.kind===kind&&op.id===id),stats:()=>{if(prune())persist();return j?.stats||[]},info:()=>({status,lastError,lastSynced,pending:(j?.pending.length||0)+dirty.size}),device};
 }
 // Measure media advancement, not time spent on the page or jumps on the seek bar.
 export function listenTracker(player,record,{onDecision=()=>{},onListen=()=>{},scope=()=>null}={}){

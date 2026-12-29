@@ -1,4 +1,9 @@
-# Nøise 4.5.0
+# Nøise 4.5.1
+
+- Editor de puntos flotante: arrastra para ampliar y toca fuera para minimizar sin cerrar.
+- Sincronización de mezclas entre clientes activos mediante comprobación de revisión cada 8 segundos.
+
+## Nøise 4.5.0
 
 - Nøise Connect: menú Transmitir con dispositivos realmente conectados de la cuenta.
 - Relevo de sonido entre macOS, iOS y PWA conservando la canción, posición y cola.

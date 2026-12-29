@@ -97,6 +97,15 @@ export async function signOut(){
  finally{save(null);refreshCooldown=0;try{await putRecovery(sessionKey(),{at:sessionChangedAt,session:null})}catch{}}
 }
 async function rest(method,query,body){const r=await fetch(base()+'/rest/v1/sonora_library'+query,{method,headers:{apikey:config.supabaseKey,Authorization:'Bearer '+await token(),'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:body?JSON.stringify(body):undefined});if(!r.ok)throw Error('Sincronización: HTTP '+r.status);return method==='GET'?r.json():null}
+// Only the account's library revision, not its complete payload or statistics.
+export async function libraryVersion(uid){
+ if(account()?.id!==uid)throw Error('La cuenta cambió');
+ const send=access=>fetch(base()+'/rest/v1/sonora_library?select=updated_at&user_id=eq.'+encodeURIComponent(uid),{headers:{apikey:config.supabaseKey,Authorization:'Bearer '+access},cache:'no-store',signal:AbortSignal.timeout(10000)});
+ let access=await token(),r=await send(access);if(r.status===401)r=await send(await token(access));
+ if(!r.ok||account()?.id!==uid)throw Error('No se pudo consultar la revisión de biblioteca');
+ const rows=await r.json();if(!Array.isArray(rows)||rows.length>1)throw Error('Revisión de biblioteca inválida');
+ return rows[0]?.updated_at??null;
+}
 export async function push(library){await rest('POST','?on_conflict=user_id',{user_id:account().id,data:library,updated_at:new Date().toISOString()})}
 export async function pull(){const rows=await rest('GET','?select=data&user_id=eq.'+encodeURIComponent(account().id));return rows[0]?.data||null}
 export async function audioURL(source,{signal,timeout=15000}={}){

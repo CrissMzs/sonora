@@ -2454,3 +2454,15 @@ body.chat-route .main,body.chat-route #view{min-height:0;overscroll-behavior:non
 #lyrics-full .lyrics-lines,#lyrics-share .lyric-share-lines{min-width:0;max-width:100%;overflow-x:hidden}
 #lyrics-full .lyrics-lines p,#lyrics-share .share-lyric-line{min-width:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
 .lyrics-lines :is(.lyric-word,.lyric-backing,.lyric-independent-ink){min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal}
+
+/* Persistent point inspector inside the mix dialog; no overlay traps the chart. */
+.noise-mix-editor .mix-editor-body{box-sizing:border-box;padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+.noise-mix-editor .mix-point-sheet{--mix-sheet-ratio:45%;position:absolute;z-index:10;bottom:calc(8px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:min(calc(100% - 24px),580px);height:clamp(140px,var(--mix-sheet-ratio),calc(100% - 100px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));margin:0;padding:0;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;border-radius:22px;box-shadow:0 10px 44px #0008;background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--accent) 14%,transparent),transparent 80%),color-mix(in srgb,var(--panel) 94%,var(--bg));transition:height .22s cubic-bezier(.2,.75,.25,1)}
+.noise-mix-editor .mix-point-sheet[data-collapsed=true]{height:58px}
+.noise-mix-editor .mix-point-sheet[data-dragging=true]{transition:none}
+.noise-mix-editor .mix-sheet-handle{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;width:100%;height:56px;padding:18px 16px 7px;border:0;background:transparent;color:var(--text);font-size:13px;font-weight:650;touch-action:none;cursor:ns-resize;text-align:left}
+.noise-mix-editor .mix-sheet-handle small{font-size:11px;font-weight:500;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.noise-mix-editor .mix-sheet-grip{position:absolute;width:36px;height:4px;top:8px;left:50%;transform:translateX(-50%);background:var(--muted);opacity:.6;border-radius:3px}
+.noise-mix-editor .mix-sheet-content{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 16px 16px}
+.noise-mix-editor .mix-point-sheet[data-collapsed=true] .mix-sheet-content{visibility:hidden}
+@media(prefers-reduced-motion:reduce){.noise-mix-editor .mix-point-sheet{transition:none}}
