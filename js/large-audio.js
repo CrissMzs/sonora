@@ -94,27 +94,111 @@ export function mp3Header(bytes,offset=0){
  const rate=[44100,48000,32000][sr]/(version===3?1:version===2?2:4),kbps=(version===3?MPEG1:MPEG2)[index],samples=version===3?1152:576;
  return {rate,kbps,samples,channels:(d>>6)===3?1:2,length:Math.floor((version===3?144000:72000)*kbps/rate)+((c>>1)&1)}
 }
-// Read at most ~512 KiB at a time. Skip the ID3v2 tag by its sync-safe size.
-export async function* mp3Frames(file,check=()=>{}){
- const prefix=new Uint8Array(await file.slice(0,10).arrayBuffer());let position=0;
- if(prefix[0]===73&&prefix[1]===68&&prefix[2]===51){if(prefix.length!==10||prefix.slice(6,10).some(x=>x&128))throw Error('Etiqueta MP3 inválida.');position=10+((prefix[6]<<21)|(prefix[7]<<14)|(prefix[8]<<7)|prefix[9])+((prefix[3]===4&&(prefix[5]&16))?10:0)}
- let data=new Uint8Array(),start=0,frames=0;
- while(position+4<=file.size){
-  check();if(position<start||position+2048>start+data.length){start=position;data=new Uint8Array(await file.slice(start,Math.min(file.size,start+512*1024)).arrayBuffer())}
-  const at=position-start;
-  // ID3v1 footer is not audio.
-  if(file.size-position===128&&data[at]===84&&data[at+1]===65&&data[at+2]===71)break;
-  const h=mp3Header(data,at);
-  if(!h||position+h.length>file.size||at+h.length>data.length)throw Error('El MP3 contiene tramas no válidas; no se procesará en memoria.');
-  frames++;yield {header:h,bytes:data.subarray(at,at+h.length),offset:position};position+=h.length;
+const SCAN_BYTES=512*1024;
+const matches=(bytes,offset,word)=>[...word].every((ch,i)=>bytes[offset+i]===ch.charCodeAt(0));
+const readBytes=async(file,from,to)=>new Uint8Array(await file.slice(from,to).arrayBuffer());
+const syncSafe=bytes=>bytes.length===4&&bytes.every(x=>!(x&128))?((bytes[0]<<21)|(bytes[1]<<14)|(bytes[2]<<7)|bytes[3]):-1;
+const invalidFrame=(offset,reason='Cabecera de audio no válida')=>Object.assign(Error('El MP3 contiene tramas no válidas en el byte '+offset+'. '+reason+'.'),{code:'MP3_INVALID_FRAME',offset});
+// APEv1/v2 and Lyrics3 are commonly appended to MP3s alongside ID3v1.
+// Walk backwards only over recognized, structurally valid trailers. Never
+// discard arbitrary nonzero bytes or infer corruption from a tag signature.
+async function mp3TrailerStart(file,check){
+ let end=file.size;
+ while(end>0){
+  check();
+  if(end>=128&&matches(await readBytes(file,end-128,end-125),0,'TAG')){
+   end-=128;
+   if(end>=227&&matches(await readBytes(file,end-227,end-223),0,'TAG+'))end-=227;
+   continue;
+  }
+  if(end>=32){
+   const footer=await readBytes(file,end-32,end);
+   if(matches(footer,0,'APETAGEX')){
+    const v=new DataView(footer.buffer),version=v.getUint32(8,true),size=v.getUint32(12,true),items=v.getUint32(16,true),flags=v.getUint32(20,true);
+    // The size includes the footer, but not the optional 32-byte header.
+    let start=end-size;
+    if((version!==1000&&version!==2000)||size<32||start<0||items>Math.floor((size-32)/9)||(flags&0x60000000))break;
+    if(flags&0x80000000){
+     if(start<32)break;
+     const header=await readBytes(file,start-32,start);
+     const h=new DataView(header.buffer);
+     if(!matches(header,0,'APETAGEX')||h.getUint32(8,true)!==version||h.getUint32(12,true)!==size||h.getUint32(16,true)!==items||!(h.getUint32(20,true)&0x20000000))break;
+     start-=32;
+    }
+    end=start;continue;
+   }
+  }
+  if(end>=15){
+   const tail=await readBytes(file,end-15,end);
+   if(matches(tail,6,'LYRICS200')&&tail.subarray(0,6).every(x=>x>=48&&x<=57)){
+    const size=Number(String.fromCharCode(...tail.subarray(0,6))),start=end-15-size;
+    if(size>=11&&start>=0&&matches(await readBytes(file,start,start+11),0,'LYRICSBEGIN')){end=start;continue}
+   }
+   if(matches(tail,6,'LYRICSEND')){
+    const base=Math.max(0,end-5109),tag=await readBytes(file,base,end-9);
+    let start=-1;for(let i=tag.length-11;i>=0;i--)if(matches(tag,i,'LYRICSBEGIN')){start=base+i;break}
+    if(start>=0){end=start;continue}
+   }
+  }
+  break;
  }
- if(!frames||file.size-position>128)throw Error('MP3 incompleto o no válido.');
+ return end;
+}
+// ID3v2 can occur more than once, including between audio segments.
+// The sync-safe size excludes the header and (in v2.4) optional footer.
+async function id3End(file,position,bytes,at){
+ const version=bytes[at+3],flags=bytes[at+5],size=syncSafe(bytes.subarray(at+6,at+10)),footer=version===4&&(flags&16);
+ const end=position+10+size+(footer?10:0);
+ if(at+10>bytes.length||![2,3,4].includes(version)||bytes[at+4]===255||size<0||end>file.size)throw invalidFrame(position,'Etiqueta ID3 inválida');
+ if(footer){
+  const f=await readBytes(file,end-10,end);
+  if(!matches(f,0,'3DI')||!f.subarray(3,10).every((value,i)=>value===bytes[at+3+i]))throw invalidFrame(position,'Pie de etiqueta ID3 inválido');
+ }
+ return end;
+}
+// Read at most 512 KiB at a time. Only skip recognized tags and zero
+// padding encountered at frame boundaries; a damaged frame is not silently
+// removed, and the error reports where it was found.
+export async function* mp3Frames(file,check=()=>{}){
+ let position=0,data=new Uint8Array(),start=0,frames=0,trailers;
+ const load=async()=>{
+  if(position<start||position+Math.min(2048,file.size-position)>start+data.length){start=position;data=await readBytes(file,start,Math.min(file.size,start+SCAN_BYTES))}
+ };
+ while(position<file.size){
+  check();if(position+Math.min(2048,file.size-position)>start+data.length)await load();const at=position-start,h=mp3Header(data,at);
+  if(h){
+   if(position+h.length>file.size||at+h.length>data.length)throw invalidFrame(position,'Última trama incompleta');
+   frames++;yield {header:h,bytes:data.subarray(at,at+h.length),offset:position};position+=h.length;continue;
+  }
+  if(matches(data,at,'ID3')){position=await id3End(file,position,data,at);continue}
+  trailers??=await mp3TrailerStart(file,check);
+  if(position===trailers&&frames)break;
+  if(data[at]===0){
+   // A padding run can span read boundaries; stop at the first nonzero
+   // byte or the exact start of a documented trailer.
+   const paddingStart=position;
+   while(position<file.size&&position!==trailers){
+    check();await load();
+    const limit=Math.min(start+data.length,trailers>position?trailers:file.size);
+    while(position<limit&&data[position-start]===0)position++;
+    if(position<limit||position===trailers)break;
+   }
+   if(position>paddingStart)continue;
+  }
+  const format=matches(data,at,'fLaC')?'FLAC':matches(data,at,'OggS')?'Ogg':matches(data,at,'RIFF')?'WAV':matches(data,at+4,'ftyp')?'M4A/MP4':null;
+  throw invalidFrame(position,!frames&&format?'El archivo recibido es '+format+', no MP3':'Cabecera de audio no válida');
+ }
+ if(!frames)throw invalidFrame(position,'No se encontraron tramas de audio');
 }
 export async function inspectLargeMP3(file,check=()=>{}){
- let duration=0,bytes=0,high=false,frames=0,rate,channels;
- for await(const {header} of mp3Frames(file,check)){duration+=header.samples/header.rate;bytes+=header.length;high||=header.kbps>128;frames++;rate??=header.rate;channels??=header.channels}
+ let duration=0,bytes=0,high=false,frames=0,rate,channels,previousEnd=0,normalize=false;
+ for await(const {header,offset} of mp3Frames(file,check)){
+  if(frames&&offset!==previousEnd)normalize=true;
+  if(!frames&&offset&&!matches(await readBytes(file,0,3),0,'ID3'))normalize=true;
+  previousEnd=offset+header.length;duration+=header.samples/header.rate;bytes+=header.length;high||=header.kbps>128;frames++;rate??=header.rate;channels??=header.channels
+ }
  if(duration<=0||duration>86400||!frames)throw Error('Duración MP3 inválida.');
- return {duration,rate,channels,requiresCompression:high||file.size*8/duration/1000>150,bytes}
+ return {duration,rate,channels,requiresCompression:normalize||high||file.size*8/duration/1000>150,bytes}
 }
 // Fallback for browsers whose WebCodecs cannot decode MP3. Decode only
 // bounded, overlapping windows with Web Audio, trim to their core frames,
@@ -124,7 +208,9 @@ export async function* mp3DecodeWindows(file,{windowFrames=256,overlapFrames=16,
  const describe=count=>{
   const core=pending.slice(0,count),tail=pending.slice(count,count+overlapFrames),all=[...previous,...core,...tail];
   const samples=frames=>frames.reduce((n,f)=>n+f.samples,0);
-  const result={start:all[0].offset,end:all.at(-1).offset+all.at(-1).length,before:samples(previous),core:samples(core),total:samples(all),last:tail.length===0};
+  const parts=[];
+  for(const f of all){const last=parts.at(-1);if(last&&last.end===f.offset)last.end+=f.length;else parts.push({start:f.offset,end:f.offset+f.length})}
+  const result={start:parts[0].start,end:parts.at(-1).end,parts,before:samples(previous),core:samples(core),total:samples(all),last:tail.length===0};
   previous=[...previous,...core].slice(-overlapFrames);pending.splice(0,count);return result;
  };
  for await(const {header,offset} of mp3Frames(file,check)){
@@ -156,7 +242,7 @@ async function compressLargeWithWebAudio(file,info,{quality,check,onProgress,sig
   await send({command:'pcm-open',key,quality:Number(quality),rate:info.rate,channels:info.channels});
   let processed=0;
   for await(const range of mp3DecodeWindows(file,{rate:info.rate,channels:info.channels,check:guard})){
-   guard();const input=await file.slice(range.start,range.end).arrayBuffer();
+   guard();const input=await (range.parts.length===1?file.slice(range.start,range.end):new Blob(range.parts.map(part=>file.slice(part.start,part.end)))).arrayBuffer();
    // A few preceding frames provide MP3 reservoir/decoder overlap; following
    // frames prevent a truncated end from affecting the core samples.
    const decoded=await diskDeadline(ctx.decodeAudioData(input),'La decodificación de un bloque',120000);guard();

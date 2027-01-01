@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext,runInNewContext} from 'node:vm';
-import {needsDiskAudio,mp3Header,mp3DecodeWindows,inspectLargeMP3,prepareLargeMP3,storeDiskAudio,removeDiskAudio,MAX_SOURCE_BYTES,MiB} from '../js/large-audio.js';
+import {needsDiskAudio,mp3Header,mp3Frames,mp3DecodeWindows,inspectLargeMP3,prepareLargeMP3,storeDiskAudio,removeDiskAudio,MAX_SOURCE_BYTES,MiB} from '../js/large-audio.js';
 import worker from '../cloud/worker.js';
 
 test('large audio route includes duration, size and unknown duration',()=>{
@@ -27,6 +27,60 @@ test('58-minute 128 kbps MP3 is scanned in bounded slices and reused without dec
 test('a higher bitrate MP3 needs incremental transcoding; malformed input is rejected',async()=>{
  const {file}=virtualMP3(header320,4);assert.equal((await inspectLargeMP3(file)).requiresCompression,true);
  await assert.rejects(inspectLargeMP3(new Blob([new Uint8Array(64)])),/tramas/);
+});
+const ascii=value=>new TextEncoder().encode(value);
+function id3Tag(length=23,footer=false){
+ const body=new Uint8Array(length).fill(65),header=Uint8Array.of(73,68,51,4,0,footer?16:0,(length>>21)&127,(length>>14)&127,(length>>7)&127,length&127);
+ const end=header.slice();end.set(ascii('3DI'));
+ return new Blob([header,body,...(footer?[end]:[])]);
+}
+function apeTag({header=true}={}){
+ const key=ascii('Comment\0'),value=ascii('fixture'),item=new Uint8Array(8+key.length+value.length);
+ new DataView(item.buffer).setUint32(0,value.length,true);item.set(key,8);item.set(value,8+key.length);
+ const footer=new Uint8Array(32);footer.set(ascii('APETAGEX'));
+ const view=new DataView(footer.buffer);view.setUint32(8,2000,true);view.setUint32(12,item.length+32,true);view.setUint32(16,1,true);view.setUint32(20,header?0x80000000:0,true);
+ const start=footer.slice();new DataView(start.buffer).setUint32(20,0xa0000000,true);
+ return new Blob([...(header?[start]:[]),item,footer]);
+}
+const tagV1=()=>{const tag=new Uint8Array(128);tag.set(ascii('TAG'));return tag};
+const lyricsV2=()=>{const body=ascii('LYRICSBEGIN');return new Blob([body,ascii(String(body.length).padStart(6,'0')+'LYRICS200')])};
+const lyricsV1=()=>ascii('LYRICSBEGINTestLYRICSEND');
+const fixtureFrames=(header,count)=>{
+ const h=mp3Header(header),bytes=new Uint8Array(count*h.length);for(let i=0;i<count;i++)bytes.set(header,i*h.length);
+ return bytes;
+};
+test('large MP3 accepts repeated ID3v2, optional footer, APEv2, Lyrics3 and ID3v1 trailers without losing a frame',async()=>{
+ const audio=fixtureFrames(header320,19000),length=mp3Header(header320).length;
+ const enhanced=new Uint8Array(227);enhanced.set(ascii('TAG+'));
+ for(const trailer of [[apeTag(),tagV1()],[tagV1(),apeTag({header:false})],[lyricsV2(),apeTag(),enhanced,tagV1()],[lyricsV1(),tagV1()],[id3Tag(23,true),tagV1()]]){
+  const prefix=new Blob([id3Tag(),id3Tag(74,true),new Uint8Array(5)]);
+  const file=new Blob([prefix,audio,new Uint8Array(9),...trailer]);
+  const info=await inspectLargeMP3(file);assert.equal(info.bytes,audio.length);assert.equal(info.requiresCompression,true);
+  assert.ok(Math.abs(info.duration-19000*1152/44100)<.001);assert.equal(info.rate,44100);
+  let last=prefix.size,frames=0;for await(const frame of mp3Frames(file)){assert.equal(frame.offset,last);last+=length;frames++}
+  assert.equal(last,prefix.size+audio.length);assert.equal(frames,19000);
+ }
+});
+test('zero padding and embedded ID3 are excluded from bounded Safari decoding windows',async()=>{
+ const before=fixtureFrames(header128,12),after=fixtureFrames(header128,24);
+ const tag=id3Tag(600000,true),leading=new Uint8Array(17),gap=new Uint8Array(33);
+ const source=new Blob([leading,before,tag,gap,after,new Uint8Array(3)]),info=await inspectLargeMP3(source);
+ assert.equal(info.bytes,before.length+after.length);assert.equal(info.requiresCompression,true);
+ const ranges=[];for await(const range of mp3DecodeWindows(source,{rate:info.rate,channels:info.channels,windowFrames:16,overlapFrames:4}))ranges.push(range);
+ assert.ok(ranges.some(r=>r.parts.length>1));assert.equal(ranges.reduce((n,r)=>n+r.core,0),36*1152);
+ const first=ranges[0],joined=new Uint8Array(await new Blob(first.parts.map(p=>source.slice(p.start,p.end))).arrayBuffer());
+ assert.deepEqual(joined,fixtureFrames(header128,20));
+});
+test('invalid or truncated frames, malformed tags and mislabeled formats still fail at the exact offset',async()=>{
+ const audio=fixtureFrames(header128,12),length=mp3Header(header128).length,broken=audio.slice();
+ broken[length*4]=0x42;
+ await assert.rejects(inspectLargeMP3(new Blob([broken])),e=>e.code==='MP3_INVALID_FRAME'&&e.offset===length*4);
+ await assert.rejects(inspectLargeMP3(new Blob([audio.slice(0,-9)])),e=>e.offset===length*11&&/incompleta/.test(e.message));
+ await assert.rejects(inspectLargeMP3(new Blob([audio,id3Tag(23,true).slice(0,-1)])),e=>e.offset===audio.length);
+ await assert.rejects(inspectLargeMP3(new Blob([audio,'bad suffix'])),e=>e.offset===audio.length);
+ await assert.rejects(inspectLargeMP3(new Blob([ascii('fLaC'),new Uint8Array(100)])),/FLAC, no MP3/);
+ const malformed=new Uint8Array(await apeTag().arrayBuffer());malformed[malformed.length-20]=255;
+ await assert.rejects(inspectLargeMP3(new Blob([audio,malformed])),e=>e.offset===audio.length);
 });
 test('OPFS checkpoints, resumes with offset and reuses completed data',async()=>{
  const original=Object.getOwnPropertyDescriptor(globalThis,'navigator'),files=new Map();
@@ -107,7 +161,8 @@ test('unsupported WebCodecs falls back to bounded Web Audio windows and the real
   }
  };
  try{
-  const {file}=virtualMP3(header320,15),input=await inspectLargeMP3(file),result=await prepareLargeMP3(file);
+  const {file:clean}=virtualMP3(header320,15),split=mp3Header(header320).length*300;
+  const file=new Blob([clean.slice(0,split),id3Tag(53,true),clean.slice(split),apeTag(),tagV1()]),input=await inspectLargeMP3(file),result=await prepareLargeMP3(file);
   assert.equal(encoders,2);assert.ok(windows>=3);assert.ok(result.temporary);
   const encoded=await inspectLargeMP3(result.blob);
   assert.ok(Math.abs(encoded.duration-input.duration)<.1);assert.equal(encoded.requiresCompression,false);

@@ -1,4 +1,10 @@
-# Nøise 4.5.3
+# Nøise 4.5.4
+
+- Los MP3 largos admiten etiquetas ID3, APE y Lyrics3 sin confundirlas con tramas dañadas.
+- La compresión por bloques conserva las tramas de audio y omite metadatos intercalados.
+- Los errores de validación señalan la posición exacta del archivo.
+
+## Nøise 4.5.3
 
 - Los audios grandes se conservan en disco al completar la descarga.
 - Compresión por bloques con ruta alternativa para Safari.
