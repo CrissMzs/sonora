@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {needsDiskAudio,mp3Header,inspectLargeMP3,prepareLargeMP3,storeDiskAudio,removeDiskAudio,MAX_SOURCE_BYTES,MiB} from '../js/large-audio.js';
 import worker from '../cloud/worker.js';
 
 test('large audio route includes duration, size and unknown duration',()=>{
  assert.equal(needsDiskAudio(2*MiB,180),false);
+ assert.equal(needsDiskAudio(2*MiB,480),true);
  assert.equal(needsDiskAudio(56*MiB,58*60),true);
  assert.equal(needsDiskAudio(2*MiB,58*60),true);
  assert.equal(needsDiskAudio(2*MiB,0),true);
@@ -37,8 +40,47 @@ test('OPFS checkpoints, resumes with offset and reuses completed data',async()=>
   assert.equal(completed.size,10*MiB);assert.equal(new Uint8Array(await completed.slice(-1).arrayBuffer())[0],9);
   await storeDiskAudio({...base,iterate(){throw Error('must not redownload')}});
   await removeDiskAudio(completed);assert.equal(files.size,0);
+  // No extra next() or EOF roundtrip after receiving the advertised bytes.
+  let advanced=false,closed=false;
+  const exact=await storeDiskAudio({key:'exact',name:'a.mp3',type:'audio/mpeg',size:4096,resume:true,iterate:async function*(){try{yield new Uint8Array(4096).fill(3);advanced=true;throw Error('unexpected extra read')}finally{closed=true}}});
+  assert.equal(exact.size,4096);assert.equal(advanced,false);assert.equal(closed,true);
+  await removeDiskAudio(exact);
+  const partial={key:'partial',name:'a.mp3',type:'audio/mpeg',size:3*4096,resume:true};
+  await assert.rejects(storeDiskAudio({...partial,iterate:async function*(){yield new Uint8Array(4096).fill(2);throw Error('offline')}}),/offline/);
+  assert.equal(files.get('partial').length,4096);
+  const resumed=await storeDiskAudio({...partial,iterate:async function*(offset){assert.equal(offset,4096);yield new Uint8Array(8192).fill(4)}});
+  assert.equal(resumed.size,12288);assert.equal(new Uint8Array(await resumed.slice(0,1).arrayBuffer())[0],2);
+  await removeDiskAudio(resumed);
   await assert.rejects(storeDiskAudio({...base,size:MAX_SOURCE_BYTES+1}),/256/);
  }finally{if(original)Object.defineProperty(globalThis,'navigator',original);else delete globalThis.navigator}
+});
+test('OPFS sync-access fallback saves bounded blocks when createWritable is missing',async()=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'navigator'),originalWorker=globalThis.Worker;
+ const files=new Map(),source=readFileSync(new URL('../js/disk-audio-worker.js',import.meta.url),'utf8');
+ const dir={async getFileHandle(key){if(!files.has(key))files.set(key,new Uint8Array());return {
+  async getFile(){return new File([files.get(key)],key)},
+  async createSyncAccessHandle(){return {
+   getSize:()=>files.get(key).length,truncate(n){const bytes=new Uint8Array(n);bytes.set(files.get(key).subarray(0,n));files.set(key,bytes)},
+   write(bytes,{at}){const next=new Uint8Array(Math.max(files.get(key).length,at+bytes.length));next.set(files.get(key));next.set(bytes,at);files.set(key,next);return bytes.length},
+   flush(){},close(){}
+  }}
+ }},async removeEntry(key){files.delete(key)}};
+ const navigator={storage:{async getDirectory(){return {async getDirectoryHandle(){return dir}}}}};
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:navigator});
+ let workers=0,terminated=0;
+ globalThis.Worker=class{
+  constructor(){workers++;const self={postMessage:data=>queueMicrotask(()=>this.onmessage?.({data}))};runInNewContext(source,{self,navigator});this.self=self}
+  postMessage(data){queueMicrotask(()=>this.self.onmessage({data}))}
+  terminate(){terminated++}
+ };
+ try{
+  const base={key:'sync',name:'a.mp3',type:'audio/mpeg',size:8192,resume:true};
+  await assert.rejects(storeDiskAudio({...base,iterate:async function*(){yield new Uint8Array(4096).fill(5);throw Error('offline')}}),/offline/);
+  const file=await storeDiskAudio({...base,iterate:async function*(offset){assert.equal(offset,4096);yield new Uint8Array(4096).fill(6)}});
+  assert.equal(file.size,8192);assert.deepEqual([...new Uint8Array(await file.slice(4095,4097).arrayBuffer())],[5,6]);
+  assert.equal(workers,2);assert.equal(terminated,2);
+  await removeDiskAudio(file);assert.equal(files.size,0);
+ }finally{globalThis.Worker=originalWorker;if(original)Object.defineProperty(globalThis,'navigator',original);else delete globalThis.navigator}
 });
 test('Worker streams a 56 MiB MP3 and rejects malformed large audio without buffering',async()=>{
  const originalFetch=globalThis.fetch,originalFixed=globalThis.FixedLengthStream;

@@ -124,7 +124,7 @@ export function estimateStorePcm(duration){
  const seconds=Number(duration);return seconds>0&&Number.isFinite(seconds)?Math.ceil(seconds*48000*2*4*2.5):192*MiB;
 }
 
-export function storeHeavyAudio(bytes,duration,profile=storeDeviceProfile()){return Number(bytes)>Math.min(LARGE_AUDIO_LIMIT,profile.rawBudget)||Number(duration)>LARGE_AUDIO_SECONDS||estimateStorePcm(duration)>profile.pcmBudget}
+export function storeHeavyAudio(bytes,duration,profile=storeDeviceProfile()){return Number(bytes)>Math.min(LARGE_AUDIO_LIMIT,profile.rawBudget)||Number(duration)>=LARGE_AUDIO_SECONDS||estimateStorePcm(duration)>profile.pcmBudget}
 export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,estimatePcm=()=>0,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false,profile=storeDeviceProfile(),adaptiveMode=false,recoveryMode=false,onQueue=()=>{},isHeavy=item=>storeHeavyAudio(sizeOf(item),item?.durationHint,profile)||(item&&typeof item==='object'&&'durationHint'in item&&!(Number(item.durationHint)>0))}){
  const work=new Set(),raw=[],ready=[],remaining=[],heavy=[];let serialCount=0;
  let cursor=0,down=0,encoding=0,up=0,rawBytes=0,outputBytes=0,outputSlots=0,pcmBytes=0,cachedCount=0,wake=null,fatal=null;
@@ -186,7 +186,9 @@ export async function runStoreStreamingPipeline(items,{download,prepare,upload,f
   try{onQueue({queued:queued+heavy.length,down,encoding,up,raw:raw.length,ready:ready.length,rawBytes,outputBytes,blocked,deferred:heavy.length,serial:false,adaptiveLimit:adaptiveStatus.limit,adaptiveLimited:adaptiveStatus.limited,adaptiveReason:adaptiveStatus.reason,adaptiveCritical:!!adaptiveStatus.critical})}catch{}
   if(!work.size){
    if(fatal||!canContinue())break;
-   if(!keepOpen()&&cursor===remaining.length&&!raw.length&&!ready.length&&heavy.length){
+   // An open collection may idle indefinitely waiting for a reply. Once the
+   // ordinary lanes are drained, run a heavy item alone even while it is open.
+   if(cursor===remaining.length&&!raw.length&&!ready.length&&heavy.length){
     const item=heavy.shift();serialCount++;let file=null,payload=null;
     const status=(stage)=>{try{onQueue({queued:heavy.length,down:stage==='download'?1:0,encoding:stage==='prepare'?1:0,up:stage==='upload'?1:0,raw:0,ready:0,rawBytes:file?.size||0,outputBytes:payload?.blob?.size||0,blocked:'heavy',deferred:heavy.length,serial:true,adaptiveLimit:1,adaptiveLimited:adaptiveStatus.limited,adaptiveReason:adaptiveStatus.reason})}catch{}};
     try{payload=preparedFor(item);if(!payload){status('download');file=await download(item);if(file&&canContinue()){status('prepare');payload=await prepare(item,file,()=>{file=null});file=null}}if(payload&&canContinue()){status('upload');await upload(item,payload)}}catch(e){markMemoryFailure(e);try{failed(item,e)}catch(err){fatal??=err}}finally{file=null;payload=null}continue;

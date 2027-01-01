@@ -4,11 +4,31 @@ export const LARGE_AUDIO_LIMIT=12*MiB;
 export const LARGE_AUDIO_SECONDS=480;
 export const MAX_SOURCE_BYTES=256*MiB;
 export const MAX_LARGE_UPLOAD=90*MiB;
-export const needsDiskAudio=(bytes,duration)=>Number(bytes)>LARGE_AUDIO_LIMIT||!(Number(duration)>0)||Number(duration)>LARGE_AUDIO_SECONDS;
+export const needsDiskAudio=(bytes,duration)=>Number(bytes)>LARGE_AUDIO_LIMIT||!(Number(duration)>0)||Number(duration)>=LARGE_AUDIO_SECONDS;
 const DIR='noise-store-audio-v1',MAX_AGE=48*60*60*1000;
 const safeName=s=>/^[a-zA-Z0-9_-]{1,180}$/.test(s);
 const diskNames=new WeakMap();
-async function directory(){if(!navigator.storage?.getDirectory)throw Error('Este navegador no ofrece almacenamiento temporal para audios grandes.');return (await navigator.storage.getDirectory()).getDirectoryHandle(DIR,{create:true})}
+const storageError=message=>Object.assign(Error(message),{code:'AUDIO_STORAGE_UNAVAILABLE'});
+// Safari versions without createWritable can still write OPFS files using
+// a synchronous access handle in a dedicated worker. Await every bounded
+// write, so neither the worker nor the iterator can accumulate the full file.
+async function openDiskWriter(handle,key,keepExistingData){
+ if(typeof handle.createWritable==='function')return handle.createWritable({keepExistingData});
+ if(typeof Worker!=='function')throw storageError('Este navegador no permite guardar audios grandes en disco.');
+ const worker=new Worker(new URL('./disk-audio-worker.js',import.meta.url));
+ let pending=null,closed=false;
+ const finish=error=>{if(closed)return;closed=true;worker.terminate();if(pending){clearTimeout(pending.timer);pending.reject(error);pending=null}};
+ worker.onerror=()=>finish(storageError('No se pudo iniciar el almacenamiento temporal.'));
+ worker.onmessage=({data})=>{if(!pending)return;const {resolve,reject,timer}=pending;pending=null;clearTimeout(timer);data.error?reject(storageError(data.error)):resolve(data)};
+ const send=(type,value)=>new Promise((resolve,reject)=>{
+  if(closed)return reject(storageError('El almacenamiento temporal se cerró.'));
+  const timer=setTimeout(()=>finish(storageError('El almacenamiento temporal no respondió.')),30000);
+  pending={resolve,reject,timer};try{worker.postMessage({type,value})}catch(e){finish(e)}
+ });
+ try{await send('open',{key,keepExistingData})}catch(e){finish(e);throw e}
+ return {truncate:n=>send('truncate',n),seek:n=>send('seek',n),write:bytes=>send('write',bytes),async close(){try{await send('close')}finally{finish()}},async abort(){try{await send('abort')}finally{finish()}}};
+}
+async function directory(){if(!navigator.storage?.getDirectory)throw storageError('Este navegador no ofrece almacenamiento temporal para audios grandes.');return (await navigator.storage.getDirectory()).getDirectoryHandle(DIR,{create:true})}
 export async function diskKey(scope){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(scope))))].map(b=>b.toString(16).padStart(2,'0')).join('')}
 export async function pruneDiskAudio(){try{const dir=await directory();for await(const [name,handle] of dir.entries()){if(handle.kind!=='file'||!safeName(name))continue;const file=await handle.getFile();if(Date.now()-file.lastModified>MAX_AGE)await dir.removeEntry(name).catch(()=>{})}}catch{}}
 export async function removeDiskAudio(keyOrFile){const key=typeof keyOrFile==='string'?keyOrFile:diskNames.get(keyOrFile);if(!safeName(key||''))return;try{await (await directory()).removeEntry(key)}catch{}}
@@ -17,13 +37,12 @@ function namedFile(file,name,type,key){const result=new File([file],name,{type,l
 // Checkpoint every 8 MiB using atomic OPFS writes. A killed app can resume from
 // the last committed file size; a graceful interruption also commits its partial data.
 export async function storeDiskAudio({key,name,type,size,iterate,onProgress=()=>{},check=()=>{},resume=false}){
- if(!safeName(key)||!Number.isSafeInteger(size)||size<=0||size>MAX_SOURCE_BYTES)throw Error('Audio excede el límite temporal de 256 MiB.');
+ if(!safeName(key)||!Number.isSafeInteger(size)||size<=0||size>MAX_SOURCE_BYTES)throw Object.assign(Error('Audio excede el límite temporal de 256 MiB.'),{code:'AUDIO_STORAGE_UNAVAILABLE'});
  const run=async()=>{
  const dir=await directory(),handle=await dir.getFileHandle(key,{create:true});
  let existing=await handle.getFile();if(existing.size===size){check();onProgress(size,size);return namedFile(existing,name,type,key)}
- if(typeof handle.createWritable!=='function')throw Error('Este navegador no permite escribir audios grandes de forma segura.');
  let written=resume&&existing.size<size?Math.floor(existing.size/4096)*4096:0,committed=written,writer=null;existing=null;
- const open=async()=>{writer=await handle.createWritable({keepExistingData:written>0});await writer.truncate(written);await writer.seek(written)};
+ const open=async()=>{writer=await openDiskWriter(handle,key,written>0);await writer.truncate(written);await writer.seek(written)};
  const checkpoint=async()=>{await writer.close();writer=null;committed=written};
  try{
   await open();onProgress(written,size);
@@ -31,10 +50,18 @@ export async function storeDiskAudio({key,name,type,size,iterate,onProgress=()=>
    check();if(!chunk?.byteLength)continue;
    if(written+chunk.byteLength>size)throw Error('El servidor entregó más bytes de los esperados.');
    await writer.write(chunk);written+=chunk.byteLength;onProgress(written,size);check();
+   // The declared byte count is authoritative. Do not wait for the transport's
+   // EOF (which can stall or request an offset after the end of the file).
+   if(written===size)break;
    if(resume&&written<size&&written-committed>=8*MiB){await checkpoint();await open()}
   }
   if(written!==size)throw Error('Audio incompleto; se reintentará la descarga.');
   await checkpoint();check();const file=await handle.getFile();if(file.size!==size)throw Error('No se guardó el audio completo.');return namedFile(file,name,type,key)
+ }catch(e){
+  // Commit the last successfully written prefix on a graceful interruption.
+  // The next attempt resumes on a 4 KiB boundary; a failed write is truncated.
+  if(resume&&writer&&written>committed)try{await writer.truncate(written);await checkpoint()}catch{}
+  throw e;
  }finally{if(writer)try{await writer.abort()}catch{}}
  };
  return navigator.locks?.request?navigator.locks.request('noise-audio-'+key,run):run();
@@ -73,16 +100,17 @@ export async function prepareLargeMP3(file,{quality='128',check=()=>{},onProgres
  if(String(quality)==='128'&&!info.requiresCompression)return {blob:file,duration:info.duration};
  // The worker decodes and encodes bounded frames, writing its MP3 directly to OPFS.
  const key=await diskKey('encoded:'+crypto.randomUUID()),worker=new Worker(new URL('./large-mp3-worker.js',import.meta.url));
- let timer,finished=false;
+ let timer,idleTimer,finished=false;
  const cleanup=()=>removeDiskAudio(key);
  try{
  const message=await new Promise((resolve,reject)=>{
-  const finish=(err,value)=>{if(finished)return;finished=true;clearInterval(timer);signal?.removeEventListener('abort',abort);worker.terminate();err?reject(err):resolve(value)};
+  const finish=(err,value)=>{if(finished)return;finished=true;clearInterval(timer);clearTimeout(idleTimer);signal?.removeEventListener('abort',abort);worker.terminate();err?reject(err):resolve(value)};
   const abort=()=>finish(Error('Compresión interrumpida.'));
   signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)return abort();
   timer=setInterval(()=>{try{check()}catch(e){finish(e)}},500);
+  const arm=()=>{clearTimeout(idleTimer);idleTimer=setTimeout(()=>finish(Error('La compresión por bloques dejó de avanzar. Reintentar.')),240000)};arm();
   worker.onerror=()=>finish(Error('No se pudo iniciar la compresión por bloques.'));
-  worker.onmessage=({data})=>{if(data.error)finish(Error(data.error));else if(data.done)finish(null,data);else onProgress(data.progress||0)};
+  worker.onmessage=({data})=>{if(data.error)finish(Error(data.error));else if(data.done)finish(null,data);else{arm();onProgress(data.progress||0)}};
   worker.postMessage({file,key,quality:Number(quality),duration:info.duration});
  });
  const result=await (await (await directory()).getFileHandle(key)).getFile();check();

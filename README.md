@@ -1,4 +1,10 @@
-# Nøise 4.5.1
+# Nøise 4.5.2
+
+- Los audios grandes pasan a compresión y subida sin esperar indefinidamente.
+- Descarga por bloques con reanudación desde el almacenamiento temporal.
+- Mejor compatibilidad de almacenamiento en Safari y errores de compresión visibles.
+
+## Nøise 4.5.1
 
 - Editor de puntos flotante: arrastra para ampliar y toca fuera para minimizar sin cerrar.
 - Sincronización de mezclas entre clientes activos mediante comprobación de revisión cada 8 segundos.

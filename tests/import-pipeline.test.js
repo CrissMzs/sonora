@@ -86,7 +86,24 @@ test('store scheduler keeps processing after errors and honors low memory limits
 test('store queue reports pending work and memory backpressure without blocking uploads',async()=>{const profile=storeDeviceProfile({userAgent:'iPhone'}),states=[],done=[];await runStoreStreamingPipeline([1,2,3],{profile,sizeOf:()=>24*1024*1024,estimateOutput:()=>1,estimatePcm:()=>estimateStorePcm(240),download:async i=>({size:24*1024*1024}),prepare:async()=>({blob:{size:1}}),upload:async i=>done.push(i),onQueue:s=>states.push(s)});assert.equal(done.length,3);assert.ok(states.some(s=>s.queued>0));assert.equal(states.at(-1).queued,0)});
 test('empty live queue can accept later bot responses',async()=>{let open=true;const incoming=[],done=[];const task=runStoreStreamingPipeline([],{pull:()=>incoming.splice(0),keepOpen:()=>open,download:async i=>i,prepare:async()=>({blob:{size:1}}),upload:async i=>done.push(i),sizeOf:()=>1,estimateOutput:()=>1});incoming.push(1,2);await new Promise(r=>setTimeout(r,600));open=false;await task;assert.deepEqual(done,[1,2])});
 
-test('oversized store items wait until live normal work completes and run alone',async()=>{const events=[],incoming=[],profile=storeDeviceProfile({userAgent:'iPhone'});let open=true;const task=runStoreStreamingPipeline([{id:'large',durationHint:1800},{id:'normal',durationHint:120}],{profile,download:async i=>{events.push('d'+i.id);return {size:1}},prepare:async i=>{events.push('p'+i.id);return {blob:{size:1}}},upload:async i=>events.push('u'+i.id),sizeOf:()=>1,estimateOutput:()=>1,pull:()=>incoming.splice(0),keepOpen:()=>open});await spin(()=>events.includes('unormal'));assert.ok(!events.includes('dlarge'));incoming.push({id:'late',durationHint:100},{id:'large2',durationHint:2000});open=false;await task;assert.ok(events.indexOf('ulate')<events.indexOf('dlarge'));assert.deepEqual(events.slice(-6),['dlarge','plarge','ularge','dlarge2','plarge2','ularge2'])});
+test('an eight-minute audio progresses through all stages while a live collection is still open',async()=>{
+ const events=[],incoming=[],profile=storeDeviceProfile({userAgent:'iPhone'}),normal=deferred(),large=deferred();let open=true;
+ const task=runStoreStreamingPipeline([{id:'large',durationHint:480},{id:'normal',durationHint:120}],{
+  profile,download:async i=>{events.push('d'+i.id);return {size:1}},
+  prepare:async i=>{events.push('p'+i.id);if(i.id==='normal')await normal.promise;if(i.id==='large')await large.promise;return {blob:{size:1}}},
+  upload:async i=>events.push('u'+i.id),sizeOf:()=>1,estimateOutput:()=>1,pull:()=>incoming.splice(0),keepOpen:()=>open
+ });
+ try{
+  await spin(()=>events.includes('pnormal'));assert.ok(!events.includes('dlarge'));
+  normal.resolve();await spin(()=>events.includes('plarge'));
+  // Even with a live collection, the large file operates alone; ordinary
+  // replies coming in during it are processed once it confirms its upload.
+  incoming.push({id:'late',durationHint:100},{id:'large2',durationHint:2000});
+  large.resolve();await spin(()=>events.includes('ularge'));
+  assert.ok(open);assert.ok(events.indexOf('unormal')<events.indexOf('dlarge'));
+ }finally{normal.resolve();large.resolve();open=false;await task}
+ assert.deepEqual(events,['dnormal','pnormal','unormal','dlarge','plarge','ularge','dlate','plate','ulate','dlarge2','plarge2','ularge2']);
+});
 
 test('Tienda low consumption defaults to two per stage, normal mode allows three',async()=>{
  for(const nav of [{},{userAgent:'iPhone'},{userAgent:'Android'}]){
