@@ -1,4 +1,10 @@
-# Nøise 4.5.2
+# Nøise 4.5.3
+
+- Los audios grandes se conservan en disco al completar la descarga.
+- Compresión por bloques con ruta alternativa para Safari.
+- Los fallos conservan su etapa y no reinician automáticamente la misma descarga.
+
+## Nøise 4.5.2
 
 - Los audios grandes pasan a compresión y subida sin esperar indefinidamente.
 - Descarga por bloques con reanudación desde el almacenamiento temporal.

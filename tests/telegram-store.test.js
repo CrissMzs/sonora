@@ -266,3 +266,14 @@ test('unknown direct links accept collection responses and only settle unknown t
  assert.equal(storeJobOutcome({...job,expected:2,results:new Map([[1,'audio'],[2,'audio']])}).done,true);
  assert.equal(storeJobOutcome({...job,albumTimedOut:true}).done,true);
 });
+
+
+import {storeFailureCheckpoint,restoreStoreFailures} from '../js/telegram-store.js';
+test('failed processing stages survive a reload instead of restarting the download',()=>{
+ const states=new Map([[1,{failed:true,failedStage:'compress',error:'No se pudo comprimir',obtained:true}],[2,{failed:true,failedStage:'upload',error:'R2 no confirmó',obtained:true,compressed:true}],[3,{complete:true,failed:false}],[4,{failed:true,failedStage:'download',error:'Other task'}]]);
+ const checkpoint=storeFailureCheckpoint(states,[1,2,3]);
+ assert.deepEqual(checkpoint.map(x=>x[0]),[1,2]);
+ const restored=restoreStoreFailures(checkpoint,[1,2,3]);
+ assert.equal(restored.get(1).obtained,true);assert.equal(restored.get(2).compressed,true);assert.equal(restored.get(1).error,'No se pudo comprimir');
+ assert.equal(restoreStoreFailures(checkpoint,[3]).size,0);
+});

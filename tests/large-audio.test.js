@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {runInNewContext} from 'node:vm';
-import {needsDiskAudio,mp3Header,inspectLargeMP3,prepareLargeMP3,storeDiskAudio,removeDiskAudio,MAX_SOURCE_BYTES,MiB} from '../js/large-audio.js';
+import {createContext,runInContext,runInNewContext} from 'node:vm';
+import {needsDiskAudio,mp3Header,mp3DecodeWindows,inspectLargeMP3,prepareLargeMP3,storeDiskAudio,removeDiskAudio,MAX_SOURCE_BYTES,MiB} from '../js/large-audio.js';
 import worker from '../cloud/worker.js';
 
 test('large audio route includes duration, size and unknown duration',()=>{
@@ -53,6 +53,69 @@ test('OPFS checkpoints, resumes with offset and reuses completed data',async()=>
   await removeDiskAudio(resumed);
   await assert.rejects(storeDiskAudio({...base,size:MAX_SOURCE_BYTES+1}),/256/);
  }finally{if(original)Object.defineProperty(globalThis,'navigator',original);else delete globalThis.navigator}
+});
+test('a complete download does not wait for a transport stuck in iterator.return()',async()=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'navigator');let data=new Uint8Array(),calls=0,cleanup=0,phase=false,progress=0;
+ const dir={async getFileHandle(){return {async getFile(){return new File([data],'a.mp3')},async createWritable(){return {async truncate(){},async seek(){},async write(bytes){data=bytes.slice()},async close(){assert.equal(phase,true)},async abort(){}}}}}};
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{storage:{async getDirectory(){return {async getDirectoryHandle(){return dir}}}}}});
+ const base={key:'exact',name:'a.mp3',type:'audio/mpeg',size:4096,resume:true,iterate:()=>({[Symbol.asyncIterator](){return this},async next(){calls++;assert.equal(calls,1);return {value:new Uint8Array(4096),done:false}},return(){cleanup++;return new Promise(()=>{})}}),onSourceComplete(){phase=true},onProgress(n){progress=n}};
+ try{
+  const file=await Promise.race([storeDiskAudio(base),new Promise((_,reject)=>setTimeout(()=>reject(Error('transport cleanup blocked the disk handoff')),200))]);
+  assert.equal(file.size,4096);assert.equal(progress,4096);assert.equal(cleanup,1);
+  await storeDiskAudio({...base,iterate(){throw Error('must reuse complete source')}});
+  assert.equal(calls,1);
+ }finally{if(original)Object.defineProperty(globalThis,'navigator',original);else delete globalThis.navigator}
+});
+test('MP3 decoder fallback windows span an eight-minute input without full-file buffering',async()=>{
+ const {file}=virtualMP3(header320,480),info=await inspectLargeMP3(file);
+ let samples=0,count=0,lastEnd=0;
+ for await(const range of mp3DecodeWindows(file,{rate:info.rate,channels:info.channels})){
+  assert.ok(range.end-range.start<512*1024);assert.ok(range.before<=16*1152);
+  assert.ok(range.total>=range.before+range.core);assert.ok(range.start<=lastEnd||count===0);
+  samples+=range.core;count++;lastEnd=range.end;
+ }
+ assert.ok(count>50);assert.equal(lastEnd,file.size);assert.ok(Math.abs(samples/info.rate-info.duration)<.00001);
+});
+test('unsupported WebCodecs falls back to bounded Web Audio windows and the real continuous LAME encoder',async()=>{
+ const oldNavigator=Object.getOwnPropertyDescriptor(globalThis,'navigator'),oldWorker=globalThis.Worker,oldOffline=globalThis.OfflineAudioContext;
+ const files=new Map(),script=readFileSync(new URL('../js/large-mp3-worker.js',import.meta.url),'utf8'),lame=readFileSync(new URL('../vendor/lame.min.js',import.meta.url),'utf8');
+ const dir={async getFileHandle(key){if(!files.has(key))files.set(key,new Uint8Array());return{
+  async getFile(){return new File([files.get(key)],key)},async createSyncAccessHandle(){return {
+   truncate(n){files.set(key,files.get(key).slice(0,n))},
+   write(bytes,{at}){const next=new Uint8Array(Math.max(at+bytes.length,files.get(key).length));next.set(files.get(key));next.set(bytes,at);files.set(key,next);return bytes.length},
+   flush(){},close(){}
+  }}
+ }},async removeEntry(key){files.delete(key)}};
+ const navigator={storage:{async getDirectory(){return {async getDirectoryHandle(){return dir}}}}};
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:navigator});
+ let windows=0,encoders=0;
+ globalThis.Worker=class{
+  constructor(){encoders++;const self={postMessage:data=>queueMicrotask(()=>this.onmessage?.({data}))};
+   const context=createContext({self,navigator,console,importScripts(){runInContext(lame,context)}});
+   runInContext(script,context);this.self=self;
+  }
+  postMessage(data){queueMicrotask(()=>this.self.onmessage({data}))}
+  terminate(){}
+ };
+ // Mock only the platform decoding step. The encoded silence goes through
+ // the real worker and LAME; verify its MP3 frame duration and quality.
+ globalThis.OfflineAudioContext=class{
+  constructor(channels,_,rate){this.channels=channels;this.rate=rate;}
+  async decodeAudioData(buffer){windows++;assert.ok(buffer.byteLength<512*1024);
+   const h=mp3Header(header320),frames=buffer.byteLength/h.length;assert.equal(frames,Math.floor(frames));
+   const length=frames*h.samples;return {sampleRate:this.rate,numberOfChannels:this.channels,length,getChannelData:()=>new Float32Array(length)};
+  }
+ };
+ try{
+  const {file}=virtualMP3(header320,15),input=await inspectLargeMP3(file),result=await prepareLargeMP3(file);
+  assert.equal(encoders,2);assert.ok(windows>=3);assert.ok(result.temporary);
+  const encoded=await inspectLargeMP3(result.blob);
+  assert.ok(Math.abs(encoded.duration-input.duration)<.1);assert.equal(encoded.requiresCompression,false);
+  await removeDiskAudio(result.blob);assert.equal(files.size,0);
+ }finally{
+  globalThis.Worker=oldWorker;globalThis.OfflineAudioContext=oldOffline;
+  if(oldNavigator)Object.defineProperty(globalThis,'navigator',oldNavigator);else delete globalThis.navigator;
+ }
 });
 test('OPFS sync-access fallback saves bounded blocks when createWritable is missing',async()=>{
  const original=Object.getOwnPropertyDescriptor(globalThis,'navigator'),originalWorker=globalThis.Worker;

@@ -171,3 +171,11 @@ test('store reserves original and temporary Telegram bytes before launching down
  const task=runStoreStreamingPipeline([1,2,3],{profile:storeDeviceProfile({userAgent:'iPhone'},false),sizeOf:()=>8*1024*1024,estimateOutput:()=>1,download:async i=>{started.push(i);await gate.promise;return {size:8*1024*1024}},prepare:async(i,file,releaseSource)=>{releaseSource();return {blob:{size:1}}},upload:async i=>done.push(i),onQueue:s=>states.push(s)});
  await spin(()=>started.length===1);assert.equal(states[0].rawBytes,16*1024*1024);gate.resolve();await task;assert.equal(done.length,3);assert.ok(states.every(s=>s.rawBytes>=0));
 });
+
+import {storeDiskRoute} from '../js/import-pipeline.js';
+test('a 7:59 MP3 under the byte cutoff still takes the disk path on a memory-limited device',()=>{
+ const profile=storeDeviceProfile({userAgent:'iPhone'});
+ assert.equal(storeDiskRoute(11*1024*1024,479,'mp3',profile),true);
+ assert.equal(storeDiskRoute(11*1024*1024,479,'mp3',storeDeviceProfile({})),false);
+ assert.equal(storeDiskRoute(4*1024*1024,120,'mp3',profile),false);
+});

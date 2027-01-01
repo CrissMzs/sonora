@@ -1,4 +1,4 @@
-import {LARGE_AUDIO_LIMIT,LARGE_AUDIO_SECONDS} from './large-audio.js';
+import {LARGE_AUDIO_LIMIT,LARGE_AUDIO_SECONDS,needsDiskAudio} from './large-audio.js';
 // A look-ahead decoder, two staggered MP3 encoders and three R2 transfers.
 export const UPLOAD_CONCURRENCY=3;
 export const STORE_IMPORT_CONCURRENCY=5;
@@ -125,6 +125,10 @@ export function estimateStorePcm(duration){
 }
 
 export function storeHeavyAudio(bytes,duration,profile=storeDeviceProfile()){return Number(bytes)>Math.min(LARGE_AUDIO_LIMIT,profile.rawBudget)||Number(duration)>=LARGE_AUDIO_SECONDS||estimateStorePcm(duration)>profile.pcmBudget}
+// Use the same disk decision in the scheduler and both sides of the handoff.
+export function storeDiskRoute(bytes,duration,extension,profile=storeDeviceProfile()){
+ return needsDiskAudio(bytes,duration)||String(extension).toLowerCase()==='mp3'&&storeHeavyAudio(bytes,duration,profile);
+}
 export async function runStoreStreamingPipeline(items,{download,prepare,upload,failed=()=>{},canContinue=()=>true,sizeOf=()=>0,estimateOutput=()=>4*1024*1024,estimatePcm=()=>0,preparedFor=()=>null,pull=()=>[],keepOpen=()=>false,profile=storeDeviceProfile(),adaptiveMode=false,recoveryMode=false,onQueue=()=>{},isHeavy=item=>storeHeavyAudio(sizeOf(item),item?.durationHint,profile)||(item&&typeof item==='object'&&'durationHint'in item&&!(Number(item.durationHint)>0))}){
  const work=new Set(),raw=[],ready=[],remaining=[],heavy=[];let serialCount=0;
  let cursor=0,down=0,encoding=0,up=0,rawBytes=0,outputBytes=0,outputSlots=0,pcmBytes=0,cachedCount=0,wake=null,fatal=null;

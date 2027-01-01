@@ -1,8 +1,8 @@
-import {needsDiskAudio,prepareLargeMP3,removeDiskAudio,MAX_LARGE_UPLOAD} from './large-audio.js';
+import {prepareLargeMP3,removeDiskAudio,MAX_LARGE_UPLOAD} from './large-audio.js';
 import {shouldRingUpload} from './completion-chime.js';
 import {manualImportReference,cleanLegacyImportStorage,putManualImport,listManualImports,clearManualImports} from './database.js';
 import {importTransferSummary,transferDashboard,patchTransferDashboard} from './transfer-progress.js';
-import * as cloud from './cloud.js';import {runImportPipeline,runStoreStreamingPipeline,storeDeviceProfile,estimateStorePcm,UPLOAD_CONCURRENCY,STORE_IMPORT_CONCURRENCY,readMetadataPool,runImportBlocks,IMPORT_BLOCK_SIZE,importPage} from './import-pipeline.js';import {planImport,playlistImportResult,createImportMatchIndex} from './import-dedup.js';
+import * as cloud from './cloud.js';import {runImportPipeline,runStoreStreamingPipeline,storeDeviceProfile,storeDiskRoute,estimateStorePcm,UPLOAD_CONCURRENCY,STORE_IMPORT_CONCURRENCY,readMetadataPool,runImportBlocks,IMPORT_BLOCK_SIZE,importPage} from './import-pipeline.js';import {planImport,playlistImportResult,createImportMatchIndex} from './import-dedup.js';
 import {decodeAudio,encodeAudio,CLOUD_QUALITY} from './audio-processing.js';import {reviewArtists,fillAlbumArtists,albumSort,albumArtist,numberTag,nameKey,canonicalNames,canonicalFields} from './music-metadata.js';
 
 const accept='.mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav';
@@ -243,7 +243,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
      check();const order=item.order,r={id:item.retryStorageId||crypto.randomUUID(),sourceKey:sourceKey(item),order,file,fileName:file.name,size:file.size,title:file.name.replace(/\.[^.]+$/,''),artist:'',album:'',status:'ready',progress:0};
      rows.push(r);byItem.set(item,r);let pcm=null;
      try{
-     const large=needsDiskAudio(file.size,item.durationHint);
+     const large=storeDiskRoute(file.size,item.durationHint,file.name.split('.').pop(),storeDeviceProfile(navigator,lowConsumption));
      if(large&&!/\.mp3$/i.test(file.name))throw Error('Para audios largos, usa MP3; no se decodificará el archivo completo en memoria.');
      // Metadata readers never receive a multi-hundred-megabyte source.
      const tagsFile=large&&file.size>8*1024*1024?new File([file.slice(0,8*1024*1024),file.slice(-128)],file.name,{type:file.type}):file;
@@ -323,3 +323,4 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
  }
  return {open,recover,progressSummary,importFiles,importStoreStream,hasPending,discardExternal,busy:()=>running||reading||reviewing,reset:()=>{if(!running&&!reading&&!reviewing)reset()}};
 }
+
