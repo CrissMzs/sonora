@@ -302,7 +302,7 @@ export function createImporter({inspect,getCover,getCatalog,getStoreCatalog=()=>
      finally{claims.delete(r.id);if(!uploaded){for(const follower of deferredDuplicates.get(r.id)||[]){follower.detail='Falló la subida del archivo equivalente. Reintentar.';follower.failedStage='upload';report(follower,'error');release(follower)}deferredDuplicates.delete(r.id)}}
      }finally{if(tempBlobs.delete(blob))await removeDiskAudio(blob)}
     },
-    failed:(item,e)=>{const r=byItem.get(item);if(r){r.failedStage||=r.outputBytes?'upload':'compress';r.detail=e?.message||'No se pudo importar';report(r,'error');release(r)}else onStage?.(item.order,{status:'error',progress:0,failedStage:item.retryStage&&retryMode==='stage'?item.retryStage:'download',storageId:item.retryStorageId,error:e?.message||'No se pudo descargar'});}
+    failed:(item,e)=>{const r=byItem.get(item);if(r){r.failedStage||=r.outputBytes?'upload':'compress';r.detail=e?.message||'No se pudo importar';report(r,'error');release(r)}else onStage?.(item.order,{status:'error',progress:0,failedStage:['AUDIO_INVALID_SOURCE','AUDIO_STORAGE_UNAVAILABLE'].includes(e?.code)?'compress':item.retryStage&&retryMode==='stage'?item.retryStage:'download',storageId:item.retryStorageId,error:e?.message||'No se pudo descargar'});}
    });
    return !result.stopped;
   }finally{

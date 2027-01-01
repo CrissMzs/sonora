@@ -87,7 +87,7 @@ test('OPFS checkpoints, resumes with offset and reuses completed data',async()=>
  const dir={async getFileHandle(name){if(!files.has(name))files.set(name,new Uint8Array());return {async getFile(){return new File([files.get(name)],name)},async createWritable({keepExistingData}={}){let data=keepExistingData?files.get(name).slice():new Uint8Array(),pos=0;return {async truncate(n){data=data.slice(0,n)},async seek(n){pos=n},async write(bytes){const next=new Uint8Array(Math.max(data.length,pos+bytes.length));next.set(data);next.set(bytes,pos);data=next;pos+=bytes.length},async close(){files.set(name,data)},async abort(){}}}}},async removeEntry(name){files.delete(name)}};
  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{storage:{async getDirectory(){return {async getDirectoryHandle(){return dir}}}}}});
  try{
-  const base={key:'test',name:'a.mp3',type:'audio/mpeg',size:10*MiB,resume:true};
+  const base={key:'test',name:'a.bin',type:'application/octet-stream',size:10*MiB,resume:true};
   await assert.rejects(storeDiskAudio({...base,iterate:async function*(){for(let i=0;i<8;i++)yield new Uint8Array(MiB).fill(7);throw Error('offline')}}),/offline/);
   assert.equal(files.get('test').length,8*MiB);
   const completed=await storeDiskAudio({...base,iterate:async function*(offset){assert.equal(offset,8*MiB);yield new Uint8Array(2*MiB).fill(9)}});
@@ -96,10 +96,10 @@ test('OPFS checkpoints, resumes with offset and reuses completed data',async()=>
   await removeDiskAudio(completed);assert.equal(files.size,0);
   // No extra next() or EOF roundtrip after receiving the advertised bytes.
   let advanced=false,closed=false;
-  const exact=await storeDiskAudio({key:'exact',name:'a.mp3',type:'audio/mpeg',size:4096,resume:true,iterate:async function*(){try{yield new Uint8Array(4096).fill(3);advanced=true;throw Error('unexpected extra read')}finally{closed=true}}});
+  const exact=await storeDiskAudio({key:'exact',name:'a.bin',type:'application/octet-stream',size:4096,resume:true,iterate:async function*(){try{yield new Uint8Array(4096).fill(3);advanced=true;throw Error('unexpected extra read')}finally{closed=true}}});
   assert.equal(exact.size,4096);assert.equal(advanced,false);assert.equal(closed,true);
   await removeDiskAudio(exact);
-  const partial={key:'partial',name:'a.mp3',type:'audio/mpeg',size:3*4096,resume:true};
+  const partial={key:'partial',name:'a.bin',type:'application/octet-stream',size:3*4096,resume:true};
   await assert.rejects(storeDiskAudio({...partial,iterate:async function*(){yield new Uint8Array(4096).fill(2);throw Error('offline')}}),/offline/);
   assert.equal(files.get('partial').length,4096);
   const resumed=await storeDiskAudio({...partial,iterate:async function*(offset){assert.equal(offset,4096);yield new Uint8Array(8192).fill(4)}});
@@ -108,11 +108,47 @@ test('OPFS checkpoints, resumes with offset and reuses completed data',async()=>
   await assert.rejects(storeDiskAudio({...base,size:MAX_SOURCE_BYTES+1}),/256/);
  }finally{if(original)Object.defineProperty(globalThis,'navigator',original);else delete globalThis.navigator}
 });
+test('disk source verifies actual bytes, resets invalid same-size cache and rejects an invalid received header without repeating',async()=>{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'navigator'),files=new Map();
+ let corruptWrite=false,reads=0;
+ const dir={async getFileHandle(key){if(!files.has(key))files.set(key,new Uint8Array());return {
+  async getFile(){return new File([files.get(key)],key)},
+  async createWritable({keepExistingData}={}){let data=keepExistingData?files.get(key).slice():new Uint8Array(),position=0;return {
+   async truncate(n){data=data.slice(0,n)},async seek(n){position=n},
+   async write(bytes){const next=new Uint8Array(Math.max(data.length,position+bytes.length));next.set(data);next.set(bytes,position);if(corruptWrite&&position===0)next[0]^=1;data=next;position+=bytes.length},
+   async close(){files.set(key,data)},async abort(){}
+  }}
+ }},async removeEntry(key){files.delete(key)}};
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{storage:{async getDirectory(){return {async getDirectoryHandle(){return dir}}}}}});
+ const expected=fixtureFrames(header128,32),base={key:'valid',name:'fixture.mp3',type:'audio/mpeg',size:expected.length,resume:true};
+ const fromSource=async function*(offset){assert.equal(offset,0);reads++;const buffer=new Uint8Array(expected.length+128).fill(77);buffer.set(expected,64);yield buffer.subarray(64,64+expected.length)};
+ try{
+  files.set('valid',new Uint8Array(expected.length).fill(55)); // exact length, wrong data
+  let stored=await storeDiskAudio({...base,iterate:fromSource});assert.deepEqual(new Uint8Array(await stored.arrayBuffer()),expected);assert.equal(reads,1);
+  await storeDiskAudio({...base,iterate(){throw Error('valid cache must be reused')}});assert.equal(reads,1);
+  // Also reject a cache whose first frame is intact but a later header is damaged.
+  files.get('valid')[mp3Header(header128).length*16]=1;
+  stored=await storeDiskAudio({...base,iterate:fromSource});assert.deepEqual(new Uint8Array(await stored.arrayBuffer()),expected);assert.equal(reads,2);
+  // Corruption with exactly the advertised size must fail at the disk integrity check.
+  corruptWrite=true;
+  await assert.rejects(storeDiskAudio({...base,key:'corrupt',iterate:fromSource}),e=>e.code==='AUDIO_STORAGE_UNAVAILABLE'&&/posición 0/.test(e.message));
+  assert.equal(files.has('corrupt'),false);corruptWrite=false;
+  let calls=0,cleanup=0;
+  const invalid=storeDiskAudio({...base,key:'invalid',iterate:()=>({[Symbol.asyncIterator](){return this},async next(){calls++;return {value:new Uint8Array(4096).fill(65),done:false}},return(){cleanup++;return new Promise(()=>{})}})});
+  await assert.rejects(Promise.race([invalid,new Promise((_,reject)=>setTimeout(()=>reject(Error('invalid source blocked by iterator cleanup')),200))]),e=>e.code==='AUDIO_INVALID_SOURCE'&&/firma 41 41 41 41/.test(e.message));
+  assert.equal(calls,1);assert.equal(cleanup,1);assert.equal(files.get('invalid').length,0);
+ }finally{if(previous)Object.defineProperty(globalThis,'navigator',previous);else delete globalThis.navigator}
+});
+test('MP3 can start with a complete APEv2 tag, without accepting arbitrary leading data',async()=>{
+ const frames=fixtureFrames(header128,30),original=new Blob([apeTag(),frames]),info=await inspectLargeMP3(original);
+ assert.equal(info.bytes,frames.length);assert.equal(info.requiresCompression,true);
+ await assert.rejects(inspectLargeMP3(new Blob(['invalid prefix',frames])),e=>e.offset===0&&/firma 69 6e 76 61/.test(e.message));
+});
 test('a complete download does not wait for a transport stuck in iterator.return()',async()=>{
  const original=Object.getOwnPropertyDescriptor(globalThis,'navigator');let data=new Uint8Array(),calls=0,cleanup=0,phase=false,progress=0;
  const dir={async getFileHandle(){return {async getFile(){return new File([data],'a.mp3')},async createWritable(){return {async truncate(){},async seek(){},async write(bytes){data=bytes.slice()},async close(){assert.equal(phase,true)},async abort(){}}}}}};
  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{storage:{async getDirectory(){return {async getDirectoryHandle(){return dir}}}}}});
- const base={key:'exact',name:'a.mp3',type:'audio/mpeg',size:4096,resume:true,iterate:()=>({[Symbol.asyncIterator](){return this},async next(){calls++;assert.equal(calls,1);return {value:new Uint8Array(4096),done:false}},return(){cleanup++;return new Promise(()=>{})}}),onSourceComplete(){phase=true},onProgress(n){progress=n}};
+ const base={key:'exact',name:'a.bin',type:'application/octet-stream',size:4096,resume:true,iterate:()=>({[Symbol.asyncIterator](){return this},async next(){calls++;assert.equal(calls,1);return {value:new Uint8Array(4096),done:false}},return(){cleanup++;return new Promise(()=>{})}}),onSourceComplete(){phase=true},onProgress(n){progress=n}};
  try{
   const file=await Promise.race([storeDiskAudio(base),new Promise((_,reject)=>setTimeout(()=>reject(Error('transport cleanup blocked the disk handoff')),200))]);
   assert.equal(file.size,4096);assert.equal(progress,4096);assert.equal(cleanup,1);
@@ -192,7 +228,7 @@ test('OPFS sync-access fallback saves bounded blocks when createWritable is miss
   terminate(){terminated++}
  };
  try{
-  const base={key:'sync',name:'a.mp3',type:'audio/mpeg',size:8192,resume:true};
+  const base={key:'sync',name:'a.bin',type:'application/octet-stream',size:8192,resume:true};
   await assert.rejects(storeDiskAudio({...base,iterate:async function*(){yield new Uint8Array(4096).fill(5);throw Error('offline')}}),/offline/);
   const file=await storeDiskAudio({...base,iterate:async function*(offset){assert.equal(offset,4096);yield new Uint8Array(4096).fill(6)}});
   assert.equal(file.size,8192);assert.deepEqual([...new Uint8Array(await file.slice(4095,4097).arrayBuffer())],[5,6]);

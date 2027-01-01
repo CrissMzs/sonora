@@ -705,7 +705,7 @@ export function mountTelegramStore({host,account,catalogProvider=()=> 'spotify',
     // A watchdog rejection does not terminate downloadMedia. Keep its slot
     // until the underlying promise settles, even when pausing or leaving Tienda.
     if(task){let settled=false;const drained=task.then(()=>{settled=true},()=>{settled=true});await Promise.race([drained,wait(1500)]);if(!settled&&live()&&!stopped()&&navigator.onLine&&!floodWait(e)){try{await recoverTelegram(c,errorText(e))}catch(err){lastError=err}}await drained}
-    if(!live()||stopped()||state.finalizing||floodWait(e)||e?.code==='AUDIO_STORAGE_UNAVAILABLE'||['QuotaExceededError','NotSupportedError','NotAllowedError'].includes(e?.name)){if(floodWait(e))cooldown=Date.now()+Math.max(30,Number(e.seconds)||60)*1000;throw e}
+    if(!live()||stopped()||state.finalizing||floodWait(e)||['AUDIO_STORAGE_UNAVAILABLE','AUDIO_INVALID_SOURCE'].includes(e?.code)||['QuotaExceededError','NotSupportedError','NotAllowedError'].includes(e?.name)){if(floodWait(e))cooldown=Date.now()+Math.max(30,Number(e.seconds)||60)*1000;throw e}
     if(attempt===2)break;
     if(Date.now()-lastTelegramByte>=STORE_STALL_MS||!c.connected){try{await recoverTelegram(c,errorText(e))}catch(err){lastError=err}}
     await wait(1000*(attempt+1));

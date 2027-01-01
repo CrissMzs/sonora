@@ -41,6 +41,36 @@ export async function pruneDiskAudio(){try{const dir=await directory();for await
 export async function removeDiskAudio(keyOrFile){const key=typeof keyOrFile==='string'?keyOrFile:diskNames.get(keyOrFile);if(!safeName(key||''))return;try{await (await directory()).removeEntry(key)}catch{}}
 export function diskAudioName(file){return diskNames.get(file)||null}
 function namedFile(file,name,type,key){const result=new File([file],name,{type,lastModified:file.lastModified});diskNames.set(result,key);return result}
+const bytesEqual=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+const blockDigest=async bytes=>new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+const isMP3=(name,type)=>/\.mp3$/i.test(name||'')||/^audio\/(mpeg|mp3)$/i.test(type||'');
+const sourceError=message=>Object.assign(Error(message),{code:'AUDIO_INVALID_SOURCE'});
+// Buffer implementations may return a view into a larger shared allocation.
+// Copy only the view's bytes into an exact, independent ArrayBuffer before
+// writing or cloning it to a worker. Do not retain the source's backing slab.
+function byteView(chunk){
+ if(ArrayBuffer.isView(chunk))return new Uint8Array(chunk.buffer,chunk.byteOffset,chunk.byteLength);
+ if(chunk instanceof ArrayBuffer)return new Uint8Array(chunk);
+ throw sourceError('El origen devolvió un bloque que no contiene bytes de audio.');
+}
+function prefixIssue(bytes){
+ let offset=0;while(offset<bytes.length&&bytes[offset]===0)offset++;
+ if(bytes.length-offset<8)return null; // A split header or leading padding needs more data.
+ if(matches(bytes,offset,'ID3')||matches(bytes,offset,'APETAGEX')||mp3Header(bytes,offset))return null;
+ const signature=Array.from(bytes.subarray(offset,offset+4),b=>b.toString(16).padStart(2,'0')).join(' ');
+ const format=matches(bytes,offset,'fLaC')?'FLAC':matches(bytes,offset,'OggS')?'Ogg':matches(bytes,offset,'RIFF')?'WAV':matches(bytes,offset+4,'ftyp')?'MP4/M4A':matches(bytes,offset,'PK')?'ZIP':matches(bytes,offset,'<')?'HTML':null;
+ return (format?'Formato recibido: '+format+'. ':'')+'Cabecera MP3 no válida en el byte '+offset+' (firma '+signature+').';
+}
+// Compare the actual disk-backed snapshot with the bytes of the returned
+// File. Some browser implementations can mishandle wrapping an OPFS File.
+async function checkedNamedFile(file,name,type,key){
+ const n=Math.min(file.size,64),tail=Math.max(0,file.size-n);
+ const head=await readBytes(file,0,n),end=await readBytes(file,tail,file.size);
+ try{const result=namedFile(file,name,type,key);if(result.size===file.size&&bytesEqual(head,await readBytes(result,0,n))&&bytesEqual(end,await readBytes(result,tail,result.size)))return result}catch{}
+ // Keep the native snapshot when assembling the renamed File changes data.
+ try{Object.defineProperties(file,{name:{value:name},type:{value:type}});diskNames.set(file,key);return file}
+ catch{throw storageError('El navegador alteró el archivo temporal al preparar su nombre.')}
+}
 // Checkpoint every 8 MiB using atomic OPFS writes. A killed app can resume from
 // the last committed file size; a graceful interruption also commits its partial data.
 export async function storeDiskAudio({key,name,type,size,iterate,onProgress=()=>{},check=()=>{},resume=false,onSourceComplete=()=>{},onStorageBusy=()=>{},signal}){
@@ -48,22 +78,61 @@ export async function storeDiskAudio({key,name,type,size,iterate,onProgress=()=>
  const local=async(operation,fn)=>{onStorageBusy(true);try{return await diskDeadline(Promise.resolve().then(fn),operation)}finally{onStorageBusy(false)}};
  const run=async()=>{
  const dir=await local('El acceso al almacenamiento',directory),handle=await local('La apertura del archivo',()=>dir.getFileHandle(key,{create:true}));
- let existing=await local('La lectura del archivo',()=>handle.getFile());if(existing.size===size){check();onSourceComplete();onProgress(size,size);return namedFile(existing,name,type,key)}
- let written=resume&&existing.size<size?Math.floor(existing.size/4096)*4096:0,committed=written,writer=null,iterator=null,complete=false;existing=null;
+ let existing=await local('La lectura del archivo',()=>handle.getFile());
+ const mp3=isMP3(name,type);let badCache=mp3&&existing.size>=8&&await local('La comprobación de la cabecera guardada',async()=>prefixIssue(await readBytes(existing,0,Math.min(64,existing.size))));
+ // Older cached files have no integrity record. Validate complete MP3s
+ // before reusing them, including damage past the first block.
+ if(mp3&&!badCache&&existing.size===size)try{await local('La comprobación del audio guardado',()=>inspectLargeMP3(existing,check))}catch(e){if(e?.code!=='MP3_INVALID_FRAME')throw e;badCache=true}
+ if(existing.size===size&&!badCache){check();const result=await local('La preparación del archivo guardado',()=>checkedNamedFile(existing,name,type,key));onSourceComplete();onProgress(size,size);return result}
+ // Size alone is not proof of a usable cache. Start at zero if the saved
+ // header was invalid; no stale bytes can survive this explicit retry.
+ let written=!badCache&&resume&&existing.size<size?Math.floor(existing.size/4096)*4096:0,committed=written,writer=null,iterator=null,complete=false,terminal=false;
+ const prefix=new Uint8Array(64);let prefixLength=0;
+ if(written&&mp3){const saved=await local('La lectura de la cabecera guardada',()=>readBytes(existing,0,Math.min(written,prefix.length)));prefix.set(saved);prefixLength=saved.length}
+ existing=null;
+ const checks=[];
  const open=()=>local('La apertura de la escritura',async()=>{writer=await openDiskWriter(handle,key,written>0);await writer.truncate(written);await writer.seek(written)});
- const checkpoint=async()=>{await local('El guardado temporal',()=>writer.close());writer=null;committed=written};
+ const checkpoint=async()=>{
+  await local('El guardado temporal',()=>writer.close());writer=null;
+  try{
+   await local('La comprobación de los bloques guardados',async()=>{
+    const saved=await handle.getFile();
+    if(saved.size!==written)throw storageError('El tamaño guardado no coincide con los bytes recibidos.');
+    for(const block of checks){
+     const actual=await blockDigest(await readBytes(saved,block.start,block.end));
+     if(!bytesEqual(actual,block.digest))throw storageError('El almacenamiento alteró los bytes recibidos en la posición '+block.start+'. No se reutilizará esa copia.');
+    }
+   });
+  }catch(e){
+   // Never resume a known mismatching snapshot, even when full-size.
+   await dir.removeEntry(key).catch(()=>{});throw e;
+  }
+  checks.length=0;committed=written;
+ };
  try{
   await open();onProgress(written,size);
   const stream=iterate(written);iterator=stream[Symbol.asyncIterator]?.()||stream[Symbol.iterator]?.();
   while(written<size){
    const {done,value:chunk}=await iterator.next();if(done)break;
-   check();if(!chunk?.byteLength)continue;
-   if(written+chunk.byteLength>size)throw Error('El servidor entregó más bytes de los esperados.');
-   await local('La escritura de un bloque',()=>writer.write(chunk));written+=chunk.byteLength;check();
+   check();if(chunk==null)continue;
+   const view=byteView(chunk);if(!view.byteLength)continue;
+   if(written+view.byteLength>size)throw Error('El servidor entregó más bytes de los esperados.');
+   for(let at=0;at<view.byteLength;at+=512*1024){
+    // Bounded independent bytes survive browser structured cloning correctly,
+    // including inputs with nonzero byteOffset and reusable backing buffers.
+    const bytes=view.slice(at,Math.min(at+512*1024,view.byteLength)),length=bytes.byteLength;
+    if(mp3&&prefixLength<prefix.length){
+     const n=Math.min(length,prefix.length-prefixLength);prefix.set(bytes.subarray(0,n),prefixLength);prefixLength+=n;
+     const issue=prefixIssue(prefix.subarray(0,prefixLength));
+     if(issue)throw sourceError('El archivo recibido no es un MP3 válido. '+issue+' Se detuvo antes de completar la descarga.');
+    }
+    const digest=await local('La verificación de un bloque recibido',()=>blockDigest(bytes));
+    const start=written;
+    await local('La escritura de un bloque',()=>writer.write(bytes));written+=length;
+    checks.push({start,end:written,digest});check();
+   }
    if(written===size){
     // No network read or iterator.return() is needed to commit a complete file.
-    // Abort/release the source independently; a slow transport cannot prevent
-    // the disk checkpoint or send the download back to its initial state.
     complete=true;onSourceComplete();break;
    }
    onProgress(written,size);
@@ -71,17 +140,20 @@ export async function storeDiskAudio({key,name,type,size,iterate,onProgress=()=>
   }
   if(written!==size)throw Error('Audio incompleto; se reintentará la descarga.');
   await checkpoint();check();
-  const file=await local('La verificación del archivo',async()=> (await dir.getFileHandle(key)).getFile());if(file.size!==size)throw storageError('No se guardó el audio completo en el dispositivo.');
-  onProgress(size,size);return namedFile(file,name,type,key)
+  const file=await local('La verificación del archivo',async()=> (await dir.getFileHandle(key)).getFile());
+  if(file.size!==size)throw storageError('No se guardó el audio completo en el dispositivo.');
+  const result=await local('La preparación del archivo temporal',()=>checkedNamedFile(file,name,type,key));
+  onProgress(size,size);return result
  }catch(e){
   // Commit the last successfully written prefix on a graceful interruption.
   // The next attempt resumes on a 4 KiB boundary; a failed write is truncated.
-  if(resume&&writer&&written>committed&&e?.code!=='AUDIO_STORAGE_UNAVAILABLE')try{await writer.truncate(written);await checkpoint()}catch{}
+  terminal=['AUDIO_STORAGE_UNAVAILABLE','AUDIO_INVALID_SOURCE'].includes(e?.code);
+  if(resume&&writer&&written>committed&&!terminal)try{await writer.truncate(written);await checkpoint()}catch{}
   throw e;
  }finally{
   // Always request iterator cleanup, but never wait for an already complete
   // source to close; its network cancellation is independent of local storage.
-  if(iterator?.return){const closing=Promise.resolve().then(()=>iterator.return()).catch(()=>{});if(!complete)await closing;}
+  if(iterator?.return){const closing=Promise.resolve().then(()=>iterator.return()).catch(()=>{});if(!complete&&!terminal)await closing;}
   if(writer)try{await diskDeadline(writer.abort(),'El cierre del archivo',5000)}catch{}
  }
  };
@@ -156,6 +228,14 @@ async function id3End(file,position,bytes,at){
  }
  return end;
 }
+async function leadingApeEnd(file,position,bytes,at){
+ if(at+32>bytes.length)throw invalidFrame(position,'Etiqueta APE incompleta');
+ const head=new DataView(bytes.buffer,bytes.byteOffset+at,32),version=head.getUint32(8,true),size=head.getUint32(12,true),items=head.getUint32(16,true),flags=head.getUint32(20,true),end=position+32+size;
+ if(version!==2000||size<32||items>Math.floor((size-32)/9)||(flags>>>29)!==5||end>file.size)throw invalidFrame(position,'Cabecera APE inválida');
+ const footer=await readBytes(file,end-32,end),tail=new DataView(footer.buffer);
+ if(!matches(footer,0,'APETAGEX')||tail.getUint32(8,true)!==version||tail.getUint32(12,true)!==size||tail.getUint32(16,true)!==items||tail.getUint32(20,true)!==0x80000000)throw invalidFrame(position,'Pie de etiqueta APE inválido');
+ return end;
+}
 // Read at most 512 KiB at a time. Only skip recognized tags and zero
 // padding encountered at frame boundaries; a damaged frame is not silently
 // removed, and the error reports where it was found.
@@ -173,6 +253,7 @@ export async function* mp3Frames(file,check=()=>{}){
   if(matches(data,at,'ID3')){position=await id3End(file,position,data,at);continue}
   trailers??=await mp3TrailerStart(file,check);
   if(position===trailers&&frames)break;
+  if(matches(data,at,'APETAGEX')){position=await leadingApeEnd(file,position,data,at);continue}
   if(data[at]===0){
    // A padding run can span read boundaries; stop at the first nonzero
    // byte or the exact start of a documented trailer.
@@ -186,7 +267,7 @@ export async function* mp3Frames(file,check=()=>{}){
    if(position>paddingStart)continue;
   }
   const format=matches(data,at,'fLaC')?'FLAC':matches(data,at,'OggS')?'Ogg':matches(data,at,'RIFF')?'WAV':matches(data,at+4,'ftyp')?'M4A/MP4':null;
-  throw invalidFrame(position,!frames&&format?'El archivo recibido es '+format+', no MP3':'Cabecera de audio no válida');
+  throw invalidFrame(position,!frames&&format?'El archivo recibido es '+format+', no MP3':'Cabecera de audio no válida (firma '+Array.from(data.subarray(at,at+4),v=>v.toString(16).padStart(2,'0')).join(' ')+')');
  }
  if(!frames)throw invalidFrame(position,'No se encontraron tramas de audio');
 }

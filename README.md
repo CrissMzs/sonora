@@ -1,4 +1,10 @@
-# Nøise 4.5.4
+# Nøise 4.5.5
+
+- Verificación del contenido de cada bloque guardado en almacenamiento temporal.
+- Las copias de MP3 dañadas ya no se reutilizan por tener el tamaño correcto.
+- Diagnóstico diferenciado cuando el origen entrega datos inválidos o el almacenamiento los altera.
+
+## Nøise 4.5.4
 
 - Los MP3 largos admiten etiquetas ID3, APE y Lyrics3 sin confundirlas con tramas dañadas.
 - La compresión por bloques conserva las tramas de audio y omite metadatos intercalados.
