@@ -1,4 +1,4 @@
-# Nøise Tauri 4.6.4 — iOS
+# Nøise Tauri 4.6.5 — iOS
 Cliente experimental separado de la PWA Nøise 4.5.5 (CrissMzs/sonora, base 1365102).
 Tauri v2.13.1; AVFoundation/AVPlayer; AVAudioSession playback; MPNowPlayingInfoCenter y MPRemoteCommandCenter.
 Mantiene HTML/CSS/JS existentes y el contrato Supabase/R2. No incluye credenciales; importa tu configuración en Ajustes.
@@ -9,7 +9,7 @@ Desde Terminal en esta carpeta:
     xcode-select -p
     bash build-ios.sh
 
-Se genera out/Noise-Tauri-4.6.4.ipa (sin firma). LiveContainer puede importar IPA y gestionar firma según su configuración; no se requiere JIT por diseño. La ejecución y audio de fondo dependen también del contenedor, sus permisos y las restricciones de iOS.
+Se genera out/Noise-Tauri-4.6.5.ipa (sin firma). LiveContainer puede importar IPA y gestionar firma según su configuración; no se requiere JIT por diseño. La ejecución y audio de fondo dependen también del contenedor, sus permisos y las restricciones de iOS.
 El script comprueba el formato del IPA y UIBackgroundModes=audio, pero no sustituye una prueba en iPhone.
 Para instalar fuera de LiveContainer hay que firmar con un método iOS autorizado.
 
@@ -38,3 +38,7 @@ La caché IndexedDB guarda bytes de portada por cuenta y clave R2. Se restablece
 - AVQueuePlayer mantiene una pista siguiente preparada y comunica el cambio automático al controlador de cola PWA.
 - Los efectos originales se activan por perfil de reproducción y mantienen prioridad local; cuando Web Audio falla se intenta AVPlayer para conservar reproducción.
 - El código fuente de 4.6.3 no está en main; se reaplican mejoras conocidas de almacenamiento de imágenes sobre 4.6.2.
+
+### 4.6.5
+- La intención de reproducción se mantiene durante seek, buffering y cambios de fuente. AVQueuePlayer vuelve a armar reproducción tras el último seek; pausa explícita invalida reintentos.
+- La recuperación web/nativa renueva la fuente desde la misma posición, leyendo primero IndexedDB, con espera progresiva. Una interrupción de audio del sistema o desconexión de auriculares respeta las reglas de iOS.

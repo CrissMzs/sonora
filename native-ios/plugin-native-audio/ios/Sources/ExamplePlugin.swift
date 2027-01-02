@@ -19,7 +19,7 @@ private struct Args: Decodable {
     var entry: String?
 }
 private struct Snapshot: Encodable {
-    let generation:Int; let position:Double; let duration:Double; let paused:Bool; let ended:Bool; let seeking:Bool; let ready:Int; let error:Int; let rate:Double; let entry:String?
+    let generation:Int; let position:Double; let duration:Double; let paused:Bool; let ended:Bool; let seeking:Bool; let ready:Int; let error:Int; let rate:Double; let entry:String?; let sequence:Int; let waiting:Bool; let interrupted:Bool
 }
 private enum AudioFailure: Error { case source, stale, data }
 final class NoiseAudioPlugin: Plugin {
@@ -38,7 +38,12 @@ final class NoiseAudioPlugin: Plugin {
     private var wantedRate: Float = 1
     private var itemObserver: NSKeyValueObservation?
     private var playerObserver: NSKeyValueObservation?
-    private var interruptionWasPlaying = false
+    private var interrupted = false
+    private var seekRevision = 0
+    private var sequence = 0
+    private var retryWork: DispatchWorkItem?
+    private var bufferObserver: NSKeyValueObservation?
+    private var lastKick: TimeInterval = 0
     private var currentObserver: NSKeyValueObservation?
     private var nextObserver: NSKeyValueObservation?
     private var nextItem: AVPlayerItem?
@@ -56,18 +61,26 @@ final class NoiseAudioPlugin: Plugin {
         currentObserver = player.observe(\.currentItem, options:[.new]) {[weak self] _,_ in
             DispatchQueue.main.async { guard let self=self else{return}; if self.promoteNext() { self.publish(); self.signal() } }
         }
-        playerObserver = player.observe(\.timeControlStatus, options:[.new]) {[weak self] _,_ in DispatchQueue.main.async {self?.publish();self?.signal()} }
+        playerObserver = player.observe(\.timeControlStatus, options:[.new]) {[weak self] _,_ in DispatchQueue.main.async {self?.publish();self?.signal();self?.scheduleResume()} }
+        observers.append(NotificationCenter.default.addObserver(forName:.AVPlayerItemPlaybackStalled,object:nil,queue:.main) {[weak self] n in
+            guard let self=self,(n.object as? AVPlayerItem) === self.player.currentItem else{return}
+            self.scheduleResume();self.signal()
+        })
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) {[weak self] n in
             guard let self = self else { return }
             if self.promoteNext() { self.publish(); self.signal(); return }
             guard (n.object as? AVPlayerItem) === self.player.currentItem, self.nextItem == nil else { return }
-            self.ended = true; self.intended = false; self.publish(); self.signal()
+            self.ended = true; self.intended = false; self.cancelResume(); self.publish(); self.signal()
         })
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) {[weak self] n in
             guard let self = self, let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
-            if type == .began { self.interruptionWasPlaying = self.intended; self.pause(); self.transport() }
-            else if self.interruptionWasPlaying, let value = n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt, AVAudioSession.InterruptionOptions(rawValue: value).contains(.shouldResume) { try? self.play(); self.transport() }
+            if type == .began { self.interrupted=true;self.cancelResume();self.player.pause();self.publish() }
+            else {
+                self.interrupted=false
+                if self.intended,let value=n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,AVAudioSession.InterruptionOptions(rawValue:value).contains(.shouldResume){try? self.play()}
+                else if self.intended {self.pause();self.transport()}
+            }
             self.signal()
         })
         observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) {[weak self] n in
@@ -102,7 +115,8 @@ final class NoiseAudioPlugin: Plugin {
         _ = promoteNext()
         let item=player.currentItem
         let ready=item?.status == .readyToPlay
-        return Snapshot(generation:generation,position:seconds(player.currentTime()),duration:item.map{seconds($0.duration)} ?? 0,paused:!intended,ended:ended,seeking:seeking,ready:ready ? 4 : 0,error:item?.status == .failed ? 2 : 0,rate:player.timeControlStatus == .playing ? Double(player.rate) : 0,entry:activeEntry)
+        sequence += 1
+        return Snapshot(generation:generation,position:seconds(player.currentTime()),duration:item.map{seconds($0.duration)} ?? 0,paused:!intended,ended:ended,seeking:seeking,ready:ready ? (player.timeControlStatus == .waitingToPlayAtSpecifiedRate ? 2 : 4) : 0,error:item?.status == .failed ? 2 : 0,rate:player.timeControlStatus == .playing ? Double(player.rate) : 0,entry:activeEntry,sequence:sequence,waiting:intended && !ended && player.timeControlStatus != .playing,interrupted:interrupted)
     }
     private func publish() {
         _ = promoteNext()
@@ -113,26 +127,59 @@ final class NoiseAudioPlugin: Plugin {
         MPNowPlayingInfoCenter.default().nowPlayingInfo=info
     }
     private func clear() {
-        itemObserver=nil; player.pause(); cancelNext(); player.removeAllItems(); activeEntry=nil; intended=false; ended=false; seeking=false
+        cancelResume();seekRevision += 1;bufferObserver=nil;itemObserver=nil;player.pause(); cancelNext(); player.removeAllItems(); activeEntry=nil; intended=false; ended=false; seeking=false
         try? writer?.close(); writer=nil
         if let url=file {try? FileManager.default.removeItem(at:url)}; file=nil
         publish()
     }
+    private func cancelResume(){retryWork?.cancel();retryWork=nil}
+    private func startIfWanted(){
+        guard intended,!interrupted,!ended,!seeking,player.currentItem != nil,player.currentItem?.status != .failed else{return}
+        // AVPlayer.play() waits for enough media to arrive instead of forcing a premature
+        // immediate start. A paused result after a seek is not a transport command.
+        player.play()
+        if wantedRate != 1 {player.rate=wantedRate}
+    }
+    private func scheduleResume(){
+        guard intended,!interrupted,!ended,!seeking,player.currentItem != nil,player.currentItem?.status != .failed,player.timeControlStatus == .paused,retryWork == nil else{return}
+        let id=generation,revision=seekRevision
+        let work=DispatchWorkItem {[weak self] in
+            guard let self=self else{return};self.retryWork=nil
+            guard self.generation==id,self.seekRevision==revision,self.intended,!self.interrupted,!self.ended,!self.seeking,self.player.timeControlStatus == .paused else{return}
+            self.lastKick=ProcessInfo.processInfo.systemUptime;self.startIfWanted();self.publish();self.signal()
+            self.scheduleResume()
+        }
+        retryWork=work
+        DispatchQueue.main.asyncAfter(deadline:.now()+max(0.8,2.0-(ProcessInfo.processInfo.systemUptime-lastKick)),execute:work)
+    }
     private func play() throws {
         guard player.currentItem != nil else {throw AudioFailure.source}
+        intended=true
+        if interrupted {publish();return}
         let session=AVAudioSession.sharedInstance()
         try session.setCategory(.playback, mode:.default)
         try session.setActive(true)
-        if ended {player.seek(to:.zero); ended=false}
-        intended=true; player.playImmediately(atRate:wantedRate); publish()
+        if ended {seek(0)} else {startIfWanted()}
+        scheduleResume();publish()
     }
-    private func pause() { intended=false; player.pause(); publish() }
+    private func pause() { intended=false;cancelResume();player.pause();publish() }
     private func seek(_ value:Double) {
-        guard player.currentItem != nil, value.isFinite else {return}
-        let id=generation
-        seeking=true; ended=false
-        player.seek(to:CMTime(seconds:max(0,value),preferredTimescale:600),toleranceBefore:.zero,toleranceAfter:.zero){[weak self] _ in
-            DispatchQueue.main.async {guard let self=self,self.generation==id else{return};self.seeking=false;self.publish();self.signal()}
+        guard let item=player.currentItem, value.isFinite else{return}
+        cancelResume();seekRevision += 1;let revision=seekRevision,id=generation
+        seeking=true;ended=false
+        // Cancel superseded scrubs, then wait for the newest target. Streaming
+        // can use the nearest audio frame rather than blocking on impossible precision.
+        item.cancelPendingSeeks()
+        let tolerance=file == nil ? CMTime(seconds:0.08,preferredTimescale:600) : .zero
+        player.seek(to:CMTime(seconds:max(0,value),preferredTimescale:600),toleranceBefore:tolerance,toleranceAfter:tolerance){[weak self,weak item] _ in
+            DispatchQueue.main.async {
+                guard let self=self,self.generation==id,self.seekRevision==revision,item === self.player.currentItem else{return}
+                self.seeking=false
+                // If the seek paused transport because the new range was not downloaded,
+                // re-arm play without touching the user's intent. Explicit Pause wins.
+                if self.intended {self.startIfWanted();self.scheduleResume()}
+                self.publish();self.signal()
+            }
         }
     }
     private func load(_ url:URL) {
@@ -142,7 +189,8 @@ final class NoiseAudioPlugin: Plugin {
         publish()
     }
     private func observeItem(_ item:AVPlayerItem) {
-        itemObserver=item.observe(\.status,options:[.new]) {[weak self, weak item] _,_ in DispatchQueue.main.async { guard let self=self,item === self.player.currentItem else{return};self.publish();self.signal() }}
+        itemObserver=item.observe(\.status,options:[.new]) {[weak self, weak item] _,_ in DispatchQueue.main.async { guard let self=self,item === self.player.currentItem else{return};self.publish();self.signal();self.scheduleResume() }}
+        bufferObserver=item.observe(\.isPlaybackLikelyToKeepUp,options:[.new]) {[weak self,weak item] _,_ in DispatchQueue.main.async {guard let self=self,item === self.player.currentItem else{return};self.scheduleResume();self.signal()}}
     }
     private func cancelNext(_ token:String? = nil) {
         guard token == nil || token == nextEntry else { return }
@@ -178,8 +226,8 @@ final class NoiseAudioPlugin: Plugin {
         file=nextFile; nextFile=nil; nextWriter=nil
         activeEntry=nextEntry; nextEntry=nil
         title=nextTitle;artist=nextArtist;album=nextAlbum;art=nil
-        ended=false;seeking=false;player.actionAtItemEnd = .pause
-        observeItem(item)
+        ended=false;seeking=false;seekRevision += 1;cancelResume();player.actionAtItemEnd = .pause
+        observeItem(item);scheduleResume()
         return true
     }
     @objc public func execute(_ invoke:Invoke) throws {
@@ -231,7 +279,7 @@ final class NoiseAudioPlugin: Plugin {
                         self.pause(); let session=AVAudioSession.sharedInstance(); try session.setCategory(.playback, mode:.default); try session.setActive(true)
                     case "seek": self.seek(args.value ?? 0)
                     case "volume": self.volume=Float(max(0,min(1,args.value ?? 1)));self.player.volume=self.volume
-                    case "rate": self.wantedRate=Float(max(0.25,min(4,args.value ?? 1)));if self.intended {self.player.rate=self.wantedRate}
+                    case "rate": self.wantedRate=Float(max(0.25,min(4,args.value ?? 1)));if self.intended && !self.seeking && !self.interrupted {self.startIfWanted()}
                     case "metadata":
                         self.title=args.title ?? "";self.artist=args.artist ?? "";self.album=args.album ?? ""
                         if let raw=args.artwork,let comma=raw.firstIndex(of:","),let data=Data(base64Encoded:String(raw[raw.index(after:comma)...])),data.count<=1048576 {self.art=UIImage(data:data)} else {self.art=nil}

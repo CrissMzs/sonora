@@ -14,10 +14,10 @@ npm run tauri -- ios build --ci --target aarch64 --no-sign
 mkdir -p out
 IPA="$(find src-tauri/gen/apple -type f -name '*.ipa' -print | head -1)"
 [[ -n "$IPA" ]] || { echo 'No se generó IPA'; exit 1; }
-python3 package-icon.py "$IPA" out/Noise-Tauri-4.6.4.ipa web/assets/icons/icon-512.png
+python3 package-icon.py "$IPA" out/Noise-Tauri-4.6.5.ipa web/assets/icons/icon-512.png
 python3 - <<'PY'
 import zipfile, plistlib
-p='out/Noise-Tauri-4.6.4.ipa'
+p='out/Noise-Tauri-4.6.5.ipa'
 with zipfile.ZipFile(p) as z:
  names=z.namelist()
  name=next(n for n in names if n.startswith('Payload/') and n.count('/')==2 and n.endswith('.app/Info.plist'))

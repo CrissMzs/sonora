@@ -36,6 +36,6 @@ jobs:
         run: bash build-ios.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Noise-Tauri-4.6.4-IPA
-          path: native-ios/out/Noise-Tauri-4.6.4.ipa
+          name: Noise-Tauri-4.6.5-IPA
+          path: native-ios/out/Noise-Tauri-4.6.5.ipa
           if-no-files-found: error
