@@ -1,0 +1,23 @@
+{
+  "name": "noise-tauri-ios",
+  "version": "4.6.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "esbuild bridge-http.js --bundle --format=esm --outfile=web/js/tauri-http.js",
+    "tauri": "tauri"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "esbuild": "^0.28.2"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-http": "^2.10.0"
+  },
+  "private": true
+}

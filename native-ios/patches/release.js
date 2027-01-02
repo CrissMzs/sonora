@@ -1,0 +1,1 @@
+globalThis.NOISE_RELEASE=Object.freeze({version:"4.6.0",changes:Object.freeze(["Aplicación iOS de Nøise basada en Tauri v2.","Motor de reproducción AVPlayer y controles Now Playing nativos.","Integración de Supabase y R2 mediante el transporte nativo."])});

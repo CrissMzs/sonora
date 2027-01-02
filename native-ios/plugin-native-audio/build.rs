@@ -1,0 +1,8 @@
+const COMMANDS: &[&str] = &["execute", "register_listener", "registerListener", "remove_listener", "removeListener"];
+
+fn main() {
+  tauri_plugin::Builder::new(COMMANDS)
+    .android_path("android")
+    .ios_path("ios")
+    .build();
+}

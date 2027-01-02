@@ -1,0 +1,119 @@
+--- a/js/player.js
++++ b/js/player.js
+@@ -1,3 +1,4 @@
++import {nativeIOS,NativeAudio} from './native-audio.js';
+ import {singleMediaPlatform,decodeTail,iosFadeLead,iosFadeEstimate,iosFadeWindow,iosTailAlignment,iosIncomingAlignment,iosIncomingSeekTarget,iosIncomingAligned,iosIncomingStartupSample,iosMixStartPlan,decodeMixAudio,sliceMixAudio,iosStablePCM,iosPrecisePCM} from './audio-preferences.js';
+ import {normalizeMix,scheduleMixCurve,mixWindow,mixRemaining,mixSourceElapsed,scheduleMixRate,MIX_RATE_RETURN,finishMixGain,MIX_EDGE_RAMP} from './playlist-mix.js';
+ import {getAudio as storedAudio} from './database.js';
+@@ -13,8 +14,9 @@
+ 
+ export class Player extends EventTarget{
+  constructor(){
+-  super();this.audio=new Audio();this.audio.preload='metadata';this.track=null;this.coverDirection=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.noiseK=normalizeNeuralSettings();this.voiceMix=1;this.neural=createNeuralPlayback(this);this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';this.normalization=false;this.crossfade=0;this.fadePending=null;this.fadeTail=null;this.fadeFailed='';this.fadeStandby=null;this.fadePrime=null;this.boundAudio=new WeakSet();this.mediaActionsSession=null;this.singleMedia=singleMediaPlatform(navigator);this.iosHandoffEstimate=null;this.sourceBlob=null;this.bufferTail=null;this.seekHoldUntil=0;this.nativeSeekUntil=0;this.nativeSeekTimer=0;this.mediaPositionValue=null;this.gapless=false;this.gaplessPending=null;this.gaplessFailed='';this.gaplessSpare=null;this.pauseFade=null;this.pauseGain=null;this.resumeAttempt=null;
++  super();this.audio=nativeIOS?new NativeAudio(this):new Audio();this.audio.preload='metadata';this.track=null;this.coverDirection=null;this.queue=[];this.index=-1;this.currentEntryId=null;this.shuffle=false;this.repeat=0;this.offline=false;this.quality='128';this.generation=0;this.url=null;this.pendingPosition=null;this.loading=false;this.wantPlay=false;this.shufflePlan=null;this.shuffleHistory=[];this.volume=1;this.context=null;this.graphs=new WeakMap();this.eq=defaultEQ();this.noiseK=normalizeNeuralSettings();this.voiceMix=1;this.neural=createNeuralPlayback(this);this.eqBus=null;this.mediaPositionAt=0;this.mediaPositionKey='';this.normalization=false;this.crossfade=0;this.fadePending=null;this.fadeTail=null;this.fadeFailed='';this.fadeStandby=null;this.fadePrime=null;this.boundAudio=new WeakSet();this.mediaActionsSession=null;this.singleMedia=nativeIOS||singleMediaPlatform(navigator);this.iosHandoffEstimate=null;this.sourceBlob=null;this.bufferTail=null;this.seekHoldUntil=0;this.nativeSeekUntil=0;this.nativeSeekTimer=0;this.mediaPositionValue=null;this.gapless=false;this.gaplessPending=null;this.gaplessFailed='';this.gaplessSpare=null;this.pauseFade=null;this.pauseGain=null;this.resumeAttempt=null;
+   this.mediaArtwork=createMediaArtwork({read:()=>this.mediaArtworkSnapshot(),publish:metadata=>{
++   if(nativeIOS)return this.audio.publish(metadata);
+    const session=navigator.mediaSession;if(!session||!window.MediaMetadata)return false;
+    try{session.metadata=metadata?new MediaMetadata(metadata):null;return true}catch{return false}
+   }});
+@@ -24,12 +26,12 @@
+   window.addEventListener('online',()=>this.refreshMediaArtwork({wake:true,republish:true}));
+   window.addEventListener('offline',()=>this.refreshMediaArtwork());
+  }
+- mixActive(){return this.mixEnabled?.()===true}
++ mixActive(){if(nativeIOS)return false;return this.mixEnabled?.()===true}
+  // Android custom mixes use the same sample-clock scheduling as iOS;
+  // ordinary crossfade and all other desktop platforms retain their paths.
+  androidDecodedMix(mix,nav=navigator){return !!mix&&!this.singleMedia&&/Android/i.test(nav.userAgent||'')}
+  transitionFor(track){const mix=this.mixActive()&&track?this.mixTransition?.(this.track,track):null;return mix?normalizeMix(mix):null}
+- fadeEnabled(){return this.crossfade>0||this.mixActive()}
++ fadeEnabled(){if(nativeIOS)return false;return this.crossfade>0||this.mixActive()}
+  // UI-only duration: never change the source clock or Media Session duration.
+  mixPlaybackWindow(){if(!this.track||this.repeat===2||this.noiseKActive()||this.shareBarrier||!this.mixActive())return null;const next=this.upcoming();if(!next||next.queueId===this.currentEntryId)return null;const mix=this.transitionFor(next);return mix&&this.duration>0?mixWindow(mix,this.duration,Number(next.duration)||Infinity):null}
+  get timelineDuration(){return this.mixPlaybackWindow()?.outStart??this.duration}
+@@ -41,8 +43,8 @@
+  preservePreparedMix(){const p=this.fadePending;return !!(p?.mix&&!p.starting&&!this.fadeTail&&(!this.bufferTail||this.bufferTail.pcmOwner&&this.bufferTail.steady)&&p.generation===this.generation&&p.from===this.audio&&this.mixActive()&&this.queue[this.nextIndex(true)]?.queueId===p.track.queueId)}
+  mixBass(g){if(!g||!this.context||!this.eqBus)return null;if(g.mixBass)return g.mixBass;const node=this.context.createBiquadFilter();node.type='lowshelf';node.frequency.value=160;node.gain.value=0;g.fade.disconnect(this.eqBus.input);g.fade.connect(node);node.connect(this.eqBus.input);return g.mixBass=node}
+  resetMixBass(g){if(!g?.mixBass)return;const node=g.mixBass;try{g.fade.disconnect(node);node.disconnect();g.fade.connect(this.eqBus.input)}catch{}g.mixBass=null}
+- audioSession(){try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}}
+- bindMediaActions(force=false){
++ audioSession(){if(nativeIOS)return;try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}}
++ bindMediaActions(force=false){if(nativeIOS)return;
+   const session=navigator.mediaSession;if(!session||(!force&&this.mediaActionsSession===session))return;
+   // iOS prioritizes skip-interval controls if those handlers are active.
+   // Explicitly unregister them before advertising music-track controls.
+@@ -58,12 +60,12 @@
+  }
+  refreshNativeSeek(){this.bindMediaActions(true);this.syncMediaPosition(true)}
+  nativeSeek(d){if(!this.track||!Number.isFinite(d?.seekTime))return;clearTimeout(this.nativeSeekTimer);this.nativeSeekUntil=Date.now()+(d.fastSeek?250:0);this.seek(d.seekTime,{native:true,fast:!!d.fastSeek});if(d.fastSeek){const generation=this.generation;this.nativeSeekTimer=setTimeout(()=>{if(generation!==this.generation)return;this.nativeSeekUntil=0;this.syncMediaPosition(true)},300)}}
+- syncMediaState(){
++ syncMediaState(){if(nativeIOS)return;
+   const session=navigator.mediaSession;if(!session)return;
+   try{session.playbackState=!this.track?'none':this.wantPlay&&(this.bufferTail?.rateMix||this.loading||!this.audio.paused&&!this.audio.ended)?'playing':'paused'}catch{}
+   this.syncMediaPosition(true);
+  }
+- syncMediaPosition(force=false){
++ syncMediaPosition(force=false){if(nativeIOS)return;
+   const session=navigator.mediaSession;if(typeof session?.setPositionState!=='function')return;
+   try{
+    const duration=this.duration,tail=this.bufferTail,elapsed=tail?.rateMix?this.context.currentTime-tail.startIn:0,rate=tail?.rateMix&&!tail.nativeCommitted?(elapsed<=tail.hold?tail.rate:tail.recovery?tail.rate+(1-tail.rate)*Math.min(1,Math.max(0,(elapsed-tail.hold)/tail.recovery)):1):this.audio.playbackRate;
+@@ -94,12 +96,12 @@
+  setVoiceMix(value){const mix=Math.max(0,Math.min(1,Number(value)||0));if(this.voiceMix===mix)return;this.voiceMix=mix;this.neural.volumeChanged()}
+  resetNoiseK(){if(this.noiseK.mode!=='off')this.setNoiseK({...this.noiseK,mode:'off'})}
+  repeatMode(){return this.repeat}
+- noiseKActive(){return this.noiseK.enabled&&this.noiseK.mode!=='off'&&(this.neuralAllowed?.()??true)}
++ noiseKActive(){if(nativeIOS)return false;return this.noiseK.enabled&&this.noiseK.mode!=='off'&&(this.neuralAllowed?.()??true)}
+  setAudioEffects({normalization=false,crossfade=0}={},unlock=false){const next=Math.max(0,Math.min(12,Number(crossfade)||0));if(next!==this.crossfade)this.cancelCrossfade();this.crossfade=next;this.normalization=normalization===true;const g=this.graphs.get(this.audio);if(!this.normalization){for(const lane of [g,this.bufferTail?.normalizer])if(lane?.level){lane.level.gain.cancelScheduledValues(this.context.currentTime);lane.level.gain.setTargetAtTime(1,this.context.currentTime,.04);lane.energy=0}}if(unlock&&(this.normalization||this.crossfade)){this.unlockProcessing();if(this.audio.paused)this.primeCrossfade();this.tickEffects()}}
+  setVolume(v){this.volume=Math.max(0,Math.min(1,Number(v)||0));if(this.fadePending?.armMaster)this.fadePending.armMaster.gain.value=this.volume;if(this.bufferTail?.rateMix){if(this.bufferTail.master)this.bufferTail.master.gain.value=this.volume;if(this.bufferTail.outgoingMaster)this.bufferTail.outgoingMaster.gain.value=this.volume}else if(this.bufferTail)this.stopBufferTail();for(const a of [this.audio,this.fadePending?.audio,this.fadeTail?.audio])if(a)try{a.volume=this.pauseFade?.native&&a===this.pauseFade.audio?this.volume*this.pauseFade.factor:this.volume}catch{}this.neural.volumeChanged()}
+  setEqualizer(value,unlock=false){this.eq=normalizeEQ(value);if(this.eqBus&&this.context)applyEQ(this.eqBus,this.eq,this.context);if(unlock)this.unlockProcessing()}
+  resumeEQ(){try{if(this.context&&this.context.state!=='running'&&this.context.state!=='closed')void this.context.resume().catch(()=>{})}catch{}}
+- unlockProcessing(){
++ unlockProcessing(){if(nativeIOS)return;
+   this.audioSession();
+   if(!this.eq.enabled&&!this.normalization&&!this.fadeEnabled()&&!this.noiseKActive()&&!this.graphs.has(this.audio))return;
+   try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+@@ -110,7 +112,7 @@
+  }
+  // Prime Web Audio only from a user gesture; do not attach the media source until
+  // the lyrics card needs a live spectrum. If unavailable, keep native playback.
+- prepareVisualAudio(allowEmpty=false){
++ prepareVisualAudio(allowEmpty=false){if(nativeIOS)return;
+   try{
+    if((!this.track&&!allowEmpty)||document.documentElement.dataset.disableWaves==='true'||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+    const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+@@ -118,7 +120,7 @@
+    this.resumeEQ();
+   }catch{}
+  }
+- visualAnalyser(owner=this){
++ visualAnalyser(owner=this){if(nativeIOS)return null;
+   if(!this.playing||!this.audio.getAttribute('src')||this.context?.state!=='running')return null;
+   if(!this.graphs.has(this.audio))this.graph(this.audio);
+   if(!this.graphs.has(this.audio)||!this.eqBus)return null;
+@@ -135,7 +137,7 @@
+   try{this.eqBus?.master.disconnect(node)}catch{}
+   this.lyricAnalyser=null;
+  }
+- graph(audio){
++ graph(audio){if(nativeIOS)return null;
+   if(!this.context||this.context.state==='closed')return null;
+   if(this.graphs.has(audio))return this.graphs.get(audio);
+   try{
+@@ -628,7 +630,7 @@
+   }catch{if(item.mix)this.emit('mixcovercancel');if(this.fadePending===item){this.fadePending=null;this.fadeFailed=item.key;this.clearFadeAudio(item)}if(this.bufferTail)this.stopBufferTail();else try{node?.stop();node?.disconnect();gain?.disconnect();bass?.disconnect()}catch{}}
+  }
+  // Independent prebuffering; the current track keeps its native clock.
+- gaplessSupported(){return !this.singleMedia&&typeof Audio==='function'&&'preload' in this.audio&&typeof this.audio.play==='function'}
++ gaplessSupported(){if(nativeIOS)return false;return !this.singleMedia&&typeof Audio==='function'&&'preload' in this.audio&&typeof this.audio.play==='function'}
+  setGapless(value){this.gapless=value===true&&this.gaplessSupported();if(!this.gapless)this.cancelGapless();else this.tickGapless()}
+  gaplessAllowed(){return this.gapless&&!this.fadeEnabled()&&!this.noiseKActive()&&!this.shareBarrier&&!this.fadePending&&!this.fadeTail&&!this.bufferTail&&this.repeatMode()!==2}
+  disposeGapless(item){if(!item)return;const a=item.audio;if(a&&a!==this.audio){try{a.pause();a.removeAttribute('src');a.load()}catch{}this.gaplessSpare=a}if(item.url)URL.revokeObjectURL(item.url)}
+@@ -926,6 +928,6 @@
+   let artwork;try{artwork=this.resolveMediaArtwork?.(t,fallback)}catch{}
+   return {id:t.id,scope:'',title:t.title,artist:t.artist,album:t.album,src,identity:t.coverKey||src,online,...artwork};
+  }
+- refreshMediaArtwork(options){try{if(navigator.mediaSession&&window.MediaMetadata)this.mediaArtwork.sync(options)}catch{}}
+- media(t){if(!navigator.mediaSession)return;this.mediaTrack=t;this.refreshMediaArtwork(t?undefined:{republish:true});if(t)this.bindMediaActions(true);this.syncMediaPosition(true)}
++ refreshMediaArtwork(options){try{if(nativeIOS||navigator.mediaSession&&window.MediaMetadata)this.mediaArtwork.sync(options)}catch{}}
++ media(t){if(!nativeIOS&&!navigator.mediaSession)return;this.mediaTrack=t;this.refreshMediaArtwork(t?undefined:{republish:true});if(t)this.bindMediaActions(true);this.syncMediaPosition(true)}
+ }

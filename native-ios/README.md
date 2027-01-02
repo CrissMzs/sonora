@@ -1,0 +1,28 @@
+# Nøise Tauri 4.6.0 — iOS
+Cliente experimental separado de la PWA Nøise 4.5.5 (CrissMzs/sonora, base 1365102).
+Tauri v2.13.1; AVFoundation/AVPlayer; AVAudioSession playback; MPNowPlayingInfoCenter y MPRemoteCommandCenter.
+Mantiene HTML/CSS/JS existentes y el contrato Supabase/R2. No incluye credenciales; importa tu configuración en Ajustes.
+
+## Compilar el IPA en macOS
+Requisitos: Xcode con SDK iPhoneOS instalado, herramientas de línea de comandos, Node.js 22 o posterior, Rust estable 1.92 o posterior, XcodeGen (si fuese solicitado por Tauri).
+Desde Terminal en esta carpeta:
+    xcode-select -p
+    bash build-ios.sh
+
+Se genera out/Noise-Tauri-4.6.0.ipa (sin firma). LiveContainer puede importar IPA y gestionar firma según su configuración; no se requiere JIT por diseño. La ejecución y audio de fondo dependen también del contenedor, sus permisos y las restricciones de iOS.
+El script comprueba el formato del IPA y UIBackgroundModes=audio, pero no sustituye una prueba en iPhone.
+Para instalar fuera de LiveContainer hay que firmar con un método iOS autorizado.
+
+## Integración
+- AVPlayer reproduce streaming HTTPS y archivos locales (la PWA transfiere blobs de IndexedDB por fragmentos a un archivo temporal privado).
+- Ahora suena: título, artista, álbum, portada disponible, progreso, play/pausa, seek; anterior/siguiente se entregan al controlador de cola original.
+- La sesión playback permite audio con pantalla bloqueada cuando el host lo autoriza. El reproductor nativo atiende play/pausa/seek sin depender de temporizadores JS.
+- La cola, login, catálogo y estadísticas continúan en la lógica PWA. El siguiente/anterior y el avance automático requieren que el WebView reciba eventos, especialmente en segundo plano.
+- R2 y Supabase se sirven mediante el plugin HTTP de Tauri en los orígenes HTTPS configurados. La capacidad incluye *.workers.dev y *.supabase.co; un dominio personalizado necesita agregarse explícitamente a src-tauri/capabilities/default.json (no se amplía a toda internet).
+- El motor AVPlayer todavía no implementa Nøise K, EQ, normalización, mezclas, crossfade, gapless ni espectro de audio real. No están activos en modo nativo. El contenido web no se reescribió.
+
+## Validación realizada
+- Pruebas y comprobaciones de sintaxis de la PWA original: npm run check.
+- Prueba simulada del puente: node --test tests/native-audio.test.mjs.
+- Generación de bundle JavaScript: npm run build.
+- Compilación Xcode y pruebas físicas: pendientes; el entorno de preparación es Linux y no tiene Xcode.
