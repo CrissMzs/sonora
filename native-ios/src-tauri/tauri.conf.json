@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Noise",
-  "version": "4.6.0",
+  "version": "4.6.1",
   "identifier": "com.crissmzs.noise.tauri",
   "build": {
     "frontendDist": "../web",
@@ -10,7 +10,7 @@
   "app": {
     "windows": [
       {
-        "title": "Nøise",
+        "title": "N\u00f8ise",
         "resizable": true,
         "fullscreen": false
       }

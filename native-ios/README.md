@@ -1,4 +1,4 @@
-# Nøise Tauri 4.6.0 — iOS
+# Nøise Tauri 4.6.1 — iOS
 Cliente experimental separado de la PWA Nøise 4.5.5 (CrissMzs/sonora, base 1365102).
 Tauri v2.13.1; AVFoundation/AVPlayer; AVAudioSession playback; MPNowPlayingInfoCenter y MPRemoteCommandCenter.
 Mantiene HTML/CSS/JS existentes y el contrato Supabase/R2. No incluye credenciales; importa tu configuración en Ajustes.
@@ -9,7 +9,7 @@ Desde Terminal en esta carpeta:
     xcode-select -p
     bash build-ios.sh
 
-Se genera out/Noise-Tauri-4.6.0.ipa (sin firma). LiveContainer puede importar IPA y gestionar firma según su configuración; no se requiere JIT por diseño. La ejecución y audio de fondo dependen también del contenedor, sus permisos y las restricciones de iOS.
+Se genera out/Noise-Tauri-4.6.1.ipa (sin firma). LiveContainer puede importar IPA y gestionar firma según su configuración; no se requiere JIT por diseño. La ejecución y audio de fondo dependen también del contenedor, sus permisos y las restricciones de iOS.
 El script comprueba el formato del IPA y UIBackgroundModes=audio, pero no sustituye una prueba en iPhone.
 Para instalar fuera de LiveContainer hay que firmar con un método iOS autorizado.
 
@@ -26,3 +26,7 @@ Para instalar fuera de LiveContainer hay que firmar con un método iOS autorizad
 - Prueba simulada del puente: node --test tests/native-audio.test.mjs.
 - Generación de bundle JavaScript: npm run build.
 - Compilación Xcode y pruebas físicas: pendientes; el entorno de preparación es Linux y no tiene Xcode.
+
+### 4.6.1
+- El Worker recibe peticiones nativas sin Origin solo para el host configurado. La comprobación de Supabase y sus permisos se conserva.
+- Se agregan PNG del icono original y metadatos compatibles con LiveContainer.

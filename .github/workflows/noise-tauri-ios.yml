@@ -31,11 +31,11 @@ jobs:
           npm ci
           npm run tauri -- icon ../assets/icons/icon-512.png
           npm run build
-          node --test tests/native-audio.test.mjs
+          node --test tests/*.test.mjs
       - name: Compilar IPA
         run: bash build-ios.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Noise-Tauri-4.6.0-IPA
-          path: native-ios/out/Noise-Tauri-4.6.0.ipa
+          name: Noise-Tauri-4.6.1-IPA
+          path: native-ios/out/Noise-Tauri-4.6.1.ipa
           if-no-files-found: error
