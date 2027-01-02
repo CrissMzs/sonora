@@ -10,7 +10,7 @@ for name in ('assets','css','js','data','vendor'):
 for name in ('index.html','404.html','manifest.json','service-worker.js'):
     shutil.copyfile(root/name,web/name)
 (web/'js/native-audio.js').write_bytes(adapter)
-for name in ('player','app','mix-editor'):
+for name in ('player','app','mix-editor','downloads'):
     subprocess.run(['patch','-p1','-i',str(base/f'patches/{name}.patch')],cwd=web,check=True)
 subprocess.run(['patch','-p1','-i',str(base/'patches/cloud.patch')],cwd=web,check=True)
 shutil.copyfile(base/'patches/release.js',web/'js/release.js')

@@ -16,13 +16,14 @@ private struct Args: Decodable {
     var artist: String?
     var album: String?
     var artwork: String?
+    var entry: String?
 }
 private struct Snapshot: Encodable {
-    let generation:Int; let position:Double; let duration:Double; let paused:Bool; let ended:Bool; let seeking:Bool; let ready:Int; let error:Int; let rate:Double
+    let generation:Int; let position:Double; let duration:Double; let paused:Bool; let ended:Bool; let seeking:Bool; let ready:Int; let error:Int; let rate:Double; let entry:String?
 }
 private enum AudioFailure: Error { case source, stale, data }
 final class NoiseAudioPlugin: Plugin {
-    private let player = AVPlayer()
+    private let player = AVQueuePlayer()
     private var generation = 0
     private var intended = false
     private var ended = false
@@ -38,14 +39,29 @@ final class NoiseAudioPlugin: Plugin {
     private var itemObserver: NSKeyValueObservation?
     private var playerObserver: NSKeyValueObservation?
     private var interruptionWasPlaying = false
+    private var currentObserver: NSKeyValueObservation?
+    private var nextObserver: NSKeyValueObservation?
+    private var nextItem: AVPlayerItem?
+    private var nextFile: URL?
+    private var nextWriter: FileHandle?
+    private var nextEntry: String?
+    private var activeEntry: String?
+    private var nextTitle = "", nextArtist = "", nextAlbum = ""
+
 
     override init() {
         super.init()
         player.automaticallyWaitsToMinimizeStalling = true
+        player.actionAtItemEnd = .pause
+        currentObserver = player.observe(\.currentItem, options:[.new]) {[weak self] _,_ in
+            DispatchQueue.main.async { guard let self=self else{return}; if self.promoteNext() { self.publish(); self.signal() } }
+        }
         playerObserver = player.observe(\.timeControlStatus, options:[.new]) {[weak self] _,_ in DispatchQueue.main.async {self?.publish();self?.signal()} }
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) {[weak self] n in
-            guard let self = self, (n.object as? AVPlayerItem) === self.player.currentItem else { return }
+            guard let self = self else { return }
+            if self.promoteNext() { self.publish(); self.signal(); return }
+            guard (n.object as? AVPlayerItem) === self.player.currentItem, self.nextItem == nil else { return }
             self.ended = true; self.intended = false; self.publish(); self.signal()
         })
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) {[weak self] n in
@@ -74,7 +90,8 @@ final class NoiseAudioPlugin: Plugin {
     deinit {
         for token in observers { NotificationCenter.default.removeObserver(token) }
         for (cmd, token) in commands { cmd.removeTarget(token) }
-        try? writer?.close()
+        try? writer?.close(); try? nextWriter?.close()
+        if let url=nextFile {try? FileManager.default.removeItem(at:url)}
         if let url=file {try? FileManager.default.removeItem(at:url)}
     }
     private func remote(_ action:String) { trigger("remote", data:["generation":generation,"action":action]) }
@@ -82,11 +99,13 @@ final class NoiseAudioPlugin: Plugin {
     private func signal() { try? trigger("state", data:snapshot()) }
     private func seconds(_ time:CMTime)->Double { let n=time.seconds; return n.isFinite && n >= 0 ? n : 0 }
     private func snapshot()->Snapshot {
+        _ = promoteNext()
         let item=player.currentItem
         let ready=item?.status == .readyToPlay
-        return Snapshot(generation:generation,position:seconds(player.currentTime()),duration:item.map{seconds($0.duration)} ?? 0,paused:!intended,ended:ended,seeking:seeking,ready:ready ? 4 : 0,error:item?.status == .failed ? 2 : 0,rate:player.timeControlStatus == .playing ? Double(player.rate) : 0)
+        return Snapshot(generation:generation,position:seconds(player.currentTime()),duration:item.map{seconds($0.duration)} ?? 0,paused:!intended,ended:ended,seeking:seeking,ready:ready ? 4 : 0,error:item?.status == .failed ? 2 : 0,rate:player.timeControlStatus == .playing ? Double(player.rate) : 0,entry:activeEntry)
     }
     private func publish() {
+        _ = promoteNext()
         guard player.currentItem != nil else { MPNowPlayingInfoCenter.default().nowPlayingInfo=nil; return }
         var info:[String:Any]=[MPMediaItemPropertyTitle:title,MPMediaItemPropertyArtist:artist,MPMediaItemPropertyAlbumTitle:album,MPNowPlayingInfoPropertyElapsedPlaybackTime:seconds(player.currentTime()),MPNowPlayingInfoPropertyPlaybackRate:intended ? Double(player.rate) : 0,MPNowPlayingInfoPropertyDefaultPlaybackRate:1]
         if let item=player.currentItem { let duration=seconds(item.duration); if duration>0 {info[MPMediaItemPropertyPlaybackDuration]=duration} }
@@ -94,7 +113,7 @@ final class NoiseAudioPlugin: Plugin {
         MPNowPlayingInfoCenter.default().nowPlayingInfo=info
     }
     private func clear() {
-        itemObserver=nil; player.pause(); player.replaceCurrentItem(with:nil); intended=false; ended=false; seeking=false
+        itemObserver=nil; player.pause(); cancelNext(); player.removeAllItems(); activeEntry=nil; intended=false; ended=false; seeking=false
         try? writer?.close(); writer=nil
         if let url=file {try? FileManager.default.removeItem(at:url)}; file=nil
         publish()
@@ -118,9 +137,50 @@ final class NoiseAudioPlugin: Plugin {
     }
     private func load(_ url:URL) {
         let item=AVPlayerItem(url:url)
-        player.replaceCurrentItem(with:item);player.volume=volume;ended=false
-        itemObserver=item.observe(\.status,options:[.new]) {[weak self, weak item] _,_ in DispatchQueue.main.async { guard let self=self,item === self.player.currentItem else{return};self.publish();self.signal() }}
+        player.removeAllItems(); player.insert(item,after:nil); player.actionAtItemEnd = .pause; player.volume=volume; ended=false
+        observeItem(item)
         publish()
+    }
+    private func observeItem(_ item:AVPlayerItem) {
+        itemObserver=item.observe(\.status,options:[.new]) {[weak self, weak item] _,_ in DispatchQueue.main.async { guard let self=self,item === self.player.currentItem else{return};self.publish();self.signal() }}
+    }
+    private func cancelNext(_ token:String? = nil) {
+        guard token == nil || token == nextEntry else { return }
+        // A transition already made by AVQueuePlayer belongs to the current track.
+        if promoteNext() { return }
+        nextObserver=nil
+        if let item=nextItem {player.remove(item)}
+        nextItem=nil; player.actionAtItemEnd = .pause
+        try? nextWriter?.close(); nextWriter=nil
+        if let url=nextFile {try? FileManager.default.removeItem(at:url)}; nextFile=nil
+        nextEntry=nil
+    }
+    private func stageNext(_ args:Args) throws {
+        guard let token=args.entry, !token.isEmpty, player.currentItem != nil, !ended else {throw AudioFailure.source}
+        cancelNext(); nextEntry=token; nextTitle=args.title ?? ""; nextArtist=args.artist ?? ""; nextAlbum=args.album ?? ""
+    }
+    private func insertNext(_ url:URL) throws {
+        guard let current=player.currentItem, nextEntry != nil, !ended else {throw AudioFailure.source}
+        let item=AVPlayerItem(url:url)
+        guard player.canInsert(item,after:current) else {throw AudioFailure.source}
+        nextItem=item; player.insert(item,after:current); player.actionAtItemEnd = .advance
+        nextObserver=item.observe(\.status,options:[.new]) {[weak self,weak item] _,_ in
+            DispatchQueue.main.async {
+                guard let self=self, let item=item, self.nextItem === item else{return}
+                if item.status == .failed { self.cancelNext(); self.signal() }
+            }
+        }
+    }
+    @discardableResult private func promoteNext()->Bool {
+        guard let item=nextItem, player.currentItem === item else {return false}
+        nextObserver=nil; nextItem=nil
+        if let url=file {try? FileManager.default.removeItem(at:url)}
+        file=nextFile; nextFile=nil; nextWriter=nil
+        activeEntry=nextEntry; nextEntry=nil
+        title=nextTitle;artist=nextArtist;album=nextAlbum;art=nil
+        ended=false;seeking=false;player.actionAtItemEnd = .pause
+        observeItem(item)
+        return true
     }
     @objc public func execute(_ invoke:Invoke) throws {
         let args=try invoke.parseArgs(Args.self)
@@ -147,6 +207,24 @@ final class NoiseAudioPlugin: Plugin {
                     case "finish":
                         guard let url=self.file else {throw AudioFailure.source}
                         try self.writer?.close();self.writer=nil;self.load(url)
+                    case "queueLoad":
+                        try self.stageNext(args)
+                        guard let raw=args.url,let url=URL(string:raw),url.scheme=="https",url.user==nil,url.password==nil else {throw AudioFailure.source}
+                        try self.insertNext(url)
+                    case "queueBegin":
+                        try self.stageNext(args)
+                        let ext=args.extensionHint ?? "mp3"
+                        guard ["mp3","m4a","aac","wav","flac","ogg","mp4","aif","aiff","caf"].contains(ext) else {throw AudioFailure.source}
+                        let url=FileManager.default.temporaryDirectory.appendingPathComponent("noise-next-"+UUID().uuidString).appendingPathExtension(ext)
+                        guard FileManager.default.createFile(atPath:url.path,contents:nil) else {throw AudioFailure.data}
+                        self.nextFile=url;self.nextWriter=try FileHandle(forWritingTo:url)
+                    case "queueChunk":
+                        guard args.entry == self.nextEntry, let data=args.bytes.flatMap({Data(base64Encoded:$0)}),data.count<=524288,let writer=self.nextWriter else {throw AudioFailure.stale}
+                        try writer.write(contentsOf:data)
+                    case "queueFinish":
+                        guard args.entry == self.nextEntry,let url=self.nextFile else {throw AudioFailure.stale}
+                        try self.nextWriter?.close();self.nextWriter=nil;try self.insertNext(url)
+                    case "queueCancel": self.cancelNext(args.entry)
                     case "play": try self.play()
                     case "pause": self.pause()
                     case "webAudio":
@@ -160,7 +238,7 @@ final class NoiseAudioPlugin: Plugin {
                     case "snapshot": break
                     default: throw AudioFailure.source
                     }
-                    if args.op != "snapshot" { self.publish() }
+                    if args.op != "snapshot" && args.op != "queueChunk" { self.publish() }
                 }
                 invoke.resolve(self.snapshot())
             } catch {invoke.reject("Audio nativo: "+String(describing:error))}

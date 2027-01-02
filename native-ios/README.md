@@ -1,4 +1,4 @@
-# Nøise Tauri 4.6.2 — iOS
+# Nøise Tauri 4.6.4 — iOS
 Cliente experimental separado de la PWA Nøise 4.5.5 (CrissMzs/sonora, base 1365102).
 Tauri v2.13.1; AVFoundation/AVPlayer; AVAudioSession playback; MPNowPlayingInfoCenter y MPRemoteCommandCenter.
 Mantiene HTML/CSS/JS existentes y el contrato Supabase/R2. No incluye credenciales; importa tu configuración en Ajustes.
@@ -9,7 +9,7 @@ Desde Terminal en esta carpeta:
     xcode-select -p
     bash build-ios.sh
 
-Se genera out/Noise-Tauri-4.6.2.ipa (sin firma). LiveContainer puede importar IPA y gestionar firma según su configuración; no se requiere JIT por diseño. La ejecución y audio de fondo dependen también del contenedor, sus permisos y las restricciones de iOS.
+Se genera out/Noise-Tauri-4.6.4.ipa (sin firma). LiveContainer puede importar IPA y gestionar firma según su configuración; no se requiere JIT por diseño. La ejecución y audio de fondo dependen también del contenedor, sus permisos y las restricciones de iOS.
 El script comprueba el formato del IPA y UIBackgroundModes=audio, pero no sustituye una prueba en iPhone.
 Para instalar fuera de LiveContainer hay que firmar con un método iOS autorizado.
 
@@ -19,7 +19,7 @@ Para instalar fuera de LiveContainer hay que firmar con un método iOS autorizad
 - La sesión playback permite audio con pantalla bloqueada cuando el host lo autoriza. El reproductor nativo atiende play/pausa/seek sin depender de temporizadores JS.
 - La cola, login, catálogo y estadísticas continúan en la lógica PWA. El siguiente/anterior y el avance automático requieren que el WebView reciba eventos, especialmente en segundo plano.
 - R2 y Supabase se sirven mediante el plugin HTTP de Tauri en los orígenes HTTPS configurados. La capacidad incluye *.workers.dev y *.supabase.co; un dominio personalizado necesita agregarse explícitamente a src-tauri/capabilities/default.json (no se amplía a toda internet).
-- El motor AVPlayer todavía no implementa Nøise K, EQ, normalización, mezclas, crossfade, gapless ni espectro de audio real. No están activos en modo nativo. El contenido web no se reescribió.
+- La reproducción normal usa AVQueuePlayer y precarga la siguiente pista para gapless. Crossfade, mezclas, EQ, normalización y Nøise K activan el motor Web Audio original de la PWA. Con efectos activos, gapless usa la prebufferización web; la continuidad exacta y audio de fondo dependen de iOS. No se modifica la PWA publicada.
 
 ## Validación realizada
 - Pruebas y comprobaciones de sintaxis de la PWA original: npm run check.
@@ -32,4 +32,9 @@ Para instalar fuera de LiveContainer hay que firmar con un método iOS autorizad
 - Se agregan PNG del icono original y metadatos compatibles con LiveContainer.
 
 ### Portadas y mezclas (4.6.2)
-La caché IndexedDB guarda bytes de portada por cuenta y clave R2. Las portadas animadas quedan desactivadas en este paquete para evitar interferencias. Las playlists con mezclas usan el motor Web Audio original de la PWA (incluidas curvas, puntos, bajos y tempo); la reproducción ordinaria continúa en AVPlayer. La reproducción sin conexión sigue usando los archivos descargados antes de iniciar peticiones.
+La caché IndexedDB guarda bytes de portada por cuenta y clave R2. Se restablecen las portadas animadas con carga diferida y caché por álbum. Las playlists con mezclas usan el motor Web Audio original de la PWA (incluidas curvas, puntos, bajos y tempo); la reproducción ordinaria continúa en AVPlayer. La reproducción sin conexión sigue usando los archivos descargados antes de iniciar peticiones.
+
+### 4.6.4
+- AVQueuePlayer mantiene una pista siguiente preparada y comunica el cambio automático al controlador de cola PWA.
+- Los efectos originales se activan por perfil de reproducción y mantienen prioridad local; cuando Web Audio falla se intenta AVPlayer para conservar reproducción.
+- El código fuente de 4.6.3 no está en main; se reaplican mejoras conocidas de almacenamiento de imágenes sobre 4.6.2.

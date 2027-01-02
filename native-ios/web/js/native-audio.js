@@ -21,7 +21,7 @@ export class NativeAudio extends EventTarget {
   removeAttribute(name){if(name==='src')this.reset()}
   load(){}
   reset(){
-    this.generation++;this._src='';this._position=0;this._clockAt=performance.now();this._actualRate=0;this.duration=NaN;this.paused=true;this.ended=false;this.seeking=false;this.readyState=0;this.error=null;
+    this.generation++;this.staged=null;this.activeEntry=null;this._src='';this._position=0;this._clockAt=performance.now();this._actualRate=0;this.duration=NaN;this.paused=true;this.ended=false;this.seeking=false;this.readyState=0;this.error=null;
     this.pending=this.command('reset',{},this.generation);this.pending.catch(()=>{});
   }
   async command(op,extra={},gen=this.generation){const s=await invoke({op,generation:gen,...extra});if(gen===this.generation)this.apply(s);return s}
@@ -40,17 +40,46 @@ export class NativeAudio extends EventTarget {
     await this.command('volume',{value:this._volume},gen);
     await this.command('rate',{value:this._rate},gen);
   }
+  async stageNext(item,src){
+    const gen=this.generation,entry=item.key+'|'+Date.now(),stage={item,src,entry};
+    this.staged=stage;
+    const valid=()=>gen===this.generation&&this.staged===stage&&this.owner.gaplessPending===item;
+    const meta={entry,title:item.metadata?.title||item.track.title,artist:item.metadata?.artist||item.track.artist,album:item.metadata?.album||item.track.album};
+    if(!valid())return;
+    if(!item.blob){await this.command('queueLoad',{...meta,url:src},gen);return}
+    const blob=item.blob;
+    await this.command('queueBegin',{...meta,extensionHint:extension(blob,src)},gen);
+    for(let i=0;i<blob.size;i+=256*1024){
+      if(!valid())return;const bytes=new Uint8Array(await blob.slice(i,i+256*1024).arrayBuffer());
+      if(!valid())return;await this.command('queueChunk',{entry,bytes:b64(bytes)},gen);
+    }
+    if(valid())await this.command('queueFinish',{entry},gen);
+  }
+  cancelStage(item){
+    const stage=this.staged;if(!stage||stage.item!==item)return;
+    this.staged=null;void this.command('queueCancel',{entry:stage.entry}).catch(()=>{});
+  }
   apply(s){
     if(!s||s.generation!==this.generation||!this._src)return;
+    let advanced=false,stageToAccept=null;
+    if(s.entry&&s.entry!==this.activeEntry){
+      const stage=this.staged;this.activeEntry=s.entry;
+      if(stage?.entry===s.entry){
+        this.staged=null;this._src=stage.src;
+        stageToAccept=stage.item;
+      }else{const next=this.owner.upcoming?.();if(next)void this.owner.load(next,null,true,0);else this.pause();return}
+    }
+
     const old={paused:this.paused,ended:this.ended,ready:this.readyState,duration:this.duration,seeking:this.seeking,error:this.error,position:this._position};
     this._position=s.position;this._clockAt=performance.now();this._actualRate=s.rate||0;this.duration=s.duration||NaN;this.paused=s.paused;this.ended=s.ended;this.readyState=s.ready;this.seeking=s.seeking;this.error=s.error?{code:s.error}:null;
-    if(old.ready<1&&this.readyState>=1){this.emit('loadedmetadata');this.emit('canplay')}
+    if(stageToAccept){advanced=this.owner.acceptNativeGapless(stageToAccept);if(!advanced){const next=this.owner.upcoming?.();if(next)void this.owner.load(next,null,true,0);else this.pause();return}}
+    if((advanced||old.ready<1)&&this.readyState>=1){this.emit('loadedmetadata');this.emit('canplay')}
     if(Number.isFinite(this.duration)&&old.duration!==this.duration)this.emit('durationchange');
     if(old.seeking&&!this.seeking)this.emit('seeked');
     if(old.paused!==this.paused){this.emit(this.paused?'pause':'play');if(!this.paused)this.emit('playing')}
     if(!old.ended&&this.ended)this.emit('ended');
     if(!old.error&&this.error)this.emit('error');
-    if(old.position!==this._position||old.paused!==this.paused)this.emit('timeupdate');
+    if(advanced||old.position!==this._position||old.paused!==this.paused)this.emit('timeupdate');
   }
   async play(){const gen=this.generation;await this.pending;if(gen!==this.generation||!this._src)throw new DOMException('Fuente cancelada','AbortError');await this.command('play',{},gen)}
   pause(){const gen=this.generation;if(!this._src)return;this.pending.then(()=>{if(gen===this.generation)return this.command('pause',{},gen)}).catch(()=>{})}

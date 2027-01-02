@@ -47,7 +47,7 @@ export function createNativeCoverCache({scope, canFetch, current, resolve, chang
     if(urls.has(key))return urls.get(key);
     if(fallback)return fallback;
     if(!(t.coverKey||/^https:\/\//i.test(t.cover||'')))return '';
-    if(key!==activeKey&&!queued.has(key))queued.set(key,{track:t,scope:s});
+    if(key!==activeKey&&!queued.has(key)){if(queued.size>=300)queued.delete(queued.keys().next().value);queued.set(key,{track:t,scope:s})}
     schedule(25);return '';
   },wake(){retry.clear();schedule(0)}};
 }

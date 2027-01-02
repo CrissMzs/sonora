@@ -1,0 +1,11 @@
+--- a/js/downloads.js
++++ b/js/downloads.js
+@@ -88,7 +88,7 @@
+     }else blob=await compressAudio(blob,quality,(p,msg)=>onProgress(80+p*.15,msg,'prepare'),signal,{extended:false});
+    }
+    check();onProgress(96,'Guardando…','save');let savedTrack={...track};
+-   if(track.cover)try{const response=await fetch(track.cover,{cache:'no-store',signal});if(response.ok){const cover=await response.blob();if(cover.type.startsWith('image/')&&cover.size<=256*1024)savedTrack.cover=await blobDataURL(cover)}}catch{}
++   if(track.cover&&!globalThis.__TAURI__)try{const response=await fetch(track.cover,{cache:'no-store',signal});if(response.ok){const cover=await response.blob();if(cover.type.startsWith('image/')&&cover.size<=256*1024)savedTrack.cover=await blobDataURL(cover)}}catch{}
+    check();const item={id:track.id,quality,track:savedTrack,size:blob.size,blob};
+    await putAudio(item);this.items.set(track.id,{id:track.id,quality,track:savedTrack,size:blob.size});this.metadataRevision++;onProgress(100,'Guardada','save');
+    if(sourceDisk)await removeDiskAudio(sourceDisk);
