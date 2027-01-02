@@ -60,7 +60,7 @@ final class NoiseAudioPlugin: Plugin {
         let c = MPRemoteCommandCenter.shared()
         func bind(_ cmd: MPRemoteCommand, _ action: @escaping (MPRemoteCommandEvent)->Void) {
             cmd.isEnabled = true
-            let token = cmd.addTarget { event in DispatchQueue.main.async { action(event) }; return .success }
+            let token = cmd.addTarget { [weak self] event in guard self?.player.currentItem != nil else { return .noActionableNowPlayingItem }; DispatchQueue.main.async { action(event) }; return .success }
             commands.append((cmd, token))
         }
         bind(c.playCommand) {[weak self] _ in try? self?.play(); self?.transport() }
@@ -84,7 +84,7 @@ final class NoiseAudioPlugin: Plugin {
     private func snapshot()->Snapshot {
         let item=player.currentItem
         let ready=item?.status == .readyToPlay
-        return Snapshot(generation:generation,position:seconds(player.currentTime()),duration:item.map{seconds($0.duration)} ?? 0,paused:!intended,ended:ended,seeking:seeking,ready:ready ? 4 : 0,error:item?.status == .failed ? 2 : 0,rate:Double(wantedRate))
+        return Snapshot(generation:generation,position:seconds(player.currentTime()),duration:item.map{seconds($0.duration)} ?? 0,paused:!intended,ended:ended,seeking:seeking,ready:ready ? 4 : 0,error:item?.status == .failed ? 2 : 0,rate:player.timeControlStatus == .playing ? Double(player.rate) : 0)
     }
     private func publish() {
         guard player.currentItem != nil else { MPNowPlayingInfoCenter.default().nowPlayingInfo=nil; return }
@@ -149,6 +149,8 @@ final class NoiseAudioPlugin: Plugin {
                         try self.writer?.close();self.writer=nil;self.load(url)
                     case "play": try self.play()
                     case "pause": self.pause()
+                    case "webAudio":
+                        self.pause(); let session=AVAudioSession.sharedInstance(); try session.setCategory(.playback, mode:.default); try session.setActive(true)
                     case "seek": self.seek(args.value ?? 0)
                     case "volume": self.volume=Float(max(0,min(1,args.value ?? 1)));self.player.volume=self.volume
                     case "rate": self.wantedRate=Float(max(0.25,min(4,args.value ?? 1)));if self.intended {self.player.rate=self.wantedRate}
@@ -158,7 +160,7 @@ final class NoiseAudioPlugin: Plugin {
                     case "snapshot": break
                     default: throw AudioFailure.source
                     }
-                    self.publish()
+                    if args.op != "snapshot" { self.publish() }
                 }
                 invoke.resolve(self.snapshot())
             } catch {invoke.reject("Audio nativo: "+String(describing:error))}

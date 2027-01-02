@@ -27,7 +27,7 @@ test('native stream, play, metadata, seek, remote commands and stale snapshots',
     assert.equal(a.paused,false);
     assert.equal(a.duration,120);
     assert.ok(calls.some(x=>x.op==='metadata'&&x.title==='Test'));
-    a.currentTime=30;await new Promise(r=>setImmediate(r));assert.equal(a.currentTime,30);
+    a.currentTime=30;await new Promise(r=>setImmediate(r));assert.ok(a.currentTime>=30&&a.currentTime<30.8);
     listeners.remote({generation:a.generation,action:'next'});assert.ok(owner.advanced);
     listeners.remote({generation:a.generation-1,action:'prev'});assert.ok(!owner.reversed);
     a.pause();await new Promise(r=>setImmediate(r));assert.equal(a.paused,true);

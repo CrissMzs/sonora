@@ -5,7 +5,7 @@ const b64=bytes=>{let text='';for(let i=0;i<bytes.length;i+=8192)text+=String.fr
 const extension=(blob,url)=>({ 'audio/mpeg':'mp3','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/aac':'aac','audio/flac':'flac','audio/wav':'wav','audio/x-wav':'wav','audio/ogg':'ogg','audio/aiff':'aiff','video/mp4':'mp4' }[blob.type.split(';')[0]]||url.match(/\.(mp3|m4a|aac|wav|flac|ogg|mp4|aiff?)(?:\?|$)/i)?.[1]?.toLowerCase()||'mp3');
 export class NativeAudio extends EventTarget {
   constructor(owner){
-    super();this.owner=owner;this.generation=Date.now()*1000;this._src='';this._position=0;this.duration=NaN;this.paused=true;this.ended=false;this.seeking=false;this.readyState=0;this.error=null;this.preload='metadata';this._volume=1;this._rate=1;this.metadata=null;this.pending=Promise.resolve();this.buffered={length:0,start(){throw RangeError()},end(){throw RangeError()}};
+    super();this.owner=owner;this.generation=Date.now()*1000;this._src='';this._position=0;this._clockAt=performance.now();this._actualRate=0;this.duration=NaN;this.paused=true;this.ended=false;this.seeking=false;this.readyState=0;this.error=null;this.preload='metadata';this._volume=1;this._rate=1;this.metadata=null;this.pending=Promise.resolve();this.buffered={length:0,start(){throw RangeError()},end(){throw RangeError()}};
     this.reset();
     this.listen('state',s=>{if(s.generation!==this.generation)return;this.apply(s)});
     this.listen('transport',s=>{if(s.generation===this.generation&&this._src)this.owner.wantPlay=!s.paused});
@@ -21,7 +21,7 @@ export class NativeAudio extends EventTarget {
   removeAttribute(name){if(name==='src')this.reset()}
   load(){}
   reset(){
-    this.generation++;this._src='';this._position=0;this.duration=NaN;this.paused=true;this.ended=false;this.seeking=false;this.readyState=0;this.error=null;
+    this.generation++;this._src='';this._position=0;this._clockAt=performance.now();this._actualRate=0;this.duration=NaN;this.paused=true;this.ended=false;this.seeking=false;this.readyState=0;this.error=null;
     this.pending=this.command('reset',{},this.generation);this.pending.catch(()=>{});
   }
   async command(op,extra={},gen=this.generation){const s=await invoke({op,generation:gen,...extra});if(gen===this.generation)this.apply(s);return s}
@@ -36,14 +36,14 @@ export class NativeAudio extends EventTarget {
       if(gen!==this.generation)return;await this.command('finish',{},gen);
     }
     if(gen!==this.generation)return;
-    if(this.metadata)await this.command('metadata',this.metadata,gen);
+    if(this.metadata)void this.command('metadata',this.metadata,gen).catch(()=>{});
     await this.command('volume',{value:this._volume},gen);
     await this.command('rate',{value:this._rate},gen);
   }
   apply(s){
     if(!s||s.generation!==this.generation||!this._src)return;
     const old={paused:this.paused,ended:this.ended,ready:this.readyState,duration:this.duration,seeking:this.seeking,error:this.error,position:this._position};
-    this._position=s.position;this.duration=s.duration||NaN;this.paused=s.paused;this.ended=s.ended;this.readyState=s.ready;this.seeking=s.seeking;this.error=s.error?{code:s.error}:null;
+    this._position=s.position;this._clockAt=performance.now();this._actualRate=s.rate||0;this.duration=s.duration||NaN;this.paused=s.paused;this.ended=s.ended;this.readyState=s.ready;this.seeking=s.seeking;this.error=s.error?{code:s.error}:null;
     if(old.ready<1&&this.readyState>=1){this.emit('loadedmetadata');this.emit('canplay')}
     if(Number.isFinite(this.duration)&&old.duration!==this.duration)this.emit('durationchange');
     if(old.seeking&&!this.seeking)this.emit('seeked');
@@ -54,8 +54,9 @@ export class NativeAudio extends EventTarget {
   }
   async play(){const gen=this.generation;await this.pending;if(gen!==this.generation||!this._src)throw new DOMException('Fuente cancelada','AbortError');await this.command('play',{},gen)}
   pause(){const gen=this.generation;if(!this._src)return;this.pending.then(()=>{if(gen===this.generation)return this.command('pause',{},gen)}).catch(()=>{})}
-  get currentTime(){return this._position}
-  set currentTime(t){if(!Number.isFinite(t))return;const gen=this.generation;this._position=Math.max(0,t);this.seeking=true;this.emit('seeking');this.pending.then(()=>{if(gen===this.generation)return this.command('seek',{value:t},gen)}).catch(()=>{})}
+  async pauseForWebAudio(){const gen=this.generation;await this.pending.catch(()=>{});if(gen===this.generation)await this.command('webAudio',{},gen).catch(()=>{});}
+  get currentTime(){const delta=!this.paused&&!this.ended&&!this.seeking&&this.readyState>=2?Math.min(0.8,Math.max(0,(performance.now()-this._clockAt)/1000))*this._actualRate:0;return Math.min(Number.isFinite(this.duration)?this.duration:Infinity,this._position+delta)}
+  set currentTime(t){if(!Number.isFinite(t))return;const gen=this.generation;this._position=Math.max(0,t);this._clockAt=performance.now();this.seeking=true;this.emit('seeking');this.pending.then(()=>{if(gen===this.generation)return this.command('seek',{value:t},gen)}).catch(()=>{})}
   get volume(){return this._volume}
   set volume(v){this._volume=v;if(this._src){const gen=this.generation;this.pending.then(()=>{if(gen===this.generation)return this.command('volume',{value:v},gen)}).catch(()=>{})}}
   get playbackRate(){return this._rate}

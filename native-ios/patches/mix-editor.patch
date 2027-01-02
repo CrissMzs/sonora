@@ -1,0 +1,20 @@
+--- a/js/mix-editor.js
++++ b/js/mix-editor.js
+@@ -65,7 +65,7 @@
+  }
+  async function play(){
+   if(preview){stop();paint();return}if(buffers.length!==2||!accept(draft))return;
+-  if(!valid()){close();return}const c=ensure();await c.resume();if(!dialog||buffers.length!==2||!valid())return;const w=windowFor(),length=w.duration,at=c.currentTime+.025,nodes=[],recovery=draft.inRate===1?0:MIX_RATE_RETURN;
++  if(!valid()){close();return}const c=ensure();try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}await c.resume();if(c.state!=='running')throw Error('No se pudo activar el audio');if(!dialog||buffers.length!==2||!valid())return;const w=windowFor(),length=w.duration,at=c.currentTime+.025,nodes=[],recovery=draft.inRate===1?0:MIX_RATE_RETURN;
+   for(let i=0;i<2;i++){const node=c.createBufferSource(),gain=c.createGain(),bass=c.createBiquadFilter(),master=c.createGain();node.buffer=buffers[i];bass.type='lowshelf';bass.frequency.value=160;master.gain.value=.65;node.connect(gain);gain.connect(bass);bass.connect(master);master.connect(c.destination);scheduleMixCurve(gain.gain,draft[i?'inVolume':'outVolume'],at,length);scheduleMixCurve(bass.gain,draft[i?'inBass':'outBass'],at,length);if(i&&w.inDelay){scheduleMixCurve(gain.gain,mixRemaining(draft.inVolume,w.inDelay/length),at+w.inDelay,length-w.inDelay);scheduleMixCurve(bass.gain,mixRemaining(draft.inBass,w.inDelay/length),at+w.inDelay,length-w.inDelay)}const start=at+(i?w.inDelay:0),rate=i?draft.inRate:draft.outRate,hold=i?length-w.inDelay:w.outLength,offset=i?w.inStart:w.outStart-sourceInfo[0].start;finishMixGain(gain.gain,draft[i?'inVolume':'outVolume'],start,i?hold:length,i?1:0);if(i&&recovery)scheduleMixRate(node.playbackRate,rate,start,hold,recovery);else node.playbackRate.setValueAtTime(rate,start);node.start(start,Math.max(0,offset));node.stop(start+hold+(i?Math.max(recovery,MIX_EDGE_RAMP):Math.min(MIX_EDGE_RAMP,Math.max(0,(buffers[i].duration-offset)/rate-hold))));nodes.push(node,gain,bass,master)}
+   const p={nodes,timer:0};preview=p;q('[data-preview]').innerHTML=icon('pause')+' Detener';paint();const frame=()=>{if(preview!==p)return;const x=18+clamp((c.currentTime-at)/length,0,1)*564;const line=q('[data-playhead]');if(line)line.setAttribute('d','M'+x+' 5V399');requestAnimationFrame(frame)};frame();p.timer=setTimeout(()=>{if(preview===p){stop();paint()}},(length+Math.max(recovery,MIX_EDGE_RAMP)+.1)*1000)
+  }
+@@ -116,7 +116,7 @@
+   function scrollWheel(){const wheel=q('[data-wheel]');wheel.scrollTop=Math.round((draft.duration-1)*2)*40}
+   dialog.addEventListener('click',async e=>{const b=e.target.closest('button');if(e.target===dialog||b?.hasAttribute('data-close')){close();return}if(!b)return;
+    if(b.hasAttribute('data-save')){if(valid()){if(pending&&!updatePoint())return;if(!accept(draft)){paint();return}const owner=dialog;b.disabled=true;b.textContent='Guardando…';try{if(await onSave(normalizeMix(draft))===true&&dialog===owner)close();else if(dialog===owner){b.disabled=false;b.textContent='Guardar'}}catch{if(dialog===owner){b.disabled=false;b.textContent='Guardar';const status=q('[data-duration-status]');status.textContent='No se pudo guardar la mezcla. Intenta nuevamente.';status.hidden=false}}}return}
+-   if(b.hasAttribute('data-preview')){void play().catch(()=>{stop();paint()});return}
++   if(b.hasAttribute('data-preview')){void play().catch(e=>{stop();paint();status(e.message||'No se pudo reproducir la mezcla')});return}
+    if(b.hasAttribute('data-wheel-trigger')){const pop=q('[data-wheel-pop]');if(!pop.hidden){hideWheel();return}pop.hidden=false;b.setAttribute('aria-expanded','true');scrollWheel();return}
+    if(b.hasAttribute('data-wheel-done')){hideWheel();return}
+    if(b.dataset.seconds){duration(Number(b.dataset.seconds));scrollWheel();return}

@@ -1,1 +1,1 @@
-globalThis.NOISE_RELEASE=Object.freeze({version:"4.6.1",changes:Object.freeze(["Corregido el inicio de sesión nativo rechazado por el origen de Tauri.","Icono de Nøise compatible con la detección de LiveContainer."])});
+globalThis.NOISE_RELEASE=Object.freeze({version:"4.6.2",changes:Object.freeze(["Portadas guardadas localmente, reloj de letras continuo y motor PWA para mezclas.","Reproducción nativa prioritaria para canciones normales."])});

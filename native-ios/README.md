@@ -1,4 +1,4 @@
-# Nøise Tauri 4.6.1 — iOS
+# Nøise Tauri 4.6.2 — iOS
 Cliente experimental separado de la PWA Nøise 4.5.5 (CrissMzs/sonora, base 1365102).
 Tauri v2.13.1; AVFoundation/AVPlayer; AVAudioSession playback; MPNowPlayingInfoCenter y MPRemoteCommandCenter.
 Mantiene HTML/CSS/JS existentes y el contrato Supabase/R2. No incluye credenciales; importa tu configuración en Ajustes.
@@ -9,7 +9,7 @@ Desde Terminal en esta carpeta:
     xcode-select -p
     bash build-ios.sh
 
-Se genera out/Noise-Tauri-4.6.1.ipa (sin firma). LiveContainer puede importar IPA y gestionar firma según su configuración; no se requiere JIT por diseño. La ejecución y audio de fondo dependen también del contenedor, sus permisos y las restricciones de iOS.
+Se genera out/Noise-Tauri-4.6.2.ipa (sin firma). LiveContainer puede importar IPA y gestionar firma según su configuración; no se requiere JIT por diseño. La ejecución y audio de fondo dependen también del contenedor, sus permisos y las restricciones de iOS.
 El script comprueba el formato del IPA y UIBackgroundModes=audio, pero no sustituye una prueba en iPhone.
 Para instalar fuera de LiveContainer hay que firmar con un método iOS autorizado.
 
@@ -30,3 +30,6 @@ Para instalar fuera de LiveContainer hay que firmar con un método iOS autorizad
 ### 4.6.1
 - El Worker recibe peticiones nativas sin Origin solo para el host configurado. La comprobación de Supabase y sus permisos se conserva.
 - Se agregan PNG del icono original y metadatos compatibles con LiveContainer.
+
+### Portadas y mezclas (4.6.2)
+La caché IndexedDB guarda bytes de portada por cuenta y clave R2. Las portadas animadas quedan desactivadas en este paquete para evitar interferencias. Las playlists con mezclas usan el motor Web Audio original de la PWA (incluidas curvas, puntos, bajos y tempo); la reproducción ordinaria continúa en AVPlayer. La reproducción sin conexión sigue usando los archivos descargados antes de iniciar peticiones.
